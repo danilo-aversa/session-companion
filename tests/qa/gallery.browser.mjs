@@ -1,8 +1,8 @@
 import {test,expect} from "@playwright/test";
-test("F09 developer gallery exercises production primitives and theme switching",async({page},info)=>{
-  if(!process.env.QA_DEV_URL)throw Error("Set QA_DEV_URL to an isolated Vite development server including /session-companion/");
+test("F09 developer gallery exercises production primitives and theme switching",async({page,baseURL},info)=>{
+  if(!baseURL)throw Error("Missing isolated development baseURL");
   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-  const url=new URL("#/gallery",process.env.QA_DEV_URL).href;
+  const url=new URL("#/gallery",baseURL).href;
   await page.goto(url);
   await expect(page.getByRole("heading",{name:"Production primitives"})).toBeVisible();
   await page.getByRole("button",{name:"Primary",exact:true}).click();
