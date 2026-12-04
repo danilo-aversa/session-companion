@@ -44,6 +44,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const requestId = useRef(0);
   const currentRoute = useRef(route);
   const heading = useRef<HTMLHeadingElement>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
   const previousPage = useRef(route.page);
   currentRoute.current = route;
   currentStore.current = store;
@@ -108,6 +109,10 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const available = !!store && !storageError;
   const disabled = !available || pending;
   const selected = route.page === "detail" ? items?.find(item => item.id === route.id) : undefined;
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (selectedId) detailHeading.current?.focus();
+  }, [selectedId]);
   const settings = route.page === "settings";
   const showError = storageError ?? listError;
 
@@ -166,7 +171,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <div className="sc-stack">
           {selected ? <article className="sc-panel" aria-label="Adventure detail">
             <p className="sc-eyebrow">Adventure / Manifest v{selected.schemaVersion}</p>
-            <h2>{selected.title}</h2><p className="sc-meta">ID: {selected.id}</p>
+            <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2><p className="sc-meta">ID: {selected.id}</p>
             <hr className="sc-rule" /><h3>Summary</h3>
             <p className="sc-summary">{selected.summary || "No summary provided."}</p>
             <hr className="sc-rule" />
