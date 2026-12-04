@@ -11,12 +11,22 @@ jobs:
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Checkout exact PR head or main push
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
-          persist-credentials: false
+      - name: Checkout exact commit using repository object format
+        shell: bash
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          if [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then format=sha256
+          elif [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then format=sha1
+          else echo "Invalid expected commit SHA"; exit 1; fi
+          git init --object-format="$format" .
+          git remote add origin "https://github.com/${SOURCE_REPO}.git"
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse --show-object-format)" = "$format"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Verify tested SHA
         shell: bash
         run: |
