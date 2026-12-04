@@ -75,6 +75,24 @@ jobs:
         env:
           QA_VISUAL_MODE: capture
         run: npx playwright test -c tests/qa/production.config.mjs --output test-results/qa-prod
+      - name: Independent reviewed visual baseline comparison
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_VISUAL_MODE: compare
+        run: |
+          set -euo pipefail
+          review=tests/qa/visual-baselines/review.json
+          if [ ! -f "$review" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "::error::Reviewed visual reference manifest is required before main deployment."
+              exit 1
+            fi
+            echo "::notice::Capture-only PR qualification. Reviewed visual comparison NOT_RUN; not release-qualified."
+            exit 0
+          fi
+          # The QA suite independently validates review, complete reference bytes,
+          # SHA256, environment, state, dimensions and approved pixel tolerance.
+          npx playwright test -c tests/qa/production.config.mjs --grep 'F08/F09' --output test-results/qa-visual-compare
       - name: Build exact prior candidate for worker update
         id: prior
         if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
