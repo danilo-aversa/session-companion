@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, ConfirmDialog, EmptyState, FileInput, Nav, Status, type Theme } from "./index";
+import { Brand, Button, ConfirmDialog, EmptyState, FileInput, Nav, Sigil, Status, type Theme } from "./index";
 import "./styles.css";
 
 export function ComponentGallery() {
@@ -10,19 +10,19 @@ export function ComponentGallery() {
   if (!import.meta.env.DEV) return null;
   return <div className="sc-theme" data-theme={theme}>
     <header className="sc-header"><div className="sc-header-inner">
-      <div className="sc-brand"><span className="sc-brand-mark" aria-hidden="true">SC</span><div>Component gallery<small>Development only</small></div></div>
+      <Brand title="Component gallery" subtitle="Development only"/>
       <Nav items={[{ id: "components", label: "Components" }, { id: "states", label: "States" }]} current={section} onNavigate={setSection}/>
     </div></header>
     <main className="sc-main">
-      <div className="sc-page-heading"><h1>{section === "components" ? "Production primitives" : "Feedback states"}</h1>
+      <div className="sc-page-heading"><Sigil className="sc-hero-seal"/><h1>{section === "components" ? "Production primitives" : "Feedback states"}</h1>
         <Button onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Switch to {theme === "light" ? "Slate" : "Paper"}</Button>
       </div>
       <Status>{message}</Status>
       {section === "components" ? <div className="sc-gallery-grid">
         <section className="sc-panel"><h2>Actions</h2>
-          <Button variant="primary" onClick={() => setMessage("Primary action executed.")}>Primary</Button>
+          <Button variant="primary" icon="spark" onClick={() => setMessage("Primary action executed.")}>Primary</Button>
           <Button onClick={() => setMessage("Secondary action executed.")}>Secondary</Button>
-          <Button variant="danger" onClick={() => setDialog(true)}>Open confirmation</Button>
+          <Button variant="danger" icon="warning" onClick={() => setDialog(true)}>Open confirmation</Button>
           <Button disabled>Unavailable action</Button>
         </section>
         <section className="sc-panel"><h2>File input</h2>
