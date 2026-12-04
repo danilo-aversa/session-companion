@@ -18,26 +18,40 @@ async function sample(page){
       const s=getComputedStyle(e),r=e.getBoundingClientRect();
       return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility==="visible"&&Number(s.opacity)>0;
     };
-    const texts=[],effects=[],controls=[];
+    const texts=[],effects=[],controls=[],boundaries=[];
     const elements=[theme,...theme.querySelectorAll("*")].filter(visible);
     const groupEffect=s=>Number(s.opacity)<.999999||s.filter!=="none"||s.mixBlendMode!=="normal"||(s.backdropFilter&&s.backdropFilter!=="none");
     const describe=e=>e.tagName.toLowerCase()+"."+String(e.className?.baseVal??e.className??"").split(/\s+/).filter(Boolean).join(".");
+    const paintLayers=e=>{
+      const layers=[];
+      for(let p=e;p;p=p.parentElement){
+        const s=getComputedStyle(p);
+        layers.push({background:s.backgroundColor,complex:s.backgroundImage!=="none",group:!!groupEffect(s)});
+      }
+      return layers;
+    };
     for(const e of elements){
       const style=getComputedStyle(e),label=describe(e);
       const muted=!!e.closest(":disabled,[aria-disabled=true]");
       if(!muted&&(!modal||modal.contains(e))&&!e.closest('[aria-hidden=true]')){
         const text=[...e.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent.trim()).filter(Boolean).join(" ");
         if(text){
-          const layers=[];
-          for(let p=e;p;p=p.parentElement){
-            const s=getComputedStyle(p);
-            layers.push({background:s.backgroundColor,complex:s.backgroundImage!=="none",group:!!groupEffect(s)});
-          }
+          const layers=paintLayers(e);
           texts.push({label,text:text.slice(0,100),color:style.color,fontSize:parseFloat(style.fontSize),fontWeight:Number(style.fontWeight),layers,textShadow:style.textShadow});
         }
       }
       if(e.matches("button:not(:disabled),input[type=file]:not(:disabled)")&&(!modal||modal.contains(e))){
-        const r=e.getBoundingClientRect();controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,focused:document.activeElement===e});
+        const r=e.getBoundingClientRect(),outside=paintLayers(e.parentElement);
+        const focusVisible=e.matches(":focus-visible");
+        controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,focusVisible,focused:document.activeElement===e});
+        // Control edge against its actual surrounding surface; a filled
+        // control may be sufficiently distinct even if its border is subtle.
+        boundaries.push({label,kind:"control",alternatives:[style.borderTopColor,style.backgroundColor],layers:outside});
+        if(focusVisible&&style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0)boundaries.push({label,kind:"focus",alternatives:[style.outlineColor],layers:outside});
+        if(e.matches("input[type=file]")){
+          const native=getComputedStyle(e,"::file-selector-button");
+          texts.push({label:label+"::file-selector-button",text:"Native file selection button",color:native.color,fontSize:parseFloat(native.fontSize),fontWeight:Number(native.fontWeight),layers:[{background:native.backgroundColor,complex:native.backgroundImage!=="none",group:!!groupEffect(native)},...paintLayers(e)],textShadow:native.textShadow});
+        }
       }
       for(const pseudo of [null,"::before","::after"]){
         const s=getComputedStyle(e,pseudo);
@@ -48,7 +62,7 @@ async function sample(page){
       }
     }
     const animations=document.getAnimations().map(a=>({state:a.playState,duration:a.effect?.getComputedTiming().endTime??null,animationName:a.animationName??null}));
-    return {theme:theme.getAttribute("data-theme"),media:matchMedia("(prefers-reduced-motion: reduce)").matches,viewport:[innerWidth,innerHeight],documentWidth:document.documentElement.scrollWidth,texts,effects,controls,animations};
+    return {theme:theme.getAttribute("data-theme"),media:matchMedia("(prefers-reduced-motion: reduce)").matches,viewport:[innerWidth,innerHeight],documentWidth:document.documentElement.scrollWidth,texts,effects,controls,boundaries,animations};
   });
 }
 for(const [viewport,width,height] of viewports)for(const theme of ["light","dark"]){
@@ -71,6 +85,12 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
         const result=textContrast(t);
         if(result.status==="FAIL")evidence.failures.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
         if(result.status==="REVIEW")evidence.review.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
+      }
+      for(const boundary of data.boundaries){
+        const results=boundary.alternatives.map(color=>textContrast({color,layers:boundary.layers,fontSize:24,fontWeight:700}));
+        if(results.some(r=>r.status==="PASS"))continue;
+        if(results.some(r=>r.status==="REVIEW"))evidence.review.push({state,...boundary,results,reason:"control/focus edge uses complex background"});
+        else evidence.failures.push({state,...boundary,results,reason:"control/focus edge below 3:1 against surrounding surface"});
       }
       for(const e of data.effects){
         const budget=motionBudget(e);
@@ -109,6 +129,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       const focused=await page.evaluate(()=>{const e=document.activeElement,s=getComputedStyle(e);return {tag:e.tagName,outlineStyle:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),shadow:s.boxShadow};});
       soft(focused.tag==="BUTTON"||focused.tag==="INPUT", "keyboard focus did not reach an interactive control");
       soft((focused.outlineStyle!=="none"&&focused.outlineWidth>=2)||focused.shadow!=="none","keyboard focus indicator missing");
+      await examine("keyboard-focus",false);
       await deletion.hover();await examine("delete-hover",false);
       await deletion.click();
       const d=page.getByRole("dialog",{name:"Delete adventure?"});
