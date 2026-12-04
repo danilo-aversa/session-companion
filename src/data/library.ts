@@ -5,12 +5,18 @@ export interface LibraryStore {
   exportBackup():Promise<string>; restoreBackup(text:string):Promise<void>; close():void;
 }
 const STORE="adventures";
-function request<T>(r:IDBRequest<T>):Promise<T>{return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function done(tx:IDBTransaction):Promise<void>{return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error("Storage transaction aborted"));tx.onerror=()=>{};});}
-async function transact<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(s:IDBObjectStore)=>Promise<T>):Promise<T>{
-  const tx=db.transaction(STORE,mode); const completion=done(tx);
-  try { const result=await run(tx.objectStore(STORE)); await completion; return result; }
-  catch(e){try{tx.abort();}catch{} await completion.catch(()=>{});throw e;}
+function transact<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(s:IDBObjectStore,finish:(value:T)=>void,fail:(reason:unknown)=>void)=>void):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE,mode);
+    let result:T;let ready=false;let failed=false;let failure:unknown;
+    const finish=(value:T)=>{result=value;ready=true;};
+    const fail=(reason:unknown)=>{failed=true;failure=reason;try{tx.abort();}catch{}};
+    tx.oncomplete=()=>{if(failed)reject(failure);else if(!ready)reject(new Error("Storage transaction completed without result"));else resolve(result);};
+    tx.onabort=()=>reject(failed?failure:tx.error??new Error("Storage transaction aborted"));
+    // Request failures abort by default. Never prevent default or resolve before commit.
+    tx.onerror=()=>{};
+    try{run(tx.objectStore(STORE),finish,fail);}catch(e){fail(e);}
+  });
 }
 function serialize(items:AdventureManifest[]):string {
   const backup:Backup={schemaVersion:1,kind:"session-companion-backup",adventures:items};
@@ -22,27 +28,36 @@ export async function openLibrary():Promise<LibraryStore>{
   const opening=indexedDB.open("session-companion-local",1);
   opening.onupgradeneeded=()=>{opening.result.createObjectStore(STORE,{keyPath:"id"});};
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    let blocked=false;
     opening.onerror=()=>reject(opening.error);
-    opening.onblocked=()=>reject(new Error("Storage upgrade blocked; close other tabs"));
-    opening.onsuccess=()=>resolve(opening.result);
+    opening.onblocked=()=>{blocked=true;reject(new Error("Storage upgrade blocked; close other tabs"));};
+    opening.onsuccess=()=>{if(blocked)opening.result.close();else resolve(opening.result);};
   });
   db.onversionchange=()=>db.close();
-  const list=()=>transact(db,"readonly",s=>request<AdventureManifest[]>(s.getAll()));
+  const list=()=>transact<AdventureManifest[]>(db,"readonly",(s,finish)=>{const r=s.getAll();r.onsuccess=()=>finish(r.result as AdventureManifest[]);});
   return {
-    list,get:id=>transact(db,"readonly",s=>request<AdventureManifest|undefined>(s.get(id))),
+    list,get:id=>transact<AdventureManifest|undefined>(db,"readonly",(s,finish)=>{const r=s.get(id);r.onsuccess=()=>finish(r.result as AdventureManifest|undefined);}),
     async importManifest(text){
       const item=parseManifest(text);
-      return transact(db,"readwrite",async s=>{
-        const items=await request<AdventureManifest[]>(s.getAll());
-        if(items.some(a=>a.id===item.id)) throw new ImportError("Adventure ID already exists");
-        if(items.length>=MAX_ADVENTURES) throw new ImportError("Library item limit reached");
-        serialize([...items,item]); await request(s.add(item)); return item;
+      return transact<AdventureManifest>(db,"readwrite",(s,finish,fail)=>{
+        const r=s.getAll();
+        r.onsuccess=()=>{try{
+          const items=r.result as AdventureManifest[];
+          if(items.some(a=>a.id===item.id)) throw new ImportError("Adventure ID already exists");
+          if(items.length>=MAX_ADVENTURES) throw new ImportError("Library item limit reached");
+          serialize([...items,item]); const add=s.add(item);add.onsuccess=()=>finish(item);
+        }catch(e){fail(e);}};
       });
     },
-    remove:id=>transact(db,"readwrite",async s=>{await request(s.delete(id));}),
+    remove:id=>transact<void>(db,"readwrite",(s,finish)=>{const r=s.delete(id);r.onsuccess=()=>finish(undefined);}),
     exportBackup:async()=>serialize(await list()),
-    async restoreBackup(text){const backup=parseBackup(text); serialize(backup.adventures);
-      await transact(db,"readwrite",async s=>{await request(s.clear()); for(const item of backup.adventures) await request(s.add(item));});
+    async restoreBackup(text){
+      const backup=parseBackup(text);serialize(backup.adventures);
+      await transact<void>(db,"readwrite",(s,finish)=>{
+        // Queue clear and all inserts during the same active transaction. A thrown
+        // request or asynchronous request error aborts the entire replacement.
+        s.clear();for(const item of backup.adventures)s.add(item);finish(undefined);
+      });
     },
     close:()=>db.close()
   };

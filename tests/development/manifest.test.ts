@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {parseManifest,parseBackup,MANIFEST_BYTES} from "../../src/domain/manifest";
+import {parseManifest,parseBackup,MANIFEST_BYTES,readJsonFile} from "../../src/domain/manifest";
 import {readRoute} from "../../src/app/router";
 const item={schemaVersion:1,id:"test_1",title:"Synthetic",summary:"Description"};
 const backup=(adventures:unknown[])=>JSON.stringify({schemaVersion:1,kind:"session-companion-backup",adventures});
@@ -16,4 +16,11 @@ describe("Foundation manifest",()=>{
 describe("Unicode JSON Schema parity",()=>{
   it.each([128,129,256])("accepts %i Unicode code points in manifest and backup",n=>{const a={...item,title:"😀".repeat(n)};expect(parseManifest(JSON.stringify(a))).toEqual(a);expect(parseBackup(backup([a])).adventures).toEqual([a]);});
   it("rejects 257 Unicode code points in either format",()=>{const a={...item,title:"😀".repeat(257)};expect(()=>parseManifest(JSON.stringify(a))).toThrow();expect(()=>parseBackup(backup([a]))).toThrow();});
+});
+
+describe("strict UTF-8 file decoding",()=>{
+  const file=(bytes:Uint8Array)=>({size:bytes.byteLength,arrayBuffer:async()=>bytes.slice().buffer as ArrayBuffer});
+  it("rejects malformed UTF-8 before parsing",async()=>{await expect(readJsonFile(file(new Uint8Array([0xc3,0x28])),MANIFEST_BYTES)).rejects.toThrow("Invalid UTF-8");});
+  it("accepts BOM and an intentionally encoded replacement character",async()=>{const text=JSON.stringify({...item,title:"Unicode �"});const bytes=new TextEncoder().encode("\ufeff"+text);expect(await readJsonFile(file(bytes),MANIFEST_BYTES)).toBe(text);});
+  it("rejects oversize before reading",async()=>{await expect(readJsonFile({size:MANIFEST_BYTES+1,arrayBuffer:async()=>{throw Error("must not read")}},MANIFEST_BYTES)).rejects.toThrow("size limit");});
 });

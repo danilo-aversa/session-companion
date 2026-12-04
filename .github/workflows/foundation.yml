@@ -38,18 +38,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Diagnose missing lockfile (PR only)
-        if: github.event_name == 'pull_request' && hashFiles('package-lock.json') == ''
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          sha256sum package-lock.json
-          node -e 'const b=require("fs").readFileSync("package-lock.json").toString("base64");for(let i=0;i<b.length;i+=2000)console.log("SC_LOCK_"+String(i/2000).padStart(6,"0")+" "+b.slice(i,i+2000))'
-      - name: Preserve authentic bootstrap lockfile
-        if: github.event_name == 'pull_request' && hashFiles('package-lock.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: dependency-lock-${{ github.run_id }}
-          path: package-lock.json
       - name: Require committed lockfile
         run: |
           git ls-files --error-unmatch package-lock.json

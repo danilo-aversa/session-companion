@@ -1,7 +1,7 @@
 // Temporary functional integration view; CHAT 02 owns production UI in src/views.
 import {useEffect,useState,type ChangeEvent} from "react";
 import type {FoundationViewProps} from "./App";
-import {type AdventureManifest,MANIFEST_BYTES,BACKUP_BYTES} from "../domain/manifest";
+import {type AdventureManifest,MANIFEST_BYTES,BACKUP_BYTES,readJsonFile} from "../domain/manifest";
 function message(e:unknown):string{return e instanceof Error?e.message:String(e);}
 export function IntegrationView({store,route,go,offlineReady}:FoundationViewProps){
   const [items,setItems]=useState<AdventureManifest[]>([]);
@@ -16,8 +16,7 @@ export function IntegrationView({store,route,go,offlineReady}:FoundationViewProp
     const file=e.currentTarget.files?.[0];e.currentTarget.value="";
     if(!file||busy)return;
     void action(async()=>{
-      if(file.size>(restore?BACKUP_BYTES:MANIFEST_BYTES))throw new Error("File exceeds size limit");
-      const text=await file.text();
+      const text=await readJsonFile(file,restore?BACKUP_BYTES:MANIFEST_BYTES);
       if(restore){if(!window.confirm("Replace the entire local library with this backup?"))return;await store.restoreBackup(text);go({page:"library"});setStatus("Backup restored");}
       else{const a=await store.importManifest(text);setStatus("Adventure imported");go({page:"detail",id:a.id});}
     });

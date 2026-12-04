@@ -35,3 +35,11 @@ export function parseBackup(text: string): Backup {
   if(new Set(adventures.map(a=>a.id)).size!==adventures.length) fail("Duplicate adventure ID in backup");
   return {schemaVersion:1,kind:"session-companion-backup",adventures};
 }
+
+/** Strict file boundary: reject malformed UTF-8 rather than silently substitute U+FFFD. */
+export async function readJsonFile(file:Pick<File,"size"|"arrayBuffer">,limit:number):Promise<string>{
+  if(file.size>limit) fail("File exceeds size limit");
+  const bytes=await file.arrayBuffer();
+  if(bytes.byteLength>limit) fail("File exceeds size limit");
+  try {return new TextDecoder("utf-8",{fatal:true}).decode(bytes);} catch {return fail("Invalid UTF-8 encoding");}
+}
