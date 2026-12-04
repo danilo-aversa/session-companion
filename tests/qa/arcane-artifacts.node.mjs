@@ -26,7 +26,7 @@ test("corrected candidate requires complete actual semantic samples and unfragme
   assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).automatedPass,false);
   for(const row of rows){
     const labels=row.theme==="dark"?["theme light→dark","Preferences→Library","Library→Preferences","theme dark→light","theme light→dark"]:["Library→Preferences","theme light→dark","theme dark→light"];
-    row.semanticTransitions=labels.map(label=>({label,frames:5,failures:[],unsafe:[],samples:Array.from({length:5},(_,time)=>({time,controls:[{}],transitions:["box-shadow"]}))}));
+    row.semanticTransitions=labels.map(label=>({label,frames:5,failures:[],unsafe:[],samples:Array.from({length:5},(_,time)=>({time:time*55,controls:[{color:"rgb(0,0,0)",fontSize:16,fontWeight:400,layers:[{background:"rgb(255,255,255)",complex:false,group:false}]}],transitions:["box-shadow"]}))}));
     for(const state of row.states)state.controls=state.state.includes("confirm")?[{navLabelLines:null}]:[{navLabelLines:1},{navLabelLines:1}];
   }
   assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).automatedPass,true);
@@ -34,4 +34,6 @@ test("corrected candidate requires complete actual semantic samples and unfragme
   rows[1].states[0].controls[0].navLabelLines=2;
   rows[2].semanticTransitions.pop();
   assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).issues.length,3);
+  rows[3].semanticTransitions[0].samples[0].controls[0].color="rgb(255,255,255)";
+  assert.ok(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).issues.some(i=>i.reason==="independently recomputed transient contrast failure"));
 });
