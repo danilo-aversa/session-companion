@@ -1,6 +1,9 @@
 import {test,expect} from "@playwright/test";
 import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {fileURLToPath} from "node:url";
+import {resolve} from "node:path";
+import {validateReferences} from "./visual-provenance.mjs";
 import {original,second,backup,hostile,longTitle,invalidManifests,invalidBackups,sizedManifest,LIMIT} from "./fixtures.mjs";
 
 const importControl=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
@@ -199,9 +202,19 @@ test("F07 production gallery inaccessible; subpath and assets",async({page})=>{
   for(const url of resources.filter(x=>/\.(js|css)$/.test(x)))expect(new URL(url).pathname).toContain("/session-companion/");
 });
 for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["phone",390,844]]){
-  test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page},info)=>{
+  test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page,browser},info)=>{
     await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
     const records=[];
+    const comparing=process.env.QA_VISUAL_MODE==="compare";
+    const base=fileURLToPath(new URL("./visual-baselines/",import.meta.url));
+    const referenceRoot=resolve(process.env.QA_VISUAL_REFERENCE_ROOT??base);
+    let review;
+    if(comparing){
+      // The reference root may be an extracted artifact, but approval and
+      // byte inventory must always be committed in this candidate's repository.
+      review=JSON.parse(await readFile(resolve(base,"review.json"),"utf8"));
+      await validateReferences(review,referenceRoot);
+    }
     const selected=async(modalOpen=false)=>{
       await expect(page).toHaveURL(/#\/library\/qa-long$/);
       // The background of a native modal is intentionally inaccessible. In that
@@ -298,15 +311,11 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       await info.attach(filename,{path:capturePath,contentType:"image/png"});
       const sha256=createHash("sha256").update(bytes).digest("hex");
       records.push({file:filename,sha256,width:pngWidth,height:pngHeight,metrics,state});
-      if(process.env.QA_VISUAL_MODE==="compare"){
-        const base=new URL("./visual-baselines/",import.meta.url);
-        const manifest=JSON.parse(await readFile(new URL("review.json",base),"utf8"));
+      if(comparing){
         const key=info.project.name+"/"+filename;
-        const entry=manifest.references?.[key];
-        if(!entry?.reviewedBy||!entry?.reviewedAt||!entry?.candidateSha||!entry?.sha256)throw Error("Missing reviewed visual reference "+key);
-        const reference=await readFile(new URL(key,base));
-        expect(createHash("sha256").update(reference).digest("hex"),"approved reference hash "+key).toBe(entry.sha256);
-        await expect(page).toHaveScreenshot(filename,{...options,maxDiffPixelRatio:0.005});
+        const entry=review.references[key];
+        expect(pngWidth).toBe(entry.width);expect(pngHeight).toBe(entry.height);
+        await expect(page).toHaveScreenshot(filename,{...options,maxDiffPixelRatio:review.approval.maxDiffPixelRatio});
       }
     };
     try{
@@ -332,7 +341,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       // Verify accessible clamping is presentation-only; the exact record survives.
       expect((await exported(page)).adventures).toEqual([longTitle]);
     }finally{
-      const data={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,viewport:name,records};
+      const data={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch,viewport:name,records};
       const manifestPath=info.outputPath("visual-capture-manifest.json");
       await writeFile(manifestPath,JSON.stringify(data,null,2));
       await info.attach("visual-capture-manifest.json",{path:manifestPath,contentType:"application/json"});
