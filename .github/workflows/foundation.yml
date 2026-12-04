@@ -5,6 +5,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -79,6 +80,7 @@ jobs:
         if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
         env:
           QA_VISUAL_MODE: compare
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           review=tests/qa/visual-baselines/review.json
@@ -90,8 +92,27 @@ jobs:
             echo "::notice::Capture-only PR qualification. Reviewed visual comparison NOT_RUN; not release-qualified."
             exit 0
           fi
-          # The QA suite independently validates review, complete reference bytes,
-          # SHA256, environment, state, dimensions and approved pixel tolerance.
+          # Prefer durable checked-in reference PNGs. For a reviewed artifact-backed
+          # baseline, restore only exact verified bytes; expired/missing artifacts fail.
+          node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReview} from "./tests/qa/visual-provenance.mjs";validateReview(JSON.parse(await readFile(process.argv[1],"utf8")))' "$review"
+          if ! node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReferences} from "./tests/qa/visual-provenance.mjs";await validateReferences(JSON.parse(await readFile(process.argv[1],"utf8")), "tests/qa/visual-baselines")' "$review"; then
+            # Do not silently substitute a wrong or partial committed reference set.
+            if find tests/qa/visual-baselines -name '*.png' -print -quit | grep -q .; then
+              echo "::error::Committed references are incomplete or differ from the approved manifest."
+              exit 1
+            fi
+            refdir="$(mktemp -d "$RUNNER_TEMP/sc-reviewed-XXXXXX")"
+            read -r artifact candidate run digest < <(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(r.artifactId,r.candidateSha,r.runId,r.archiveSha256)' "$review")
+            [[ "$artifact" =~ ^[0-9]+$ ]]
+            curl --fail --silent --show-error --location --max-time 120 --max-filesize 67108864 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" -o "$refdir/source.zip"
+            python3 tests/qa/extract-visual-artifact.py "$refdir/source.zip" "$refdir/extracted" "$review"
+            node tests/qa/stage-visual.mjs "$refdir/extracted" "$refdir/reference" "$candidate" "$run" "$artifact" "$digest"
+            export QA_VISUAL_REFERENCE_ROOT="$refdir/reference"
+          fi
+          # The QA suite independently validates review, all reference bytes, hashes,
+          # environment, state, dimensions and approved tolerance.
           npx playwright test -c tests/qa/production.config.mjs --grep 'F08/F09' --output test-results/qa-visual-compare
       - name: Build exact prior candidate for worker update
         id: prior
