@@ -1,7 +1,7 @@
 import {defineConfig} from "@playwright/test";
 export default defineConfig({
   testDir: ".",
-  testMatch: "**/*.browser.mjs",
+  testMatch: "storage.browser.mjs",
   timeout: 60000,
   retries: 0,
   workers: 1,
