@@ -52,3 +52,23 @@ test("evicted shell cache is detected and repaired without touching library",asy
   expect(after).toMatchObject({type:"SC_SHELL_STATUS",ready:true});
   await page.reload();await expect(page.getByRole("heading",{name:item.title})).toBeVisible();
 });
+
+test("conditional delete protects a replacement and rejects absent snapshot",async({page,context})=>{
+  await page.goto("./");await page.getByLabel("Import adventure").setInputFiles(file(item));
+  await expect(page.getByRole("heading",{name:item.title})).toBeVisible();
+  const other=await context.newPage();
+  try{
+    await other.goto("./#/settings");const replacement={...item,title:"Replacement record",summary:"Replacement must survive"};
+    other.once("dialog",d=>d.accept());await other.getByLabel("Restore backup").setInputFiles(file({schemaVersion:1,kind:"session-companion-backup",adventures:[replacement]}));
+    await expect(other.getByRole("link",{name:replacement.title})).toBeVisible();
+    page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Delete adventure"}).click();
+    await expect(page.getByRole("alert")).toContainText("Adventure changed or was removed");
+    await expect(page.getByRole("heading",{name:replacement.title})).toBeVisible();
+    await other.getByRole("link",{name:replacement.title}).click();
+    other.once("dialog",d=>d.accept());await other.getByRole("button",{name:"Delete adventure"}).click();
+    await expect(other.getByText("No adventures yet.")).toBeVisible();
+    page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Delete adventure"}).click();
+    await expect(page.getByRole("alert")).toContainText("Adventure changed or was removed");
+    await expect(page.getByText("Adventure not found.")).toBeVisible();
+  }finally{await other.close();}
+});

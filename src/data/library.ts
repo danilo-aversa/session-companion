@@ -1,9 +1,10 @@
 import {type AdventureManifest, type Backup, parseManifest, parseBackup, ImportError, MAX_ADVENTURES, BACKUP_BYTES} from "../domain/manifest";
 export interface LibraryStore {
   list():Promise<AdventureManifest[]>; get(id:string):Promise<AdventureManifest|undefined>;
-  importManifest(text:string):Promise<AdventureManifest>; remove(id:string):Promise<void>;
+  importManifest(text:string):Promise<AdventureManifest>; remove(id:string,expected?:AdventureManifest):Promise<void>;
   exportBackup():Promise<string>; restoreBackup(text:string):Promise<void>; close():void;
 }
+export class LibraryConflictError extends Error { override name="LibraryConflictError"; }
 const STORE="adventures";
 function transact<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(s:IDBObjectStore,finish:(value:T)=>void,fail:(reason:unknown)=>void)=>void):Promise<T>{
   return new Promise((resolve,reject)=>{
@@ -49,7 +50,22 @@ export async function openLibrary():Promise<LibraryStore>{
         }catch(e){fail(e);}};
       });
     },
-    remove:id=>transact<void>(db,"readwrite",(s,finish)=>{const r=s.delete(id);r.onsuccess=()=>finish(undefined);}),
+    remove:(id,expected)=>transact<void>(db,"readwrite",(s,finish,fail)=>{
+      const remove=()=>{const r=s.delete(id);r.onsuccess=()=>finish(undefined);};
+      if(!expected){remove();return;}
+      // Snapshot the primitive fields before issuing the asynchronous read.
+      const snapshot={...expected};
+      const read=s.get(id);
+      read.onsuccess=()=>{try{
+        const current=read.result as AdventureManifest|undefined;
+        if(!current||current.schemaVersion!==snapshot.schemaVersion||current.id!==snapshot.id||
+          current.title!==snapshot.title||current.summary!==snapshot.summary){
+          fail(new LibraryConflictError("Adventure changed or was removed since confirmation. Review the current library before deleting."));return;
+        }
+        // Compare and delete within the same serialized readwrite transaction.
+        remove();
+      }catch(e){fail(e);}};
+    }),
     exportBackup:async()=>serialize(await list()),
     async restoreBackup(text){
       const backup=parseBackup(text);serialize(backup.adventures);
