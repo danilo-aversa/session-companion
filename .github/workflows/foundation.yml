@@ -45,17 +45,24 @@ jobs:
       - name: Install exact dependencies
         id: install
         run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
       - name: Production build
         id: build
+        if: always() && steps.install.outcome == 'success'
         run: npm run build
-      - run: node scripts/measure.mjs
+      - if: always() && steps.build.outcome == 'success'
+        run: node scripts/measure.mjs
       - name: Install three browsers
         id: browsers
+        if: always() && steps.build.outcome == 'success'
         run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:browser
+      - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npm run test:browser
       - name: Independent QA domain, schema, offline and UI checks
         if: always() && steps.install.outcome == 'success'
         run: node --test tests/qa/*.node.mjs

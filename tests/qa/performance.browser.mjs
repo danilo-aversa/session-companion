@@ -29,7 +29,7 @@ async function armMeasure(p,event,name,kind){
     });
   },{event,name,kind});
 }
-async function result(p){return p.evaluate(()=>window.__qaPerf);}
+async function readMeasurement(p){return p.evaluate(()=>window.__qaPerf);}
 async function remove(p){
   await p.getByRole("article",{name:"Adventure detail"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
   await p.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
@@ -49,7 +49,7 @@ test("F11 raw warm-load/import/50 action performance samples",async({page,browse
     await armMeasure(page,"change","QA Second","import");
     await importInput(page).setInputFiles(payload);
     await page.getByRole("article",{name:"Adventure detail"}).getByRole("heading",{name:"QA Second",exact:true}).waitFor();
-    await waitReady(page);imports.push(await result(page));
+    await waitReady(page);imports.push(await readMeasurement(page));
     // Read through actual IndexedDB after commit, not part of measured interval.
     expect(await page.evaluate(()=>new Promise((resolve,reject)=>{
       const open=indexedDB.open("session-companion-local",1);
@@ -67,7 +67,7 @@ test("F11 raw warm-load/import/50 action performance samples",async({page,browse
     await armMeasure(page,"click",name,"navigation");
     await nav(page,name).click();
     await page.getByRole("heading",{name,exact:true,level:1}).waitFor();
-    interactions.push(await result(page));
+    interactions.push(await readMeasurement(page));
   }
   const result={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",host:{platform:platform(),arch:arch(),release:release(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,ramBytes:totalmem(),node:process.version},browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],cache:"warm, controlled service worker",method:"Browser monotonic performance.now: navigation start to settled Library; actual change/click event capture to next animation frame after expected heading and settled state. Import uses exact byte fixture and actual IDB readback outside timing. No Playwright call overhead in action timings; frame boundary approximates rendered completion.",actions:"50 alternating Preferences/Library navigation clicks",loads,imports,interactions,medianLoad:median(loads),medianImport:median(imports),p95Interaction:p95(interactions),errors};
   await info.attach("raw-performance.json",{body:JSON.stringify(result,null,2),contentType:"application/json"});
