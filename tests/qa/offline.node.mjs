@@ -24,7 +24,7 @@ function generate(dir){
   assert.equal(run.status,0,run.stderr);
   return readFile(join(dir,"dist/sw.js"),"utf8");
 }
-function simulate(source,storage=new Map()){
+function simulate(source,storage=new Map(),options={}){
   const listeners=new Map(),adds=[],fetches=[];
   let claimed=0;
   const caches={
@@ -33,6 +33,7 @@ function simulate(source,storage=new Map()){
       const map=storage.get(key);
       return {
         async addAll(requests){
+          if(options.failInstall)throw Error("QA simulated unavailable app asset");
           for(const r of requests){adds.push({url:r.url,cache:r.cache});map.set(r.url,"cached:"+r.url);}
         },
         async match(key){return map.get(key);}
@@ -91,4 +92,19 @@ test("F06 generated worker policy in simulated event/cache environment",async t=
   assert.equal([...storage.keys()].filter(k=>k.startsWith(prefix)).length,2);
   await next.lifecycle("activate");
   assert.ok(!storage.has(keyA));assert.equal([...storage.keys()].filter(k=>k.startsWith(prefix)).length,1);
+});
+
+test("F06 failed cache installation preserves active shell; retry recovers",async t=>{
+  const dir=await fixture(t),A=await generate(dir),storage=new Map();
+  const active=simulate(A,storage);await active.lifecycle("install");await active.lifecycle("activate");
+  const keyA=[...storage.keys()].find(k=>k.startsWith(prefix));
+  await writeFile(join(dir,"dist/assets/app.js"),'console.log("synthetic B");');
+  const B=await generate(dir),broken=simulate(B,storage,{failInstall:true});
+  await assert.rejects(broken.lifecycle("install"),/unavailable app asset/);
+  assert.ok(storage.has(keyA));assert.equal(broken.claimed(),0);
+  assert.deepEqual(await active.request(scope,"navigate"),{handled:true,response:"cached:"+scope+"index.html"});
+  const retry=simulate(B,storage);await retry.lifecycle("install");
+  assert.ok(storage.has(keyA));await retry.lifecycle("activate");
+  assert.ok(!storage.has(keyA));assert.equal([...storage.keys()].filter(k=>k.startsWith(prefix)).length,1);
+  assert.deepEqual(await retry.request(scope+"assets/app.js"),{handled:true,response:"cached:"+scope+"assets/app.js"});
 });
