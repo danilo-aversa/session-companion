@@ -20,7 +20,7 @@ export function validateManifest(value: unknown): AdventureManifest {
   const {schemaVersion,id,title,summary} = o;
   if (schemaVersion !== 1) return fail("Unsupported manifest version");
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return fail("Invalid ID");
-  if (typeof title !== "string" || !title.trim() || title.length > 256) return fail("Invalid title");
+  if (typeof title !== "string" || !title.trim() || Array.from(title).length > 256) return fail("Invalid title");
   if (typeof summary !== "string" || summary.length > MANIFEST_BYTES) return fail("Invalid summary");
   const item: AdventureManifest = {schemaVersion:1,id,title,summary};
   if (new TextEncoder().encode(JSON.stringify(item)).byteLength > MANIFEST_BYTES) fail("Manifest exceeds size limit");
