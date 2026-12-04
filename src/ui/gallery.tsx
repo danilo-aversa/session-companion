@@ -10,7 +10,7 @@ export function ComponentGallery() {
   if (!import.meta.env.DEV) return null;
   return <div className="sc-theme" data-theme={theme}>
     <header className="sc-header"><div className="sc-header-inner">
-      <div className="sc-brand">Component gallery<span>Development only</span></div>
+      <div className="sc-brand"><span className="sc-brand-mark" aria-hidden="true">SC</span><div>Component gallery<small>Development only</small></div></div>
       <Nav items={[{ id: "components", label: "Components" }, { id: "states", label: "States" }]} current={section} onNavigate={setSection}/>
     </div></header>
     <main className="sc-main">
@@ -26,7 +26,7 @@ export function ComponentGallery() {
           <Button disabled>Unavailable action</Button>
         </section>
         <section className="sc-panel"><h2>File input</h2>
-          <FileInput label="Select a synthetic JSON file" onFile={file => setMessage(`Selected ${file.name} (${file.size} bytes). No data imported.`)} />
+          <FileInput label="Select a synthetic JSON file" description="Demonstration only; no library writes." onFile={file => setMessage(`Selected ${file.name} (${file.size} bytes). No data imported.`)} />
           <FileInput label="Disabled file input" disabled onFile={() => undefined}/>
         </section>
       </div> : <div className="sc-gallery-grid">
