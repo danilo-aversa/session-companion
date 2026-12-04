@@ -111,11 +111,11 @@ test("F06 failed cache installation preserves active shell; retry recovers",asyn
   const B=await generate(dir),broken=await simulate(B,dir,storage,{failInstall:true});
   await assert.rejects(broken.lifecycle("install"),/unavailable app asset/);
   assert.ok(storage.has(keyA));assert.equal(broken.claimed(),0);
-  assert.deepEqual(await active.request(scope,"navigate"),{handled:true,response:"cached:"+scope+"index.html"});
+  assert.deepEqual(await active.request(scope,"navigate"),{handled:true,response:'<script src="/session-companion/assets/app.js"></script>'});
   const retry=await simulate(B,dir,storage);await retry.lifecycle("install");
   assert.ok(storage.has(keyA));await retry.lifecycle("activate");
   assert.ok(!storage.has(keyA));assert.equal([...storage.keys()].filter(k=>k.startsWith(prefix)).length,1);
-  assert.deepEqual(await retry.request(scope+"assets/app.js"),{handled:true,response:"cached:"+scope+"assets/app.js"});
+  assert.deepEqual(await retry.request(scope+"assets/app.js"),{handled:true,response:'console.log("synthetic B");'});
 });
 
 test("F06 verifies release integrity before cache writes and repairs missing assets only with verified bytes",async t=>{
