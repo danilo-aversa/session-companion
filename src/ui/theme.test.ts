@@ -58,6 +58,11 @@ describe("Arcane application token and motion contract (static, not runtime pixe
     expect(reduced).toContain("scroll-behavior:auto!important");
     expect(reduced).toContain("::before");expect(reduced).toContain("::after");
   });
+  it("snaps semantic colors instead of interpolating inverse palettes", () => {
+    const transitions = [...css.matchAll(/(?:^|[;{]\s*)transition\s*:\s*([^;}]+)/gm)].map(match=>match[1]!);
+    expect(transitions.length).toBeGreaterThan(0);
+    for(const value of transitions)expect(value.trim()).toMatch(/^(box-shadow var\(--sc-fast\)|none!important)$/);
+  });
   it("keeps all styling offline and software-owned", () => {
     expect(css).not.toMatch(/@import\b|url\s*\(/i);
     expect(css).toContain("@media (forced-colors:active)");
