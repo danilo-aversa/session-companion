@@ -281,16 +281,22 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       return {width:innerWidth,height:innerHeight,documentWidth:Math.max(root.scrollWidth,document.body.scrollWidth),documentHeight:Math.max(root.scrollHeight,document.body.scrollHeight),scrollX,scrollY,small:targets.map(e=>({label:e.textContent,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})).filter(e=>e.w<44||e.h<44)};
     });
     async function stableLayout(){
-      await page.evaluate(()=>window.scrollTo(0,0));
-      let previous=await measure(),current;
+      // Full-page capture includes the document, not only its current viewport.
+      // Firefox intentionally keeps the newly focused heading scrolled into view
+      // (observed stable y=647). Do not fight the browser's focus behavior.
+      // Require stable real geometry and bounded, recorded scroll coordinates.
+      let previous=null,current;
       await expect.poll(async()=>{
         current=await measure();
-        const stable=JSON.stringify(current)===JSON.stringify(previous);
+        const stable=previous!==null&&JSON.stringify(current)===JSON.stringify(previous);
         previous=current;
-        return stable&&current.scrollX===0&&current.scrollY===0;
-      },{message:"settled fonts, dimensions and top scroll position"}).toBe(true);
+        return {stable,metrics:current};
+      },{message:"settled fonts, dimensions and actual scroll position"}).toMatchObject({stable:true});
       expect(current.width).toBe(width);expect(current.height).toBe(height);
       expect(current.documentWidth).toBeLessThanOrEqual(width+1);
+      expect(current.scrollX).toBe(0);
+      expect(current.scrollY).toBeGreaterThanOrEqual(0);
+      expect(current.scrollY).toBeLessThanOrEqual(Math.max(0,current.documentHeight-current.height)+1);
       expect(current.small).toEqual([]);
       return current;
     }
@@ -309,6 +315,8 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       const after=await measure();
       expect(after.documentHeight).toBe(metrics.documentHeight);
       expect(after.documentWidth).toBe(metrics.documentWidth);
+      expect(after.scrollX).toBe(metrics.scrollX);
+      expect(after.scrollY).toBe(metrics.scrollY);
       await info.attach(filename,{path:capturePath,contentType:"image/png"});
       const sha256=createHash("sha256").update(bytes).digest("hex");
       records.push({file:filename,sha256,width:pngWidth,height:pngHeight,metrics,state});
@@ -316,6 +324,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
         const key=info.project.name+"/"+filename;
         const entry=review.references[key];
         expect(pngWidth).toBe(entry.width);expect(pngHeight).toBe(entry.height);
+        expect(metrics.scrollX).toBe(entry.scrollX);expect(metrics.scrollY).toBe(entry.scrollY);
         await expect(page).toHaveScreenshot(filename,{...options,maxDiffPixelRatio:review.approval.maxDiffPixelRatio});
       }
     };
