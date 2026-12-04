@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Button, ConfirmDialog, EmptyState, FileInput, Nav, Status } from "./index";
+import { Brand, Button, ConfirmDialog, EmptyState, FileInput, Nav, Sigil, Status } from "./index";
 
 const noop = () => undefined;
 
@@ -12,6 +12,20 @@ describe("shared primitive semantic rendering (SSR; not browser interaction)", (
     expect(html).toContain('disabled=""');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain("sc-button--primary");
+  });
+
+  it("keeps decorative art and operational glyphs hidden from assistive technology", () => {
+    const html = renderToStaticMarkup(<Button icon="download">Export backup</Button>);
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('focusable="false"');
+    expect(html).toContain("Export backup");
+    expect(html).not.toContain('role="img"');
+    const brand = renderToStaticMarkup(<Brand title="Session Companion" subtitle="Local workspace"/>);
+    expect(brand).toContain('aria-hidden="true"');
+    expect(brand).toContain("Session Companion");
+    const seal = renderToStaticMarkup(<Sigil/>);
+    expect(seal).not.toContain("<title");
+    expect(seal).not.toContain("tabindex");
   });
 
   it("uses a labeled native file input with an associated description", () => {
