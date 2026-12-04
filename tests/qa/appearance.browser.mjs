@@ -18,7 +18,7 @@ async function sample(page){
       const s=getComputedStyle(e),r=e.getBoundingClientRect();
       return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility==="visible"&&Number(s.opacity)>0;
     };
-    const texts=[],effects=[],controls=[],boundaries=[];
+    const texts=[],effects=[],controls=[],boundaries=[],art=[];
     const elements=[theme,...theme.querySelectorAll("*")].filter(visible);
     const groupEffect=s=>Number(s.opacity)<.999999||s.filter!=="none"||s.mixBlendMode!=="normal"||(s.backdropFilter&&s.backdropFilter!=="none");
     const describe=e=>e.tagName.toLowerCase()+"."+String(e.className?.baseVal??e.className??"").split(/\s+/).filter(Boolean).join(".");
@@ -33,6 +33,7 @@ async function sample(page){
     for(const e of elements){
       const style=getComputedStyle(e),label=describe(e);
       const muted=!!e.closest(":disabled,[aria-disabled=true]");
+      if(e.matches("svg.sc-sigil,svg.sc-glyph"))art.push({label,hidden:e.getAttribute("aria-hidden"),focusable:e.getAttribute("focusable"),pointerEvents:style.pointerEvents});
       if(!muted&&(!modal||modal.contains(e))&&!e.closest('[aria-hidden=true]')){
         const text=[...e.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent.trim()).filter(Boolean).join(" ");
         if(text){
@@ -46,7 +47,10 @@ async function sample(page){
         controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,focusVisible,focused:document.activeElement===e});
         // Control edge against its actual surrounding surface; a filled
         // control may be sufficiently distinct even if its border is subtle.
-        boundaries.push({label,kind:"control",alternatives:[style.borderTopColor,style.backgroundColor],layers:outside});
+        // Inactive nav labels are intentionally link-like within a visibly
+        // grouped nav; no enclosing border is required to identify them.
+        const inactiveNav=e.closest("nav")&&!e.hasAttribute("aria-current")&&!e.matches(":hover");
+        if(!inactiveNav)boundaries.push({label,kind:"control",alternatives:[...(style.borderTopStyle!=="none"&&parseFloat(style.borderTopWidth)>0?[style.borderTopColor]:[]),style.backgroundColor],layers:outside});
         if(focusVisible&&style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0)boundaries.push({label,kind:"focus",alternatives:[style.outlineColor],layers:outside});
         if(e.matches("input[type=file]")){
           const native=getComputedStyle(e,"::file-selector-button");
@@ -62,12 +66,12 @@ async function sample(page){
       }
     }
     const animations=document.getAnimations().map(a=>({state:a.playState,duration:a.effect?.getComputedTiming().endTime??null,animationName:a.animationName??null}));
-    return {theme:theme.getAttribute("data-theme"),media:matchMedia("(prefers-reduced-motion: reduce)").matches,viewport:[innerWidth,innerHeight],documentWidth:document.documentElement.scrollWidth,texts,effects,controls,boundaries,animations};
+    return {theme:theme.getAttribute("data-theme"),media:matchMedia("(prefers-reduced-motion: reduce)").matches,viewport:[innerWidth,innerHeight],documentWidth:document.documentElement.scrollWidth,texts,effects,controls,boundaries,art,animations};
   });
 }
 for(const [viewport,width,height] of viewports)for(const theme of ["light","dark"]){
   test("F08-ARCANE "+viewport+" "+theme+" contrast, glow, motion and interactive states",async({page,browser},info)=>{
-    const evidence={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),viewport,theme,states:[],failures:[],review:[]};
+    const evidence={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),viewport,theme,states:[],motionEvents:[],failures:[],review:[]};
     const errors=[];page.on("pageerror",error=>errors.push(String(error)));
     const soft=(condition,message)=>{if(!condition)evidence.failures.push(message);};
     async function settled(){
@@ -81,6 +85,8 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       soft(data.media===reduced,state+": wrong motion preference");
       soft(data.documentWidth<=width+1,state+": horizontal overflow");
       for(const c of data.controls)soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);
+      soft(data.art.length>0,state+": original decorative artwork missing");
+      for(const a of data.art)soft(a.hidden==="true"&&a.focusable==="false"&&a.pointerEvents==="none",state+": decorative artwork accessible/focusable/intercepts pointer "+a.label);
       for(const t of data.texts){
         const result=textContrast(t);
         if(result.status==="FAIL")evidence.failures.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
@@ -104,13 +110,21 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       evidence.states.push({state,reduced,...data});
       // Normal-mode samples are captured with animations allowed; static reference
       // matrix remains separate and uses reduced motion for reproducibility.
-      const filename=state+"-"+(reduced?"reduced":"normal")+".png",path=info.outputPath(filename);
-      await page.screenshot({path,fullPage:true,scale:"css",animations:reduced?"disabled":"allow"});
-      await info.attach(filename,{path,contentType:"image/png"});
+      // Keep representative diagnostic images; the separate 63-image
+      // deterministic reference matrix remains authoritative.
+      if((!reduced&&["empty","keyboard-focus","confirm","error","settings","primary-hover"].includes(state))||(reduced&&["detail","confirm"].includes(state))){
+        const filename=state+"-"+(reduced?"reduced":"normal")+".png",path=info.outputPath(filename);
+        await page.screenshot({path,fullPage:true,scale:"css",animations:reduced?"disabled":"allow"});
+        await info.attach(filename,{path,contentType:"image/png"});
+      }
     }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"no-preference"});
       await page.goto("./#/library");await ready(page);await expect(input(page)).toBeEnabled();
+      await page.evaluate(()=>{
+        window.__qaArcaneEvents=[];
+        for(const type of ["animationstart","animationend","animationcancel"])document.addEventListener(type,e=>window.__qaArcaneEvents.push({type,name:e.animationName,elapsed:e.elapsedTime,target:e.target.className,time:performance.now()}),true);
+      });
       if(theme==="dark"){
         await nav(page,"Preferences").click();
         await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
@@ -138,12 +152,38 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       await expect(d.getByText("This cannot be undone without a backup.",{exact:true})).toBeInViewport();
       await examine("confirm",false);
       await page.keyboard.press("Escape");await expect(d).toHaveCount(0);await expect(deletion).toBeFocused();
-      await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await examine("error",false);
+      await page.evaluate(()=>{window.__qaArcaneEvents=[];});
+      await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();
+      await expect.poll(()=>page.evaluate(()=>window.__qaArcaneEvents.filter(e=>e.name==="sc-feedback"&&e.type==="animationend").length)).toBeGreaterThanOrEqual(1);
+      const feedback=await page.evaluate(()=>window.__qaArcaneEvents);
+      evidence.motionEvents.push({state:"error-feedback",events:feedback});
+      soft(feedback.some(e=>e.name==="sc-feedback"&&e.type==="animationstart"),"normal feedback did not execute");
+      for(const e of feedback.filter(e=>e.name==="sc-feedback"&&e.type==="animationend"))soft(e.elapsed<=.5,"feedback duration exceeded 500ms");
+      await examine("error",false);
       await nav(page,"Preferences").click();await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();await examine("settings",false);
+      const primary=page.getByRole("button",{name:theme==="dark"?"Slate · Dark":"Paper · Light",exact:true});
+      await page.mouse.move(0,0);
+      await expect.poll(()=>page.evaluate(()=>document.getAnimations().filter(a=>a.playState==="running").length)).toBe(0);
+      await page.evaluate(()=>{window.__qaArcaneEvents=[];});
+      const beforeHover=await primary.boundingBox();
+      await primary.hover();await examine("primary-hover",false);
+      const hoverCapable=await page.evaluate(()=>matchMedia("(hover: hover)").matches);
+      if(hoverCapable){
+        await expect.poll(()=>page.evaluate(()=>window.__qaArcaneEvents.filter(e=>e.name==="sc-sheen"&&e.type==="animationend").length)).toBe(1);
+        const events=await page.evaluate(()=>window.__qaArcaneEvents.filter(e=>e.name==="sc-sheen"));
+        evidence.motionEvents.push({state:"primary-hover",events});
+        soft(events.filter(e=>e.type==="animationstart").length===1,"primary hover shimmer did not run exactly once");
+        soft(events.filter(e=>e.type==="animationend").every(e=>e.elapsed<=.5),"primary shimmer exceeds 500ms");
+      }else evidence.motionEvents.push({state:"primary-hover",outcome:"NOT_APPLICABLE_POINTER_MEDIA"});
+      const afterHover=await primary.boundingBox();
+      soft(!!beforeHover&&!!afterHover&&Math.abs(beforeHover.width-afterHover.width)<1&&Math.abs(beforeHover.height-afterHover.height)<1,"hover changed control dimensions");
       // Switch preference on the SAME running app, not only on a fresh context.
       await page.emulateMedia({reducedMotion:"reduce"});
       await expect.poll(()=>page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
       await examine("settings",true);
+      await page.mouse.move(0,0);await page.evaluate(()=>{window.__qaArcaneEvents=[];});
+      await primary.hover();await examine("primary-hover",true);
+      soft(await page.evaluate(()=>window.__qaArcaneEvents.every(e=>e.name!=="sc-sheen")),"shimmer executed under reduced motion");
       await nav(page,"Library").click();await expect(input(page)).toBeEnabled();
       await row.click();await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
       await examine("detail",true);
