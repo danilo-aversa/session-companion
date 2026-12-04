@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {original,second,backup,hostile,longTitle,invalidManifests,invalidBackups,sizedManifest,LIMIT} from "./fixtures.mjs";
 
 const importControl=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
@@ -116,6 +117,7 @@ test("F05 imported markup remains inert; no external request or dialog",async({p
   const dialogs=[],external=[];const origin=new URL(page.url()).origin;
   page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss();});
   page.on("request",r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==origin)external.push(r.url());});
+  await page.reload();await ready(page);
   await seed(page,hostile);
   await expect(detail(page)).toContainText(hostile.summary);
   await expect(detail(page).locator("script,img,iframe,object,embed")).toHaveCount(0);
@@ -153,7 +155,22 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       });
       expect(metrics.overflow).toBe(false);expect(metrics.small).toEqual([]);
     }
-    const capture=async name=>{await checkLayout();await info.attach(name,{body:await page.screenshot({fullPage:true,animations:"disabled"}),contentType:"image/png"});};
+    const capture=async state=>{
+      await checkLayout();
+      const filename=name+"-"+state+".png";
+      const image=await page.screenshot({fullPage:true,animations:"disabled"});
+      await info.attach(filename,{body:image,contentType:"image/png"});
+      if(process.env.QA_VISUAL_MODE==="compare"){
+        const base=new URL("./visual-baselines/",import.meta.url);
+        const manifest=JSON.parse(await readFile(new URL("review.json",base),"utf8"));
+        const key=info.project.name+"/"+filename;
+        const entry=manifest.references?.[key];
+        if(!entry?.reviewedBy||!entry?.reviewedAt||!entry?.candidateSha||!entry?.sha256)throw Error("Missing reviewed visual reference "+key);
+        const bytes=await readFile(new URL(key,base));
+        expect(createHash("sha256").update(bytes).digest("hex"),"approved reference hash "+key).toBe(entry.sha256);
+        await expect(page).toHaveScreenshot(filename,{fullPage:true,animations:"disabled",maxDiffPixelRatio:0.005});
+      }
+    };
     await capture("light-empty");
     await seed(page,longTitle);await capture("light-detail-long-title");
     const trigger=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
