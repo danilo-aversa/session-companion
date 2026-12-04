@@ -267,3 +267,22 @@ test("F06 first launch offline in fresh context is not falsely usable",async({br
     await expect(importControl(other)).toHaveCount(0);
   }finally{await fresh.close();}
 });
+
+test("F10 gzip sizes of actually requested initial JS/CSS",async({page},info)=>{
+  // beforeEach has opened a clean Library and awaited actual UI/data readiness.
+  const urls=await page.evaluate(()=>[...new Set(performance.getEntriesByType("resource").map(x=>x.name).filter(url=>/\.(?:js|css)$/.test(new URL(url).pathname)))]);
+  const files=[];
+  for(const url of urls){
+    expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+    const response=await page.request.get(url);
+    expect(response.ok()).toBe(true);
+    const bytes=await response.body();
+    const {gzipSync}=await import("node:zlib");
+    files.push({path:new URL(url).pathname,rawBytes:bytes.byteLength,gzipBytes:gzipSync(bytes).byteLength});
+  }
+  expect(files.some(x=>x.path.endsWith(".js"))).toBe(true);
+  const js=files.filter(x=>x.path.endsWith(".js")).reduce((n,x)=>n+x.gzipBytes,0);
+  const css=files.filter(x=>x.path.endsWith(".css")).reduce((n,x)=>n+x.gzipBytes,0);
+  await info.attach("initial-bundle.json",{body:JSON.stringify({files,js,css},null,2),contentType:"application/json"});
+  expect(js).toBeLessThanOrEqual(250*1024);expect(css).toBeLessThanOrEqual(60*1024);
+});
