@@ -31,6 +31,8 @@ export function checkInventory(inventory){
   provenance(inventory);
   if(inventory.version!==1)fail("Unsupported visual inventory");
   exactKeys(inventory.references,matrix);
+  exactKeys(inventory.environments,browsers);
+  for(const name of browsers){const env=inventory.environments[name];if(!env||![env.browserVersion,env.node,env.platform,env.arch].every(value=>typeof value==="string"&&value.trim()))fail("Missing browser environment "+name);}
   for(const key of matrix){
     const ref=inventory.references[key],viewport=key.split("/")[1].split("-")[0],min=viewports[viewport];
     if(!ref||!sha(ref.sha256)||!Number.isSafeInteger(ref.width)||!Number.isSafeInteger(ref.height)||ref.width!==min[0]||ref.height<min[1]||ref.height>20000)fail("Invalid reference metadata "+key);
@@ -50,11 +52,14 @@ export async function collectCaptures(root,source){
   }
   await walk(root);
   if(files.length!==9)fail("Expected nine actual capture manifests; found "+files.length);
-  const references={},paths={};
+  const references={},paths={},environments={};
   for(const file of files){
     const manifest=JSON.parse(await ordinary(file));
-    const {candidate,browser,viewport,records}=manifest;
+    const {candidate,browser,viewport,records,browserVersion,node,platform,arch}=manifest;
     if(candidate!==source.candidateSha||!browsers.includes(browser)||!Object.hasOwn(viewports,viewport)||!Array.isArray(records)||records.length!==7)fail("Invalid capture manifest "+file);
+    const environment={browserVersion,node,platform,arch};
+    if(environments[browser]&&JSON.stringify(environments[browser])!==JSON.stringify(environment))fail("Mixed browser environment "+browser);
+    environments[browser]=environment;
     for(const record of records){
       const {state,file:filename,sha256,width,height,metrics}=record;
       const expected=viewport+"-"+state+".png",key=browser+"/"+expected;
@@ -65,7 +70,7 @@ export async function collectCaptures(root,source){
       paths[key]=path;
     }
   }
-  const inventory=checkInventory({version:1,...source,references});
+  const inventory=checkInventory({version:1,...source,environments,references});
   return {inventory,paths};
 }
 export function validateReview(review){
