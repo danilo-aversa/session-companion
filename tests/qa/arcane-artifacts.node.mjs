@@ -20,3 +20,18 @@ test("Arcane artifact oracle rejects stale, missing, duplicate and failed scenar
   rows[0].failures.push("contrast");rows[1].states.pop();rows[2].motionEvents.pop();rows[3].errors.push("runtime");
   const r=verifyArcaneEvidence(rows,sha);assert.equal(r.automatedPass,false);assert.equal(r.issues.length,4);
 });
+
+test("corrected candidate requires complete actual semantic samples and unfragmented navigation labels",()=>{
+  const rows=fixtures();
+  assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).automatedPass,false);
+  for(const row of rows){
+    const labels=row.theme==="dark"?["theme light→dark","Preferences→Library","Library→Preferences","theme dark→light","theme light→dark"]:["Library→Preferences","theme light→dark","theme dark→light"];
+    row.semanticTransitions=labels.map(label=>({label,frames:5,failures:[],unsafe:[],samples:Array.from({length:5},(_,time)=>({time,controls:[{}],transitions:["box-shadow"]}))}));
+    for(const state of row.states)state.controls=state.state.includes("confirm")?[{navLabelLines:null}]:[{navLabelLines:1},{navLabelLines:1}];
+  }
+  assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).automatedPass,true);
+  rows[0].semanticTransitions[0].samples[0].transitions.push("color");
+  rows[1].states[0].controls[0].navLabelLines=2;
+  rows[2].semanticTransitions.pop();
+  assert.equal(verifyArcaneEvidence(rows,sha,{requireRegressions:true}).issues.length,3);
+});
