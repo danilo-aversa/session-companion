@@ -44,13 +44,12 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
   title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const node = dialog.current;
     const previous = document.activeElement;
     if (!node) return;
     if (!node.open) node.showModal();
-    cancel.current?.focus();
+    node.querySelector("button")?.focus();
     return () => {
       if (node.open) node.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
@@ -60,7 +59,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
     onCancel={event => { event.preventDefault(); if (!pending) onCancel(); }}>
     <h2>{title}</h2><div className="sc-dialog-content">{children}</div>
     <div className="sc-actions sc-dialog-actions">
-      <button ref={cancel} type="button" className="sc-button sc-button--secondary" disabled={pending} onClick={onCancel}>Cancel</button>
+      <Button disabled={pending} onClick={onCancel}>Cancel</Button>
       <Button variant="danger" disabled={pending} onClick={onConfirm}>{pending ? "Working…" : confirmLabel}</Button>
     </div>
   </dialog>;
