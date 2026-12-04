@@ -214,6 +214,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       // byte inventory must always be committed in this candidate's repository.
       review=JSON.parse(await readFile(resolve(base,"review.json"),"utf8"));
       await validateReferences(review,referenceRoot);
+      expect(review.environments[info.project.name]).toEqual({browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch});
     }
     const selected=async(modalOpen=false)=>{
       await expect(page).toHaveURL(/#\/library\/qa-long$/);
