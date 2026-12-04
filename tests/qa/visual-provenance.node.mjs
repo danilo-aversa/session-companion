@@ -21,7 +21,7 @@ async function fixture(t){
       const file=viewport+"-"+state+".png",bytes=header(width,height+1);await writeFile(join(dir,file),bytes);
       records.push({file,state,width,height:height+1,sha256:digest(bytes),metrics:{width,height,documentWidth:width,documentHeight:height+1,scrollX:0,scrollY:0,small:[]}});
     }
-    await writeFile(join(dir,"visual-capture-manifest.json"),JSON.stringify({candidate:source.candidateSha,browser,viewport,records}));
+    await writeFile(join(dir,"visual-capture-manifest.json"),JSON.stringify({candidate:source.candidateSha,browser,browserVersion:"synthetic-1",node:"v24.23.0",platform:"linux",arch:"x64",viewport,records}));
   }
   return {root,captures,output:join(root,"staged")};
 }
@@ -41,6 +41,8 @@ test("F09 reject missing or extra manifests, stale candidate, cropped or corrupt
   const write=async mutator=>{const m=JSON.parse(original);mutator(m);await writeFile(file,JSON.stringify(m));};
   await write(m=>{m.candidate="c".repeat(64);});
   await assert.rejects(collectCaptures(f.captures,source),/Invalid capture manifest/);
+  await write(m=>{m.browserVersion="mixed";});
+  await assert.rejects(collectCaptures(f.captures,source),/Mixed browser environment/);
   await write(m=>{m.records.pop();});
   await assert.rejects(collectCaptures(f.captures,source),/Invalid capture manifest/);
   await write(m=>{m.records[0].height=844;});
