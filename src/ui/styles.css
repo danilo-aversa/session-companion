@@ -98,15 +98,14 @@
   display:flex;align-items:flex-start;gap:12px;padding:12px 16px;
   border:1px solid var(--sc-line);border-inline-start:3px solid currentColor;border-radius:var(--sc-radius);
   overflow-wrap:anywhere;box-shadow:0 3px 12px var(--sc-shadow);
-  animation:sc-feedback var(--sc-enter) ease-out 1;
 }
-.sc-status>.sc-glyph {margin-top:2px}
+.sc-status>.sc-glyph {margin-top:2px;animation:sc-feedback var(--sc-enter) ease-out 1}
 .sc-status-copy {min-width:0;flex:1}
 .sc-status-copy p+p {margin-top:6px}
 .sc-status--info {background:var(--sc-info-bg);color:var(--sc-info-text)}
 .sc-status--success {background:var(--sc-success-bg);color:var(--sc-success-text)}
 .sc-status--error {background:var(--sc-error-bg);color:var(--sc-error-text)}
-@keyframes sc-feedback {from {opacity:.86}to {opacity:1}}
+@keyframes sc-feedback {from {opacity:.8;transform:scale(.92)}to {opacity:1;transform:scale(1)}}
 .sc-empty {
   padding:clamp(20px,4vw,38px);border:1px dashed var(--sc-control-line);border-radius:var(--sc-panel-radius);
   display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:20px;
@@ -117,7 +116,7 @@
 .sc-empty h2 {color:var(--sc-text)}
 .sc-nav,.sc-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sc-nav {padding:4px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:12px}
-.sc-nav .sc-button:not([aria-current="page"]) {border-color:transparent;background:transparent}
+.sc-nav .sc-button:not([aria-current="page"]) {border-color:var(--sc-control-line);background:var(--sc-elevated)}
 .sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:var(--sc-control-line);background:var(--sc-surface-hover)}
 .sc-nav .sc-button[aria-current="page"] {font-weight:700}
 .sc-dialog {
@@ -189,7 +188,7 @@
 .sc-delete-context {display:grid;gap:12px}
 .sc-confirm-target {display:grid;gap:4px;padding:12px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:var(--sc-radius);min-width:0}
 .sc-detail {gap:16px}
-.sc-detail>h2 {font-size:clamp(1.45rem,2.5vw,2rem);line-height:1.2}
+.sc-detail>h2 {font-size:clamp(1.35rem,2.5vw,1.9rem);line-height:1.25}
 .sc-detail>h3 {color:var(--sc-text);font-size:.88rem;text-transform:uppercase;letter-spacing:.10em}
 .sc-meta {font-size:.8rem;color:var(--sc-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .sc-summary {white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch;line-height:1.7}
@@ -210,7 +209,7 @@
 @media (max-width:900px) {
   .sc-workspace {grid-template-columns:minmax(0,1fr)}
   .sc-list {max-height:34vh}
-  .sc-hero-seal {right:5%;width:112px}
+  .sc-hero-seal {right:5%;width:100px}
 }
 @media (min-width:701px) {
   .sc-brand-copy {white-space:nowrap}
