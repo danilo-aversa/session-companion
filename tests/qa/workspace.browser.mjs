@@ -108,10 +108,17 @@ test("F04 transaction fails after clear and first add, original survives reload"
 });
 test("F04 storage open denial shows error without destructive recovery",async({page})=>{
   await seed(page);
-  await page.addInitScript(()=>{IDBFactory.prototype.open=function(){throw new DOMException("QA storage denied","SecurityError");};});
+  await page.addInitScript(()=>{
+    if(sessionStorage.getItem("qa-open-denied"))return;
+    sessionStorage.setItem("qa-open-denied","1");
+    IDBFactory.prototype.open=function(){throw new DOMException("QA storage denied","SecurityError");};
+  });
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("QA storage denied");
   await expect(importControl(page)).toBeDisabled();
+  await page.getByRole("button",{name:"Retry storage connection",exact:true}).click();
+  await expect(detail(page)).toContainText(original.summary);
+  expect((await exported(page)).adventures).toEqual([original]);
 });
 test("F05 imported markup remains inert; no external request or dialog",async({page})=>{
   const dialogs=[],external=[];const origin=new URL(page.url()).origin;
@@ -124,7 +131,8 @@ test("F05 imported markup remains inert; no external request or dialog",async({p
   expect(dialogs).toEqual([]);expect(external).toEqual([]);
   expect((await exported(page)).adventures).toEqual([hostile]);
 });
-test("F06 offline after controlled online load: full local round trip",async({page,context})=>{
+test("F06 offline emulation after controlled online load: full local round trip",async({page,context,browserName})=>{
+  test.skip(browserName==="webkit","Playwright #42775: offline flag breaks even literal SW responses; independent actual origin-stop full local round trip runs on WebKit, and literal harness diagnostic records limitation. Physical offline Safari remains NOT_RUN.");
   await seed(page);
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -321,4 +329,27 @@ test("F03 library count boundary preserves the full portable backup",async({page
   expect((await exported(page)).adventures).toEqual(items);
   await page.reload();await ready(page);
   expect((await exported(page)).adventures).toEqual(items);
+});
+
+test("F08 long Unicode summary preview, full expansion, semantics and portable fidelity",async({page})=>{
+  const summary="A😀é中".repeat(1500);
+  const item={...original,summary};
+  await seed(page,item);
+  const article=detail(page);
+  const preview=article.getByRole("region",{name:"Summary preview",exact:true});
+  const toggle=article.getByRole("button",{name:"Show full summary",exact:true});
+  await expect(toggle).toHaveAttribute("aria-expanded","false");
+  await expect(preview.locator(".sc-summary")).toHaveText(Array.from(summary).slice(0,4096).join(""));
+  expect(await toggle.getAttribute("aria-controls")).toBe(await preview.getAttribute("id"));
+  await expect(preview).toHaveAttribute("tabindex","0");
+  await toggle.focus();await page.keyboard.press("Enter");
+  const full=article.getByRole("region",{name:"Full summary",exact:true});
+  await expect(full.locator(".sc-summary")).toHaveText(summary);
+  const collapse=article.getByRole("button",{name:"Collapse summary",exact:true});
+  await expect(collapse).toHaveAttribute("aria-expanded","true");
+  await expect(collapse).toBeFocused();
+  await collapse.click();await expect(preview.locator(".sc-summary")).toHaveText(Array.from(summary).slice(0,4096).join(""));
+  expect((await exported(page)).adventures).toEqual([item]);
+  await page.reload();await expect(preview).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([item]);
 });

@@ -33,3 +33,47 @@ test("production offline reload after activation",async({page,context,browser,br
     console.log("Offline evidence:",browserName,isolated?"actual origin stopped; uncached negative control PASS":"context.setOffline");
   }finally{if(isolated)await isolated.stop();else await context.setOffline(false);}
 });
+
+test("evicted shell cache is detected and repaired without touching library",async({page})=>{
+  await page.goto("./");await expect(page.getByText("Offline assets ready",{exact:true})).toBeVisible();
+  await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(item));await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+  // Remove only this app shell; preserve IndexedDB. Ask worker without repair first.
+  const before=await page.evaluate(async()=>{
+    for(const key of await caches.keys())if(key.startsWith("session-companion-shell:"))await caches.delete(key);
+    const controller=navigator.serviceWorker.controller;if(!controller)throw Error("Missing controller");
+    return await new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};controller.postMessage({type:"SC_SHELL_STATUS",repair:false},[channel.port2]);});
+  });
+  expect(before).toMatchObject({type:"SC_SHELL_STATUS",ready:false});
+  const after=await page.evaluate(async()=>{
+    const controller=navigator.serviceWorker.controller;if(!controller)throw Error("Missing controller");
+    return await new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};controller.postMessage({type:"SC_SHELL_STATUS",repair:true},[channel.port2]);});
+  });
+  expect(after).toMatchObject({type:"SC_SHELL_STATUS",ready:true});
+  await page.reload();await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+});
+
+
+
+test("confirmed stale delete cannot erase a replacement in another tab",async({page,context})=>{
+  await page.goto("./");await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(item));
+  await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+  await detail(page).getByRole("button",{name:"Delete adventure",exact:true}).click();
+  const other=await context.newPage();
+  try{
+    await other.goto("./#/settings");const replacement={...item,title:"Replacement record",summary:"Replacement must survive"};
+    await other.getByLabel("Restore backup (JSON)").setInputFiles(file({schemaVersion:1,kind:"session-companion-backup",adventures:[replacement]}));
+    await other.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
+    await expect(other.getByRole("dialog")).toHaveCount(0);await other.getByRole("button",{name:"Library",exact:true}).click();
+    await expect(other.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(replacement.title)})).toBeVisible();
+    await page.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await expect(page.getByRole("alert")).toContainText("Adventure changed or was removed");
+    await expect(detail(page)).toContainText(replacement.summary);
+    await other.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(replacement.title)}).click();
+    await detail(other).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await detail(page).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await other.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await expect(other.getByText("Your library is empty.")).toBeVisible();
+    await page.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await expect(page.getByRole("alert")).toContainText("Adventure changed or was removed");
+  }finally{await other.close();}
+});

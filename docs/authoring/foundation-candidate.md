@@ -3,3 +3,6 @@ Not a merge authorization or final acceptance. Exact parents: Development dd3274
 
 ## Second composition
 Previous composite 553c6e18fc4201d6ba7876e2b0e6983511a2678be50461700392ec7402314e5f; updated Dev 84a697795eed4089e6e16c7e5ddf464ae122bbd694a62ebd453e0c628c725a11, UI 2177ffb4cf7749bf14082e789278c97f124702fb1b0d510ad0da4ef3f8111a4a, QA 253ba5a89cfa07c85e3b8a2ae59a2f23bcbc2fc549baa554d6e60df1f12ee4fc. Includes actual origin outage WebKit control (#12 / upstream Playwright #42775), views tests, independent verification steps still fail-closed. No scope or gate reduction.
+
+## Third composition
+Previous 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff; Dev f1cf2559f2f618c09c06364c687741cae1518ca2eb99d5f7edf7545b9aa26df1, UI db162d02bf9465b056b0307d96ccb45fd7d451239c6a3638b55d06047dbfb7cc, QA 1d54cc2e1b9e93036b1008c78fed7fb237c7f49adfaca975cb790f52805cee47. Mount verified offline hook, atomic confirmed deletion (#13), corresponding browser regressions. Exact prior candidate A rebuilt from its immutable commit + committed lock in CI, current B from exact candidate; QA update gate real origin outage, no fake artifacts. Independent QA simulator may still require owner adaptation to verified digest worker; no gate waived. No merge/deploy. 

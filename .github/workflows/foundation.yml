@@ -74,6 +74,34 @@ jobs:
         env:
           QA_VISUAL_MODE: capture
         run: npx playwright test -c tests/qa/production.config.mjs --output test-results/qa-prod
+      - name: Build exact prior candidate for worker update
+        id: prior
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          PRIOR_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+        run: |
+          set -euo pipefail
+          prior="$RUNNER_TEMP/sc-prior-candidate"
+          mkdir "$prior"
+          git init --object-format=sha256 "$prior"
+          git -C "$prior" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$prior" fetch --no-tags --depth=1 origin "$PRIOR_SHA"
+          git -C "$prior" checkout --detach FETCH_HEAD
+          test "$(git -C "$prior" rev-parse HEAD)" = "$PRIOR_SHA"
+          cd "$prior"
+          npm ci
+          npm run build
+          sha256sum dist/sw.js
+      - name: Independent QA actual worker update A to B
+        if: always() && steps.prior.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_UPDATE_A_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+          QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export QA_UPDATE_A="$RUNNER_TEMP/sc-prior-candidate/dist"
+          export QA_UPDATE_B="$GITHUB_WORKSPACE/dist"
+          sha256sum "$QA_UPDATE_A/sw.js" "$QA_UPDATE_B/sw.js"
+          npx playwright test -c tests/qa/update.config.mjs --output test-results/qa-update
       - name: Preserve exact candidate build and QA evidence
         if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
