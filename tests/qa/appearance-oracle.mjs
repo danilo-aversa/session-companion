@@ -25,6 +25,7 @@ export function contrastRatio(a,b){
 export function textContrast(sample){
   const fg=rgba(sample.color);
   if(!fg)return {status:"REVIEW",reason:"unsupported foreground color"};
+  if(sample.layers.some(layer=>layer.group))return {status:"REVIEW",reason:"group opacity/filter/blend affects foreground even through opaque backgrounds"};
   let background=[0,0,0,0];
   // Layers are nearest-first. A fully opaque layer shields all behind it.
   for(const layer of sample.layers){
