@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
 import { BACKUP_BYTES, MANIFEST_BYTES, type AdventureManifest } from "../domain/manifest";
 import { Button, ConfirmDialog, EmptyState, FileInput, Nav, Status, type Theme } from "../ui";
+import { errorText, previewSummary, readJsonFile } from "../ui/presentation";
 import "../ui/styles.css";
 
 export interface WorkspaceProps {
@@ -18,41 +19,17 @@ export interface WorkspaceProps {
 type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; id: string; title: string } | { kind: "restore"; file: File };
 const navItems = [{ id: "library", label: "Library" }, { id: "settings", label: "Preferences" }] as const;
-function errorText(error: unknown): string {
-  const message = error instanceof Error && error.message ? error.message : "Unexpected local storage error";
-  if (error instanceof DOMException) {
-    if (error.name === "QuotaExceededError") return `${message}. Browser storage quota may be exhausted. Export a backup if possible and free storage before retrying.`;
-    if (error.name === "SecurityError") return `${message}. Check browser storage permissions and retry.`;
-    if (error.name === "InvalidStateError") return `${message}. The storage connection may be closed. Reload this page and retry.`;
-  }
-  return message;
-}
-const SUMMARY_PREVIEW_POINTS = 4096;
-function previewSummary(text: string): { text: string; truncated: boolean } {
-  // Avoid allocating an array of up to one million code points just to show a preview.
-  let end = 0;
-  let count = 0;
-  for (const point of text) {
-    if (count === SUMMARY_PREVIEW_POINTS) return { text: text.slice(0, end), truncated: true };
-    end += point.length;
-    count++;
-  }
-  return { text, truncated: false };
-}
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
   const preview = previewSummary(summary);
   return <div className="sc-summary-block">
-    <p className="sc-summary">{summary ? (expanded ? summary : preview.text) : "No summary provided."}</p>
+    <p className="sc-summary" id={contentId}>{summary ? (expanded ? summary : preview.text) : "No summary provided."}</p>
     {preview.truncated && <div className="sc-stack sc-summary-actions">
       {!expanded && <p className="sc-meta">Showing the first 4,096 characters. The complete summary remains in local storage and backups.</p>}
-      <div><Button aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? "Collapse summary" : "Show full summary"}</Button></div>
+      <div><Button aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(value => !value)}>{expanded ? "Collapse summary" : "Show full summary"}</Button></div>
     </div>}
   </div>;
-}
-async function readFile(file: File, max: number): Promise<string> {
-  if (file.size > max) throw new Error(`File exceeds size limit (${max / 1048576} MiB)`);
-  return file.text();
 }
 function downloadBackup(text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -116,7 +93,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   }
   function importFile(file: File) {
     void perform(async target => {
-      const result = await target.importManifest(await readFile(file, MANIFEST_BYTES));
+      const result = await target.importManifest(await readJsonFile(file, MANIFEST_BYTES));
       setNotice({ tone: "success", message: `Imported: ${result.title}` });
       await refresh(target);
       onNavigate({ page: "detail", id: result.id });
@@ -137,7 +114,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         setNotice({ tone: "success", message: `Deleted: ${choice.title}` });
         if (currentRoute.current.page === "detail" && currentRoute.current.id === choice.id) onNavigate({ page: "library" });
       } else {
-        await target.restoreBackup(await readFile(choice.file, BACKUP_BYTES));
+        await target.restoreBackup(await readJsonFile(choice.file, BACKUP_BYTES));
         setNotice({ tone: "success", message: "Local library restored from backup." });
       }
       await refresh(target);
@@ -167,8 +144,11 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <p className="sc-intro">{settings ? "Manage the appearance and portable backups of this browser workspace." : "Import and inspect local adventures. Keep a portable backup of your preparation."}</p>
       </div>{!settings && <Button onClick={exportFile} disabled={disabled}>Export backup</Button>}</div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
-      {notice && <Status tone={notice.tone}>{notice.message}</Status>}
-      {showError && <Status tone="error">{showError}</Status>}
+      {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}
+      {(notice?.tone === "error" || showError) && <Status tone="error">
+        {notice?.tone === "error" && <p>{notice.message}</p>}
+        {showError && <p>{showError}</p>}
+      </Status>}
       {!showError && (!store || items === null) && <Status>Opening local library…</Status>}
       {pending && <Status>Working with local storage…</Status>}
       {storageError && <section className="sc-recovery" aria-label="Storage recovery">
