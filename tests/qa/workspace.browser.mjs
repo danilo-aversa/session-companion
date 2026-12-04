@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import {readFile} from "node:fs/promises";
+import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {original,second,backup,hostile,longTitle,invalidManifests,invalidBackups,sizedManifest,LIMIT} from "./fixtures.mjs";
 
@@ -202,12 +202,27 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
   test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page},info)=>{
     await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
     const records=[];
-    const selected=async()=>{
+    const selected=async(modalOpen=false)=>{
       await expect(page).toHaveURL(/#\/library\/qa-long$/);
-      await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
-      await expect(detail(page).getByText(longTitle.summary,{exact:true})).toBeVisible();
-      await expect(detail(page).getByRole("button",{name:"Delete adventure",exact:true})).toBeEnabled();
-      await expect(list(page).getByRole("button",{name:new RegExp(longTitle.title)})).toHaveAttribute("aria-current","true");
+      // The background of a native modal is intentionally inaccessible. In that
+      // state inspect its rendered DOM; outside the modal assert accessible names.
+      const article=modalOpen?page.locator('article[aria-label="Adventure detail"]'):detail(page);
+      const heading=modalOpen?article.locator("h2"):article.getByRole("heading",{name:longTitle.title,exact:true});
+      const deleteButton=modalOpen?article.locator("button").filter({hasText:"Delete adventure"}):article.getByRole("button",{name:"Delete adventure",exact:true});
+      const row=modalOpen?page.locator(".sc-list-item[aria-current=true]"):list(page).getByRole("button",{name:new RegExp(longTitle.title)});
+      await expect(heading).toBeVisible();await expect(heading).toHaveText(longTitle.title);
+      await expect(article.getByText(longTitle.summary,{exact:true})).toBeVisible();
+      await expect(deleteButton).toBeEnabled();await expect(row).toHaveAttribute("aria-current","true");
+      await expect(row.locator(".sc-list-title")).toHaveText(longTitle.title);
+      await expect(row.locator(".sc-list-title")).toHaveAttribute("title",longTitle.title);
+      await expect(row.getByText(longTitle.id,{exact:true})).toBeVisible();
+      const bounds=await row.evaluate(el=>{
+        const title=el.querySelector(".sc-list-title"),id=el.querySelector(".sc-meta"),list=el.closest(".sc-list");
+        const r=el.getBoundingClientRect(),t=title.getBoundingClientRect(),i=id.getBoundingClientRect(),l=list.getBoundingClientRect();
+        return {titleHeight:t.height,lineHeight:parseFloat(getComputedStyle(title).lineHeight),idInside:i.top>=r.top&&i.bottom<=r.bottom&&i.left>=r.left&&i.right<=r.right,rowInside:r.top>=l.top+5&&r.bottom<=l.bottom-5};
+      });
+      expect(bounds.titleHeight).toBeLessThanOrEqual(2*bounds.lineHeight+1);
+      expect(bounds.idInside).toBe(true);expect(bounds.rowInside).toBe(true);
     };
     async function assertState(state){
       const dark=state.startsWith("dark-"),prefs=state.endsWith("-settings");
@@ -227,11 +242,19 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
         await expect(page.getByRole("heading",{name:"Start your library"})).toBeVisible();
         await expect(detail(page)).toHaveCount(0);
       }else{
-        await selected();
+        await selected(state==="light-confirm");
       }
       if(state==="light-confirm"){
         await expect(dialog(page,"Delete adventure?")).toBeVisible();
-        await expect(dialog(page,"Delete adventure?").getByRole("button",{name:"Cancel"})).toBeFocused();
+        const d=dialog(page,"Delete adventure?");
+        await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
+        await expect(d.locator(".sc-confirm-title")).toHaveText(longTitle.title);
+        await expect(d.locator(".sc-confirm-title")).toHaveAttribute("title",longTitle.title);
+        await expect(d.getByText("ID: "+longTitle.id,{exact:true})).toBeInViewport();
+        await expect(d.getByText("This cannot be undone without a backup.",{exact:true})).toBeInViewport();
+        await expect(d.getByRole("button",{name:"Delete adventure",exact:true})).toBeInViewport();
+        const lines=await d.locator(".sc-confirm-title").evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight)}));
+        expect(lines.height).toBeLessThanOrEqual(lines.lineHeight*3+1);
       }else await expect(page.getByRole("dialog")).toHaveCount(0);
       if(state==="light-error")await expect(page.getByRole("alert")).toContainText(/invalid JSON/i);
       else await expect(page.getByRole("alert")).toHaveCount(0);
@@ -288,7 +311,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
     };
     try{
       await capture("light-empty");
-      await seed(page,longTitle);await capture("light-detail-long-title");
+      await seed(page,longTitle);await expect(page.getByText("Adventure imported.",{exact:true})).toBeVisible();await capture("light-detail-long-title");
       const trigger=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
       await trigger.focus();await page.keyboard.press("Enter");
       const d=dialog(page,"Delete adventure?");
@@ -306,9 +329,13 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       await page.locator("footer").scrollIntoViewIfNeeded();await expect(page.locator("footer")).toBeInViewport();
       await capture("dark-detail-long-title");
       expect(records).toHaveLength(7);
+      // Verify accessible clamping is presentation-only; the exact record survives.
+      expect((await exported(page)).adventures).toEqual([longTitle]);
     }finally{
       const data={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,viewport:name,records};
-      await info.attach("visual-capture-manifest.json",{body:JSON.stringify(data,null,2),contentType:"application/json"});
+      const manifestPath=info.outputPath("visual-capture-manifest.json");
+      await writeFile(manifestPath,JSON.stringify(data,null,2));
+      await info.attach("visual-capture-manifest.json",{path:manifestPath,contentType:"application/json"});
       console.log("QA_VISUAL "+JSON.stringify(data));
     }
   });
