@@ -35,7 +35,7 @@ export function checkInventory(inventory){
   for(const name of browsers){const env=inventory.environments[name];if(!env||![env.browserVersion,env.node,env.platform,env.arch].every(value=>typeof value==="string"&&value.trim()))fail("Missing browser environment "+name);}
   for(const key of matrix){
     const ref=inventory.references[key],viewport=key.split("/")[1].split("-")[0],min=viewports[viewport];
-    if(!ref||!sha(ref.sha256)||!Number.isSafeInteger(ref.width)||!Number.isSafeInteger(ref.height)||ref.width!==min[0]||ref.height<min[1]||ref.height>20000)fail("Invalid reference metadata "+key);
+    if(!ref||!sha(ref.sha256)||!Number.isSafeInteger(ref.width)||!Number.isSafeInteger(ref.height)||ref.width!==min[0]||ref.height<min[1]||ref.height>20000||ref.scrollX!==0||!Number.isFinite(ref.scrollY)||ref.scrollY<0||ref.scrollY>ref.height-min[1]+1)fail("Invalid reference metadata "+key);
   }
   return inventory;
 }
@@ -63,10 +63,10 @@ export async function collectCaptures(root,source){
     for(const record of records){
       const {state,file:filename,sha256,width,height,metrics}=record;
       const expected=viewport+"-"+state+".png",key=browser+"/"+expected;
-      if(!states.includes(state)||filename!==expected||Object.hasOwn(references,key)||!metrics||metrics.width!==viewports[viewport][0]||metrics.height!==viewports[viewport][1]||metrics.scrollX!==0||metrics.scrollY!==0||!Array.isArray(metrics.small)||metrics.small.length||metrics.documentWidth>metrics.width+1||width!==Math.max(metrics.width,metrics.documentWidth)||height!==Math.max(metrics.height,metrics.documentHeight))fail("Invalid settled capture "+key);
+      if(!states.includes(state)||filename!==expected||Object.hasOwn(references,key)||!metrics||metrics.width!==viewports[viewport][0]||metrics.height!==viewports[viewport][1]||metrics.scrollX!==0||!Number.isFinite(metrics.scrollY)||metrics.scrollY<0||metrics.scrollY>Math.max(0,metrics.documentHeight-metrics.height)+1||!Array.isArray(metrics.small)||metrics.small.length||metrics.documentWidth>metrics.width+1||width!==Math.max(metrics.width,metrics.documentWidth)||height!==Math.max(metrics.height,metrics.documentHeight))fail("Invalid settled capture "+key);
       const path=join(dirname(file),basename(filename)),bytes=await ordinary(path),size=pngSize(bytes);
       if(digest(bytes)!==sha256||size.width!==width||size.height!==height)fail("Capture bytes/dimensions mismatch "+key);
-      references[key]={sha256,width,height};
+      references[key]={sha256,width,height,scrollX:metrics.scrollX,scrollY:metrics.scrollY};
       paths[key]=path;
     }
   }
