@@ -12,3 +12,8 @@ describe("Foundation manifest",()=>{
   it("allows empty backup",()=>expect(parseBackup(backup([])).adventures).toEqual([]));
   it("routes direct entry and malformed paths",()=>{expect(readRoute("#/library/test_1")).toEqual({page:"detail",id:"test_1"});expect(readRoute("#/library/../")).toEqual({page:"library"});});
 });
+
+describe("Unicode JSON Schema parity",()=>{
+  it.each([128,129,256])("accepts %i Unicode code points in manifest and backup",n=>{const a={...item,title:"😀".repeat(n)};expect(parseManifest(JSON.stringify(a))).toEqual(a);expect(parseBackup(backup([a])).adventures).toEqual([a]);});
+  it("rejects 257 Unicode code points in either format",()=>{const a={...item,title:"😀".repeat(257)};expect(()=>parseManifest(JSON.stringify(a))).toThrow();expect(()=>parseBackup(backup([a]))).toThrow();});
+});
