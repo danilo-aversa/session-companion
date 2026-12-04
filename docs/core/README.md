@@ -1,0 +1,22 @@
+# Core — accepted direction
+
+All 14 product decisions were approved by the maintainer on 2026-12-04. These documents are authoritative; Issue #1 preserves discussion history, not an alternative specification. Detailed implementation choices must be recorded before affected code changes; do not equate approval with implementation.
+
+| STEP | Document |
+|---|---|
+| 01 | [Product identity](product-identity.md) |
+| 02 | [Adventure format](adventure-format.md) |
+| 03 | [Map engine](map-engine.md) |
+| 04 | [Map library](map-library.md) |
+| 05 | [Adventure state](adventure-state.md) |
+| 06 | [Session management](session-management.md) |
+| 07 | [Adventure Studio](adventure-studio.md) |
+| 08 | [Character engine — JSON-first, no builder](character-engine.md) |
+| 09 | [Adventure Reader](adventure-reader.md) |
+| 10 | [Utilities](utilities.md) |
+| 11 | [UI/UX](ui-ux.md) |
+| 12 | [Architecture](architecture.md) |
+| 13 | [Workflow](workflow.md) |
+| 14 | [Roadmap](roadmap.md) |
+
+Current implementation mandate: [Foundation](foundation.md). [Direction checkpoint](../checkpoint/direction.md). Keep later detailed specifications linked here, without duplicating decisions.

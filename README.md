@@ -1,1 +1,16 @@
-# session-companion
+# Session Companion
+
+Free, open-source browser companion for in-person tabletop RPGs. Prepare portable adventures with AI or by hand, read them on a tablet, project shared maps and give players their own mobile character sheets. Physical dice, manual adjudication and table interaction remain central.
+
+**Status:** product direction accepted; Foundation ready to start. No application or deployed site yet.
+
+- [Accepted product decisions](docs/core/README.md)
+- [Roadmap](docs/core/roadmap.md)
+- [Foundation specification](docs/core/foundation.md)
+- [Current checkpoint](docs/checkpoint/direction.md)
+- [Contributor instructions](AGENTS.md)
+- [Design discussion](https://github.com/danilo-aversa/session-companion/issues/1)
+
+System-neutral adventure core; D&D 2024 first rules adapter. JSON-first characters, **no Character Builder in scope**. GitHub Pages distribution, local-first preparation, cloud synchronization for shared play after qualification. No VTT combat engine, automated rolls or arbitrary adventure scripts.
+
+The existing [LICENSE](LICENSE) is retained (GNU GPL v2 text). Third-party code and content require compatible licensing and provenance; private adventure/character exports must not be published.

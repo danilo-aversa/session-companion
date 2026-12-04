@@ -1,0 +1,9 @@
+# Session Companion — repository instructions
+
+Read [docs/core/README.md](docs/core/README.md), [workflow](docs/core/workflow.md), [roadmap](docs/core/roadmap.md), the relevant specifications and your role's checkpoint before work. The accepted documents supersede older proposals in Issue #1. Read the current mandate and exact branch/base; do not infer scope or overwrite another role's work.
+
+FUNCTIONAL-FIRST. Four persistent roles: 01 Direction, 02 UI/UX, 03 Development, 04 Testing & QA. Scoped PRs; QA qualifies exact candidates independently; Direction integrates and accepts. Update own checkpoint and report PR, exact SHA, actual tests, failures, NOT_RUN items, known limitations and next action. Do not mark unexecuted tests as passed. No unapproved Actions dispatch, cloud resource creation, paid service, public private-content upload or destructive operations. Direction coordinates shared contracts and merge order.
+
+System-neutral core; D&D 2024 adapter first. No builder, digital dice, automated attacks, targeting, token movement or tactical simulation. Imported content is declarative, not executable. No arbitrary HTML/CSS/JS, no privileged keys in clients, no unauthorized hidden content in player/projection payloads. Version native formats and preserve stable IDs and explicit source/session separation.
+
+UI uses shared components and tokens. Pure domain engines remain testable independently. Use pinned reproducible dependencies and lockfile, strict typing, safe import, local persistence and explicit backup, bounded resources, reviewed visual baselines. Do not duplicate source-of-truth data or engines. No invented deployment or test evidence. Private inputs stay private; only synthetic or properly licensed public fixtures.

@@ -1,0 +1,3 @@
+# CHAT 01 — Direction
+
+2026-12-04 — Design 14/14 accepted. Foundation initial mandate prepared; application not implemented, built, deployed or tested. Read [core index](../core/README.md) and [Foundation](../core/foundation.md). Issue #1 is design record. Initial role mandates linked from the issue/roadmap launch record. Direction coordinates scaffold first, then UI integration and independent QA; only integrate actual evidence. No Supabase provisioning in Foundation. Outstanding: real Foundry martial/caster JSON exports needed for C; private Forgia reference not public; physical device checks and deployment pending. Character Builder excluded. Existing GPL v2 LICENSE unchanged.

@@ -1,0 +1,2 @@
+# Authoring kit
+The native declarative format and external AI authoring workflow are accepted; the concrete schemas and examples are not yet implemented. Foundation uses an explicitly limited synthetic import fixture, not an authoritative adventure package. Add versioned schemas, examples, validation diagnostics and authoring guides with each relevant engine. See [Adventure format](../core/adventure-format.md), [Map library](../core/map-library.md), [Adventure Studio](../core/adventure-studio.md). Do not publish private reference content or execute imported code.
