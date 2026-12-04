@@ -57,7 +57,8 @@
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-height:44px;min-width:44px;padding:8px 16px;background:var(--sc-elevated);
   color:var(--sc-text);font-weight:620;cursor:pointer;overflow-wrap:anywhere;text-align:center;
-  transition:background-color var(--sc-fast),color var(--sc-fast),border-color var(--sc-fast),box-shadow var(--sc-fast);
+  /* Semantic colors snap together: interpolation between inverse palettes can destroy contrast. */
+  transition:box-shadow var(--sc-fast);
 }
 .sc-button:hover:not(:disabled) {background-color:var(--sc-surface-hover);border-color:var(--sc-accent);box-shadow:0 2px 12px var(--sc-glow)}
 .sc-button:active:not(:disabled) {box-shadow:inset 0 0 0 2px var(--sc-line)}
@@ -85,12 +86,12 @@
   display:block;width:100%;min-width:0;max-width:100%;min-height:54px;
   color:var(--sc-text);border:1px solid var(--sc-control-line);border-radius:var(--sc-radius);
   background:var(--sc-canvas);padding:4px;font-size:.875rem;
-  transition:border-color var(--sc-fast),box-shadow var(--sc-fast);
+  transition:box-shadow var(--sc-fast);
 }
 .sc-file:hover:not(:disabled) {border-color:var(--sc-accent)}
 .sc-file::file-selector-button {
   min-height:44px;margin-inline-end:8px;padding:4px 12px;color:var(--sc-on-accent);
-  background:linear-gradient(115deg,var(--sc-accent),var(--sc-accent-end));
+  background-color:var(--sc-accent);background-image:linear-gradient(115deg,var(--sc-accent),var(--sc-accent-end));
   border:0;border-radius:6px;font:inherit;cursor:pointer;font-weight:650;
 }
 .sc-file:disabled::file-selector-button {cursor:not-allowed}
@@ -115,7 +116,8 @@
 .sc-empty-copy {display:grid;gap:8px;min-width:0}
 .sc-empty h2 {color:var(--sc-text)}
 .sc-nav,.sc-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.sc-nav {padding:4px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:12px}
+.sc-nav {padding:4px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:12px;flex:0 0 auto;width:max-content;max-width:100%;align-items:stretch}
+.sc-nav .sc-button {white-space:nowrap;overflow-wrap:normal;flex:none}
 .sc-nav .sc-button:not([aria-current="page"]) {border-color:var(--sc-control-line);background:var(--sc-elevated)}
 .sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:var(--sc-control-line);background:var(--sc-surface-hover)}
 .sc-nav .sc-button[aria-current="page"] {font-weight:700}
@@ -128,7 +130,7 @@
 .sc-dialog-heading {display:flex;align-items:center;gap:12px}
 .sc-dialog-mark {display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:10px;background:var(--sc-error-bg);color:var(--sc-error-text)}
 .sc-dialog-content {margin-block:16px;overflow-wrap:anywhere}
-.sc-dialog-actions {justify-content:flex-end}
+.sc-dialog-actions {justify-content:flex-end;align-items:stretch}
 .sc-header {
   background:var(--sc-surface);border-bottom:1px solid var(--sc-line);position:relative;
   box-shadow:0 2px 16px var(--sc-shadow);
@@ -212,11 +214,14 @@
   .sc-hero-seal {right:5%;width:100px}
 }
 @media (min-width:701px) {
+  .sc-header-inner {flex-wrap:wrap}
   .sc-brand-copy {white-space:nowrap}
 }
 @media (max-width:700px) {
   .sc-header-inner {align-items:stretch;flex-direction:column;gap:12px}
-  .sc-nav .sc-button {flex:1}
+  .sc-nav {width:100%}
+  .sc-nav .sc-button {flex:1 1 132px;min-width:0;padding:8px;gap:6px;font-size:.9rem}
+  .sc-nav .sc-glyph {width:18px;height:18px}
   .sc-main {padding:16px;gap:16px}
   .sc-page-heading {padding:18px 16px}
   .sc-page-heading>.sc-button {width:100%}
@@ -224,7 +229,7 @@
   .sc-empty {grid-template-columns:44px minmax(0,1fr);gap:12px;min-height:126px;padding:18px 16px}
   .sc-empty-mark {width:44px;padding:0}
   .sc-dialog {padding:20px}
-  .sc-dialog-actions .sc-button {flex:1;min-width:110px}
+  .sc-dialog-actions .sc-button {flex:1 1 0;min-width:110px;padding-inline:10px;font-size:.94rem}
   .sc-list {max-height:32vh}
 }
 @media (forced-colors:active) {
