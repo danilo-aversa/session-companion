@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Workspace, type WorkspaceProps } from "./Workspace";
+
+const base: WorkspaceProps = {
+  store: null,
+  storageError: null,
+  route: { page: "library" },
+  onNavigate: () => undefined,
+  theme: "light",
+  onThemeChange: () => undefined,
+};
+
+describe("Workspace semantic rendering (SSR; no storage or browser simulation)", () => {
+  it("reports initial loading and disables file import until storage opens", () => {
+    const html = renderToStaticMarkup(<Workspace {...base} />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Opening local library");
+    expect(html).toMatch(/<input[^>]+type="file"[^>]+disabled=""/);
+    expect(html).not.toContain("Your library is empty.");
+  });
+
+  it("shows a real recovery action and does not present failure as an empty library", () => {
+    const html = renderToStaticMarkup(<Workspace {...base} storageError="QA storage denied" />);
+    expect(html).toContain('aria-busy="false"');
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("QA storage denied");
+    expect(html).toContain("Retry storage connection");
+    expect(html).toContain("does not reset or delete your library");
+    expect(html).not.toContain("Your library is empty.");
+  });
+
+  it("renders a nonblocking preference warning within the selected theme", () => {
+    const html = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} theme="dark" preferenceWarning="Theme preference storage is unavailable" offlineReady={false} />);
+    expect(html).toContain('class="sc-theme" data-theme="dark"');
+    expect(html).toContain("Theme preference storage is unavailable");
+    expect(html).toContain("Offline use is not yet confirmed");
+    expect(html).toContain("Restore backup (JSON)");
+    expect(html).toContain("Slate · Dark");
+    expect(html).toContain('aria-pressed="true"');
+  });
+
+  it("shows positive offline status only when supplied by the actual application", () => {
+    const unconfirmed = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} />);
+    expect(unconfirmed).not.toContain("Application assets are ready for offline use.");
+    const ready = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} offlineReady={true} />);
+    expect(ready).toContain("Application assets are ready for offline use.");
+  });
+});
