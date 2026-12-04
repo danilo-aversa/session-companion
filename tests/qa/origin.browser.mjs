@@ -88,3 +88,38 @@ test("F06 actual cached app and local operations with origin unavailable and the
     await page.close();await stop();
   }
 });
+
+// Harness-only diagnostic, not a product test. The literal response has no app code/cache dependency.
+test("F06 harness diagnostic: offline flag versus literal service-worker response",async({page,context,browser,browserName},info)=>{
+  const server=createServer((req,res)=>{
+    res.setHeader("cache-control","no-store");
+    if(req.url==="/sw.js"){
+      res.writeHead(200,{"content-type":"application/javascript"});
+      res.end("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(new URL(e.request.url).pathname==='/qa-target')e.respondWith(new Response('<h1>Literal offline response</h1>',{headers:{'Content-Type':'text/html'}}));});");
+    }else{res.writeHead(200,{"content-type":"text/html"});res.end("<h1>Harness online</h1>");}
+  });
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const evidence={browser:browserName,version:browser.version(),mode:"setOffline",outcome:"NOT_RUN"};
+  try{
+    await page.goto(url);
+    await page.evaluate(async()=>{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;});
+    await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await context.setOffline(true);
+    let response,navError;
+    try{response=await page.goto(url+"/qa-target");}catch(e){navError=String(e);}
+    if(navError){
+      evidence.outcome="HARNESS_LIMITATION";evidence.error=navError;
+      expect(browserName).toBe("webkit");
+      expect(navError).toContain("WebKit encountered an internal error");
+      info.annotations.push({type:"harness-limitation",description:"Playwright #42775; literal response fails with offline flag. Product uses actual origin shutdown; no emulation pass claimed."});
+    }else{
+      evidence.outcome="SUPPORTED";expect(response?.status()).toBe(200);expect(response?.fromServiceWorker()).toBe(true);
+      await expect(page.getByRole("heading",{name:"Literal offline response"})).toBeVisible();
+    }
+    console.log(JSON.stringify(evidence));
+  }finally{
+    await info.attach("offline-harness-diagnostic.json",{body:JSON.stringify(evidence,null,2),contentType:"application/json"});
+    await context.setOffline(false);await page.close();server.closeAllConnections();await new Promise(r=>server.close(r));
+  }
+});
