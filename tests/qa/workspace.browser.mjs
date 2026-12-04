@@ -144,6 +144,27 @@ test("F04 storage open denial shows error without destructive recovery",async({p
   await expect(detail(page)).toContainText(original.summary);
   expect((await exported(page)).adventures).toEqual([original]);
 });
+test("F04 stale delete confirmation cannot erase another tab's replacement",async({page,context})=>{
+  await seed(page);
+  await detail(page).getByRole("button",{name:"Delete adventure",exact:true}).click();
+  const confirmation=dialog(page,"Delete adventure?");
+  await expect(confirmation).toBeVisible();
+  const replacement={...original,title:"Updated in another tab",summary:"Preserve replacement."};
+  const other=await context.newPage();
+  try{
+    await other.goto(page.url());await ready(other);
+    await restore(other,backup([replacement]));
+    expect(await persisted(other)).toEqual([replacement]);
+    await confirmation.getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await expect(confirmation).not.toBeVisible();
+    await expect(page.getByRole("alert")).toContainText(/changed|removed since confirmation/i);
+    await expect(detail(page)).toContainText(replacement.title);
+    expect(await persisted(page)).toEqual([replacement]);
+    await page.reload();await expect(detail(page)).toContainText(replacement.summary);
+    expect((await exported(page)).adventures).toEqual([replacement]);
+    await remove(page);expect(await persisted(other)).toEqual([]);
+  }finally{await other.close();}
+});
 test("F05 imported markup remains inert; no external request or dialog",async({page})=>{
   const dialogs=[],external=[];const origin=new URL(page.url()).origin;
   page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss();});
