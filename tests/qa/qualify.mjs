@@ -68,7 +68,7 @@ try{
           const actual=await inventory(resolve(a));
           if(!shaPattern.test(prior.candidate)||prior.candidate===expected||prior.records?.find(x=>x.id==='build')?.status!=='PASS'||prior.buildArtifacts?.sha256!==actual.sha256)throw Error('Prior build evidence/bytes mismatch or same candidate');
           report.priorBuild={candidate:prior.candidate,artifactSha256:actual.sha256};
-          await run('qa-update',node,[...pw,'tests/qa/update.config.mjs'],{QA_UPDATE_A:resolve(a),QA_UPDATE_B:resolve(root,'dist')},1800000);
+          await run('qa-update',node,[...pw,'tests/qa/update.config.mjs'],{QA_UPDATE_A:resolve(a),QA_UPDATE_B:resolve(root,'dist'),QA_UPDATE_A_SHA:prior.candidate},1800000);
         }catch(e){await mark('qa-update','FAIL',String(e));}
       }else await mark('qa-update','NOT_RUN','Supply real prior dist and its qualification.json via QA_UPDATE_A / QA_UPDATE_A_EVIDENCE');
     }else await skip(['qa-production','qa-visual','qa-update'],'Build failed');
