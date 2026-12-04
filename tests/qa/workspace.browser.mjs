@@ -173,3 +173,80 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
     // Screenshots are candidate evidence only. No toHaveScreenshot/update-snapshots until reviewed baselines exist.
   });
 }
+
+test("F04 list read failure has explicit retry and preserves committed data",async({page})=>{
+  await seed(page);
+  await page.addInitScript(()=>{
+    const getAll=IDBObjectStore.prototype.getAll;
+    let first=true;
+    IDBObjectStore.prototype.getAll=function(...args){
+      if(first&&this.name==="adventures"){first=false;throw new DOMException("QA injected read failure","UnknownError");}
+      return getAll.apply(this,args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("QA injected read failure");
+  await page.getByRole("button",{name:"Retry library load",exact:true}).click();
+  await expect(detail(page)).toContainText(original.summary);
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F04 import write failure leaves old data; retry after failure succeeds",async({page})=>{
+  await seed(page);
+  await page.evaluate(()=>{
+    const add=IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add=function(...args){
+      IDBObjectStore.prototype.add=add;
+      throw new DOMException("QA injected write failure","QuotaExceededError");
+    };
+  });
+  await upload(page,JSON.stringify(second));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original]);
+  await upload(page,JSON.stringify(second));
+  await expect(detail(page)).toContainText(second.summary);
+  expect((await exported(page)).adventures).toEqual([original,second]);
+});
+test("F04 preference denial is nonblocking and does not erase IDB",async({page})=>{
+  await seed(page);
+  await page.addInitScript(()=>{
+    const get=Storage.prototype.getItem,set=Storage.prototype.setItem;
+    Storage.prototype.getItem=function(key){if(key==="session-companion:theme:v1")throw new DOMException("QA preference denial","SecurityError");return get.call(this,key);};
+    Storage.prototype.setItem=function(key,value){if(key==="session-companion:theme:v1")throw new DOMException("QA preference denial","QuotaExceededError");return set.call(this,key,value);};
+  });
+  await page.reload();
+  await expect(page.getByText(/Theme preference storage is unavailable/)).toBeVisible();
+  await expect(detail(page)).toContainText(original.summary);
+  await settings(page);await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+  await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+  await expect(page.getByText(/Theme preference could not be saved/)).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F05 service worker cache contains app assets only, not imported content",async({page})=>{
+  await seed(page);
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const items=await page.evaluate(async()=>{
+    const result=[];
+    for(const key of await caches.keys()){
+      const cache=await caches.open(key);
+      for(const request of await cache.keys())result.push({key,url:request.url,text:await (await cache.match(request)).text()});
+    }
+    return result;
+  });
+  expect(items.length).toBeGreaterThan(0);
+  for(const item of items){
+    const u=new URL(item.url);
+    expect(u.origin).toBe(new URL(page.url()).origin);
+    expect(u.pathname).toMatch(/^\/session-companion\/(?:index\.html|assets\/[^?]+)$/);
+    expect(item.text).not.toContain(original.summary);
+    expect(item.text).not.toContain(original.id);
+  }
+});
+test("F06 first launch offline in fresh context is not falsely usable",async({browser,page})=>{
+  const fresh=await browser.newContext({offline:true});
+  try {
+    const other=await fresh.newPage();
+    try{await other.goto(new URL("./#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
+    await expect(importControl(other)).toHaveCount(0);
+  }finally{await fresh.close();}
+});
