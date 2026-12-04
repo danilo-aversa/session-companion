@@ -131,7 +131,8 @@ test("F05 imported markup remains inert; no external request or dialog",async({p
   expect(dialogs).toEqual([]);expect(external).toEqual([]);
   expect((await exported(page)).adventures).toEqual([hostile]);
 });
-test("F06 offline after controlled online load: full local round trip",async({page,context})=>{
+test("F06 offline emulation after controlled online load: full local round trip",async({page,context,browserName})=>{
+  test.skip(browserName==="webkit","Playwright #42775: offline flag breaks even literal SW responses; independent actual origin-stop full local round trip runs on WebKit, and literal harness diagnostic records limitation. Physical offline Safari remains NOT_RUN.");
   await seed(page);
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
