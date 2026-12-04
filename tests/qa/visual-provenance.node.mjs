@@ -30,6 +30,12 @@ test("F09 visual metadata requires actual complete 63-path capture matrix",async
   const c=await collectCaptures(f.captures,source);
   assert.deepEqual(Object.keys(c.inventory.references).sort(),[...matrix].sort());
   await stageCaptures(c,f.output);
+  const movedFile=join(f.captures,"firefox","phone","visual-capture-manifest.json");
+  const moved=JSON.parse(await readFile(movedFile,"utf8"));
+  moved.records[1].metrics.scrollY=1;
+  await writeFile(movedFile,JSON.stringify(moved));
+  const nonzero=await collectCaptures(f.captures,source);
+  assert.equal(nonzero.inventory.references["firefox/phone-light-detail-long-title.png"].scrollY,1);
   const key=matrix[0];assert.equal(digest(await readFile(join(f.output,key))),c.inventory.references[key].sha256);
   await assert.rejects(stageCaptures(c,f.output),/EEXIST/);
   assert.throws(()=>validateReview(c.inventory),/Explicit human visual review/);
@@ -45,6 +51,8 @@ test("F09 reject missing or extra manifests, stale candidate, cropped or corrupt
   await assert.rejects(collectCaptures(f.captures,source),/Mixed browser environment/);
   await write(m=>{m.records.pop();});
   await assert.rejects(collectCaptures(f.captures,source),/Invalid capture manifest/);
+  await write(m=>{m.records[0].metrics.scrollY=999;});
+  await assert.rejects(collectCaptures(f.captures,source),/Invalid settled capture/);
   await write(m=>{m.records[0].height=844;});
   await assert.rejects(collectCaptures(f.captures,source),/Invalid settled capture/);
   await writeFile(file,original);
