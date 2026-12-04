@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "candidateSha": "1402f26343e7f18bfff684d5244d805a21eae0ca3e52a12e6bf89efb00b7b2b1",
+  "runId": 47430489224,
+  "artifactId": 15893218604,
+  "archiveSha256": "82489c277506bf9b9e6bfb2adec80c3687080ef8f2dbc0bfb68f761014767032",
+  "environments": {
+    "chromium": {
+      "browserVersion": "141.0.7390.37",
+      "node": "v24.23.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "firefox": {
+      "browserVersion": "142.0.1",
+      "node": "v24.23.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "webkit": {
+      "browserVersion": "26.0",
+      "node": "v24.23.0",
+      "platform": "linux",
+      "arch": "x64"
+    }
+  },
+  "references": {
+    "chromium/desktop-light-empty.png": {
+      "sha256": "5074eed07b03af824dfbfbbaa77fc73f95821eefceaf3c5858866af3e1b2a656",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-light-detail-long-title.png": {
+      "sha256": "6bedc3fe6155e3086c62a212c6fe4417583416396b0f98ebe6e6262a763311e6",
+      "width": 1440,
+      "height": 966,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-light-confirm.png": {
+      "sha256": "25265450b0e024682d4aa8912ea645753e91092c11ecce840cd13377a0d57e48",
+      "width": 1440,
+      "height": 966,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-light-error.png": {
+      "sha256": "603e6d1bf5ea3fe0655a8f0f704aef78df9ebcb539e30e70927753494c9fa429",
+      "width": 1440,
+      "height": 966,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-light-settings.png": {
+      "sha256": "abe6c6e2f9a5aced131b1ddf43921f29a22c8a7b6e6170219ea10351794412fc",
+      "width": 1440,
+      "height": 1020,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-dark-settings.png": {
+      "sha256": "63f3a0a9650faeb36f3bbdc0f209fdd9711744bc816e806c84b48fa4348723bd",
+      "width": 1440,
+      "height": 1020,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/desktop-dark-detail-long-title.png": {
+      "sha256": "942a78a5c3113a84efb50d2949fc3479a6170895800e97808e5841fb96c2109f",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/tablet-light-empty.png": {
+      "sha256": "bb08d4df782bc085beb7e0e960d72bfe9f864dedc7f53af695bb9bb89e56e84e",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/tablet-light-detail-long-title.png": {
+      "sha256": "e3af899c3c28577d055aa6b9967d2239d378d06ad8700e4812068688802c0e24",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/tablet-light-confirm.png": {
+      "sha256": "b741e7afd50b051a88051fc3ae74cd11b747e7bcadcdacca0206dc88a2833e31",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 22
+    },
+    "chromium/tablet-light-error.png": {
+      "sha256": "7f5f1e2a2d80f30e4862eba646b4f64ab2ecb30e81b5496fd94de7e0b6a6895a",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 22
+    },
+    "chromium/tablet-light-settings.png": {
+      "sha256": "76ed231ea25bca7c62e61cd48e7022b49b46de7938956e364c3fbb2a68411648",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/tablet-dark-settings.png": {
+      "sha256": "7304fffb8a3ea483c2d5b80a8686ec9d07a0f7ca99d58d5b88ee7993667ecd06",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/tablet-dark-detail-long-title.png": {
+      "sha256": "f395df1bbfc21df40f14e7628d31c70be75e5938d3304da516f2f23c9936eaf7",
+      "width": 820,
+      "height": 1310,
+      "scrollX": 0,
+      "scrollY": 130
+    },
+    "chromium/phone-light-empty.png": {
+      "sha256": "6531e49e50a3632a1b531881733370eb5fc7cea3eb7580f7e8c7490f00cb3bcf",
+      "width": 390,
+      "height": 1008,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/phone-light-detail-long-title.png": {
+      "sha256": "7419cddddc74f74a1119e5f9de86f8e345e756d618fbe77f793877557494d4d8",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 647
+    },
+    "chromium/phone-light-confirm.png": {
+      "sha256": "a6ce1c58b4db3510ab27e2395569095ea5f795326c9e825f77f4becdfe47ef49",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 682
+    },
+    "chromium/phone-light-error.png": {
+      "sha256": "aaca1f6c85ced11a5265c76aa9b4da55ee19845ded9724667f64aa03a8925ee7",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 682
+    },
+    "chromium/phone-light-settings.png": {
+      "sha256": "132d9afee4d4702c380daafcbc80277e77f15696987607dc5aa2c7952eb7fbf9",
+      "width": 390,
+      "height": 1187,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/phone-dark-settings.png": {
+      "sha256": "93fbc0fd361b1258efb50575ce40d3c46ab0df6196520cf842d4b315b4b0a098",
+      "width": 390,
+      "height": 1187,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "chromium/phone-dark-detail-long-title.png": {
+      "sha256": "dbbb2ddec99fa9686579ac200d6b694514f7a542d46c70de3ce4685902bfe53a",
+      "width": 390,
+      "height": 1669,
+      "scrollX": 0,
+      "scrollY": 825
+    },
+    "firefox/desktop-light-empty.png": {
+      "sha256": "3bdee322df1f8b0e99bcf48e7da78d5c0b75c99aaf161690f2f137c34fd1614a",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-light-detail-long-title.png": {
+      "sha256": "73feff9bbc05ef495649b802673d6e82edea2a1b591a950bdfbe75bbbe58dcce",
+      "width": 1440,
+      "height": 967,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-light-confirm.png": {
+      "sha256": "28b50f95ab9e2a1355c1f81e3d741983a77b5fc22c23b07b417fd61ba3eaa7d4",
+      "width": 1440,
+      "height": 967,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-light-error.png": {
+      "sha256": "e88e47043c6cd40b092a9205b144155924dfeaa17b5eb908d9061371b91994d3",
+      "width": 1440,
+      "height": 967,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-light-settings.png": {
+      "sha256": "2ef818157e538e84c44ed00fc00c4b5a7b22c5f467cabd94552951bb4a1604c7",
+      "width": 1440,
+      "height": 1021,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-dark-settings.png": {
+      "sha256": "b05cb3e70af0d2cdd01cd5d17ec338991bbf8a9708f4f5e8d7542738b35f4629",
+      "width": 1440,
+      "height": 1021,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/desktop-dark-detail-long-title.png": {
+      "sha256": "bbc1744a524faef9cd43371a3c7d55c30871d1a0a2b6cace3d858e3f652c82a4",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-light-empty.png": {
+      "sha256": "4f4da6805ff9e3caab3cffd88dcd627f5e67e1aeb2d5759517b703e29c947d09",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-light-detail-long-title.png": {
+      "sha256": "bbcecfb521b114118fc0a674ca2d91344c661414dc8e5152366fa2000e309c53",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-light-confirm.png": {
+      "sha256": "b034a268c7c0202ba1526728132359f157bb2bdd4e442a63c6c0e3fc9f043b5d",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-light-error.png": {
+      "sha256": "b3a56d30bb6585f894d457ce8b923c1c949ae99b858fdf2ba67cda64141e20fe",
+      "width": 820,
+      "height": 1379,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-light-settings.png": {
+      "sha256": "ba1cf461962188c2a07274fcdbaa68dc0aec53a183553599230692fdf81e86a3",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-dark-settings.png": {
+      "sha256": "630e2e146bc162eb4f989db0c7469885925a9eb6024c98a52ccc48b0cad9bf64",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/tablet-dark-detail-long-title.png": {
+      "sha256": "a6376b04b0badd01e588ce72eea1c24414a3664f671a3ada3670dfc405c81a2c",
+      "width": 820,
+      "height": 1310,
+      "scrollX": 0,
+      "scrollY": 130
+    },
+    "firefox/phone-light-empty.png": {
+      "sha256": "2a16bb3abec7a5bb4883aa77ed63650237dc257d829948a48d34e82806c236ca",
+      "width": 390,
+      "height": 1008,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/phone-light-detail-long-title.png": {
+      "sha256": "a351ca5a7a91e2ab5a768eab1503d2c3356cb1ecd2e03e5c2485747e7bece2c7",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 647
+    },
+    "firefox/phone-light-confirm.png": {
+      "sha256": "53d453099941890494990233eb7dd7b8ef878b8e1e7966fe1273896647494a03",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 890
+    },
+    "firefox/phone-light-error.png": {
+      "sha256": "162dbdfc45fa11009015824b1b1c3d00678cf7fa3f658be54b4a8c37882dd491",
+      "width": 390,
+      "height": 1734,
+      "scrollX": 0,
+      "scrollY": 890
+    },
+    "firefox/phone-light-settings.png": {
+      "sha256": "1a3fef00ab5999a2357636ab024d3066f49bff3a1826567d96e6be5223eb7466",
+      "width": 390,
+      "height": 1187,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/phone-dark-settings.png": {
+      "sha256": "644b8833ed313f2667d9372e57015a2a1b4537f54cb5c0d6000c98df53bed0b9",
+      "width": 390,
+      "height": 1187,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "firefox/phone-dark-detail-long-title.png": {
+      "sha256": "9f1af0b2e9d22e6e036a48ace111696ad751d090f2084ae53e33c1479211b15d",
+      "width": 390,
+      "height": 1669,
+      "scrollX": 0,
+      "scrollY": 825
+    },
+    "webkit/desktop-light-empty.png": {
+      "sha256": "004dcc88a2cddda9c33e32d4403c3f727b95301e8be56d83cf5e3831fdd6595b",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-light-detail-long-title.png": {
+      "sha256": "386b0eb780bfd2c5b653b35dd00e7d45a9696f475f6670984a563f4e99126168",
+      "width": 1440,
+      "height": 953,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-light-confirm.png": {
+      "sha256": "a0e21f5bf3ccf0a30b153cc49b56772abb0ed509cd83db11dee64749300a8f68",
+      "width": 1440,
+      "height": 953,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-light-error.png": {
+      "sha256": "9b1afc30fa52041c9a620a8b5e4da980d05ced32b008146e2a304126ce5a268b",
+      "width": 1440,
+      "height": 953,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-light-settings.png": {
+      "sha256": "60a8c342f89db1e39f55df40323c4ba453cdf5071ebc16e4a9815530d38a3305",
+      "width": 1440,
+      "height": 1009,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-dark-settings.png": {
+      "sha256": "6d0e72186a80b5a3cd02b5ea7c5461a72ce89df0aa659e1da7aa6fccf96c5fb9",
+      "width": 1440,
+      "height": 1009,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/desktop-dark-detail-long-title.png": {
+      "sha256": "51762f26eec928552e458bb4c9a217a3d091b6e90730ab89cb23d654e9f1cb45",
+      "width": 1440,
+      "height": 900,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/tablet-light-empty.png": {
+      "sha256": "55e849bc6afeca49319fd91991de41927d9857f70c5b83ee00cd614bf3c0b171",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/tablet-light-detail-long-title.png": {
+      "sha256": "d6dd615df7222a84631d5913e44383d3dd065449b7e549aeb3b55f10f6bb083b",
+      "width": 820,
+      "height": 1359,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/tablet-light-confirm.png": {
+      "sha256": "c3f871e625747761bc0d1050b43825bc6a12c9ec54ce67eae0d0740b7d570d1f",
+      "width": 820,
+      "height": 1359,
+      "scrollX": 0,
+      "scrollY": 4
+    },
+    "webkit/tablet-light-error.png": {
+      "sha256": "fad0753f33ba16c48c25803c5402de0fc19e9f35a51b061de2d2d721fccf40d0",
+      "width": 820,
+      "height": 1359,
+      "scrollX": 0,
+      "scrollY": 4
+    },
+    "webkit/tablet-light-settings.png": {
+      "sha256": "ea3933b9e6df8366481f91f97d3ca3642b180210fec2d0077a3a5e44666bd810",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/tablet-dark-settings.png": {
+      "sha256": "79db5899d621b8b9296bc57ab724da6048c36d4350739b77b19343042dd000bc",
+      "width": 820,
+      "height": 1180,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/tablet-dark-detail-long-title.png": {
+      "sha256": "7170a0e18129fde9f7c0d26291fc12b7a8c52cd1b1492bc08429e66424582258",
+      "width": 820,
+      "height": 1291,
+      "scrollX": 0,
+      "scrollY": 111
+    },
+    "webkit/phone-light-empty.png": {
+      "sha256": "6aad346cbd8c82fab4f5b7a1ff7d42b326ace2232b4cba1b42669954746b7d14",
+      "width": 390,
+      "height": 994,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/phone-light-detail-long-title.png": {
+      "sha256": "209871d9022793de34e3d6e37c7adaf1250bac9e21dc3f1e35b6742f6b95995e",
+      "width": 390,
+      "height": 1701,
+      "scrollX": 0,
+      "scrollY": 422
+    },
+    "webkit/phone-light-confirm.png": {
+      "sha256": "a8b363a8a06c3938e814c599ffb578379806379b8793a8a957d54b0ed526b287",
+      "width": 390,
+      "height": 1701,
+      "scrollX": 0,
+      "scrollY": 857
+    },
+    "webkit/phone-light-error.png": {
+      "sha256": "98dc7610249d0af5da8d18b0c433964e481853aa0c16125d786107e4a832a2f4",
+      "width": 390,
+      "height": 1701,
+      "scrollX": 0,
+      "scrollY": 857
+    },
+    "webkit/phone-light-settings.png": {
+      "sha256": "e6e7b487b2525883d4ef76cc473d3bbe9b9a67aca638a37cb604214f05f2ca00",
+      "width": 390,
+      "height": 1168,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/phone-dark-settings.png": {
+      "sha256": "77c7ae07cf644ff2f2d8a420eed2b52b61966069a9f629633d3dfcc4bef0f0fc",
+      "width": 390,
+      "height": 1168,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "webkit/phone-dark-detail-long-title.png": {
+      "sha256": "85c337c1a5beb8beb16f8c95cbb3066c27c000be536c7352e82ca32114a736b8",
+      "width": 390,
+      "height": 1637,
+      "scrollX": 0,
+      "scrollY": 793
+    }
+  }
+}
