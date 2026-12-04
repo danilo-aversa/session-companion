@@ -8,12 +8,13 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "lint": "eslint .",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "react": "19.3.0",
@@ -25,6 +26,9 @@
     "@playwright/test": "1.56.1",
     "typescript": "5.9.3",
     "vite": "8.0.0",
-    "vitest": "4.1.0"
+    "vitest": "4.1.0",
+    "@types/node": "24.10.1",
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.48.1"
   }
 }
