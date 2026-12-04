@@ -4,6 +4,7 @@ import {readFile,readdir} from "node:fs/promises";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {browsers,viewports} from "./visual-provenance.mjs";
+import {textContrast} from "./appearance-oracle.mjs";
 const themes=["light","dark"];
 export const requiredArcane=browsers.flatMap(b=>Object.keys(viewports).flatMap(v=>themes.map(t=>b+"/"+v+"/"+t)));
 const normal=["empty","detail","keyboard-focus","delete-hover","confirm","error","settings","primary-hover"];
@@ -37,6 +38,15 @@ export function verifyArcaneEvidence(records,candidate,{requireRegressions=false
       if(!Array.isArray(transitions)||JSON.stringify(transitions.map(t=>t.label))!==JSON.stringify(expected))issues.push({key,reason:"semantic transition sequence incomplete"});
       else for(const t of transitions){
         if(!Array.isArray(t.samples)||t.samples.length!==t.frames||t.frames<5||!Array.isArray(t.failures)||t.failures.length||!Array.isArray(t.unsafe)||t.unsafe.length||t.samples.some(f=>!Number.isFinite(f.time)||!Array.isArray(f.controls)||!f.controls.length||!Array.isArray(f.transitions)||f.transitions.some(p=>["color","background-color","all"].includes(p))))issues.push({key,transition:t.label,reason:"unsafe or incomplete transition evidence"});
+        else{
+          if(t.samples.at(-1).time-t.samples[0].time<200)issues.push({key,transition:t.label,reason:"insufficient sampled transition interval"});
+          for(const frame of t.samples){
+            for(const control of frame.controls){
+              const result=textContrast(control);
+              if(result.status==="FAIL")issues.push({key,transition:t.label,time:frame.time,control:control.text,ratio:result.ratio,reason:"independently recomputed transient contrast failure"});
+            }
+          }
+        }
       }
       for(const state of entries){
         if(!Array.isArray(state.controls))continue;
