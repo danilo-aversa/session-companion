@@ -1,0 +1,143 @@
+import {test,expect} from "@playwright/test";
+import {writeFile} from "node:fs/promises";
+import {original,longTitle} from "./fixtures.mjs";
+import {textContrast,motionBudget} from "./appearance-oracle.mjs";
+
+const viewports=[["desktop",1440,900],["tablet",820,1180],["phone",390,844]];
+const nav=(p,name)=>p.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name,exact:true});
+const input=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
+const detail=p=>p.getByRole("article",{name:"Adventure detail"});
+const upload=(p,value)=>input(p).setInputFiles({name:"qa-appearance.json",mimeType:"application/json",buffer:Buffer.from(value)});
+const ready=p=>expect(p.locator("main")).toHaveAttribute("aria-busy","false");
+async function sample(page){
+  return page.evaluate(()=>{
+    const theme=document.querySelector(".sc-theme");
+    if(!theme)throw Error("Application theme root missing");
+    const modal=document.querySelector("dialog[open]");
+    const visible=e=>{
+      const s=getComputedStyle(e),r=e.getBoundingClientRect();
+      return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility==="visible"&&Number(s.opacity)>0;
+    };
+    const texts=[],effects=[],controls=[];
+    const elements=[theme,...theme.querySelectorAll("*")].filter(visible);
+    const groupEffect=s=>Number(s.opacity)<.999999||s.filter!=="none"||s.mixBlendMode!=="normal"||(s.backdropFilter&&s.backdropFilter!=="none");
+    const describe=e=>e.tagName.toLowerCase()+"."+String(e.className?.baseVal??e.className??"").split(/\s+/).filter(Boolean).join(".");
+    for(const e of elements){
+      const style=getComputedStyle(e),label=describe(e);
+      const muted=!!e.closest(":disabled,[aria-disabled=true]");
+      if(!muted&&(!modal||modal.contains(e))&&!e.closest('[aria-hidden=true]')){
+        const text=[...e.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent.trim()).filter(Boolean).join(" ");
+        if(text){
+          const layers=[];
+          for(let p=e;p;p=p.parentElement){
+            const s=getComputedStyle(p);
+            layers.push({background:s.backgroundColor,complex:s.backgroundImage!=="none",group:!!groupEffect(s)});
+          }
+          texts.push({label,text:text.slice(0,100),color:style.color,fontSize:parseFloat(style.fontSize),fontWeight:Number(style.fontWeight),layers,textShadow:style.textShadow});
+        }
+      }
+      if(e.matches("button:not(:disabled),input[type=file]:not(:disabled)")&&(!modal||modal.contains(e))){
+        const r=e.getBoundingClientRect();controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,focused:document.activeElement===e});
+      }
+      for(const pseudo of [null,"::before","::after"]){
+        const s=getComputedStyle(e,pseudo);
+        if(pseudo&&(s.content==="none"||s.content==="normal"))continue;
+        if(!pseudo||s.animationName!=="none"||s.transitionDuration!=="0s"||s.boxShadow!=="none"||s.filter!=="none"||s.textShadow!=="none"||s.backgroundImage!=="none"){
+          effects.push({label,pseudo,transitionProperty:s.transitionProperty,transitionDuration:s.transitionDuration,transitionDelay:s.transitionDelay,animationName:s.animationName,animationDuration:s.animationDuration,animationDelay:s.animationDelay,animationIterationCount:s.animationIterationCount,scrollBehavior:s.scrollBehavior,boxShadow:s.boxShadow,textShadow:s.textShadow,filter:s.filter,backgroundImage:s.backgroundImage,pointerEvents:s.pointerEvents});
+        }
+      }
+    }
+    const animations=document.getAnimations().map(a=>({state:a.playState,duration:a.effect?.getComputedTiming().endTime??null,animationName:a.animationName??null}));
+    return {theme:theme.getAttribute("data-theme"),media:matchMedia("(prefers-reduced-motion: reduce)").matches,viewport:[innerWidth,innerHeight],documentWidth:document.documentElement.scrollWidth,texts,effects,controls,animations};
+  });
+}
+for(const [viewport,width,height] of viewports)for(const theme of ["light","dark"]){
+  test("F08-ARCANE "+viewport+" "+theme+" contrast, glow, motion and interactive states",async({page,browser},info)=>{
+    const evidence={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),viewport,theme,states:[],failures:[],review:[]};
+    const errors=[];page.on("pageerror",error=>errors.push(String(error)));
+    const soft=(condition,message)=>{if(!condition)evidence.failures.push(message);};
+    async function settled(){
+      await ready(page);
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+    }
+    async function examine(state,reduced){
+      await settled();
+      const data=await sample(page);
+      soft(data.theme===theme,state+": wrong theme");
+      soft(data.media===reduced,state+": wrong motion preference");
+      soft(data.documentWidth<=width+1,state+": horizontal overflow");
+      for(const c of data.controls)soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);
+      for(const t of data.texts){
+        const result=textContrast(t);
+        if(result.status==="FAIL")evidence.failures.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
+        if(result.status==="REVIEW")evidence.review.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
+      }
+      for(const e of data.effects){
+        const budget=motionBudget(e);
+        if(reduced)soft(!budget.unknown&&!budget.infinite&&budget.transition<=.001&&budget.animation<=.001&&e.scrollBehavior!=="smooth",state+": reduced-motion violation "+e.label+(e.pseudo??"")+" "+JSON.stringify(budget));
+        else{
+          soft(!budget.infinite,state+": continuous animation "+e.label+(e.pseudo??""));
+          if(budget.unknown||budget.transition>.5||budget.animation>.5)evidence.review.push({state,label:e.label,pseudo:e.pseudo,reason:"motion exceeds proposed 500ms review threshold or unknown timing",budget});
+        }
+      }
+      if(reduced)soft(!data.animations.some(a=>a.state==="running"&&(a.duration===null||a.duration>1)),state+": active nontrivial animation under reduced motion");
+      evidence.states.push({state,reduced,...data});
+      // Normal-mode samples are captured with animations allowed; static reference
+      // matrix remains separate and uses reduced motion for reproducibility.
+      const filename=state+"-"+(reduced?"reduced":"normal")+".png",path=info.outputPath(filename);
+      await page.screenshot({path,fullPage:true,scale:"css",animations:reduced?"disabled":"allow"});
+      await info.attach(filename,{path,contentType:"image/png"});
+    }
+    try{
+      await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.goto("./#/library");await ready(page);await expect(input(page)).toBeEnabled();
+      if(theme==="dark"){
+        await nav(page,"Preferences").click();
+        await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+        await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+        await nav(page,"Library").click();await expect(input(page)).toBeEnabled();
+      }
+      await expect(page.locator("footer")).toContainText("Offline assets ready");
+      await examine("empty",false);
+      await upload(page,JSON.stringify({...original,...longTitle}));await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
+      const row=page.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(longTitle.title)});
+      const deletion=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
+      await expect(row).toHaveAttribute("aria-current","true");await examine("detail",false);
+      // Verify focus is visible and motion/decoration do not steal real clicks.
+      await row.focus();await expect(row).toBeFocused();
+      await page.keyboard.press("Tab");
+      const focused=await page.evaluate(()=>{const e=document.activeElement,s=getComputedStyle(e);return {tag:e.tagName,outlineStyle:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),shadow:s.boxShadow};});
+      soft(focused.tag==="BUTTON"||focused.tag==="INPUT", "keyboard focus did not reach an interactive control");
+      soft((focused.outlineStyle!=="none"&&focused.outlineWidth>=2)||focused.shadow!=="none","keyboard focus indicator missing");
+      await deletion.hover();await examine("delete-hover",false);
+      await deletion.click();
+      const d=page.getByRole("dialog",{name:"Delete adventure?"});
+      await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
+      await expect(d.getByText("ID: "+longTitle.id,{exact:true})).toBeInViewport();
+      await expect(d.getByText("This cannot be undone without a backup.",{exact:true})).toBeInViewport();
+      await examine("confirm",false);
+      await page.keyboard.press("Escape");await expect(d).toHaveCount(0);await expect(deletion).toBeFocused();
+      await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await examine("error",false);
+      await nav(page,"Preferences").click();await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();await examine("settings",false);
+      // Switch preference on the SAME running app, not only on a fresh context.
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await expect.poll(()=>page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+      await examine("settings",true);
+      await nav(page,"Library").click();await expect(input(page)).toBeEnabled();
+      await row.click();await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
+      await examine("detail",true);
+      await deletion.click();await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();await examine("confirm",true);
+      await page.keyboard.press("Escape");await expect(d).toHaveCount(0);await expect(deletion).toBeFocused();
+      await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await examine("error",true);
+      await page.reload();await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
+      await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",theme);
+      soft(errors.length===0,"Unhandled runtime exceptions: "+errors.join("; "));
+      expect(evidence.failures,"Measured appearance violations; unresolved gradient/backdrop cases are separately listed for review").toEqual([]);
+    }finally{
+      evidence.errors=errors;
+      const path=info.outputPath("arcane-appearance-evidence.json");
+      await writeFile(path,JSON.stringify(evidence,null,2));await info.attach("arcane-appearance-evidence.json",{path,contentType:"application/json"});
+      console.log("QA_ARCANE "+JSON.stringify({candidate:evidence.candidate,browser:evidence.browser,viewport,theme,states:evidence.states.length,failures:evidence.failures,reviewCount:evidence.review.length}));
+    }
+  });
+}

@@ -1,0 +1,3 @@
+import {defineConfig} from "@playwright/test";
+import {resolve} from "node:path";
+export default defineConfig({testDir:".",testMatch:"update.browser.mjs",timeout:120000,workers:1,retries:0,outputDir:process.env.QA_EVIDENCE_DIR?resolve(process.env.QA_EVIDENCE_DIR,"results"):"test-results/qa-update",reporter:[["list"],["html",{open:"never",outputFolder:process.env.QA_EVIDENCE_DIR?resolve(process.env.QA_EVIDENCE_DIR,"html"):"playwright-report/qa-update"}]],use:{trace:"retain-on-failure",screenshot:"only-on-failure"},projects:["chromium","firefox","webkit"].map(browserName=>({name:browserName,use:{browserName}}))});
