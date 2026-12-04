@@ -286,3 +286,39 @@ test("F10 gzip sizes of actually requested initial JS/CSS",async({page},info)=>{
   await info.attach("initial-bundle.json",{body:JSON.stringify({files,js,css},null,2),contentType:"application/json"});
   expect(js).toBeLessThanOrEqual(250*1024);expect(css).toBeLessThanOrEqual(60*1024);
 });
+
+test("FND-QA-03 malformed UTF-8 manifest and restore reject without replacing valid data",async({page})=>{
+  await seed(page);
+  const bytes=Buffer.concat([Buffer.from('{"schemaVersion":1,"id":"qa-invalid-utf8","title":"'),Buffer.from([0xc3,0x28]),Buffer.from('","summary":"Synthetic"}')]);
+  const raw={name:"qa-malformed.json",mimeType:"application/json",buffer:bytes};
+  await importControl(page).setInputFiles(raw);
+  await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
+  expect((await exported(page)).adventures).toEqual([original]);
+  await settings(page);
+  const wrapped=Buffer.concat([Buffer.from('{"schemaVersion":1,"kind":"session-companion-backup","adventures":['),bytes,Buffer.from(']}')]);
+  await restoreControl(page).setInputFiles({...raw,buffer:wrapped});
+  const d=dialog(page,"Replace local library?");
+  await expect(d).toBeVisible();
+  await d.getByRole("button",{name:"Restore backup",exact:true}).click();
+  await expect(d).not.toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
+  expect((await exported(page)).adventures).toEqual([original]);
+  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  expect((await exported(page)).adventures).toEqual([original]);
+  await library(page);
+  const valid={...second,title:"É 中 😀 \ufffd"};
+  const bom=Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),Buffer.from(JSON.stringify(valid))]);
+  await importControl(page).setInputFiles({...raw,buffer:bom});
+  await expect(detail(page).getByRole("heading",{name:valid.title,exact:true})).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original,valid]);
+});
+test("F03 library count boundary preserves the full portable backup",async({page})=>{
+  const items=Array.from({length:1000},(_,i)=>({...original,id:"qa-"+String(i).padStart(4,"0"),title:"Record "+i}));
+  await restore(page,backup(items));await library(page);
+  expect((await exported(page)).adventures).toEqual(items);
+  await upload(page,JSON.stringify(second));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect((await exported(page)).adventures).toEqual(items);
+  await page.reload();await ready(page);
+  expect((await exported(page)).adventures).toEqual(items);
+});
