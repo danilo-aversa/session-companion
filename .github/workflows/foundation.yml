@@ -9,6 +9,7 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     env:
+      QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact commit using repository object format
@@ -102,6 +103,12 @@ jobs:
           export QA_UPDATE_B="$GITHUB_WORKSPACE/dist"
           sha256sum "$QA_UPDATE_A/sw.js" "$QA_UPDATE_B/sw.js"
           npx playwright test -c tests/qa/update.config.mjs --output test-results/qa-update
+      - name: Verify source unchanged after qualification
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git diff --exit-code
+          git diff --cached --exit-code
       - name: Preserve exact candidate build and QA evidence
         if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
@@ -113,6 +120,7 @@ jobs:
             qa-report
             tests/qa/qa-report
             playwright-report
+            qa-evidence
       - name: Audit dependencies (independent of browser outcome)
         if: always() && steps.install.outcome == 'success'
         run: npm audit --audit-level=high

@@ -18,6 +18,8 @@ export interface WorkspaceProps {
 }
 type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
+// Keep deliberate backup requests below browser burst-download protection.
+const EXPORT_COOLDOWN_MS = 1100;
 const navItems = [{ id: "library", label: "Library" }, { id: "settings", label: "Preferences" }] as const;
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -54,6 +56,11 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const [listError, setListError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [reading, setReading] = useState(false);
+  const [exportCoolingDown, setExportCoolingDown] = useState(false);
+  const exportCooldown = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (exportCooldown.current !== null) window.clearTimeout(exportCooldown.current);
+  }, []);
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
   const active = useRef(false);
   const currentStore = useRef(store);
@@ -108,9 +115,15 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     });
   }
   function exportFile() {
+    if (exportCooldown.current !== null) return;
     void perform(async target => {
       downloadBackup(await target.exportBackup());
-      setNotice({ tone: "success", message: "Backup download requested. Keep the downloaded file in a safe location." });
+      setExportCoolingDown(true);
+      exportCooldown.current = window.setTimeout(() => {
+        exportCooldown.current = null;
+        setExportCoolingDown(false);
+      }, EXPORT_COOLDOWN_MS);
+      setNotice({ tone: "info", message: "Backup download requested. Check your browser’s downloads and keep the file in a safe location." });
     });
   }
   function confirm() {
@@ -162,7 +175,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <p className="sc-eyebrow">{settings ? "Workspace / Settings" : "Workspace / Adventures"}</p>
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
         <p className="sc-intro">{settings ? "Manage the appearance and portable backups of this browser workspace." : "Import and inspect local adventures. Keep a portable backup of your preparation."}</p>
-      </div>{!settings && <Button onClick={exportFile} disabled={disabled}>Export backup</Button>}</div>
+      </div>{!settings && <Button onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button>}</div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}
       {(notice?.tone === "error" || showError) && <Status tone="error">
@@ -190,7 +203,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <section className="sc-panel" aria-label="Backup and restore">
           <h2>Backup and restore</h2>
           <p>Export a portable JSON backup of all local adventures. Restoring replaces the entire library, not just matching adventures.</p>
-          <div><Button variant="primary" onClick={exportFile} disabled={disabled}>Export backup</Button></div>
+          <div><Button variant="primary" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button></div>
           <FileInput label="Restore backup (JSON)" description="Maximum backup size: 16 MiB. Export your current library before restoring." disabled={disabled} onFile={file => setConfirmation({ kind: "restore", file })} />
         </section>
         <Status>Browser storage may be cleared or evicted. Keep backups outside the browser. No cloud synchronization is available in Foundation.</Status>
