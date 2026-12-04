@@ -28,7 +28,8 @@ async function run(id,command,args,extra={}){
 const expectedNode=(await readFile(resolve(root,".nvmrc"),"utf8")).trim().replace(/^v/,"");
 mark("toolchain",process.versions.node===expectedNode?"PASS":"FAIL","Node "+process.versions.node+" expected "+expectedNode);
 const node=process.execPath;
-await run("qa-domain",node,["--test","tests/qa/manifest.node.mjs","tests/qa/schema.node.mjs"]);
+const stripFlags=Number(process.versions.node.split(".")[0])===22?["--experimental-strip-types"]:[];
+await run("qa-domain",node,[...stripFlags,"--test","tests/qa/manifest.node.mjs","tests/qa/schema.node.mjs"]);
 await run("qa-offline-policy",node,["--test","tests/qa/offline.node.mjs"]);
 let lock=true;try{await access(resolve(root,"package-lock.json"));}catch{lock=false;}
 mark("lockfile",lock?"PASS":"FAIL",lock?"package-lock.json present":"No reproducible npm install without actual lockfile");
