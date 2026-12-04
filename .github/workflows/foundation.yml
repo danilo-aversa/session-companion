@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -42,15 +42,19 @@ jobs:
         run: |
           git ls-files --error-unmatch package-lock.json
           git diff --exit-code -- package-lock.json
-      - run: npm ci
+      - name: Install exact dependencies
+        id: install
+        run: npm ci
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: node scripts/measure.mjs
-      - run: npm audit --audit-level=high
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - name: Audit dependencies (independent of browser outcome)
+        if: always() && steps.install.outcome == 'success'
+        run: npm audit --audit-level=high
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

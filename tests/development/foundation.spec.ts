@@ -16,8 +16,7 @@ test("local import, reload, backup, delete and atomic restore",async({page})=>{
   await page.getByRole("link",{name:"Settings"}).click();page.once("dialog",d=>d.accept());await page.getByLabel("Restore backup").setInputFiles(path);
   await expect(page.getByRole("link",{name:item.title})).toBeVisible();expect(errors).toEqual([]);
 });
-test("offline reload after activation",async({page,context,browserName})=>{
-  test.skip(browserName==="firefox","Playwright Firefox offline simulation requires independent verification");
+test("offline reload after activation",async({page,context})=>{
   await page.goto("./");await expect(page.getByText("Offline assets ready.",{exact:false})).toBeVisible();
   await page.getByLabel("Import adventure").setInputFiles(file(item));await expect(page.getByRole("heading",{name:item.title})).toBeVisible();
   await context.setOffline(true);try{await page.reload();await expect(page.getByRole("heading",{name:item.title})).toBeVisible();}finally{await context.setOffline(false);}
