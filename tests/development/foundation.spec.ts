@@ -99,3 +99,47 @@ test("12 consecutive real backup downloads preserve exact bytes",async({page})=>
   await expect(button).toBeEnabled();
   await page.reload();await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
 });
+
+test("responsive dark detail remains scrollable and captures the entire settled document",async({page},info)=>{
+  const long={...item,id:"visual-long",title:"W".repeat(256),summary:"Synthetic responsive diagnostic"};
+  await page.setViewportSize({width:390,height:844});await page.goto("./");
+  await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(long));
+  await expect(detail(page).getByRole("heading",{name:long.title,exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Preferences",exact:true}).click();
+  await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+  await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+  await page.reload();await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+  await page.getByRole("button",{name:"Library",exact:true}).click();
+  await page.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(long.title)}).click();
+  const heading=detail(page).getByRole("heading",{name:long.title,exact:true});
+  await expect(heading).toBeVisible();await expect(detail(page).getByText(long.summary,{exact:true})).toBeVisible();
+  const remove=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
+  await expect(remove).toBeEnabled();
+  for(const viewport of [{width:390,height:844},{width:820,height:1180}]){
+    await test.step("actual scroll and full screenshot "+viewport.width,async()=>{
+      await page.setViewportSize(viewport);
+      const footer=page.locator("main footer");
+      await footer.scrollIntoViewIfNeeded();
+      await expect(footer).toBeInViewport();
+      await remove.scrollIntoViewIfNeeded();await expect(remove).toBeInViewport();
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const measure=()=>page.evaluate(async()=>{
+        await document.fonts.ready;
+        await new Promise<void>(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())));
+        const root=document.documentElement;
+        const end=document.querySelector("main footer")?.getBoundingClientRect().bottom??0;
+        return {height:Math.max(root.scrollHeight,document.body.scrollHeight,innerHeight),width:root.scrollWidth,footerBottom:Math.ceil(end+scrollY),viewportWidth:innerWidth};
+      });
+      const first=await measure();await expect.poll(measure).toEqual(first);
+      expect(first.width).toBeLessThanOrEqual(first.viewportWidth+1);
+      expect(first.height).toBeGreaterThanOrEqual(first.footerBottom);
+      const path=info.outputPath("settled-dark-detail-"+viewport.width+".png");
+      const bytes=await page.screenshot({path,fullPage:true,animations:"disabled",scale:"css"});
+      const imageWidth=bytes.readUInt32BE(16),imageHeight=bytes.readUInt32BE(20);
+      expect(imageWidth).toBe(viewport.width);
+      expect(imageHeight).toBeGreaterThanOrEqual(first.footerBottom-1);
+      expect(Math.abs(imageHeight-first.height)).toBeLessThanOrEqual(1);
+      console.log("Responsive capture evidence",JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,viewport,document:first,imageWidth,imageHeight}));
+    });
+  }
+});
