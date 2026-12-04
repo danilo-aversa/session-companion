@@ -7,7 +7,7 @@ import {fileURLToPath} from "node:url";
 import {original,second} from "./fixtures.mjs";
 const prefix="/session-companion/";
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json"};
-test("F06 diagnostic: actual cached app reload when origin is unavailable (not offline emulation)",async({page},info)=>{
+test("F06 actual cached app and local operations with origin unavailable and then stopped",async({page,browser},info)=>{
   const root=await realpath(fileURLToPath(new URL("../../dist",import.meta.url)));
   let unavailable=false;
   const requests=[],errors=[];
@@ -26,7 +26,9 @@ test("F06 diagnostic: actual cached app reload when origin is unavailable (not o
     }catch{res.writeHead(404);res.end();}
   });
   server.listen(0,"127.0.0.1");await once(server,"listening");
-  const url="http://127.0.0.1:"+server.address().port+prefix;
+  const port=server.address().port;
+  const url="http://127.0.0.1:"+port+prefix;
+  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
   const input=page.getByLabel("Adventure manifest (JSON)",{exact:true});
   const detail=page.getByRole("article",{name:"Adventure detail"});
   try{
@@ -50,10 +52,39 @@ test("F06 diagnostic: actual cached app reload when origin is unavailable (not o
     await page.reload();await expect(detail).toContainText(second.summary);
     // Browser may check sw.js for updates. No shell, JS or CSS may depend on origin in this phase.
     expect(requests.filter(x=>x.unavailable&&x.path!==prefix+"sw.js"&&(x.path===prefix||x.path===prefix+"index.html"||x.path.startsWith(prefix+"assets/")))).toEqual([]);
-    unavailable=false;await page.reload();await expect(detail).toContainText(second.summary);
+    // Hard outage: no server is listening, with a separate uncached negative control.
+    await stop();
+    const fresh=await browser.newContext();
+    try{
+      const uncached=await fresh.newPage();
+      await expect(uncached.goto(url,{timeout:10000})).rejects.toThrow();
+    }finally{await fresh.close();}
+    const response=await page.reload();
+    expect(response?.status()).toBe(200);expect(response?.fromServiceWorker()).toBe(true);
+    await expect(detail).toContainText(second.summary);
+    const download=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Export backup",exact:true}).click();
+    const saved=await download;const path=await saved.path();
+    if(!path)throw Error("Offline backup not downloaded");
+    const backupText=await readFile(path,"utf8");
+    expect(JSON.parse(backupText).adventures).toEqual([original,second]);
+    await detail.getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await page.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
+    await expect(page.getByRole("region",{name:"Adventures"})).not.toContainText(second.title);
+    const nav=page.getByRole("navigation",{name:"Main navigation"});
+    await nav.getByRole("button",{name:"Preferences",exact:true}).click();
+    await page.getByLabel("Restore backup (JSON)",{exact:true}).setInputFiles(path);
+    await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
+    await expect(page.getByRole("dialog",{name:"Replace local library?"})).not.toBeVisible();
+    await nav.getByRole("button",{name:"Library",exact:true}).click();
+    await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
+    await page.reload();await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
+    unavailable=false;
+    server.listen(port,"127.0.0.1");await once(server,"listening");
+    await page.reload();await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
     expect(errors).toEqual([]);
   }finally{
     await info.attach("origin-unavailable-diagnostic.json",{body:JSON.stringify({browser:info.project.name,requests,errors},null,2),contentType:"application/json"});
-    await page.close();server.closeAllConnections();await new Promise(r=>server.close(r));
+    await page.close();await stop();
   }
 });
