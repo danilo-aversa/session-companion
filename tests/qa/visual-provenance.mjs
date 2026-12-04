@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {readFile,readdir,lstat,mkdir,writeFile,copyFile} from "node:fs/promises";
-import {resolve,join,dirname,basename} from "node:path";
+import {join,dirname,basename} from "node:path";
 
 export const browsers=["chromium","firefox","webkit"];
 export const viewports={desktop:[1440,900],tablet:[820,1180],phone:[390,844]};
