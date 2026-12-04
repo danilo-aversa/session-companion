@@ -109,7 +109,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   function importFile(file: File) {
     void perform(async target => {
       const result = await target.importManifest(await readJsonFile(file, MANIFEST_BYTES));
-      setNotice({ tone: "success", message: `Imported: ${result.title}` });
+      setNotice({ tone: "success", message: "Adventure imported." });
       await refresh(target);
       onNavigate({ page: "detail", id: result.id });
     });
@@ -137,7 +137,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
           // The store compares the confirmed snapshot in the same write transaction.
           await target.remove(snapshot.id, snapshot);
           deleted = true;
-          setNotice({ tone: "success", message: `Deleted: ${snapshot.title}` });
+          setNotice({ tone: "success", message: "Adventure deleted." });
         } finally {
           // Conflict or failure must not leave the visible list falsely current.
           const latest = await refresh(target);
@@ -221,7 +221,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
               {items.map(item => <li key={item.id}><Button className="sc-list-item" disabled={pending}
                 aria-current={selected?.id === item.id ? "true" : undefined}
                 onClick={() => onNavigate({ page: "detail", id: item.id })}>
-                <span>{item.title}</span><span className="sc-meta">{item.id}</span>
+                <span className="sc-list-title" title={item.title}>{item.title}</span><span className="sc-meta">{item.id}</span>
               </Button></li>)}
             </ul>}
           </section>
@@ -246,7 +246,14 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     {confirmation && <ConfirmDialog title={confirmation.kind === "delete" ? "Delete adventure?" : "Replace local library?"}
       confirmLabel={confirmation.kind === "delete" ? "Delete adventure" : "Restore backup"}
       pending={pending} onCancel={() => setConfirmation(null)} onConfirm={confirm}>
-      {confirmation.kind === "delete" ? <p>Delete <strong>{confirmation.snapshot.title}</strong> from this browser? This cannot be undone without a backup.</p>
+      {confirmation.kind === "delete" ? <div className="sc-delete-context">
+        <p>Delete this adventure from this browser?</p>
+        <div className="sc-confirm-target">
+          <strong className="sc-confirm-title" title={confirmation.snapshot.title}>{confirmation.snapshot.title}</strong>
+          <p className="sc-meta">ID: {confirmation.snapshot.id}</p>
+        </div>
+        <p>This cannot be undone without a backup.</p>
+      </div>
         : <p>Restore <strong>{confirmation.file.name}</strong>? This replaces every existing adventure after successful validation.</p>}
     </ConfirmDialog>}
   </div>;

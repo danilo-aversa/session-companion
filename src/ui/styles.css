@@ -87,6 +87,15 @@
 .sc-list-item {display:grid;text-align:left;width:100%;gap:4px;justify-items:start;padding:12px;min-width:0}
 .sc-list-item[aria-current="true"] {border-color:var(--sc-accent);box-shadow:inset 3px 0 var(--sc-accent)}
 .sc-list-item span {max-width:100%;overflow-wrap:anywhere}
+/* Keep a whole row and its stable ID visible; full title remains in DOM and detail. */
+.sc-list-title,.sc-confirm-title {
+  display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;
+  line-height:1.35;overflow-wrap:anywhere;
+}
+.sc-list-title {-webkit-line-clamp:2}
+.sc-confirm-title {-webkit-line-clamp:3}
+.sc-delete-context {display:grid;gap:12px}
+.sc-confirm-target {display:grid;gap:4px;padding:12px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:var(--sc-radius);min-width:0}
 .sc-meta {font-size:.8rem;color:var(--sc-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .sc-summary {white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch;line-height:1.65}
 .sc-summary-block {display:grid;gap:16px;min-width:0}
