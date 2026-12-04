@@ -1,7 +1,7 @@
 /* Application theme namespace. No adventure/map styles or imported theme data. */
 .sc-theme {
   --sc-canvas:#f5f3ee; --sc-surface:#fffefa; --sc-surface-hover:#eeece5;
-  --sc-text:#202a2c; --sc-muted:#4f6264; --sc-line:#c0c8c4;
+  --sc-text:#202a2c; --sc-muted:#4f6264; --sc-line:#c0c8c4; --sc-control-line:#71817e;
   --sc-accent:#075e58; --sc-on-accent:#ffffff; --sc-focus:#126c8d;
   --sc-danger:#9c253b; --sc-on-danger:#ffffff;
   --sc-info-bg:#e9f2f1; --sc-info-text:#24504d;
@@ -15,7 +15,7 @@
 }
 .sc-theme[data-theme="dark"] {
   --sc-canvas:#151e22; --sc-surface:#202c32; --sc-surface-hover:#2c3b42;
-  --sc-text:#edf1ef; --sc-muted:#bac8c9; --sc-line:#62787e;
+  --sc-text:#edf1ef; --sc-muted:#bac8c9; --sc-line:#62787e; --sc-control-line:#8b9b9e;
   --sc-accent:#92d8c6; --sc-on-accent:#102d27; --sc-focus:#a9d8fa;
   --sc-danger:#f2a2ae; --sc-on-danger:#37101a;
   --sc-info-bg:#253c3c; --sc-info-text:#c1e7e0;
@@ -31,7 +31,7 @@
 .sc-theme button,.sc-theme input {font:inherit}
 .sc-theme :focus-visible {outline:3px solid var(--sc-focus);outline-offset:3px}
 .sc-button {
-  appearance:none;border:1px solid var(--sc-line);border-radius:var(--sc-radius);
+  appearance:none;border:1px solid var(--sc-control-line);border-radius:var(--sc-radius);
   min-height:44px;min-width:44px;padding:8px 16px;background:var(--sc-surface);
   color:var(--sc-text);font-weight:600;cursor:pointer;overflow-wrap:anywhere;text-align:center;
   transition:background-color 120ms,color 120ms,border-color 120ms;
@@ -45,12 +45,12 @@
 .sc-field {display:grid;gap:8px;min-width:0}
 .sc-label {font-size:.875rem;font-weight:650}
 .sc-file {
-  display:block;width:100%;min-width:0;max-width:100%;min-height:44px;
-  color:var(--sc-text);border:1px solid var(--sc-line);border-radius:var(--sc-radius);
+  display:block;width:100%;min-width:0;max-width:100%;min-height:54px;
+  color:var(--sc-text);border:1px solid var(--sc-control-line);border-radius:var(--sc-radius);
   background:var(--sc-surface);padding:4px;font-size:.875rem;
 }
 .sc-file::file-selector-button {
-  min-height:36px;margin-inline-end:8px;padding:4px 12px;color:var(--sc-on-accent);
+  min-height:44px;margin-inline-end:8px;padding:4px 12px;color:var(--sc-on-accent);
   background:var(--sc-accent);border:0;border-radius:4px;font:inherit;cursor:pointer;font-weight:600;
 }
 .sc-status {padding:12px 16px;border-inline-start:3px solid currentColor;border-radius:0 var(--sc-radius) var(--sc-radius) 0;overflow-wrap:anywhere}
