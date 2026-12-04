@@ -3,6 +3,7 @@ import {openLibrary,type LibraryStore} from "../data/library";
 import {navigate,readRoute,type Route} from "./router";
 import {readTheme,writeTheme,type AppTheme} from "./preferences";
 import {IntegrationView} from "./IntegrationView";
+import {useOfflineReady} from "./offline";
 import "./root.css";
 export interface WorkspaceProps {
   store:LibraryStore|null;storageError:string|null;route:Route;onNavigate:(route:Route)=>void;
@@ -14,21 +15,12 @@ export function App(){
   const [storageError,setStorageError]=useState<string|null>(null);
   const [route,setRoute]=useState(()=>readRoute(location.hash));
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
-  const [offlineReady,setOfflineReady]=useState(false);
+  const offlineReady=useOfflineReady();
   useEffect(()=>{
     let disposed=false;let active:LibraryStore|undefined;
     void openLibrary().then(s=>{if(disposed)s.close();else{active=s;setStore(s);}},e=>{if(!disposed)setStorageError(e instanceof Error?e.message:String(e));});
     const update=()=>setRoute(readRoute(location.hash)); window.addEventListener("hashchange",update);
     return()=>{disposed=true;active?.close();window.removeEventListener("hashchange",update);};
-  },[]);
-  useEffect(()=>{
-    if(!import.meta.env.PROD||!("serviceWorker" in navigator))return;
-    let disposed=false;
-    const controller=()=>{if(!disposed)setOfflineReady(Boolean(navigator.serviceWorker.controller));};
-    navigator.serviceWorker.addEventListener("controllerchange",controller);
-    controller();
-    void navigator.serviceWorker.register(import.meta.env.BASE_URL+"sw.js").then(()=>navigator.serviceWorker.ready).then(controller,()=>{if(!disposed)setOfflineReady(false);});
-    return()=>{disposed=true;navigator.serviceWorker.removeEventListener("controllerchange",controller);};
   },[]);
   const workspace:WorkspaceProps={store,storageError,route,onNavigate:navigate,theme:preference.theme,onThemeChange:theme=>setPreference(writeTheme(theme,()=>localStorage))};
   // Direction replaces TemporaryWorkspace with the named Workspace export after UI PR integration.

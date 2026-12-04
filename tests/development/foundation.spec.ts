@@ -34,3 +34,21 @@ test("offline reload after activation",async({page,context,browser,browserName})
     console.log("Offline evidence:",browserName,isolated?"actual origin stopped; uncached negative control PASS":"context.setOffline");
   }finally{if(isolated)await isolated.stop();else await context.setOffline(false);}
 });
+
+test("evicted shell cache is detected and repaired without touching library",async({page})=>{
+  await page.goto("./");await expect(page.getByText("Offline assets ready.",{exact:false})).toBeVisible();
+  await page.getByLabel("Import adventure").setInputFiles(file(item));await expect(page.getByRole("heading",{name:item.title})).toBeVisible();
+  // Remove only this app shell; preserve IndexedDB. Ask worker without repair first.
+  const before=await page.evaluate(async()=>{
+    for(const key of await caches.keys())if(key.startsWith("session-companion-shell:"))await caches.delete(key);
+    const controller=navigator.serviceWorker.controller;if(!controller)throw Error("Missing controller");
+    return await new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};controller.postMessage({type:"SC_SHELL_STATUS",repair:false},[channel.port2]);});
+  });
+  expect(before).toMatchObject({type:"SC_SHELL_STATUS",ready:false});
+  const after=await page.evaluate(async()=>{
+    const controller=navigator.serviceWorker.controller;if(!controller)throw Error("Missing controller");
+    return await new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};controller.postMessage({type:"SC_SHELL_STATUS",repair:true},[channel.port2]);});
+  });
+  expect(after).toMatchObject({type:"SC_SHELL_STATUS",ready:true});
+  await page.reload();await expect(page.getByRole("heading",{name:item.title})).toBeVisible();
+});
