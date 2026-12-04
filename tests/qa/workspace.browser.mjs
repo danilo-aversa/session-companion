@@ -281,14 +281,22 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       return {width:innerWidth,height:innerHeight,documentWidth:Math.max(root.scrollWidth,document.body.scrollWidth),documentHeight:Math.max(root.scrollHeight,document.body.scrollHeight),scrollX,scrollY,small:targets.map(e=>({label:e.textContent,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})).filter(e=>e.w<44||e.h<44)};
     });
     async function stableLayout(){
-      await page.evaluate(()=>window.scrollTo(0,0));
-      let previous=await measure(),current;
+      // A route may render before its focus effect scrolls the selected heading.
+      // Firefox phone trace showed stable dimensions but scrollY=647 after the
+      // initial reset. Normalize the capture scroll position after that effect;
+      // keep focus, actual layout, exact state and all PNG assertions intact.
+      let previous=null,current;
       await expect.poll(async()=>{
         current=await measure();
-        const stable=JSON.stringify(current)===JSON.stringify(previous);
+        if(current.scrollX!==0||current.scrollY!==0){
+          await page.evaluate(()=>window.scrollTo({left:0,top:0,behavior:"instant"}));
+          previous=null;
+          return {stable:false,metrics:current};
+        }
+        const stable=previous!==null&&JSON.stringify(current)===JSON.stringify(previous);
         previous=current;
-        return stable&&current.scrollX===0&&current.scrollY===0;
-      },{message:"settled fonts, dimensions and top scroll position"}).toBe(true);
+        return {stable,metrics:current};
+      },{message:"settled fonts, dimensions and top scroll position"}).toMatchObject({stable:true,metrics:{scrollX:0,scrollY:0}});
       expect(current.width).toBe(width);expect(current.height).toBe(height);
       expect(current.documentWidth).toBeLessThanOrEqual(width+1);
       expect(current.small).toEqual([]);
