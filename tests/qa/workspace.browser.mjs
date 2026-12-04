@@ -211,8 +211,9 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
     const capture=async state=>{
       await checkLayout();
       const filename=name+"-"+state+".png";
-      const image=await page.screenshot({fullPage:true,animations:"disabled"});
-      await info.attach(filename,{body:image,contentType:"image/png"});
+      const capturePath=info.outputPath(filename);
+      await page.screenshot({path:capturePath,fullPage:true,animations:"disabled"});
+      await info.attach(filename,{path:capturePath,contentType:"image/png"});
       if(process.env.QA_VISUAL_MODE==="compare"){
         const base=new URL("./visual-baselines/",import.meta.url);
         const manifest=JSON.parse(await readFile(new URL("review.json",base),"utf8"));
