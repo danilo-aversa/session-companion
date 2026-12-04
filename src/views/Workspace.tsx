@@ -17,7 +17,7 @@ export interface WorkspaceProps {
   preferenceWarning?: string | null;
 }
 type Notice = { tone: "info" | "success" | "error"; message: string };
-type PendingConfirmation = { kind: "delete"; id: string; title: string } | { kind: "restore"; file: File };
+type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
 const navItems = [{ id: "library", label: "Library" }, { id: "settings", label: "Preferences" }] as const;
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -65,12 +65,15 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   currentRoute.current = route;
   currentStore.current = store;
 
-  async function refresh(target: LibraryStore) {
+  async function refresh(target: LibraryStore): Promise<AdventureManifest[] | undefined> {
     const id = ++requestId.current;
     setReading(true);
     try {
       const result = await target.list();
-      if (currentStore.current === target && id === requestId.current) { setItems(result); setListError(null); }
+      if (currentStore.current === target && id === requestId.current) {
+        setItems(result); setListError(null);
+        return result;
+      }
     } catch (error) {
       if (currentStore.current === target && id === requestId.current) setListError(errorText(error));
     } finally {
@@ -115,13 +118,25 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     const choice = confirmation;
     void perform(async target => {
       if (choice.kind === "delete") {
-        await target.remove(choice.id);
-        setNotice({ tone: "success", message: `Deleted: ${choice.title}` });
-        if (currentRoute.current.page === "detail" && currentRoute.current.id === choice.id) onNavigate({ page: "library" });
-      } else {
-        await target.restoreBackup(await readJsonFile(choice.file, BACKUP_BYTES));
-        setNotice({ tone: "success", message: "Local library restored from backup." });
+        const snapshot = choice.snapshot;
+        let deleted = false;
+        try {
+          // The store compares the confirmed snapshot in the same write transaction.
+          await target.remove(snapshot.id, snapshot);
+          deleted = true;
+          setNotice({ tone: "success", message: `Deleted: ${snapshot.title}` });
+        } finally {
+          // Conflict or failure must not leave the visible list falsely current.
+          const latest = await refresh(target);
+          if (currentRoute.current.page === "detail" && currentRoute.current.id === snapshot.id &&
+              (deleted || (latest !== undefined && !latest.some(item => item.id === snapshot.id)))) {
+            onNavigate({ page: "library" });
+          }
+        }
+        return;
       }
+      await target.restoreBackup(await readJsonFile(choice.file, BACKUP_BYTES));
+      setNotice({ tone: "success", message: "Local library restored from backup." });
       await refresh(target);
     });
   }
@@ -206,7 +221,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
             <AdventureSummary key={selected.id} summary={selected.summary} />
             <hr className="sc-rule" />
             <div className="sc-actions"><Button disabled={disabled || !!listError} variant="danger"
-              onClick={() => setConfirmation({ kind: "delete", id: selected.id, title: selected.title })}>Delete adventure</Button></div>
+              onClick={() => setConfirmation({ kind: "delete", snapshot: selected })}>Delete adventure</Button></div>
           </article> : items !== null && !listError && <EmptyState title={route.page === "detail" ? "Adventure not found" : items.length ? "Select an adventure" : "Start your library"}>
             <p>{route.page === "detail" ? "This adventure is no longer in the local library." : items.length ? "Select an item to inspect its title and summary." : "Choose a versioned JSON manifest in the import panel. It will be validated and saved locally."}</p>
           </EmptyState>}
@@ -218,7 +233,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     {confirmation && <ConfirmDialog title={confirmation.kind === "delete" ? "Delete adventure?" : "Replace local library?"}
       confirmLabel={confirmation.kind === "delete" ? "Delete adventure" : "Restore backup"}
       pending={pending} onCancel={() => setConfirmation(null)} onConfirm={confirm}>
-      {confirmation.kind === "delete" ? <p>Delete <strong>{confirmation.title}</strong> from this browser? This cannot be undone without a backup.</p>
+      {confirmation.kind === "delete" ? <p>Delete <strong>{confirmation.snapshot.title}</strong> from this browser? This cannot be undone without a backup.</p>
         : <p>Restore <strong>{confirmation.file.name}</strong>? This replaces every existing adventure after successful validation.</p>}
     </ConfirmDialog>}
   </div>;
