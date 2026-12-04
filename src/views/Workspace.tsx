@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
-import { BACKUP_BYTES, MANIFEST_BYTES, type AdventureManifest } from "../domain/manifest";
+import { BACKUP_BYTES, MANIFEST_BYTES, readJsonFile, type AdventureManifest } from "../domain/manifest";
 import { Button, ConfirmDialog, EmptyState, FileInput, Nav, Status, type Theme } from "../ui";
-import { errorText, previewSummary, readJsonFile } from "../ui/presentation";
+import { errorText, previewSummary } from "../ui/presentation";
 import "../ui/styles.css";
 
 export interface WorkspaceProps {
@@ -22,13 +22,18 @@ const navItems = [{ id: "library", label: "Library" }, { id: "settings", label: 
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
-  const preview = previewSummary(summary);
+  const preview = useMemo(() => previewSummary(summary), [summary]);
   return <div className="sc-summary-block">
-    <p className="sc-summary" id={contentId}>{summary ? (expanded ? summary : preview.text) : "No summary provided."}</p>
-    {preview.truncated && <div className="sc-stack sc-summary-actions">
-      {!expanded && <p className="sc-meta">Showing the first 4,096 characters. The complete summary remains in local storage and backups.</p>}
+    {preview.truncated && <div className="sc-summary-actions">
       <div><Button aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(value => !value)}>{expanded ? "Collapse summary" : "Show full summary"}</Button></div>
+      {!expanded && <p className="sc-meta">Preview · first 4,096 Unicode characters. Full text remains in storage and backups.</p>}
     </div>}
+    <div id={contentId} className={preview.truncated ? "sc-summary-scroll" : undefined}
+      role={preview.truncated ? "region" : undefined}
+      aria-label={preview.truncated ? (expanded ? "Full summary" : "Summary preview") : undefined}
+      tabIndex={preview.truncated ? 0 : undefined}>
+      <p className="sc-summary">{summary ? (expanded ? summary : preview.text) : "No summary provided."}</p>
+    </div>
   </div>;
 }
 function downloadBackup(text: string) {

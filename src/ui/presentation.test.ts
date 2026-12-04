@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { errorText, previewSummary, readJsonFile, SUMMARY_PREVIEW_POINTS } from "./presentation";
+import { errorText, previewSummary, SUMMARY_PREVIEW_POINTS } from "./presentation";
+import { readJsonFile } from "../domain/manifest";
 
 describe("summary preview", () => {
   it("preserves empty and short text exactly", () => {
@@ -21,7 +22,7 @@ describe("summary preview", () => {
   });
 });
 
-describe("file transport", () => {
+describe("shared file transport contract used by Workspace", () => {
   it("accepts UTF-8 text including multibyte characters and strips UTF-8 BOM", async () => {
     const text = '{"title":"é 😀"}';
     const file = new Blob([text]);
@@ -40,6 +41,10 @@ describe("file transport", () => {
       const file = new Blob([Uint8Array.from(bytes)]);
       await expect(readJsonFile(file, 10)).rejects.toThrow("Invalid UTF-8");
     }
+  });
+  it("rejects malformed bytes inside otherwise valid JSON", async () => {
+    const file = new Blob(['{"schemaVersion":1,"id":"qa","title":"', Uint8Array.of(0xff), '","summary":""}']);
+    await expect(readJsonFile(file, 1024)).rejects.toThrow("Invalid UTF-8");
   });
   it("propagates read failures rather than misreporting them as invalid encoding", async () => {
     const file = new Blob(["{}"]);

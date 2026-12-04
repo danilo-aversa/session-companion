@@ -25,14 +25,3 @@ export function previewSummary(text: string): { text: string; truncated: boolean
   return { text, truncated: false };
 }
 
-/** Check the file byte bound before allocating a buffer. Reject invalid UTF-8, not silently replacing bytes. */
-export async function readJsonFile(file: Blob, maxBytes: number): Promise<string> {
-  if (file.size > maxBytes) throw new Error(`File exceeds size limit (${maxBytes / 1048576} MiB)`);
-  const buffer = await file.arrayBuffer();
-  if (buffer.byteLength > maxBytes) throw new Error("File exceeds size limit");
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
-  } catch {
-    throw new Error("Invalid UTF-8 encoding. Choose a UTF-8 JSON file.");
-  }
-}
