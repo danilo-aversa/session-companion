@@ -16,12 +16,30 @@ async function settings(p){await nav(p,"Preferences").click();await expect(p.get
 async function upload(p,text){await importControl(p).setInputFiles(file(text));}
 async function seed(p,item=original){await ready(p);await upload(p,JSON.stringify(item));await expect(detail(p).getByRole("heading",{name:item.title,exact:true})).toBeVisible();}
 async function exported(p){
-  const download= p.waitForEvent("download");
-  await p.getByRole("button",{name:"Export backup",exact:true}).click();
-  const d=await download;
+  const button=p.getByRole("button",{name:"Export backup",exact:true});
+  await expect(button).toBeEnabled();
+  const [d]=await Promise.all([p.waitForEvent("download",{timeout:10000}),button.click()]);
   expect(await d.failure()).toBeNull();
   const path=await d.path();if(!path)throw Error("Download unavailable");
   return JSON.parse(await readFile(path,"utf8"));
+}
+// Independent read-only persistence oracle; never create or modify the database.
+async function persisted(p){
+  return p.evaluate(()=>new Promise((resolve,reject)=>{
+    const opening=indexedDB.open("session-companion-local",1);
+    opening.onupgradeneeded=()=>{opening.transaction.abort();};
+    opening.onerror=()=>reject(opening.error);
+    opening.onblocked=()=>reject(Error("QA database read blocked"));
+    opening.onsuccess=()=>{
+      const db=opening.result;
+      try{
+        const tx=db.transaction("adventures","readonly");
+        const read=tx.objectStore("adventures").getAll();
+        tx.oncomplete=()=>{db.close();resolve(read.result);};
+        tx.onabort=()=>{db.close();reject(tx.error??Error("QA read aborted"));};
+      }catch(error){db.close();reject(error);}
+    };
+  }));
 }
 async function restore(p,text,confirm=true){
   await settings(p);
@@ -63,16 +81,22 @@ test("F01 UI round trip, cancel, delete, backup restore, deep link",async({page}
 });
 test("F02 invalid manifests, duplicate, byte boundaries",async({page})=>{
   await seed(page);
+  expect((await exported(page)).adventures).toEqual([original]);
   for(const [label,text] of [...invalidManifests,["duplicate",JSON.stringify({...original,title:"Should not replace"})]]){
     await test.step(label,async()=>{
       await upload(page,text);await expect(page.getByRole("alert")).toBeVisible();
-      await ready(page);expect((await exported(page)).adventures).toEqual([original]);
+      await ready(page);expect(await persisted(page)).toEqual([original]);
     });
   }
+  await page.reload();await ready(page);
+  expect(await persisted(page)).toEqual([original]);
   for(const char of ["x","é"]){
-    await upload(page,sizedManifest(LIMIT,char));await expect(detail(page)).toContainText("qa-boundary");
-    const data=await exported(page);expect(data.adventures.find(a=>a.id==="qa-boundary")).toBeTruthy();
-    await remove(page);await ready(page);
+    const text=sizedManifest(LIMIT,char);
+    await upload(page,text);await expect(detail(page)).toContainText("qa-boundary");
+    const expected=JSON.parse(text);
+    expect((await persisted(page)).find(a=>a.id==="qa-boundary")).toEqual(expected);
+    const data=await exported(page);expect(data.adventures.find(a=>a.id==="qa-boundary")).toEqual(expected);
+    await remove(page);await ready(page);expect(await persisted(page)).toEqual([original]);
   }
   expect((await exported(page)).adventures).toEqual([original]);
 });
