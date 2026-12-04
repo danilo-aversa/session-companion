@@ -15,6 +15,7 @@ test("actual text contrast thresholds, alpha and opaque shielding",()=>{
   assert.equal(textContrast(sample("rgb(255,255,255)",["rgba(0,0,0,.5)","rgb(0,0,0)"])).status,"PASS");
   const opaque=sample("rgb(255,255,255)",["rgb(0,0,0)","rgb(255,255,255)"]);opaque.layers[1].complex=true;
   assert.equal(textContrast(opaque).status,"PASS");
+  opaque.layers[1].group=true;assert.equal(textContrast(opaque).status,"REVIEW");
 });
 test("unknown/gradient backdrops require review instead of fake solid contrast",()=>{
   const s=sample("rgb(0,0,0)",["rgba(0,0,0,0)","rgb(255,255,255)"]);s.layers[1].complex=true;
