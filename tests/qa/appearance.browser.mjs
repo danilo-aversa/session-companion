@@ -43,8 +43,9 @@ async function sample(page){
       }
       if(e.matches("button:not(:disabled),input[type=file]:not(:disabled)")&&(!modal||modal.contains(e))){
         const r=e.getBoundingClientRect(),outside=paintLayers(e.parentElement);
+        const lineTops=[];if(e.closest("nav"))for(const n of e.childNodes){if(n.nodeType!==Node.TEXT_NODE||!n.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(n);for(const rect of range.getClientRects())if(rect.width>0)lineTops.push(Math.round(rect.top));}
         const focusVisible=e.matches(":focus-visible");
-        controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,focusVisible,focused:document.activeElement===e});
+        controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,navLabelLines:e.closest("nav")?new Set(lineTops).size:null,focusVisible,focused:document.activeElement===e});
         // Control edge against its actual surrounding surface; a filled
         // control may be sufficiently distinct even if its border is subtle.
         // Inactive nav labels are intentionally link-like within a visibly
@@ -71,7 +72,7 @@ async function sample(page){
 }
 for(const [viewport,width,height] of viewports)for(const theme of ["light","dark"]){
   test("F08-ARCANE "+viewport+" "+theme+" contrast, glow, motion and interactive states",async({page,browser},info)=>{
-    const evidence={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),viewport,theme,states:[],motionEvents:[],failures:[],review:[]};
+    const evidence={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),viewport,theme,states:[],motionEvents:[],semanticTransitions:[],failures:[],review:[]};
     const errors=[];page.on("pageerror",error=>errors.push(String(error)));
     const soft=(condition,message)=>{if(!condition)evidence.failures.push(message);};
     async function settled(){
@@ -84,7 +85,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       soft(data.theme===theme,state+": wrong theme");
       soft(data.media===reduced,state+": wrong motion preference");
       soft(data.documentWidth<=width+1,state+": horizontal overflow");
-      for(const c of data.controls)soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);
+      for(const c of data.controls){soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);if(c.navLabelLines!==null)soft(c.navLabelLines===1,state+": fragmented nav label "+c.text+" lines="+c.navLabelLines);}
       soft(data.art.length>0,state+": original decorative artwork missing");
       for(const a of data.art)soft(a.hidden==="true"&&a.focusable==="false"&&a.pointerEvents==="none",state+": decorative artwork accessible/focusable/intercepts pointer "+a.label);
       for(const t of data.texts){
@@ -118,6 +119,41 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
         await info.attach(filename,{path,contentType:"image/png"});
       }
     }
+    async function semanticTransition(label,action,verify){
+      // Start before the real user click. Sample every rendered frame through
+      // the entire declared 140ms transition, not just settled endpoints.
+      await page.evaluate(()=>{
+        window.__qaPolarity={frames:[],stop:false};
+        function frame(time){
+          const q=window.__qaPolarity;if(q.stop)return;
+          const controls=[...document.querySelectorAll(".sc-theme button:not(:disabled)")].filter(e=>e.getClientRects().length).map(e=>{
+            const s=getComputedStyle(e);
+            const layers=[];
+            for(let p=e;p;p=p.parentElement){const cs=getComputedStyle(p);layers.push({background:cs.backgroundColor,complex:cs.backgroundImage!=="none",group:Number(cs.opacity)<.999999||cs.filter!=="none"||cs.mixBlendMode!=="normal"});}
+            return {text:e.textContent.trim(),color:s.color,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),layers,current:e.getAttribute("aria-current"),pressed:e.getAttribute("aria-pressed")};
+          });
+          const transitions=document.getAnimations().map(a=>a.transitionProperty).filter(Boolean);
+          q.frames.push({time,theme:document.querySelector(".sc-theme")?.getAttribute("data-theme"),controls,transitions});
+          if(q.frames.length<180)requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+      try{
+        await action();await verify();
+        await page.evaluate(()=>new Promise(resolve=>{const start=performance.now();function observe(time){if(time-start>=220)resolve();else requestAnimationFrame(observe);}requestAnimationFrame(observe);}));
+      }finally{
+        const frames=await page.evaluate(()=>{window.__qaPolarity.stop=true;return window.__qaPolarity.frames;});
+        const failures=[],unsafe=[];
+        for(const frame of frames){
+          for(const property of frame.transitions)if(["color","background-color","all"].includes(property))unsafe.push({time:frame.time,property});
+          for(const t of frame.controls){const result=textContrast(t);if(result.status==="FAIL")failures.push({time:frame.time,text:t.text,color:t.color,layers:t.layers,...result});}
+        }
+        evidence.semanticTransitions.push({label,frames:frames.length,failures,unsafe,samples:frames});
+        soft(frames.length>=5,label+": insufficient actual transition frames");
+        soft(failures.length===0,label+": transient control contrast below threshold "+JSON.stringify(failures.slice(0,3)));
+        soft(unsafe.length===0,label+": semantic polarity animates foreground/background "+JSON.stringify(unsafe.slice(0,3)));
+      }
+    }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"no-preference"});
       await page.goto("./#/library");await ready(page);await expect(input(page)).toBeEnabled();
@@ -127,9 +163,8 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       });
       if(theme==="dark"){
         await nav(page,"Preferences").click();
-        await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
-        await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
-        await nav(page,"Library").click();await expect(input(page)).toBeEnabled();
+        await semanticTransition("theme light→dark",()=>page.getByRole("button",{name:"Slate · Dark",exact:true}).click(),()=>expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark"));
+        await semanticTransition("Preferences→Library",()=>nav(page,"Library").click(),()=>expect(input(page)).toBeEnabled());
       }
       await expect(page.locator("footer")).toContainText("Offline assets ready");
       await examine("empty",false);
@@ -160,7 +195,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       soft(feedback.some(e=>e.name==="sc-feedback"&&e.type==="animationstart"),"normal feedback did not execute");
       for(const e of feedback.filter(e=>e.name==="sc-feedback"&&e.type==="animationend"))soft(e.elapsed<=.5,"feedback duration exceeded 500ms");
       await examine("error",false);
-      await nav(page,"Preferences").click();await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();await examine("settings",false);
+      await semanticTransition("Library→Preferences",()=>nav(page,"Preferences").click(),()=>expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible());await examine("settings",false);
       const primary=page.getByRole("button",{name:theme==="dark"?"Slate · Dark":"Paper · Light",exact:true});
       await page.mouse.move(0,0);
       await expect.poll(()=>page.evaluate(()=>document.getAnimations().filter(a=>a.playState==="running").length)).toBe(0);
@@ -177,6 +212,10 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       }else evidence.motionEvents.push({state:"primary-hover",outcome:"NOT_APPLICABLE_POINTER_MEDIA"});
       const afterHover=await primary.boundingBox();
       soft(!!beforeHover&&!!afterHover&&Math.abs(beforeHover.width-afterHover.width)<1&&Math.abs(beforeHover.height-afterHover.height)<1,"hover changed control dimensions");
+      // Exercise both polarity directions in the live settings surface.
+      const otherTheme=theme==="light"?"dark":"light";
+      await semanticTransition("theme "+theme+"→"+otherTheme,()=>page.getByRole("button",{name:otherTheme==="dark"?"Slate · Dark":"Paper · Light",exact:true}).click(),()=>expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",otherTheme));
+      await semanticTransition("theme "+otherTheme+"→"+theme,()=>primary.click(),()=>expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",theme));
       // Switch preference on the SAME running app, not only on a fresh context.
       await page.emulateMedia({reducedMotion:"reduce"});
       await expect.poll(()=>page.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
