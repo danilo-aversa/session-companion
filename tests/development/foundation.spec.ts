@@ -1,3 +1,4 @@
+import {readFile} from "node:fs/promises";
 import {startIsolatedOrigin} from "./isolated-origin";
 import {test,expect} from "@playwright/test";
 const item={schemaVersion:1,id:"synthetic",title:"Synthetic Lighthouse",summary:"<script>window.injected=true</script>"};
@@ -76,4 +77,25 @@ test("confirmed stale delete cannot erase a replacement in another tab",async({p
     await page.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();
     await expect(page.getByRole("alert")).toContainText("Adventure changed or was removed");
   }finally{await other.close();}
+});
+
+test("12 consecutive real backup downloads preserve exact bytes",async({page})=>{
+  await page.goto("./");
+  const input=page.getByLabel("Adventure manifest (JSON)");
+  await expect(input).toBeEnabled();await input.setInputFiles(file(item));
+  await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+  const button=page.getByRole("button",{name:"Export backup",exact:true});
+  const expected=Buffer.from(JSON.stringify({schemaVersion:1,kind:"session-companion-backup",adventures:[item]}));
+  for(let i=0;i<12;i++){
+    await test.step("actual backup "+(i+1),async()=>{
+      await expect(button).toBeEnabled();
+      const [download]=await Promise.all([page.waitForEvent("download",{timeout:10000}),button.click()]);
+      expect(await download.failure()).toBeNull();
+      const path=await download.path();if(!path)throw Error("No backup file");
+      expect(await readFile(path)).toEqual(expected);
+      await expect(button).toBeDisabled();
+    });
+  }
+  await expect(button).toBeEnabled();
+  await page.reload();await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
 });
