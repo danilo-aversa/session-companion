@@ -7,3 +7,7 @@ FUNCTIONAL-FIRST. Four persistent roles: 01 Direction, 02 UI/UX, 03 Development,
 System-neutral core; D&D 2024 adapter first. No builder, digital dice, automated attacks, targeting, token movement or tactical simulation. Imported content is declarative, not executable. No arbitrary HTML/CSS/JS, no privileged keys in clients, no unauthorized hidden content in player/projection payloads. Version native formats and preserve stable IDs and explicit source/session separation.
 
 UI uses shared components and tokens. Pure domain engines remain testable independently. Use pinned reproducible dependencies and lockfile, strict typing, safe import, local persistence and explicit backup, bounded resources, reviewed visual baselines. Do not duplicate source-of-truth data or engines. No invented deployment or test evidence. Private inputs stay private; only synthetic or properly licensed public fixtures.
+
+## Execution standard
+
+Read and follow [autonomous execution](docs/core/workflow.md#autonomous-execution--mandatory-direction-clarification-2026-12-04). Work through implementation, diagnosis, correction, regression and polish autonomously. A progress report or first blocker is not a stopping condition. Latest mandate amendments on GitHub apply immediately; routine in-scope fixes and draft PRs need no separate authorization. Preserve all security, ownership and acceptance boundaries.

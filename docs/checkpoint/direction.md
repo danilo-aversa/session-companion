@@ -1,3 +1,7 @@
 # CHAT 01 — Direction
 
 2026-12-04 — Design 14/14 accepted. Foundation initial mandate prepared; application not implemented, built, deployed or tested. Read [core index](../core/README.md) and [Foundation](../core/foundation.md). Issue #1 is design record. Initial role mandates linked from the issue/roadmap launch record. Direction coordinates scaffold first, then UI integration and independent QA; only integrate actual evidence. No Supabase provisioning in Foundation. Outstanding: real Foundry martial/caster JSON exports needed for C; private Forgia reference not public; physical device checks and deployment pending. Character Builder excluded. Existing GPL v2 LICENSE unchanged.
+
+## 2026-12-04 — Direction operational correction
+
+Review: Dev PR #5 partial, UI branch published but blocked by merge sequencing, QA draft PR #6 has executable suites and two confirmed defects (#7 Unicode validation mismatch, #8 CI checkout failure). Real lockfile absent; registry DNS/cache and browser restrictions prevent full local qualification. Foundation not accepted. Permanent autonomous execution clarified; active mandates amended. Dev owns #7/#8, reproducible dependency resolution and coordinated candidate mount; UI can publish draft now and continue functional polish/integration; QA continues independent tests and retests corrections. Main remains protected from unqualified implementation. Physical-device checks, deployment and full browser qualification still pending. No new features authorized.

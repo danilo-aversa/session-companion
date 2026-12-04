@@ -1,0 +1,324 @@
+import {test,expect} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
+import {original,second,backup,hostile,longTitle,invalidManifests,invalidBackups,sizedManifest,LIMIT} from "./fixtures.mjs";
+
+const importControl=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
+const restoreControl=p=>p.getByLabel("Restore backup (JSON)",{exact:true});
+const nav=(p,name)=>p.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name,exact:true});
+const detail=p=>p.getByRole("article",{name:"Adventure detail"});
+const list=p=>p.getByRole("region",{name:"Adventures"});
+const file=(text,name="qa.json")=>({name,mimeType:"application/json",buffer:Buffer.from(text)});
+const dialog=(p,name)=>p.getByRole("dialog",{name,exact:true});
+async function ready(p){await expect(importControl(p)).toBeEnabled();await expect(p.locator("main")).toHaveAttribute("aria-busy","false");}
+async function library(p){await nav(p,"Library").click();await ready(p);}
+async function settings(p){await nav(p,"Preferences").click();await expect(p.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();}
+async function upload(p,text){await importControl(p).setInputFiles(file(text));}
+async function seed(p,item=original){await ready(p);await upload(p,JSON.stringify(item));await expect(detail(p).getByRole("heading",{name:item.title,exact:true})).toBeVisible();}
+async function exported(p){
+  const download= p.waitForEvent("download");
+  await p.getByRole("button",{name:"Export backup",exact:true}).click();
+  const d=await download;
+  expect(await d.failure()).toBeNull();
+  const path=await d.path();if(!path)throw Error("Download unavailable");
+  return JSON.parse(await readFile(path,"utf8"));
+}
+async function restore(p,text,confirm=true){
+  await settings(p);
+  await restoreControl(p).setInputFiles(file(text,"qa-backup.json"));
+  const d=dialog(p,"Replace local library?");
+  await expect(d).toBeVisible();
+  await d.getByRole("button",{name:confirm?"Restore backup":"Cancel",exact:true}).click();
+  await expect(d).not.toBeVisible();
+}
+async function remove(p,confirm=true){
+  const trigger=detail(p).getByRole("button",{name:"Delete adventure",exact:true});
+  await trigger.click();
+  const d=dialog(p,"Delete adventure?");
+  await expect(d).toBeVisible();
+  await d.getByRole("button",{name:confirm?"Delete adventure":"Cancel",exact:true}).click();
+  await expect(d).not.toBeVisible();
+}
+let exceptions;
+test.beforeEach(async({page})=>{
+  exceptions=[];page.on("pageerror",e=>exceptions.push(String(e)));
+  await page.goto("./#/library");await ready(page);
+  await expect(list(page)).toContainText("Your library is empty.");
+});
+test.afterEach(()=>expect(exceptions,"Unhandled runtime exceptions").toEqual([]));
+
+test("F01 UI round trip, cancel, delete, backup restore, deep link",async({page})=>{
+  await seed(page);
+  await expect(detail(page)).toContainText(original.summary);
+  await expect(page).toHaveURL(/#\/library\/qa-original$/);
+  await page.reload();await expect(detail(page)).toContainText(original.summary);
+  const saved=await exported(page);expect(saved).toEqual(JSON.parse(backup([original])));
+  await remove(page,false);await expect(detail(page)).toContainText(original.title);
+  await remove(page);await expect(list(page)).toContainText("Your library is empty.");
+  await restore(page,JSON.stringify(saved));await library(page);
+  await list(page).getByRole("button",{name:new RegExp(original.title)}).click();
+  await expect(detail(page)).toContainText(original.summary);
+  await page.goto("./#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
+  await page.goto("./#/unknown");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+});
+test("F02 invalid manifests, duplicate, byte boundaries",async({page})=>{
+  await seed(page);
+  for(const [label,text] of [...invalidManifests,["duplicate",JSON.stringify({...original,title:"Should not replace"})]]){
+    await test.step(label,async()=>{
+      await upload(page,text);await expect(page.getByRole("alert")).toBeVisible();
+      await ready(page);expect((await exported(page)).adventures).toEqual([original]);
+    });
+  }
+  for(const char of ["x","é"]){
+    await upload(page,sizedManifest(LIMIT,char));await expect(detail(page)).toContainText("qa-boundary");
+    const data=await exported(page);expect(data.adventures.find(a=>a.id==="qa-boundary")).toBeTruthy();
+    await remove(page);await ready(page);
+  }
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F03 invalid restores and cancellation preserve existing library",async({page})=>{
+  await seed(page);await restore(page,backup([second]),false);
+  expect((await exported(page)).adventures).toEqual([original]);
+  for(const [label,text] of invalidBackups){
+    await test.step(label,async()=>{
+      await restore(page,text);await expect(page.getByRole("alert")).toBeVisible();
+      expect((await exported(page)).adventures).toEqual([original]);
+    });
+  }
+  await restore(page,backup([second]));expect((await exported(page)).adventures).toEqual([second]);
+  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  expect((await exported(page)).adventures).toEqual([second]);
+});
+test("F04 transaction fails after clear and first add, original survives reload",async({page})=>{
+  await seed(page);
+  await page.evaluate(()=>{
+    const add=IDBObjectStore.prototype.add;
+    window.__qaWrites=0;
+    IDBObjectStore.prototype.add=function(...args){
+      if(++window.__qaWrites===2)throw new DOMException("QA injected quota failure","QuotaExceededError");
+      return add.apply(this,args);
+    };
+  });
+  await restore(page,backup([second,hostile]));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await page.evaluate(()=>window.__qaWrites)).toBe(2);
+  expect((await exported(page)).adventures).toEqual([original]);
+  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F04 storage open denial shows error without destructive recovery",async({page})=>{
+  await seed(page);
+  await page.addInitScript(()=>{IDBFactory.prototype.open=function(){throw new DOMException("QA storage denied","SecurityError");};});
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("QA storage denied");
+  await expect(importControl(page)).toBeDisabled();
+});
+test("F05 imported markup remains inert; no external request or dialog",async({page})=>{
+  const dialogs=[],external=[];const origin=new URL(page.url()).origin;
+  page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss();});
+  page.on("request",r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==origin)external.push(r.url());});
+  await page.reload();await ready(page);
+  await seed(page,hostile);
+  await expect(detail(page)).toContainText(hostile.summary);
+  await expect(detail(page).locator("script,img,iframe,object,embed")).toHaveCount(0);
+  expect(dialogs).toEqual([]);expect(external).toEqual([]);
+  expect((await exported(page)).adventures).toEqual([hostile]);
+});
+test("F06 offline after controlled online load: full local round trip",async({page,context})=>{
+  await seed(page);
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  try{
+    await page.reload();await expect(detail(page)).toContainText(original.title);
+    const saved=await exported(page);
+    await remove(page);await restore(page,JSON.stringify(saved));await library(page);
+    await expect(list(page)).toContainText(original.title);
+    await upload(page,JSON.stringify(second));await expect(detail(page)).toContainText(second.title);
+    await page.reload();await expect(detail(page)).toContainText(second.title);
+  }finally{await context.setOffline(false);}
+});
+test("F07 production gallery inaccessible; subpath and assets",async({page})=>{
+  await page.goto("./#/gallery");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+  await expect(page.getByText("Production primitives")).toHaveCount(0);
+  const resources=await page.evaluate(()=>performance.getEntriesByType("resource").map(x=>x.name));
+  expect(resources.filter(x=>x.endsWith(".js")).length).toBeGreaterThan(0);
+  for(const url of resources.filter(x=>/\.(js|css)$/.test(x)))expect(new URL(url).pathname).toContain("/session-companion/");
+});
+for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["phone",390,844]]){
+  test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page},info)=>{
+    await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
+    async function checkLayout(){
+      const metrics=await page.evaluate(()=>{
+        const targets=[...document.querySelectorAll("button:not(:disabled),input[type=file]:not(:disabled)")].filter(e=>e.getClientRects().length);
+        return {overflow:document.documentElement.scrollWidth>innerWidth+1,small:targets.map(e=>({label:e.textContent,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})).filter(e=>e.w<44||e.h<44)};
+      });
+      expect(metrics.overflow).toBe(false);expect(metrics.small).toEqual([]);
+    }
+    const capture=async state=>{
+      await checkLayout();
+      const filename=name+"-"+state+".png";
+      const image=await page.screenshot({fullPage:true,animations:"disabled"});
+      await info.attach(filename,{body:image,contentType:"image/png"});
+      if(process.env.QA_VISUAL_MODE==="compare"){
+        const base=new URL("./visual-baselines/",import.meta.url);
+        const manifest=JSON.parse(await readFile(new URL("review.json",base),"utf8"));
+        const key=info.project.name+"/"+filename;
+        const entry=manifest.references?.[key];
+        if(!entry?.reviewedBy||!entry?.reviewedAt||!entry?.candidateSha||!entry?.sha256)throw Error("Missing reviewed visual reference "+key);
+        const bytes=await readFile(new URL(key,base));
+        expect(createHash("sha256").update(bytes).digest("hex"),"approved reference hash "+key).toBe(entry.sha256);
+        await expect(page).toHaveScreenshot(filename,{fullPage:true,animations:"disabled",maxDiffPixelRatio:0.005});
+      }
+    };
+    await capture("light-empty");
+    await seed(page,longTitle);await capture("light-detail-long-title");
+    const trigger=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
+    await trigger.focus();await page.keyboard.press("Enter");
+    const d=dialog(page,"Delete adventure?");
+    await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
+    await capture("light-confirm");
+    await page.keyboard.press("Escape");await expect(d).not.toBeVisible();await expect(trigger).toBeFocused();
+    await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await capture("light-error");
+    await settings(page);await capture("light-settings");
+    await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+    await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+    await capture("dark-settings");await page.reload();
+    await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+    await library(page);await list(page).getByRole("button",{name:new RegExp("W".repeat(256))}).click();
+    await capture("dark-detail-long-title");
+    // Screenshots are candidate evidence only. No toHaveScreenshot/update-snapshots until reviewed baselines exist.
+  });
+}
+
+test("F04 list read failure has explicit retry and preserves committed data",async({page})=>{
+  await seed(page);
+  await page.addInitScript(()=>{
+    const getAll=IDBObjectStore.prototype.getAll;
+    let first=true;
+    IDBObjectStore.prototype.getAll=function(...args){
+      if(first&&this.name==="adventures"){first=false;throw new DOMException("QA injected read failure","UnknownError");}
+      return getAll.apply(this,args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("QA injected read failure");
+  await page.getByRole("button",{name:"Retry library load",exact:true}).click();
+  await expect(detail(page)).toContainText(original.summary);
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F04 import write failure leaves old data; retry after failure succeeds",async({page})=>{
+  await seed(page);
+  await page.evaluate(()=>{
+    const add=IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add=function(...args){
+      IDBObjectStore.prototype.add=add;
+      throw new DOMException("QA injected write failure","QuotaExceededError");
+    };
+  });
+  await upload(page,JSON.stringify(second));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original]);
+  await upload(page,JSON.stringify(second));
+  await expect(detail(page)).toContainText(second.summary);
+  expect((await exported(page)).adventures).toEqual([original,second]);
+});
+test("F04 preference denial is nonblocking and does not erase IDB",async({page})=>{
+  await seed(page);
+  await page.addInitScript(()=>{
+    const get=Storage.prototype.getItem,set=Storage.prototype.setItem;
+    Storage.prototype.getItem=function(key){if(key==="session-companion:theme:v1")throw new DOMException("QA preference denial","SecurityError");return get.call(this,key);};
+    Storage.prototype.setItem=function(key,value){if(key==="session-companion:theme:v1")throw new DOMException("QA preference denial","QuotaExceededError");return set.call(this,key,value);};
+  });
+  await page.reload();
+  await expect(page.getByText(/Theme preference storage is unavailable/)).toBeVisible();
+  await expect(detail(page)).toContainText(original.summary);
+  await settings(page);await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+  await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+  await expect(page.getByText(/Theme preference could not be saved/)).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original]);
+});
+test("F05 service worker cache contains app assets only, not imported content",async({page})=>{
+  await seed(page);
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const items=await page.evaluate(async()=>{
+    const result=[];
+    for(const key of await caches.keys()){
+      const cache=await caches.open(key);
+      for(const request of await cache.keys())result.push({key,url:request.url,text:await (await cache.match(request)).text()});
+    }
+    return result;
+  });
+  expect(items.length).toBeGreaterThan(0);
+  for(const item of items){
+    const u=new URL(item.url);
+    expect(u.origin).toBe(new URL(page.url()).origin);
+    expect(u.pathname).toMatch(/^\/session-companion\/(?:index\.html|assets\/[^?]+)$/);
+    expect(item.text).not.toContain(original.summary);
+    expect(item.text).not.toContain(original.id);
+  }
+});
+test("F06 first launch offline in fresh context is not falsely usable",async({browser,page})=>{
+  const fresh=await browser.newContext({offline:true});
+  try {
+    const other=await fresh.newPage();
+    try{await other.goto(new URL("./#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
+    await expect(importControl(other)).toHaveCount(0);
+  }finally{await fresh.close();}
+});
+
+test("F10 gzip sizes of actually requested initial JS/CSS",async({page},info)=>{
+  // beforeEach has opened a clean Library and awaited actual UI/data readiness.
+  const urls=await page.evaluate(()=>[...new Set(performance.getEntriesByType("resource").map(x=>x.name).filter(url=>/\.(?:js|css)$/.test(new URL(url).pathname)))]);
+  const files=[];
+  for(const url of urls){
+    expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+    const response=await page.request.get(url);
+    expect(response.ok()).toBe(true);
+    const bytes=await response.body();
+    const {gzipSync}=await import("node:zlib");
+    files.push({path:new URL(url).pathname,rawBytes:bytes.byteLength,gzipBytes:gzipSync(bytes).byteLength});
+  }
+  expect(files.some(x=>x.path.endsWith(".js"))).toBe(true);
+  const js=files.filter(x=>x.path.endsWith(".js")).reduce((n,x)=>n+x.gzipBytes,0);
+  const css=files.filter(x=>x.path.endsWith(".css")).reduce((n,x)=>n+x.gzipBytes,0);
+  await info.attach("initial-bundle.json",{body:JSON.stringify({files,js,css},null,2),contentType:"application/json"});
+  expect(js).toBeLessThanOrEqual(250*1024);expect(css).toBeLessThanOrEqual(60*1024);
+});
+
+test("FND-QA-03 malformed UTF-8 manifest and restore reject without replacing valid data",async({page})=>{
+  await seed(page);
+  const bytes=Buffer.concat([Buffer.from('{"schemaVersion":1,"id":"qa-invalid-utf8","title":"'),Buffer.from([0xc3,0x28]),Buffer.from('","summary":"Synthetic"}')]);
+  const raw={name:"qa-malformed.json",mimeType:"application/json",buffer:bytes};
+  await importControl(page).setInputFiles(raw);
+  await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
+  expect((await exported(page)).adventures).toEqual([original]);
+  await settings(page);
+  const wrapped=Buffer.concat([Buffer.from('{"schemaVersion":1,"kind":"session-companion-backup","adventures":['),bytes,Buffer.from(']}')]);
+  await restoreControl(page).setInputFiles({...raw,buffer:wrapped});
+  const d=dialog(page,"Replace local library?");
+  await expect(d).toBeVisible();
+  await d.getByRole("button",{name:"Restore backup",exact:true}).click();
+  await expect(d).not.toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
+  expect((await exported(page)).adventures).toEqual([original]);
+  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  expect((await exported(page)).adventures).toEqual([original]);
+  await library(page);
+  const valid={...second,title:"É 中 😀 \ufffd"};
+  const bom=Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),Buffer.from(JSON.stringify(valid))]);
+  await importControl(page).setInputFiles({...raw,buffer:bom});
+  await expect(detail(page).getByRole("heading",{name:valid.title,exact:true})).toBeVisible();
+  expect((await exported(page)).adventures).toEqual([original,valid]);
+});
+test("F03 library count boundary preserves the full portable backup",async({page})=>{
+  const items=Array.from({length:1000},(_,i)=>({...original,id:"qa-"+String(i).padStart(4,"0"),title:"Record "+i}));
+  await restore(page,backup(items));await library(page);
+  expect((await exported(page)).adventures).toEqual(items);
+  await upload(page,JSON.stringify(second));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect((await exported(page)).adventures).toEqual(items);
+  await page.reload();await ready(page);
+  expect((await exported(page)).adventures).toEqual(items);
+});
