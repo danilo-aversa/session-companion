@@ -1,6 +1,9 @@
 import {test,expect} from "@playwright/test";
-import {readFile} from "node:fs/promises";
+import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {fileURLToPath} from "node:url";
+import {resolve} from "node:path";
+import {validateReferences} from "./visual-provenance.mjs";
 import {original,second,backup,hostile,longTitle,invalidManifests,invalidBackups,sizedManifest,LIMIT} from "./fixtures.mjs";
 
 const importControl=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
@@ -199,49 +202,152 @@ test("F07 production gallery inaccessible; subpath and assets",async({page})=>{
   for(const url of resources.filter(x=>/\.(js|css)$/.test(x)))expect(new URL(url).pathname).toContain("/session-companion/");
 });
 for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["phone",390,844]]){
-  test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page},info)=>{
+  test("F08/F09 "+name+" responsive, focus, touch targets, theme, capture",async({page,browser},info)=>{
     await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
-    async function checkLayout(){
-      const metrics=await page.evaluate(()=>{
-        const targets=[...document.querySelectorAll("button:not(:disabled),input[type=file]:not(:disabled)")].filter(e=>e.getClientRects().length);
-        return {overflow:document.documentElement.scrollWidth>innerWidth+1,small:targets.map(e=>({label:e.textContent,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})).filter(e=>e.w<44||e.h<44)};
+    const records=[];
+    const comparing=process.env.QA_VISUAL_MODE==="compare";
+    const base=fileURLToPath(new URL("./visual-baselines/",import.meta.url));
+    const referenceRoot=resolve(process.env.QA_VISUAL_REFERENCE_ROOT??base);
+    let review;
+    if(comparing){
+      // The reference root may be an extracted artifact, but approval and
+      // byte inventory must always be committed in this candidate's repository.
+      review=JSON.parse(await readFile(resolve(base,"review.json"),"utf8"));
+      await validateReferences(review,referenceRoot);
+      expect(review.environments[info.project.name]).toEqual({browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch});
+    }
+    const selected=async(modalOpen=false)=>{
+      await expect(page).toHaveURL(/#\/library\/qa-long$/);
+      // The background of a native modal is intentionally inaccessible. In that
+      // state inspect its rendered DOM; outside the modal assert accessible names.
+      const article=modalOpen?page.locator('article[aria-label="Adventure detail"]'):detail(page);
+      const heading=modalOpen?article.locator("h2"):article.getByRole("heading",{name:longTitle.title,exact:true});
+      const deleteButton=modalOpen?article.locator("button").filter({hasText:"Delete adventure"}):article.getByRole("button",{name:"Delete adventure",exact:true});
+      const row=modalOpen?page.locator(".sc-list-item[aria-current=true]"):list(page).getByRole("button",{name:new RegExp(longTitle.title)});
+      await expect(heading).toBeVisible();await expect(heading).toHaveText(longTitle.title);
+      await expect(article.getByText(longTitle.summary,{exact:true})).toBeVisible();
+      await expect(deleteButton).toBeEnabled();await expect(row).toHaveAttribute("aria-current","true");
+      await expect(row.locator(".sc-list-title")).toHaveText(longTitle.title);
+      await expect(row.locator(".sc-list-title")).toHaveAttribute("title",longTitle.title);
+      await expect(row.getByText(longTitle.id,{exact:true})).toBeVisible();
+      const bounds=await row.evaluate(el=>{
+        const title=el.querySelector(".sc-list-title"),id=el.querySelector(".sc-meta"),list=el.closest(".sc-list");
+        const r=el.getBoundingClientRect(),t=title.getBoundingClientRect(),i=id.getBoundingClientRect(),l=list.getBoundingClientRect();
+        return {titleHeight:t.height,lineHeight:parseFloat(getComputedStyle(title).lineHeight),idInside:i.top>=r.top&&i.bottom<=r.bottom&&i.left>=r.left&&i.right<=r.right,rowInside:r.top>=l.top+5&&r.bottom<=l.bottom-5};
       });
-      expect(metrics.overflow).toBe(false);expect(metrics.small).toEqual([]);
+      expect(bounds.titleHeight).toBeLessThanOrEqual(2*bounds.lineHeight+1);
+      expect(bounds.idInside).toBe(true);expect(bounds.rowInside).toBe(true);
+    };
+    async function assertState(state){
+      const dark=state.startsWith("dark-"),prefs=state.endsWith("-settings");
+      await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",dark?"dark":"light");
+      await expect(page.locator("main")).toHaveAttribute("aria-busy","false");
+      await expect(page.locator("footer")).toContainText("Offline assets ready");
+      if(prefs){
+        await expect(page).toHaveURL(/#\/settings$/);
+        await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();
+        await expect(restoreControl(page)).toBeEnabled();
+        await expect(page.getByText("Application assets are ready for offline use.",{exact:true})).toBeVisible();
+        await expect(page.getByRole("button",{name:dark?"Slate · Dark":"Paper · Light",exact:true})).toHaveAttribute("aria-pressed","true");
+        await expect(detail(page)).toHaveCount(0);
+      }else if(state==="light-empty"){
+        await expect(page).toHaveURL(/#\/library$/);
+        await expect(list(page)).toContainText("Your library is empty.");
+        await expect(page.getByRole("heading",{name:"Start your library"})).toBeVisible();
+        await expect(detail(page)).toHaveCount(0);
+      }else{
+        await selected(state==="light-confirm");
+      }
+      if(state==="light-confirm"){
+        await expect(dialog(page,"Delete adventure?")).toBeVisible();
+        const d=dialog(page,"Delete adventure?");
+        await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
+        await expect(d.locator(".sc-confirm-title")).toHaveText(longTitle.title);
+        await expect(d.locator(".sc-confirm-title")).toHaveAttribute("title",longTitle.title);
+        await expect(d.getByText("ID: "+longTitle.id,{exact:true})).toBeInViewport();
+        await expect(d.getByText("This cannot be undone without a backup.",{exact:true})).toBeInViewport();
+        await expect(d.getByRole("button",{name:"Delete adventure",exact:true})).toBeInViewport();
+        const lines=await d.locator(".sc-confirm-title").evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight)}));
+        expect(lines.height).toBeLessThanOrEqual(lines.lineHeight*3+1);
+      }else await expect(page.getByRole("dialog")).toHaveCount(0);
+      if(state==="light-error")await expect(page.getByRole("alert")).toContainText(/invalid JSON/i);
+      else await expect(page.getByRole("alert")).toHaveCount(0);
+    }
+    const measure=()=>page.evaluate(async()=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const root=document.documentElement;
+      const targets=[...document.querySelectorAll("button:not(:disabled),input[type=file]:not(:disabled)")].filter(e=>e.getClientRects().length);
+      return {width:innerWidth,height:innerHeight,documentWidth:Math.max(root.scrollWidth,document.body.scrollWidth),documentHeight:Math.max(root.scrollHeight,document.body.scrollHeight),scrollX,scrollY,small:targets.map(e=>({label:e.textContent,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})).filter(e=>e.w<44||e.h<44)};
+    });
+    async function stableLayout(){
+      await page.evaluate(()=>window.scrollTo(0,0));
+      let previous=await measure(),current;
+      await expect.poll(async()=>{
+        current=await measure();
+        const stable=JSON.stringify(current)===JSON.stringify(previous);
+        previous=current;
+        return stable&&current.scrollX===0&&current.scrollY===0;
+      },{message:"settled fonts, dimensions and top scroll position"}).toBe(true);
+      expect(current.width).toBe(width);expect(current.height).toBe(height);
+      expect(current.documentWidth).toBeLessThanOrEqual(width+1);
+      expect(current.small).toEqual([]);
+      return current;
     }
     const capture=async state=>{
-      await checkLayout();
+      await assertState(state);
+      const metrics=await stableLayout();
       const filename=name+"-"+state+".png";
       const capturePath=info.outputPath(filename);
-      await page.screenshot({path:capturePath,fullPage:true,animations:"disabled"});
+      const options={fullPage:true,animations:"disabled",scale:"css"};
+      const bytes=await page.screenshot({...options,path:capturePath});
+      expect(bytes.subarray(0,8).toString("hex")).toBe("89504e470d0a1a0a");
+      const pngWidth=bytes.readUInt32BE(16),pngHeight=bytes.readUInt32BE(20);
+      expect(pngWidth).toBe(Math.max(metrics.width,metrics.documentWidth));
+      expect(pngHeight).toBe(Math.max(metrics.height,metrics.documentHeight));
+      await assertState(state);
+      const after=await measure();
+      expect(after.documentHeight).toBe(metrics.documentHeight);
+      expect(after.documentWidth).toBe(metrics.documentWidth);
       await info.attach(filename,{path:capturePath,contentType:"image/png"});
-      if(process.env.QA_VISUAL_MODE==="compare"){
-        const base=new URL("./visual-baselines/",import.meta.url);
-        const manifest=JSON.parse(await readFile(new URL("review.json",base),"utf8"));
+      const sha256=createHash("sha256").update(bytes).digest("hex");
+      records.push({file:filename,sha256,width:pngWidth,height:pngHeight,metrics,state});
+      if(comparing){
         const key=info.project.name+"/"+filename;
-        const entry=manifest.references?.[key];
-        if(!entry?.reviewedBy||!entry?.reviewedAt||!entry?.candidateSha||!entry?.sha256)throw Error("Missing reviewed visual reference "+key);
-        const bytes=await readFile(new URL(key,base));
-        expect(createHash("sha256").update(bytes).digest("hex"),"approved reference hash "+key).toBe(entry.sha256);
-        await expect(page).toHaveScreenshot(filename,{fullPage:true,animations:"disabled",maxDiffPixelRatio:0.005});
+        const entry=review.references[key];
+        expect(pngWidth).toBe(entry.width);expect(pngHeight).toBe(entry.height);
+        await expect(page).toHaveScreenshot(filename,{...options,maxDiffPixelRatio:review.approval.maxDiffPixelRatio});
       }
     };
-    await capture("light-empty");
-    await seed(page,longTitle);await capture("light-detail-long-title");
-    const trigger=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
-    await trigger.focus();await page.keyboard.press("Enter");
-    const d=dialog(page,"Delete adventure?");
-    await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
-    await capture("light-confirm");
-    await page.keyboard.press("Escape");await expect(d).not.toBeVisible();await expect(trigger).toBeFocused();
-    await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await capture("light-error");
-    await settings(page);await capture("light-settings");
-    await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
-    await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
-    await capture("dark-settings");await page.reload();
-    await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
-    await library(page);await list(page).getByRole("button",{name:new RegExp("W".repeat(256))}).click();
-    await capture("dark-detail-long-title");
-    // Screenshots are candidate evidence only. No toHaveScreenshot/update-snapshots until reviewed baselines exist.
+    try{
+      await capture("light-empty");
+      await seed(page,longTitle);await expect(page.getByText("Adventure imported.",{exact:true})).toBeVisible();await capture("light-detail-long-title");
+      const trigger=detail(page).getByRole("button",{name:"Delete adventure",exact:true});
+      await trigger.focus();await page.keyboard.press("Enter");
+      const d=dialog(page,"Delete adventure?");
+      await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();
+      await capture("light-confirm");
+      await page.keyboard.press("Escape");await expect(d).not.toBeVisible();await expect(trigger).toBeFocused();
+      await upload(page,"{");await expect(page.getByRole("alert")).toBeVisible();await capture("light-error");
+      await settings(page);await capture("light-settings");
+      await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
+      await capture("dark-settings");await page.reload();
+      await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark");
+      await library(page);await list(page).getByRole("button",{name:new RegExp(longTitle.title)}).click();
+      await selected();
+      await trigger.scrollIntoViewIfNeeded();await expect(trigger).toBeInViewport();
+      await page.locator("footer").scrollIntoViewIfNeeded();await expect(page.locator("footer")).toBeInViewport();
+      await capture("dark-detail-long-title");
+      expect(records).toHaveLength(7);
+      // Verify accessible clamping is presentation-only; the exact record survives.
+      expect((await exported(page)).adventures).toEqual([longTitle]);
+    }finally{
+      const data={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch,viewport:name,records};
+      const manifestPath=info.outputPath("visual-capture-manifest.json");
+      await writeFile(manifestPath,JSON.stringify(data,null,2));
+      await info.attach("visual-capture-manifest.json",{path:manifestPath,contentType:"application/json"});
+      console.log("QA_VISUAL "+JSON.stringify(data));
+    }
   });
 }
 
