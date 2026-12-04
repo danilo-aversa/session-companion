@@ -3,9 +3,9 @@ import {storageScenario} from "./storage-scenario.mjs";
 import {original, second} from "./fixtures.mjs";
 // Run against a Vite development server on an isolated origin, never a user's library.
 // QA_DEV_URL must point to the app base, including any repository subpath.
-test("actual IndexedDB adapter: transactions, recovery and reload", async ({page})=>{
-  const base=process.env.QA_DEV_URL;
-  if (!base) throw new Error("Set QA_DEV_URL to an isolated Vite development server URL");
+test("actual IndexedDB adapter: transactions, recovery and reload", async ({page,baseURL})=>{
+  const base=baseURL;
+  if (!base) throw new Error("Missing isolated development baseURL");
   await page.goto(base);
   const moduleUrl=new URL("src/data/library.ts",base.endsWith("/")?base:base+"/").href;
   const checks=await page.evaluate(storageScenario,{moduleUrl,original,second});
