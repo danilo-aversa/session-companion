@@ -211,7 +211,7 @@ test("F04 import write failure leaves old data; retry after failure succeeds",as
   await seed(page);
   await page.evaluate(()=>{
     const add=IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add=function(...args){
+    IDBObjectStore.prototype.add=function(){
       IDBObjectStore.prototype.add=add;
       throw new DOMException("QA injected write failure","QuotaExceededError");
     };
