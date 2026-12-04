@@ -44,6 +44,8 @@ test("F06 actual service worker update A→B activates only after old client clo
     const observer=await context.newPage();
     await observer.goto(origin+"/qa-observer");
     await page.goto(url+"#/library");
+    await expect(page.getByLabel("Adventure manifest (JSON)")).toBeEnabled();
+    await expect(page.locator("main")).toHaveAttribute("aria-busy","false");
     await page.getByLabel("Adventure manifest (JSON)").setInputFiles({name:"qa-update.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(original))});
     await expect(page.getByRole("article",{name:"Adventure detail"})).toContainText(original.summary);
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
