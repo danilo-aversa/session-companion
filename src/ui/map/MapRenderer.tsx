@@ -1,4 +1,4 @@
-import { memo, useId } from "react";
+import { memo, useId, useMemo } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
 import { scaleBar } from "./camera";
 
@@ -20,6 +20,7 @@ export function shapePath(shape: CompiledShape): string {
   return ring(shape.outer,shape.closed) + shape.holes.map(hole=>ring(hole,true)).join("");
 }
 function materialPaint(p:Palette,material:Material):string { return p[material] ?? p.neutral; }
+const paintOrder=(kind:ElementKind)=>kind==="room"?0:verticalKinds.has(kind)?1:kind==="wall"?5:kind==="door"||kind==="window"?6:kind==="column"?4:kind==="table"||kind==="crate"||kind==="bed"?3:2;
 const lineKinds = new Set<ElementKind>(["wall","door","window"]);
 const verticalKinds = new Set<ElementKind>(["shaft","lift","vertical-opening"]);
 /** The symbol registry is paint-only. Decorations are clipped to compiled footprints. */
@@ -48,7 +49,8 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const p=palettes[theme];
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
-  const symbols={steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"};
+  const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
+  const ordered=useMemo(()=>[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items]);
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
   const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
   const drawnWidth=Math.min(width,height*view.width/view.height);
@@ -65,7 +67,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
       {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed ? .28 : .12} onClick={region.onSelect} className="sc-map-selectable"/>)}
-      {items.map((item,index)=><Shape key={index} item={item} palette={p} symbols={symbols}/>)}
+      {ordered.map((item,index)=><Shape key={index} item={item} palette={p} symbols={symbols}/>)}
       {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
       {!projection && regions?.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={p.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}
     </svg>

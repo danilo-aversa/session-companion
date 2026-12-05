@@ -51,7 +51,7 @@ export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewR
     points.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(points.current.size===2){
       drag.current=true;setDragging(true);
-      for(const id of points.current.keys())event.currentTarget.setPointerCapture(id);
+      for(const id of points.current.keys()){try{event.currentTarget.setPointerCapture(id);}catch{/* Pointer may have ended before capture. */}}
     }
   }
   function pointerMove(event:ReactPointerEvent<HTMLDivElement>){

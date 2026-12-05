@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Bounds, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
-import { compileFloor } from "../domain/map/geometry";
+import { compileFloor, validateMap } from "../domain/map/geometry";
 import { projectMap } from "../domain/map/projection";
 import { openMapStateStore } from "../data/map-state";
 import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
@@ -91,10 +91,16 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   },[key]);
 
   const floor=state?map.floors.find(f=>f.id===state.selectedFloorId):undefined;
-  const compiled=useMemo(()=>floor?compileFloor(floor):null,[floor]);
+  const compiled=useMemo(()=>floor?compileFloor(map,floor.id):null,[map,floor]);
   const revealed=useMemo(()=>new Set(state?.revealed??[]),[state?.revealed]);
   const selectedRegion=compiled?.regions.find(region=>region.id===selected);
   const isRevealed=!!(floor&&selectedRegion&&revealed.has(regionKey(floor.id,selectedRegion.id)));
+
+  const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
+    kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
+    undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),onSelect:()=>setSelected(element.regionId)
+  }))??[],[compiled,visibleLayers,revealed]);
+  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
 
   function sendSnapshot(value:MapSessionState){
     if(!projectionOpen(scope))return false;
@@ -149,11 +155,6 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   if(!state||!floor||!compiled)return <div className="sc-b-shell">
     {error?<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(value=>value+1)}>Retry map state</Button></Status>:<Status>Opening map state…</Status>}
   </div>;
-  const items=compiled.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
-    kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
-    undisclosed:!revealed.has(regionKey(floor.id,element.regionId)),onSelect:()=>setSelected(element.regionId)
-  }));
-  const regions=compiled.regions.map(region=>({shape:region.shape,selected:region.id===selected,revealed:revealed.has(regionKey(floor.id,region.id)),onSelect:()=>setSelected(region.id)}));
   return <div className="sc-b-shell" aria-busy={busy}>
     {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(value=>value+1)}>Reload map state</Button></Status>}
     {notice&&<Status>{notice}</Status>}
@@ -218,7 +219,7 @@ export function MapWorkspace({store,storageError,route,onNavigate,theme,offlineR
       const maps=adventure?.maps??[];
       const map=maps.find(m=>m.id===mapId);
       if(!map)throw Error("Map or adventure revision not found.");
-      setLoaded({map,maps,title:adventure!.manifest.title});
+      setLoaded({map:validateMap(map),maps,title:adventure!.manifest.title});
     }).catch(reason=>{if(live)setError(errorText(reason));});
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);

@@ -19,7 +19,7 @@ export function launchProjection(scope:MapScope):void {
   if(projectionOpen(scope)){current?.window?.focus();return;}
   closeLocalProjection();
   const channel=crypto.randomUUID();
-  const target=new URL(location.href);target.hash="#/projection/"+channel;
+  const target=new URL(location.href);target.search="";target.hash="#/projection/"+channel;
   const publisher=openProjectionPublisher(channel);
   let popup:Window|null=null;
   try{
@@ -34,10 +34,6 @@ export function publishLocalProjection(scope:MapScope,dto:ProjectionDTO){
   if(!projectionOpen(scope))return false;
   try{current!.publisher.publish(dto);return true;}
   catch(error){closeLocalProjection();throw error;}
-}
-/** Revocation is intentionally conservative: clear visible geometry before an attempted hide/reset. */
-export function blackoutLocalProjection(scope:MapScope,version:number){
-  publishLocalProjection(scope,{schemaVersion:1,version,blackout:true,bounds:null,gridMm:0,shapes:[]});
 }
 if(typeof window!=="undefined"){
   window.addEventListener("pagehide",closeLocalProjection);
