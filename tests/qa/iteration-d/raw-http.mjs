@@ -16,6 +16,6 @@ export const rpc=(identity,name,json={})=>http("/rest/v1/rpc/"+name,{token:ident
 export function success(x,label){assert.ok(x.ok,label+" HTTP status "+x.status);assert.ok(!["denied","invalid","rate-limited"].includes(x.value?.kind),label+" application denial");return x.value;}
 export function reject(x,label){
  noLeak(x.value);
- assert.ok(!x.ok||x.isJson&&(x.value===null||Array.isArray(x.value)&&x.value.length===0||["denied","invalid","rate-limited"].includes(x.value?.kind)),label+" unexpectedly returned data");
+ assert.ok((!x.ok&&[400,401,403,404,405,406,409,422].includes(x.status))||x.ok&&x.isJson&&(x.value===null||Array.isArray(x.value)&&x.value.length===0||["denied","invalid"].includes(x.value?.kind)),label+" did not produce an explicit denial (HTTP "+x.status+")");
 }
 export function assertNoAuthMaterial(value){const s=JSON.stringify(value);assert.ok(!/"(?:access_token|refresh_token|service_role|authorization|nonce_hash|code_hash)"\s*:/.test(s),"Bearer/secret field in application payload");}
