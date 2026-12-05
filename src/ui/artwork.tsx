@@ -12,7 +12,7 @@ export function Sigil({ className = "" }: { className?: string }) {
   </svg>;
 }
 
-export type GlyphName = "library" | "settings" | "download" | "trash" | "info" | "check" | "warning" | "spark" | "file";
+export type GlyphName = "library" | "settings" | "download" | "trash" | "info" | "check" | "warning" | "spark" | "file" | "book" | "bookmark" | "search" | "reference" | "back" | "next" | "close" | "chevron" | "upload";
 const glyphs: Record<GlyphName, ReactNode> = {
   library: <><path d="M4 5h4v14H4zM10 5h4v14h-4zM16 6l3-1 4 13-3 1z"/><path d="M4 15h4m2 0h4"/></>,
   settings: <><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--sc-icon-fill, currentColor)"/><circle cx="16" cy="12" r="2" fill="var(--sc-icon-fill, currentColor)"/><circle cx="10" cy="17" r="2" fill="var(--sc-icon-fill, currentColor)"/></>,
@@ -23,6 +23,15 @@ const glyphs: Record<GlyphName, ReactNode> = {
   warning: <><path d="M12 3 22 20H2Z M12 9v5m0 3v.2"/></>,
   spark: <><path d="M12 2 14.5 9.5 22 12 14.5 14.5 12 22 9.5 14.5 2 12 9.5 9.5Z"/></>,
   file: <><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6"/></>,
+  book: <><path d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1zM12 5v15"/></>,
+  bookmark: <path d="M6 3h12v18l-6-4-6 4z"/>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></>,
+  reference: <><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></>,
+  back: <path d="m14 5-7 7 7 7"/>,
+  next: <path d="m10 5 7 7-7 7"/>,
+  close: <path d="m6 6 12 12M18 6 6 18"/>,
+  chevron: <path d="m6 9 6 6 6-6"/>,
+  upload: <path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>,
 };
 export function Glyph({ name }: { name: GlyphName }) {
   return <svg className="sc-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"

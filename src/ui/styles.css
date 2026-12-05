@@ -270,3 +270,7 @@
 @media (forced-colors:active) {
   .sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}
 }
+
+/* Native adventure entry retains the established legacy toolbar contrast. */
+.sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button,.sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button:hover:not(:disabled) {color:var(--sc-focus)}
+@media (forced-colors:active) {.sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button {color:ButtonText}}
