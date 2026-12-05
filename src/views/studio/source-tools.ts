@@ -1,5 +1,6 @@
 import type { DraftEdit } from "../../domain/studio/contracts";
 import type { Diagnostic } from "../../domain/adventure/contracts";
+import { parseStrictJson } from "../../domain/adventure/json";
 
 export function textBytes(text:string){return new TextEncoder().encode(text);}
 export function readText(bytes:Uint8Array|undefined):string|null{
@@ -7,8 +8,8 @@ export function readText(bytes:Uint8Array|undefined):string|null{
  try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);}catch{return null;}
 }
 export function jsonSource<T>(bytes:Uint8Array|undefined):T|null{
- const text=readText(bytes);if(text===null)return null;
- try{const parsed:unknown=JSON.parse(text);return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed as T:null;}catch{return null;}
+ if(!bytes)return null;
+ try{const parsed=parseStrictJson(bytes,"draft-source.json");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed as T:null;}catch{return null;}
 }
 export function jsonBytes(value:unknown){return textBytes(JSON.stringify(value,null,2)+"\n");}
 export const isTextPath=(path:string)=>/\.(md|json)$/i.test(path);

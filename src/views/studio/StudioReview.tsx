@@ -1,8 +1,6 @@
 import { useState } from "react";
 import type { Adventure,Diagnostic } from "../../domain/adventure/contracts";
-import { LIMITS } from "../../domain/adventure/contracts";
-import type { DraftSource,DraftValidation,PatchReview,RevisionPatch } from "../../domain/studio/contracts";
-import { STUDIO_LIMITS } from "../../domain/studio/contracts";
+import type { DraftSource,DraftValidation,PatchReview } from "../../domain/studio/contracts";
 import { Button,ChoiceField,FileInput,Status } from "../../ui";
 import { StudioPanel } from "../../ui/studio/StudioPrimitives";
 import { AdventureMapPreview,StudioReaderPreview } from "./StudioPreview";
@@ -13,25 +11,14 @@ export function StudioDiagnostic({diagnostic,onOpen}:{diagnostic:Diagnostic;onOp
 }
 const cap=20000;
 function excerpt(text:string|null){return text===null?"Unavailable":text.length>cap?text.slice(0,cap)+"\n… [excerpt limited to 20,000 characters]":text;}
-function patchText(operation:RevisionPatch["operations"][number]|undefined):string|null{
- if(!operation||operation.op==="remove")return null;
- if(operation.payload.encoding==="utf8")return operation.payload.data;
- if(operation.payload.encoding==="base64"&&operation.payload.data.length<=Math.ceil(LIMITS.text/3)*4){try{return readText(Uint8Array.from(atob(operation.payload.data),c=>c.charCodeAt(0)));}catch{return null;}}
- return null;
-}
-export async function reviewedText(file:File):Promise<RevisionPatch>{
- if(file.size<1||file.size>STUDIO_LIMITS.patchBytes)throw Error("Patch size");
- // Presentation only; called after authoritative dry run. No application of operations here.
- return JSON.parse(await file.text()) as RevisionPatch;
-}
-export type ReviewedPatch={file:File;review:PatchReview;source:RevisionPatch};
+export type ReviewedPatch={file:File;review:PatchReview};
 export function StudioReview({draft,validation,review,disabled,dirty,onValidate,onPatch,onApply,onDismiss,onApprove,onOpen}:{draft:DraftSource;validation:DraftValidation|null;review:ReviewedPatch|null;disabled:boolean;dirty:boolean;onValidate:()=>void;onPatch:(file:File)=>void;onApply:()=>void;onDismiss:()=>void;onApprove:()=>void;onOpen:(path:string,line?:number)=>void}){
  const [preview,setPreview]=useState<"reader"|"map">("reader");
  const [filePath,setFilePath]=useState("");
+ const [patchPreview,setPatchPreview]=useState<"reader"|"map"|null>(null);
  const impact=review?.review.files.find(f=>f.path===filePath)??review?.review.files[0];
- const op=review?.source.operations.find(o=>o.path===impact?.path);
  const oldText=impact&&isTextPath(impact.path)?readText(draft.files.get(impact.path)):null;
- const afterText=impact&&isTextPath(impact.path)?patchText(op):null;
+ const afterText=impact&&isTextPath(impact.path)?readText(review?.review.candidateFiles.get(impact.path)):null;
  const valid=validation?.ok?validation:null;
  const prior:Adventure|null=valid?.package.adventure??null;
  return <div className="sc-e-stack">
@@ -56,7 +43,9 @@ export function StudioReview({draft,validation,review,disabled,dirty,onValidate,
     {review.review.ids.length>0&&<div><h3>Stable ID impacts</h3>{review.review.ids.map((id,i)=><p key={i}>{id.kind} · {id.scope} / {id.id}</p>)}</div>}
     {impact&&<><ChoiceField label="Inspect changed file" value={impact.path} options={review.review.files.map(f=>({value:f.path,label:f.path}))} onChange={setFilePath}/>
      {isTextPath(impact.path)?<div className="sc-e-diff"><section><h3>Before</h3><pre>{impact.before===null?"File absent":excerpt(oldText)}</pre></section><section><h3>After</h3><pre>{impact.after===null?"File removed":excerpt(afterText)}</pre></section></div>:<p className="sc-meta">Binary file: compare verified size and SHA-256 above.</p>}</>}
-    {review.review.geometryChanged&&<div className="sc-e-stack"><h3>Before / after map</h3>{prior?<AdventureMapPreview adventure={prior}/>:<Status>Validate the saved base to see its map.</Status>}<h3>Staged candidate map</h3><AdventureMapPreview key={review.review.candidateDigest} adventure={review.review.adventure}/></div>}
+    <div className="sc-e-inline"><Button aria-pressed={patchPreview==="reader"} onClick={()=>setPatchPreview(old=>old==="reader"?null:"reader")}>Compare Reader preview</Button><Button aria-pressed={patchPreview==="map"} onClick={()=>setPatchPreview(old=>old==="map"?null:"map")}>Compare map preview</Button></div>
+    {patchPreview==="reader"&&<div className="sc-e-stack"><h3>Saved base Reader</h3>{prior?<StudioReaderPreview key={"before-"+draft.digest} adventure={prior} files={draft.files}/>:<Status>Saved source does not currently validate; no base Reader preview.</Status>}<h3>Staged candidate Reader</h3><StudioReaderPreview key={"after-"+review.review.candidateDigest} adventure={review.review.adventure} files={review.review.candidateFiles}/></div>}
+    {(patchPreview==="map"||review.review.geometryChanged&&patchPreview===null)&&<div className="sc-e-stack"><h3>Saved base map</h3>{prior?<AdventureMapPreview adventure={prior}/>:<Status>Saved source does not currently validate; no base map preview.</Status>}<h3>Staged candidate map</h3><AdventureMapPreview key={review.review.candidateDigest} adventure={review.review.adventure}/></div>}
     <div className="sc-e-inline"><Button variant="primary" disabled={disabled||dirty} onClick={onApply}>Apply reviewed patch</Button><Button disabled={disabled} onClick={onDismiss}>Dismiss patch review</Button></div>
    </div>}
   </StudioPanel>

@@ -60,7 +60,10 @@ export function StudioMapEditor({files,validated,stage,onSelect,disabled}:{files
  if(!descriptor)return <Status>No map descriptors. Start from the mapped template or import a native mapped package.</Status>;
  if(!mapShape(map)||!floor)return <Status tone="error"><p>Map properties unavailable for this source. Correct its JSON and validate.</p><Button onClick={()=>onSelect(descriptor.path)}>Open map source</Button></Status>;
  const source=map,currentFloor=floor;
- const commit=(value:MapDocument)=>stage([replaceJson(descriptor.path,value)]);
+ const commit=(value:MapDocument)=>{
+  if(value.title!==source.title&&manifest?.schemaVersion===2)stage([replaceJson(descriptor.path,value),replaceJson("manifest.json",{...manifest,maps:manifest.maps.map(item=>item.path===descriptor.path?{...item,title:value.title}:item)})]);
+  else stage([replaceJson(descriptor.path,value)]);
+ };
  const updateFloor=(next:MapFloor)=>commit({...source,floors:source.floors.map(f=>f===currentFloor?next:f)});
  const change=(next:MapElement|Region)=>updateFloor({...currentFloor,...(element?{elements:currentFloor.elements.map(e=>e===element?next as MapElement:e)}:{regions:currentFloor.regions.map(r=>r===region?next as Region:r)})});
  const validatedMap=validated?.maps?.find(m=>m.id===source.id);
