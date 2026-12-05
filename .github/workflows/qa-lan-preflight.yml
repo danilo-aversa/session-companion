@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: qa-g1-integrated-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   INTEGRATED_SHA: 244adf19a14cabe9955fe0c22ab2cdecea4a5fc3ed417e0cc929192113c8014b
   QA_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [authority, selected-directory, shell]
+        suite: [authority, selected-directory, shell, latency]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -49,10 +49,11 @@ jobs:
       - run: npm ci
         id: install
       - name: Build exact runtime explicitly in browser diagnostic storage mode
-        if: matrix.suite == 'shell' && steps.install.outcome == 'success'
+        if: (matrix.suite == 'shell' || matrix.suite == 'latency') && steps.install.outcome == 'success'
         id: diagnostic
         env:
           VITE_SC_DIAGNOSTIC_STORAGE: browser
+          VITE_SC_UI_PHASES: '1'
         run: npm run build
       - name: Install browser engines
         if: matrix.suite != 'selected-directory' && steps.install.outcome == 'success'
@@ -91,13 +92,13 @@ jobs:
         if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/production.config.mjs --project=chromium --grep 'F01 UI round trip|FND-QA-03 malformed'
       - name: Exact unchanged WebKit C performance gate
-        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-c/production.config.mjs --project=webkit --grep '50 actual resource interactions'
       - name: Exact unchanged WebKit F performance gate
-        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=webkit --grep '50 local utility commands'
       - name: Exact unchanged WebKit B performance gate
-        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-b/production.config.mjs --project=webkit --grep '1000-element first usable render'
       - name: Preserve safe synthetic evidence and exact provenance
         if: always()
@@ -116,4 +117,8 @@ jobs:
             tests/qa/iteration-f/test-results/qa-overlay-safe/
             test-results/qa-f-safe/
             tests/qa/iteration-f/test-results/qa-f-safe/
+            tests/qa/iteration-b/test-results/qa-b-prod/
+            tests/qa/iteration-c/test-results/qa-c-prod/
+            test-results/qa-b-prod/
+            test-results/qa-c-prod/
           if-no-files-found: warn
