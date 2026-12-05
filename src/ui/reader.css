@@ -94,3 +94,22 @@
 .sc-a-entity-links {display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--sc-line)}
 .sc-a-reference-index .sc-a-entity-list,.sc-a-reference-index .sc-a-results {max-height:62vh;overflow:auto;padding:6px;margin:-6px;scroll-padding:6px}
 @media (max-width:900px) {.sc-a-reference-content {grid-template-columns:minmax(0,1fr)}.sc-a-reference-index .sc-a-entity-list,.sc-a-reference-index .sc-a-results {max-height:34vh}}
+
+.sc-a-title {min-width:0;display:grid;gap:4px}
+.sc-a-title h1 {overflow-wrap:anywhere}
+.sc-a-header-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.sc-a-header-actions>.sc-button {font-size:.86rem}
+.sc-a-toc-nav {display:grid;gap:12px;max-height:62vh;overflow:auto;padding:6px;margin:-6px;scroll-padding:6px}
+.sc-a-toc-chapter {display:grid;gap:4px;min-width:0}
+.sc-a-toc-chapter h3,.sc-a-bookmarks h3 {font-size:.78rem;color:var(--sc-muted);font-weight:650;line-height:1.45}
+.sc-a-toc-section {justify-content:space-between!important;gap:4px!important}
+.sc-a-toc-text {min-width:0;overflow-wrap:anywhere;text-align:left}
+.sc-a-bookmarked {color:var(--sc-accent);font-size:.7rem;flex:none}
+.sc-a-bookmarks {display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--sc-line)}
+.sc-a-document-header .sc-a-panel-heading {align-items:baseline}
+.sc-a-document-header h2 {font-size:clamp(1.45rem,2.4vw,2rem);line-height:1.25}
+.sc-a-reader-pagination {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:14px;border-top:1px solid var(--sc-line)}
+.sc-a-reader-pagination .sc-button {font-size:.9rem}
+.sc-a-reference-panel>.sc-button {justify-content:flex-start}
+@media (max-width:900px) {.sc-a-toc-nav {max-height:42vh}.sc-a-header-actions {justify-content:flex-start}}
+@media (max-width:600px) {.sc-native-workspace .sc-header-inner {align-items:stretch}.sc-native-workspace .sc-a-header-actions {width:100%;justify-content:space-between}.sc-native-workspace .sc-nav {margin-inline-start:0;flex-wrap:wrap}.sc-native-workspace .sc-nav .sc-button {padding-inline:7px}.sc-a-reader-pagination .sc-button {padding-inline:8px}.sc-a-reader-pagination>span {order:3;flex-basis:100%;text-align:center}}

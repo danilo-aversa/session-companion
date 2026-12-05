@@ -15,6 +15,7 @@ export interface WorkspaceProps {
   onThemeChange: (theme: Theme) => void;
   offlineReady?: boolean;
   preferenceWarning?: string | null;
+  onOpenNative?: () => void;
 }
 type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
@@ -50,7 +51,7 @@ function downloadBackup(text: string) {
   }
 }
 
-export function Workspace({ store, storageError, route, onNavigate, theme, onThemeChange, offlineReady, preferenceWarning }: WorkspaceProps) {
+export function Workspace({ store, storageError, route, onNavigate, theme, onThemeChange, offlineReady, preferenceWarning, onOpenNative }: WorkspaceProps) {
   const [items, setItems] = useState<AdventureManifest[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -174,7 +175,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     <main className="sc-main" aria-busy={busy}>
       <div className="sc-page-heading">
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
-        {!settings && <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>}
+        {!settings && <div className="sc-actions">{onOpenNative && <Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button>}<IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div>}
       </div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}

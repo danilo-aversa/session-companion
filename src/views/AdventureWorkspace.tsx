@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { revisionKey, type Adventure, type NativeStore, type Position, type ReaderState, type RevisionKey } from "../domain/adventure/contracts";
+import type { NativeRoute } from "../app/native-router";
+import { Brand, Button, DraftingField, EmptyState, Nav, Status, type Theme } from "../ui";
+import { errorText } from "../ui/presentation";
+import { NativeLibrary } from "./NativeLibrary";
+import { ReaderView } from "./ReaderView";
+import { ReferenceBrowser } from "./ReferenceBrowser";
+import { readerRoute, referenceRoute } from "./adventure-presentation";
+import "../ui/styles.css";
+import "../ui/reader.css";
+
+export interface AdventureWorkspaceProps {
+  store: NativeStore | null;
+  storageError: string | null;
+  route: NativeRoute;
+  onNavigate: (route: NativeRoute) => void;
+  onBack: () => void;
+  theme: Theme;
+  offlineReady: boolean;
+}
+
+/** Serialize user-initiated writes across navigation/unmount; the store is the only durable authority. */
+const queues = new WeakMap<NativeStore, Map<string, Promise<void>>>();
+function pendingWrites(store: NativeStore, key: RevisionKey): Promise<void> {
+  return queues.get(store)?.get(revisionKey(key)) ?? Promise.resolve();
+}
+function writeState(store: NativeStore, key: RevisionKey, operation: () => Promise<ReaderState>): Promise<ReaderState> {
+  let map = queues.get(store);
+  if (!map) { map = new Map(); queues.set(store, map); }
+  const id = revisionKey(key);
+  const result = pendingWrites(store, key).then(operation);
+  const settled = result.then(() => undefined, () => undefined);
+  map.set(id, settled);
+  void settled.then(() => { if (map.get(id) === settled) map.delete(id); });
+  return result;
+}
+
+function RevisionWorkspace({ store, route, onNavigate }: {
+  store: NativeStore; route: Exclude<NativeRoute, { page: "native-library" }>; onNavigate: (route: NativeRoute) => void;
+}) {
+  const { id, revision } = route;
+  const [adventure, setAdventure] = useState<Adventure | undefined>();
+  const [readerState, setReaderState] = useState<ReaderState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const lifecycle = useRef(0);
+  const failedPosition = useRef<Position | null>(null);
+  const referenceHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const generation = ++lifecycle.current;
+    setLoading(true); setLoadError(null); setAdventure(undefined); setReaderState(null); setStateError(null); setSaving(0);
+    const key = { id, revision };
+    void (async () => {
+      try {
+        await pendingWrites(store, key);
+        const loaded = await store.get(key);
+        const state = loaded ? await store.getReaderState(key) : null;
+        if (lifecycle.current === generation) { setAdventure(loaded); setReaderState(state); }
+      } catch (error) {
+        if (lifecycle.current === generation) setLoadError(errorText(error));
+      } finally {
+        if (lifecycle.current === generation) setLoading(false);
+      }
+    })();
+    return () => { lifecycle.current++; };
+  }, [store, id, revision, retry]);
+
+  const persist = useCallback((kind: "position" | "bookmark", position: Position) => {
+    const generation = lifecycle.current;
+    const key = { id, revision };
+    setSaving(count => count + 1);
+    setStateError(null);
+    const snapshot = { ...position };
+    if (kind === "position") failedPosition.current = null;
+    void writeState(store, key, () => kind === "position" ? store.setPosition(key, snapshot) : store.toggleBookmark(key, snapshot))
+      .then(result => { if (lifecycle.current === generation) setReaderState(result); })
+      .catch(error => {
+        if (lifecycle.current !== generation) return;
+        if (kind === "position") failedPosition.current = snapshot;
+        setStateError("Reading state could not be saved: " + errorText(error));
+      }).finally(() => { if (lifecycle.current === generation) setSaving(count => Math.max(0, count - 1)); });
+  }, [store, id, revision]);
+  const onPosition = useCallback((position: Position) => persist("position", position), [persist]);
+  const onBookmark = useCallback((position: Position) => persist("bookmark", position), [persist]);
+
+  useEffect(() => { if (route.page === "reference") referenceHeading.current?.focus(); }, [route.page, loading]);
+  if (loading) return <Status>Opening adventure…</Status>;
+  if (loadError) return <Status tone="error"><p>{loadError}</p><Button onClick={() => setRetry(value => value + 1)}>Retry adventure load</Button></Status>;
+  if (!adventure || !readerState) return <EmptyState title="Adventure revision not found"><Button onClick={() => onNavigate({ page: "native-library" })}>Back to adventures</Button></EmptyState>;
+
+  const key = { id, revision };
+  return <>
+    {stateError && <Status tone="error">
+      <p>{stateError}</p>
+      {failedPosition.current && <Button disabled={saving > 0} onClick={() => { const position = failedPosition.current; if (position) onPosition(position); }}>Retry saving position</Button>}
+    </Status>}
+    {route.page === "reader" ? <ReaderView store={store} adventure={adventure} readerState={readerState} route={route} onNavigate={onNavigate}
+      onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0}/>
+      : <div className="sc-a-shell">
+        <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
+          <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
+          <Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button>
+        </div>
+        <ReferenceBrowser store={store} adventure={adventure}
+          selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}
+          onEntity={entity => onNavigate(referenceRoute(key, entity))}
+          onSection={position => onNavigate(readerRoute(key, position))}/>
+      </div>}
+  </>;
+}
+
+export function AdventureWorkspace({ store, storageError, route, onNavigate, onBack, theme, offlineReady }: AdventureWorkspaceProps) {
+  const selected = route.page !== "native-library";
+  const navItems = selected
+    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }] as const
+    : [{ id: "native-library", label: "Adventures", icon: "library" }] as const;
+  function navigate(id: string) {
+    if (id === "native-library") onNavigate({ page: "native-library" });
+    else if (route.page !== "native-library") {
+      const key = { id: route.id, revision: route.revision };
+      if (id === "reader") onNavigate(readerRoute(key));
+      else if (id === "reference") onNavigate(referenceRoute(key));
+    }
+  }
+  return <div className="sc-theme sc-native-workspace" data-theme={theme}>
+    <DraftingField/>
+    <header className="sc-header"><div className="sc-header-inner">
+      <Brand title="Session Companion"/>
+      <div className="sc-a-header-actions">
+        <Nav items={navItems} current={route.page} onNavigate={navigate}/>
+        <Button icon="back" onClick={onBack}>Legacy library</Button>
+      </div>
+    </div></header>
+    <main className="sc-main sc-a-main" aria-busy={!storageError && !store}>
+      {storageError ? <Status tone="error"><p>{storageError}</p><Button onClick={() => window.location.reload()}>Retry storage connection</Button></Status>
+        : !store ? <Status>Opening native library…</Status>
+        : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate}/>
+        : <RevisionWorkspace key={revisionKey(route)} store={store} route={route} onNavigate={onNavigate}/>}
+      <footer className="sc-footer"><span>Browser data may be cleared · Keep a backup.</span>
+        <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span></footer>
+    </main>
+  </div>;
+}

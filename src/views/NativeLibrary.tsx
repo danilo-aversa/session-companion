@@ -59,7 +59,6 @@ export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNav
       downloadTimer.current = null;
     };
     // Refresh follows the actual store lifecycle, not each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
   async function perform(action: (generation: number) => Promise<void>) {
