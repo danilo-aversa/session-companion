@@ -1,0 +1,3 @@
+import {defineConfig} from "@playwright/test";
+const baseURL=process.env.QA_E_DEV_URL??"http://127.0.0.1:4182/session-companion/";
+export default defineConfig({testDir:".",testMatch:"draft-storage.browser.mjs",timeout:180000,retries:0,workers:1,outputDir:"test-results/qa-e-dev",reporter:[["list"]],use:{baseURL,trace:"off",screenshot:"off",video:"off"},webServer:process.env.QA_E_DEV_URL?undefined:{command:"npm run dev -- --host 127.0.0.1 --port 4182 --strictPort",url:baseURL,reuseExistingServer:false},projects:["chromium","firefox","webkit"].map(browserName=>({name:browserName,use:{browserName}}))});

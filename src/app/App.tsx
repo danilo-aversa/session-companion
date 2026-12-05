@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useState,type ComponentType} from "react";
+import {lazy,Suspense,useEffect,useRef,useState,type ComponentType} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
 import type {CharacterStore} from "../domain/character/contracts";
 import {readCharacterRoute,navigateCharacter,type CharacterRoute} from "./character-router";
@@ -8,6 +8,8 @@ import {readNativeRoute,navigateNative,type NativeRoute,type MapRoute} from "./n
 import {readTheme,writeTheme} from "./preferences";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
+import type {DraftStore,StudioRoute} from "../domain/studio/contracts";
+import {readStudioRoute,navigateStudio,acceptStudioHash} from "./studio-router";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -29,20 +31,26 @@ const CharacterWorkspace=characterModule?lazy(()=>characterModule().then(m=>({de
 interface LiveProps {route:LiveRoute;onNavigate:(r:LiveRoute)=>void;onBack:()=>void;theme:"light"|"dark"}
 const liveModule=import.meta.glob<{LiveWorkspace:ComponentType<LiveProps>}>("../views/LiveWorkspace.tsx")["../views/LiveWorkspace.tsx"];
 const LiveWorkspace=liveModule?lazy(()=>liveModule().then(m=>({default:m.LiveWorkspace}))):null;
+interface StudioProps {store:DraftStore|null;nativeStore:NativeStore|null;storageError:string|null;route:StudioRoute;onNavigate:(r:StudioRoute)=>void;onBack:()=>void;theme:"light"|"dark";offlineReady:boolean}
+const studioModule=import.meta.glob<{StudioWorkspace:ComponentType<StudioProps>}>("../views/StudioWorkspace.tsx")["../views/StudioWorkspace.tsx"];
+const StudioWorkspace=studioModule?lazy(()=>studioModule().then(m=>({default:m.StudioWorkspace}))):null;
 export function App(){
- const [hash,setHash]=useState(()=>location.hash);useEffect(()=>{const update=()=>setHash(location.hash);window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
+ const [hash,setHash]=useState(()=>location.hash),accepted=useRef(hash);
+ useEffect(()=>{const update=()=>{const next=location.hash;if(!acceptStudioHash(accepted.current,next)){history.replaceState(history.state,"",location.pathname+location.search+accepted.current);return;}accepted.current=next;setHash(next);};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
  const liveRoute=readLiveRoute(hash);
  if(liveRoute)return LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={readTheme(()=>localStorage).theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
  if(hash.startsWith("#/projection")){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(hash);return m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
- return <DMApp/>;
+ return <DMApp hash={hash}/>;
 }
-function DMApp(){
+function DMApp({hash}:{hash:string}){
   const [store,setStore]=useState<LibraryStore|null>(null);
   const [storageError,setStorageError]=useState<string|null>(null);
-  const [hash,setHash]=useState(()=>location.hash);
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
-  const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash);
+  const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash),studioRoute=readStudioRoute(hash);
+  const studioPage=Boolean(studioRoute);
+  const [draftStore,setDraftStore]=useState<DraftStore|null>(null),[draftError,setDraftError]=useState<string|null>(null);
+  useEffect(()=>{if(!studioPage)return;let disposed=false;let active:DraftStore|undefined;void import("../data/draft-store").then(m=>m.openDraftStore()).then(s=>{if(disposed)s.close();else{active=s;setDraftStore(s);}},e=>{if(!disposed)setDraftError(e instanceof Error?e.message:String(e));});return()=>{disposed=true;active?.close();setDraftStore(null);};},[studioPage]);
   const [characterRequested,setCharacterRequested]=useState(()=>Boolean(characterRoute));
   const [characterStore,setCharacterStore]=useState<CharacterStore|null>(null);
   const [characterError,setCharacterError]=useState<string|null>(null);
@@ -51,15 +59,14 @@ function DMApp(){
   useEffect(()=>{if(!characterRequested)return;let disposed=false;let active:CharacterStore|undefined;
    void import("../data/character-store").then(m=>m.openCharacterStore()).then(s=>{if(disposed)s.close();else{active=s;setCharacterStore(s);}},e=>{if(!disposed)setCharacterError(e instanceof Error?e.message:String(e));});
    return()=>{disposed=true;active?.close();};},[characterRequested]);
-  const nativePage=Boolean(nativeRoute);
-  const [nativeRequested,setNativeRequested]=useState(()=>Boolean(NativeWorkspace&&nativeRoute));
+  const nativePage=Boolean(nativeRoute)||studioPage;
+  const [nativeRequested,setNativeRequested]=useState(()=>Boolean(NativeWorkspace&&(nativeRoute||studioRoute)));
   const [nativeStore,setNativeStore]=useState<NativeStore|null>(null);
   const [nativeError,setNativeError]=useState<string|null>(null);
   useEffect(()=>{
     let disposed=false;let active:LibraryStore|undefined;
     void openLibrary().then(s=>{if(disposed)s.close();else{active=s;setStore(s);}},e=>{if(!disposed)setStorageError(e instanceof Error?e.message:String(e));});
-    const update=()=>setHash(location.hash); window.addEventListener("hashchange",update);
-    return()=>{disposed=true;active?.close();window.removeEventListener("hashchange",update);};
+    return()=>{disposed=true;active?.close();};
   },[]);
   useEffect(()=>{if(NativeWorkspace&&nativePage)setNativeRequested(true);},[nativePage]);
   useEffect(()=>{
@@ -68,6 +75,7 @@ function DMApp(){
     void import("../data/native-library").then(m=>m.openNativeLibrary()).then(s=>{if(disposed)s.close();else{active=s;setNativeStore(s);}},e=>{if(!disposed)setNativeError(e instanceof Error?e.message:String(e));});
     return()=>{disposed=true;active?.close();};
   },[nativeRequested]);
+  if(studioRoute)return StudioWorkspace?<Suspense fallback={<p role="status">Opening Studio…</p>}><StudioWorkspace store={draftStore} nativeStore={nativeStore} storageError={draftError??nativeError} route={studioRoute} onNavigate={navigateStudio} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Studio workspace not yet composed.</main>;
   if(characterRoute)return CharacterWorkspace?<Suspense fallback={<p role="status">Opening characters…</p>}><CharacterWorkspace store={characterStore} storageError={characterError} route={characterRoute} onNavigate={navigateCharacter} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Character workspace not yet composed.</main>;
   if(Gallery&&hash==="#/gallery")return <Suspense fallback={<p role="status">Loading component gallery…</p>}><Gallery/></Suspense>;
   if(nativeRoute?.page==="map")return MapWorkspace?<Suspense fallback={<p role="status">Opening map…</p>}><MapWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Map workspace not yet composed. Return through browser history.</main>;
