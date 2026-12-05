@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Block, Inline, NativeStore, RevisionKey, EntityRef, Position, Visibility } from "../domain/adventure/contracts";
+import type { MapLink } from "../domain/map/contracts";
 import { nativeHash } from "../app/native-router";
 import { RouteLink, SemanticBlock, ScrollTable } from "./reader-primitives";
 
@@ -8,6 +9,7 @@ export interface RenderContext {
   revision: RevisionKey;
   onEntity: (ref: EntityRef) => void;
   onSection: (position: Position) => void;
+  onMap?: (ref: MapLink) => void;
 }
 
 const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -53,6 +55,8 @@ function InlineItem({ item, context }: { item: Inline; context: RenderContext })
       onOpen={() => context.onEntity(item.ref)}>{item.label}</RouteLink>;
     case "section": return <RouteLink href={nativeHash({ page: "reader", ...context.revision, chapterId: item.chapterId, sectionId: item.sectionId })}
       onOpen={() => context.onSection({ chapterId: item.chapterId, sectionId: item.sectionId })}>{item.label}</RouteLink>;
+    case "map": return <RouteLink href={nativeHash({page:"map",...context.revision,...item.ref})}
+      {...(context.onMap ? {onOpen:()=>context.onMap?.(item.ref)} : {})}>{item.label}</RouteLink>;
     case "image": return <LocalImage key={item.assetId} store={context.store} revision={context.revision} assetId={item.assetId} alt={item.alt}/>;
     case "link": return <SafeExternalLink href={item.href}>{item.label}</SafeExternalLink>;
   }
