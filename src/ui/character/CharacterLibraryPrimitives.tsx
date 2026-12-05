@@ -20,7 +20,7 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
  <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
  <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
- <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.revision} · {item.origin==="native"?"Native JSON":"Foundry"}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
+ <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.id} / {item.revision} · {item.origin==="native"?"Native JSON":"Foundry"}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
  </Button></li>)}</ul>}
  </SheetPanel>;
 }
@@ -30,7 +30,7 @@ export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExpo
  const c=record.source;
  return <div className="sc-c-stack">
  <SheetPanel title={c.name} action={<IconButton label="Delete character revision" icon="trash" disabled={disabled} onClick={onDelete}/>}>
- <div className="sc-c-row-copy"><span className="sc-c-scope">Archive · {c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
+ <div className="sc-c-row-copy"><span className="sc-c-scope">Archive · {c.id} / {c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
  <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character sheet</Button>
  <div className="sc-actions"><Button icon="download" disabled={disabled||downloadDisabled} onClick={onExport}>Native JSON</Button><Button icon="download" disabled={disabled||downloadDisabled} onClick={onOriginal}>Original</Button></div>
  </SheetPanel>
