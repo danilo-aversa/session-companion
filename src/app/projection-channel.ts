@@ -1,5 +1,5 @@
 import type {ProjectionDTO} from "../domain/map/contracts.ts";
-import {validateProjectionDTO} from "../domain/map/projection.ts";
+import {validateProjectionDTO} from "../domain/map/projection-dto.ts";
 import {validId} from "../domain/adventure/contracts.ts";
 const TIMEOUT=3500,BEAT=1000;
 const channelName=(id:string)=>{if(!validId(id))throw Error("Invalid projection channel");return "session-companion:projection:v1:"+id;};
@@ -18,8 +18,8 @@ export function openProjectionPublisher(channelId:string):ProjectionPublisher{
  return {publish(dto){if(closed)throw Error("Projection publisher closed");try{current=validateProjectionDTO(dto);}catch(e){current=null;broadcast();throw e;}broadcast();},close};
 }
 export function subscribeProjection(channelId:string,onChange:(dto:ProjectionDTO|null)=>void):()=>void{
- const channel=new BroadcastChannel(channelName(channelId)),subscriber=crypto.randomUUID();let epoch:string|null=null,sequence=0,last=0,closed=false;
- const clear=()=>{epoch=null;sequence=0;last=0;onChange(null);};const hello=()=>channel.postMessage({kind:"hello",subscriber} satisfies Wire);
+ const channel=new BroadcastChannel(channelName(channelId));let subscriber=crypto.randomUUID(),epoch:string|null=null,sequence=0,last=0,closed=false;
+ const clear=()=>{subscriber=crypto.randomUUID();epoch=null;sequence=0;last=0;onChange(null);};const hello=()=>channel.postMessage({kind:"hello",subscriber} satisfies Wire);
  channel.onmessage=e=>{const m=validWire(e.data);if(!m){clear();return;}if(m.kind==="bye"){if(m.epoch===epoch)clear();return;}if(m.kind!=="snapshot"||m.subscriber!==subscriber)return;
   if(epoch!==null&&m.epoch!==epoch){clear();return;}if(m.sequence<=sequence){clear();return;}
   epoch=m.epoch;sequence=m.sequence;last=Date.now();onChange(m.dto);
