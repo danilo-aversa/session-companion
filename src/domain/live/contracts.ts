@@ -12,6 +12,7 @@ export interface CharacterSlot {id:string;sheet:SharedSheet;assignedMemberId:str
 export interface Member {id:string;name:string;capability:GuestCapability;status:MemberStatus}
 export interface SessionSummary {id:string;title:string;version:number;status:"active"|"ended";expiresAt:string}
 export interface LiveSeed {title:string;adventure:AdventureIdentity;characters:PlayerSheetDTO[]}
+export type InvitationStatus="waiting"|"paired"|"failed";
 export interface Invite {id:string;nonce:string;code:string;expiresAt:string;capability:GuestCapability}
 export interface PairRequest {memberId:string;sessionId:string;status:MemberStatus}
 export interface OwnerSnapshot extends SessionSummary {capability:"owner";adventure:AdventureIdentity;packageReady:boolean;members:Member[];characters:CharacterSlot[];projection:ProjectionDTO}
@@ -39,7 +40,10 @@ export interface LiveService {
  tools?:import("../session-tools/contracts.ts").RemoteToolTransport;
  identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
- invite(sessionId:string,capability:GuestCapability):Promise<Invite>;pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
+ invite(sessionId:string,capability:GuestCapability):Promise<Invite>;
+ /** Optional native transport lifecycle, no invitation token or peer identity in status callbacks. */
+ watchInvitation?(id:string,listener:(status:InvitationStatus)=>void):()=>void;
+ pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
  pairing(memberId:string):Promise<PairRequest|null>;
  snapshot(sessionId:string,since?:number,expectedUid?:string):Promise<SnapshotResult>;command(command:LiveCommand,expectedUid?:string):Promise<CommandResult>;
  uploadPackage(sessionId:string,bytes:Uint8Array):Promise<void>;downloadPackage(sessionId:string,identity:AdventureIdentity):Promise<Uint8Array>;

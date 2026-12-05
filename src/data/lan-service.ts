@@ -1,4 +1,4 @@
-import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult,LiveSeed} from "../domain/live/contracts.ts";
+import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult,LiveSeed,InvitationStatus} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,version} from "../domain/live/validate.ts";
 import {exact,text} from "../domain/character/validate.ts";
@@ -27,7 +27,11 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  if(options.repository&&options.diagnosticIndexedDb)throw Error("Choose one authority repository");const repository=options.repository??(options.diagnosticIndexedDb?undefined:await reopenDirectory());
  const ownsRepository=!options.repository&&!options.diagnosticIndexedDb;
  const authority=await openLanAuthority(repository).catch(e=>{if(ownsRepository)repository?.close();throw e}),uid=authority.uid,rawTools=lanTools(authority,repository);
- const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string}>();
+ const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string;terminal?:ReturnType<typeof setTimeout>}>();
+ const inviteStatus=new Map<string,{status:InvitationStatus;expires:number;listeners:Set<(status:InvitationStatus)=>void>}>();
+ function publishInvite(id:string,status:InvitationStatus){const row=inviteStatus.get(id);if(!row)return;row.status=status;for(const listener of row.listeners)try{listener(status)}catch{/* UI observers do not own pairing */}}
+ function pruneInvites(){const now=Date.now();for(const [id,row] of inviteStatus)if(row.expires<=now||row.status!=="waiting"&&!row.listeners.size)inviteStatus.delete(id)}
+ function retirePeer(id:string){const entry=peers.get(id);if(!entry||entry.terminal)return;entry.terminal=setTimeout(()=>{if(peers.get(id)===entry)entry.close()},LIVE_LIMITS.leaseMs+1000)}
  let closed=false,shutdown:Promise<void>|null=null,tail:Promise<unknown>=Promise.resolve();const cancellation=new Map<string,()=>void>();
  const queue=<T>(fn:()=>Promise<T>):Promise<T>=>{if(closed)return Promise.reject(Error("LAN host closed"));const job=tail.then(()=>{if(closed)throw Error("LAN host closed");return fn()});tail=job.catch(()=>undefined);return job};
  const tools:NonNullable<LiveService["tools"]>={native:true,snapshot:(sid,uid)=>queue(()=>rawTools.snapshot(sid,uid)),init:(sid,source,uid)=>queue(()=>rawTools.init(sid,source,uid)),command:(sid,cmd,uid)=>queue(()=>rawTools.command(sid,cmd,uid)),backup:(sid,uid)=>queue(()=>rawTools.backup(sid,uid)),restore:(sid,source,events,uid)=>queue(()=>rawTools.restore(sid,source,events,uid)),nativeBackup:(sid,uid)=>queue(()=>rawTools.nativeBackup!(sid,uid)),restoreNative:(sid,bytes,uid)=>queue(()=>rawTools.restoreNative!(sid,bytes,uid)),asset:(sid,asset,uid)=>queue(()=>rawTools.asset!(sid,asset,uid))};
@@ -37,10 +41,17 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const service:LanHostService={transport:"lan",localAuthority:true,tools,...(repository?{repository}:{}),
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
- list:()=>queue(()=>authority.list()),create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();const invite=await createOnlineLanInvite(service,sid,role,endpoint);return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},pair:unsupported,
+ list:()=>queue(()=>authority.list()),create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();pruneInvites();if(inviteStatus.size>=24)throw Error("Invitation status capacity");const invite=await createOnlineLanInvite(service,sid,role,endpoint);inviteStatus.set(invite.inviteId,{status:"waiting",expires:Date.parse(invite.expiresAt),listeners:new Set()});void invite.ready.then(()=>publishInvite(invite.inviteId,"paired"),()=>publishInvite(invite.inviteId,"failed"));return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},
+ watchInvitation(id,listener){const row=inviteStatus.get(id);if(!row){listener("failed");return ()=>{}}row.listeners.add(listener);listener(row.status);return ()=>{row.listeners.delete(listener);pruneInvites()}},pair:unsupported,
  async pairing(mid){requireHost();for(const s of await authority.list()){const p=await authority.pairing(s.id,mid);if(p)return p}return null},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
- async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"&&(cmd.action.kind==="rotate-invites"||cmd.action.kind==="end"))clearInvites(cmd.sessionId);return result},
+ async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"){
+ const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny")retirePeer(action.memberId);
+ if(action.kind==="rotate-invites"||action.kind==="end"){clearInvites(cmd.sessionId);
+  if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id)}
+  else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied")retirePeer(m.id)}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
+ }
+ }return result},
  uploadPackage:(sid,bytes)=>queue(()=>authority.upload(sid,bytes)),
  downloadPackage:(sid,identity)=>queue(()=>authority.download(uid,sid,identity)),
  exportBackup:sid=>queue(()=>authority.export(sid)),restoreBackup:(bytes,pkg)=>queue(()=>authority.restore(bytes,pkg)),
@@ -74,14 +85,14 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "package":if(args.length!==1)throw Error("Arguments");const identity=validateAdventureIdentity(args[0]);return queue(()=>authority.download(actor,sid,identity));
  default:throw Error("Forbidden method")
  }};
- wire=channel(dc,1024*1024,(id,value)=>{if(closed||++outstanding>8){wire?.close();return}void dispatch(value).then(value=>wire?.send(id,value instanceof Uint8Array?value:{ok:true,value}),()=>wire?.send(id,{ok:false})).catch(()=>wire?.close()).finally(()=>outstanding--)},()=>{pc.close();peers.delete(actor)});
+ wire=channel(dc,1024*1024,(id,value)=>{if(closed||++outstanding>8){wire?.close();return}void dispatch(value).then(value=>wire?.send(id,value instanceof Uint8Array?value:{ok:true,value}),()=>wire?.send(id,{ok:false})).catch(()=>wire?.close()).finally(()=>outstanding--)},()=>{pc.close();const entry=peers.get(actor);if(entry?.terminal)clearTimeout(entry.terminal);peers.delete(actor)});
  peers.set(actor,{pc,sid,close:()=>{wire?.close();pc.close()}});
  pc.addEventListener("connectionstatechange",()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")wire?.close()});
  await wire.send(actor,{ok:true,value:pending});return pending;
  }catch(e){wire?.close();pc.close();throw e}
  },
  async icePath(mid){const p=peers.get(mid);if(!p)throw Error("Peer unavailable");return selectedIcePath(p.pc)},
- shutdown(){if(shutdown)return shutdown;closed=true;clearInvites();for(const p of peers.values())p.close();peers.clear();shutdown=tail.then(()=>authority.shutdown()).finally(()=>{if(ownsRepository)repository?.close()});return shutdown},
+ shutdown(){if(shutdown)return shutdown;closed=true;clearInvites();for(const p of peers.values())p.close();peers.clear();for(const id of inviteStatus.keys())publishInvite(id,"failed");inviteStatus.clear();shutdown=tail.then(()=>authority.shutdown()).finally(()=>{if(ownsRepository)repository?.close()});return shutdown},
  close(){void service.shutdown().catch(()=>undefined)}
  };
  return service
