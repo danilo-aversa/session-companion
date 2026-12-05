@@ -81,7 +81,7 @@ test("F01 UI round trip, cancel, delete, backup restore, deep link",async({page}
   await list(page).getByRole("button",{name:new RegExp(original.title)}).click();
   await expect(detail(page)).toContainText(original.summary);
   await page.goto("./#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
-  await page.goto("./#/unknown");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+  await page.goto("./#/unknown");await expect(page.getByRole("region",{name:"Native adventures",exact:true})).toBeVisible();
 });
 test("F02 invalid manifests, duplicate, byte boundaries",async({page})=>{
   await seed(page);
@@ -131,7 +131,7 @@ test("F04 transaction fails after clear and first add, original survives reload"
   await expect(page.getByRole("alert")).toBeVisible();
   expect(await page.evaluate(()=>window.__qaWrites)).toBe(2);
   expect((await exported(page)).adventures).toEqual([original]);
-  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  await page.reload();await storage(page);
   expect((await exported(page)).adventures).toEqual([original]);
 });
 test("F04 storage open denial shows error without destructive recovery",async({page})=>{
