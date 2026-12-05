@@ -7,6 +7,7 @@ import {openRemoteSessionTools,restoreRemoteSessionTools,createRemoteDisclosureC
 import {Button,ChoiceField,ConfirmDialog,FileInput,Status,requestDownload} from "../../ui";
 import {DisclosurePreview,ToolsContent} from "./SessionTools";
 import {supportsPublishedImages,createPublishedImageLoader} from "./published-assets";
+import {liveNetworkAvailable} from "../../data/live-connection";
 import type {PartyMember,SendToolAction} from "./ToolPanels";
 import "../../ui/session-tools/session-tools.css";
 
@@ -19,8 +20,8 @@ function contextLabel(a:Adventure,c:ContextRef):string{
 }
 const foreground=()=>navigator.onLine!==false&&document.visibilityState!=="hidden";
 /** Owner-only RPC store. No local fallback, and no inferred successful writes. */
-export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party,onOperationState,localAuthority=false}:{service:LiveService;localAuthority?:boolean;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
- const ownerForeground=useCallback(()=>document.visibilityState!=="hidden"&&(localAuthority||navigator.onLine!==false),[localAuthority]);
+export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party,onOperationState}:{service:LiveService;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
+ const ownerForeground=useCallback(()=>document.visibilityState!=="hidden"&&liveNetworkAvailable(service),[service]);
  const context=useMemo<ToolContext>(()=>({adventure,sourceDigest,sessionId}),[adventure,sourceDigest,sessionId]);
  const [store,setStore]=useState<RemoteToolsStore|null>(null),[state,setState]=useState<ToolSession|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[unknown,setUnknown]=useState<ToolCommand|null>(null),[file,setFile]=useState<File|null>(null),[selection,setSelection]=useState(""),[fresh,setFresh]=useState(false);
  const current=useRef<RemoteToolsStore|null>(null),active=useRef(false),life=useRef(0),uid=useRef<string|null>(null),commandEpoch=useRef(0),available=useRef(!disabled);available.current=!disabled;
@@ -78,10 +79,10 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
   }catch{if(alive&&life.current===generation&&observed===epoch&&operationEpoch===operation.current&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
   const clear=()=>{epoch++;last=0;setFresh(false);};
   const timer=window.setInterval(()=>{if(last&&Date.now()-last>=LIVE_LIMITS.leaseMs)clear();void poll();},LIVE_LIMITS.activePollMs);
-  const offline=()=>{if(!localAuthority)clear();};window.addEventListener("offline",offline);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
+  const offline=()=>{if(!liveNetworkAvailable(service))clear();else void poll();};window.addEventListener("offline",offline);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
   void poll();
   return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",offline);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",visibility);};
- },[store,disabled,ownerForeground,localAuthority]);
+ },[store,disabled,ownerForeground,service]);
  return <section className="sc-f-shell" aria-label="Shared session tools"><div className="sc-f-row"><div><h2>Shared session tools</h2><p className="sc-meta">{service.transport==="lan"?"Master-authoritative":"Server-authoritative"} · {state?"v"+state.version:"not opened"} · {imageSupport?"explicit text and image disclosure":"text-only disclosure"}</p></div>{store&&<Button disabled={busy||disabled} onClick={refresh}>Refresh session tools</Button>}</div>
  {!service.tools?<Status>Shared tools are not supported by this service.</Status>:null}{error&&<Status tone="error">{error}</Status>}{notice&&<p role="status">{notice}</p>}
  {!store||!state?<><p>Open the shared tools on this exact approved adventure, or restore a tools backup into a fresh session before opening.</p><Button variant="primary" disabled={busy||disabled||!service.tools} onClick={()=>void open()}>Open shared session tools</Button><FileInput label="Restore shared tools backup" accept=".json,application/json" disabled={busy||disabled||!service.tools} onFile={setFile}/></>:<>
