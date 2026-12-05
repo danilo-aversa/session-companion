@@ -9,7 +9,8 @@ async function request(path,{token,method="POST",body,bytes}={}){const response=
 const rpc=(token,name,body={})=>request("/rest/v1/rpc/"+name,{token,body});
 const ok=(r,kind)=>{assert.ok(r.ok,"RPC HTTP "+r.status);if(kind)assert.equal(r.value?.kind,kind);return r.value;};
 const denied=r=>assert.ok(!r.ok||r.value?.kind==="denied"||r.value===null,"Unauthorized call returned data");
-async function login(owner=false){const r=await request(owner?"/auth/v1/token?grant_type=password":"/auth/v1/signup",{body:owner?{email:process.env.QA_D_OWNER_EMAIL,password:process.env.QA_D_OWNER_PASSWORD}:{data:{}}});assert.ok(r.ok&&r.value?.access_token&&r.value?.user?.is_anonymous===!owner,"Real Auth failed");return r.value.access_token;}
+async function login(owner=false){const r=await request(owner?"/auth/v1/token?grant_type=password":"/auth/v1/signup",{body:owner?{email:process.env.QA_D_OWNER_EMAIL,password:process.env.QA_D_OWNER_PASSWORD}:{data:{}}});const code=["email_provider_disabled","invalid_credentials","email_not_confirmed","signup_disabled","anonymous_provider_disabled","over_request_rate_limit","unexpected_failure"].includes(r.value?.error_code)?r.value.error_code:"unclassified";
+assert.ok(r.ok&&r.value?.access_token&&r.value?.user?.is_anonymous===!owner,"Real "+(owner?"permanent":"anonymous")+" Auth HTTP "+r.status+" code "+code+"; tokenPresent="+Boolean(r.value?.access_token));return r.value.access_token;}
 test("D real isolated Auth/Postgres/Storage, approval, CAS, receipt and privacy",async()=>{
  const dm=await login(true),player=await login(),reader=await login(),projection=await login(),other=await login();
  const bytes=new Uint8Array(await readFile("fixtures/iteration-b/meridian-observatory.scadventure")),pkg=await validatePackageBytes(bytes),record=await importCharacterBytes(new Uint8Array(await readFile("fixtures/iteration-c/martial.json")));

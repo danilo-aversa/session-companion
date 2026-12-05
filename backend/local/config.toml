@@ -41,7 +41,9 @@ minimum_password_length = 12
 # Higher only on disposable CI runner, never a hosted abuse-control configuration.
 anonymous_users = 100
 [auth.email]
-enable_signup = false
+# CLI 3.5 maps this setting to the entire email provider, not only signup.
+# Disposable local stack only; confirmation stays required, no hosted signup change.
+enabled = true
 enable_confirmations = true
 [auth.sms]
 enable_signup = false

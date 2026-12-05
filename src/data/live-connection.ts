@@ -9,9 +9,9 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  function denied(){pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId||state.snapshot&&snapshot.version<state.snapshot.version){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot});}
  async function refresh(full=false):Promise<void>{
- if(closed)return;if(refreshing)return refreshing;
+ if(closed)return;if(refreshing)return refreshing;if(!uid){denied();return;}
  refreshing=(async()=>{try{
- const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version);
+ const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version,uid??undefined);
  if(closed)return;if(result.kind==="denied"){denied();return;}
  if(result.kind==="unchanged"){if(!state.snapshot||result.version!==state.snapshot.version){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed"});return;}
  accept(result.snapshot);
@@ -23,7 +23,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const visibility=()=>{if(Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)stale();if(typeof document!=="undefined"&&document.visibilityState==="visible")online();else schedule();};
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");busy=true;update({...state,pending:envelope});
- try{const receipt=await service.command(envelope);if(closed)return receipt;if(receipt.kind==="denied"){denied();return receipt;}
+ try{const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(receipt.kind==="denied"){denied();return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
@@ -35,10 +35,15 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  },
  refresh:()=>refresh(true),
  async send(action:LiveAction){if(closed||busy||state.status!=="confirmed"||!state.snapshot||state.pending)throw Error("Confirmed session without pending command required");if(Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs){stale();throw Error("Authorization lease expired");}
- if(!uid){const identity=await service.identity();uid=identity?.uid??null;}if(!uid)throw Error("Authentication required");
- const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validateAction(action)};pendingUid=uid;return issue(envelope);
+ const expectedVersion=state.snapshot.version,expectedUid=uid;
+ if(!expectedUid){denied();throw Error("Authentication required");}
+ const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion,action:validateAction(action)};
+ const identity=await service.identity();
+ if(!identity||identity.uid!==expectedUid){denied();throw Error("Identity changed; command discarded");}
+ if(closed||busy||state.status!=="confirmed"||state.pending||state.snapshot?.version!==expectedVersion||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Session changed; review current state");
+ pendingUid=expectedUid;return issue(envelope);
  },
- async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||!state.pending)throw Error("Reauthorization required");return issue(pending);},
+ async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
  close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}
  };
 }
