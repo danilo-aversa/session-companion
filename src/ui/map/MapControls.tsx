@@ -1,0 +1,34 @@
+import { useState } from "react";
+import { Button, Field, IconButton } from "../primitives";
+import { ChoiceField } from "../reader-primitives";
+import type { Layer } from "../../domain/map/contracts";
+import type { MapTheme } from "./MapRenderer";
+
+export const MAP_LAYERS:readonly {id:Layer;label:string}[]=[
+  {id:"architecture",label:"Architecture"},{id:"openings",label:"Openings"},{id:"infrastructure",label:"Infrastructure"},{id:"furnishing",label:"Furnishing"}
+];
+export function MapLayerControls({visible,onToggle}:{visible:ReadonlySet<Layer>;onToggle:(layer:Layer)=>void}){
+  return <div className="sc-b-layer-list" role="group" aria-label="Map layers">
+    {MAP_LAYERS.map(layer=><Button key={layer.id} className="sc-b-layer" icon={visible.has(layer.id)?"eye":"eye-off"} aria-pressed={visible.has(layer.id)} onClick={()=>onToggle(layer.id)}>{layer.label}</Button>)}
+  </div>;
+}
+export function MapSessionPicker({session,onOpen,disabled}:{session:string;onOpen:(id:string)=>void;disabled:boolean}){
+  const [value,setValue]=useState(session);
+  const valid=value.length>0&&value.length<=128&&Array.from(value).every(c=>/^[A-Za-z0-9_-]$/.test(c));
+  return <div className="sc-b-session">
+    <Field label="Session ID"><input className="sc-a-select" value={value} maxLength={128} onChange={event=>setValue(event.currentTarget.value)}
+      disabled={disabled} autoComplete="off" spellCheck={false}/></Field>
+    <Button disabled={disabled||!valid||value===session} onClick={()=>onOpen(value)}>Open session</Button>
+  </div>;
+}
+export function MapTools({grid,onGrid,theme,onTheme,onZoom,onFit}:{grid:boolean;onGrid:()=>void;theme:MapTheme;onTheme:(value:MapTheme)=>void;onZoom:(factor:number)=>void;onFit:()=>void}){
+  return <div className="sc-b-toolbar" role="group" aria-label="Map view controls">
+    <div className="sc-b-toolgroup">
+      <IconButton label="Zoom in" icon="zoom-in" onClick={()=>onZoom(1.25)}/>
+      <IconButton label="Zoom out" icon="zoom-out" onClick={()=>onZoom(.8)}/>
+      <IconButton label="Fit floor" icon="fit" onClick={onFit}/>
+      <IconButton label="Toggle grid" icon="grid" aria-pressed={grid} onClick={onGrid}/>
+    </div>
+    <ChoiceField label="Map theme" value={theme} onChange={value=>onTheme(value==="blueprint"?"blueprint":"obsidian")} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]}/>
+  </div>;
+}
