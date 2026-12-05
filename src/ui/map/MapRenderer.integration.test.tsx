@@ -15,7 +15,7 @@ const sha=(text:string)=>createHash("sha256").update(text).digest("hex");
 const escapeText=(text:string)=>text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 function page(title:string,css:string,body:string){
  return "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeText(title)+"</title><style>"+css+
- "\nhtml{color-scheme:dark}body{margin:0;padding:24px;background:#0c1020;color:#e5e9f2;font:16px/1.5 system-ui,sans-serif}main{max-width:1320px;margin:auto}h1{font-size:1.75rem}h2{font-size:1rem;margin:0 0 8px}article{min-width:0}figure{position:relative;margin:0;height:clamp(320px,47vw,540px);overflow:hidden;border-radius:10px;border:1px solid #303b54}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:20px}p{color:#adb9d0}"+ 
+ "\nhtml{color-scheme:dark}body{margin:0;padding:24px;background:#0c1020;color:#e5e9f2;font:16px/1.5 system-ui,sans-serif}main{max-width:1320px;margin:auto}h1{font-size:1.75rem}h2{font-size:1rem;margin:0 0 8px}article{min-width:0}article,.public-reference{max-width:100%;overflow:auto}figure{position:relative;margin:0;width:960px;height:540px;overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px #303b54}.gallery{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}p{color:#adb9d0}"+ 
  "</style><main><h1>"+escapeText(title)+"</h1>"+body+"</main></html>";
 }
 describe("B actual fixture renderer and projection reference",()=>{
@@ -55,7 +55,7 @@ describe("B actual fixture renderer and projection reference",()=>{
    const css=await readFile("src/ui/map/map.css","utf8");
    const dir="qa-evidence/map-renderer-reference";await mkdir(dir,{recursive:true});
    const dm=page("Meridian Observatory — DM renderer",css,"<p>Original synthetic v2 package · actual compiled SVG · reference only (not the interactive app).</p><div class='gallery'>"+cards.join("")+"</div>");
-   const publicPage=page("Meridian Observatory — player renderer",css,"<p>Actual sanitized projection DTO · only the explicitly revealed hall.</p><figure>"+player+"</figure>");
+   const publicPage=page("Meridian Observatory — player renderer",css,"<p>Actual sanitized projection DTO · only the explicitly revealed hall.</p><div class='public-reference'><figure>"+player+"</figure></div>");
    await writeFile(dir+"/dm.html",dm);await writeFile(dir+"/projection.html",publicPage);
    await writeFile(dir+"/manifest.json",JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA??"LOCAL",fixtureDigest:parsed.digest,files:{"dm.html":sha(dm),"projection.html":sha(publicPage)},projectedShapes:projected.shapes.length,mode:"actual React SSR; not browser screenshot or baseline approval"},null,2));
   }

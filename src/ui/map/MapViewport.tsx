@@ -47,7 +47,7 @@ export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewR
   function pointerDown(event:ReactPointerEvent<HTMLDivElement>){
     if(event.pointerType==="mouse"&&event.button!==0)return;
     if(points.current.size>=2)return;
-    if(points.current.size===0){start.current={x:event.clientX,y:event.clientY};drag.current=false;event.currentTarget.focus({preventScroll:true});}
+    if(points.current.size===0){suppressUntil.current=0;start.current={x:event.clientX,y:event.clientY};drag.current=false;event.currentTarget.focus({preventScroll:true});}
     points.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(points.current.size===2){
       drag.current=true;setDragging(true);
@@ -62,7 +62,7 @@ export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewR
     if(!drag.current){
       if(!start.current||Math.hypot(nextPoint.x-start.current.x,nextPoint.y-start.current.y)<4)return;
       drag.current=true;setDragging(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* Pointer may have ended before capture. */}
     }
     const next=Array.from(points.current.values()),a=center(previous),b=center(next);
     const current=live.current;
