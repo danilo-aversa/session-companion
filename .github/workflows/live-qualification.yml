@@ -134,7 +134,9 @@ jobs:
           if [ -f tests/qa/iteration-d/service.config.mjs ]; then
             failed=0
             for browser in chromium firefox webkit; do
-              node backend/local/with-owner.mjs npx playwright test -c tests/qa/iteration-d/service.config.mjs --project "$browser" || failed=1
+              for suite in live-service.browser.mjs raw-api.browser.mjs; do
+                node backend/local/with-owner.mjs npx playwright test "$suite" -c tests/qa/iteration-d/service.config.mjs --project="$browser" || failed=1
+              done
             done
             exit "$failed"
           else echo "::notice::Independent D real browser service NOT_RUN on standalone branch."; fi
