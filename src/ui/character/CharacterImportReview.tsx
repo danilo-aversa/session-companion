@@ -4,7 +4,7 @@ import {CHARACTER_LIMITS} from "../../domain/character/contracts";
 import {deriveCharacter} from "../../domain/character/rules";
 import {validateCharacter} from "../../domain/character/validate";
 import {initialCharacterSession} from "../../domain/character/session";
-import {Button,ChoiceField,ConfirmDialog,Field,Status,TextInput} from "../primitives";
+import {Button,ChoiceField,ConfirmDialog,Field,Status,TextInput} from "../";
 import {SheetPanel} from "./SheetPrimitives";
 const critical=[{key:"hpMax",label:"Maximum HP"},{key:"ac",label:"Armor class"},{key:"initiative",label:"Initiative modifier"},{key:"speed",label:"Speed (ft)"}] as const;
 type Critical=typeof critical[number]["key"];

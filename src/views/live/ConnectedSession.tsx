@@ -7,8 +7,8 @@ import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
-import { LiveCommandNotSent } from "../../data/live-connection";
-import { confirmedOnline,visibleSnapshot,sameRenderedSnapshot,confirmedReceipt } from "./session-ui-state";
+import { LiveCommandNotSent, sameCommandPreimage } from "../../data/live-connection";
+import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-state";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
@@ -51,10 +51,10 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   if(active.current)return false;
   if(!c||!online||!foreground.current||!navigator.onLine){setError("Command not sent. Reconnect and refresh the confirmed session.");return false;}
   if(action&&(conflict||c.getState().pending)){setError(c.getState().pending?"Resolve the outstanding request before changing the session.":"Refresh and review the confirmed state before trying again.");return false;}
-  if(action&&!sameRenderedSnapshot(state.snapshot,c.getState())){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
+  if(action&&(c.getState().status!=="confirmed"||!sameCommandPreimage(state.snapshot,c.getState().snapshot,action))){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
   active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
   try{
-   const result=action?await c.send(action):await c.retry();
+   const result=action?await c.send(action,state.snapshot??undefined):await c.retry();
    if(life.current!==token)return false;
    if(result.kind==="applied"||result.kind==="duplicate"){
     await c.refresh();
