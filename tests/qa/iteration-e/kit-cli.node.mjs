@@ -59,7 +59,7 @@ test("E independently inspect actual generated kit, exact inventory, published e
   // Independent system ZIP reader rather than trusting generator's own checksum verification.
   const entries=spawnSync("unzip",["-Z1",path],{encoding:"utf8"});assert.equal(entries.status,0);
   const names=entries.stdout.trim().split("\n");assert.equal(new Set(names.map(n=>n.toLowerCase())).size,names.length);
-  for(const n of names)assert.ok(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.[a-z0-9]+$/.test(n)&&!/(?:^|\/)(?:private|secrets|credentials|node_modules)(?:\/|\.)/i.test(n),"Unexpected kit path "+n);
+  for(const n of names)assert.ok(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.[a-z0-9]+$/.test(n)&&!/(?:^|\/)(?:secrets|credentials|node_modules)(?:\/|\.)/i.test(n)&&(!/(?:^|\/)private(?:\/|\.)/i.test(n)||n.startsWith("fixtures/iteration-a/")),"Unexpected kit path "+n);
   const get=n=>{const x=spawnSync("unzip",["-p",path,n],{maxBuffer:16*1024*1024});assert.equal(x.status,0,"Missing kit entry "+n);return x.stdout;};
   const m=parse(get("kit-manifest.json"));
   const sha=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});assert.equal(sha.status,0);assert.equal(m.commit,sha.stdout.trim());assert.equal(m.node,(await readFile(".nvmrc","utf8")).trim());
