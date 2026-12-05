@@ -62,7 +62,7 @@ test("LAN preflight real browser-native direct star transport, six contexts and 
  try{
   for(let i=0;i<labels.length;i++){
    const context=await browser.newContext({viewport:{width:dims[i][0],height:dims[i][1]}}),page=await context.newPage();devices.push({page,context});
-   page.on("request",r=>{const url=new URL(r.url());if(/^https?:$/.test(url.protocol)&&url.origin!==origin)external.push(labels[i]);});
+   context.on("request",r=>{const url=new URL(r.url());if(/^https?:$/.test(url.protocol)&&url.origin!==origin)external.push(labels[i]);});
    await page.goto(base);await expect(page.locator("main")).toBeAttached({timeout:30000});
    assert.ok(await page.evaluate(()=>isSecureContext&&typeof RTCPeerConnection==="function"),"Secure origin and real WebRTC required");
    await install(page);
@@ -98,7 +98,11 @@ test("LAN preflight real browser-native direct star transport, six contexts and 
   await host.evaluate(()=>window.__qaLan.send("reader",50));await expect.poll(()=>host.evaluate(()=>window.__qaLan.state("reader").received.length)).toBe(51);
   await connect(guests[1],"projection-repaired");await host.evaluate(()=>window.__qaLan.send("projection-repaired",0));
   await expect.poll(()=>host.evaluate(()=>window.__qaLan.state("projection-repaired").received)).toEqual([0]);assert.deepEqual(await guests[1].evaluate(()=>window.__qaLan.state("projection-repaired").received),[0]);
-  assert.equal(await host.evaluate(()=>window.__qaLan.state("projection").channel),"closed");checks.push("actual channel close leaves other peer active; fresh ICE pairing new channel, old closed");
+  // Native WebKit close notification is asynchronous. Fence the old PC immediately,
+  // require its send path to reject, then wait for the real channel closed state.
+  assert.equal(await host.evaluate(()=>window.__qaLan.state("projection").connection),"closed");
+  assert.equal(await host.evaluate(()=>{try{window.__qaLan.send("projection",999);return "accepted";}catch{return "rejected";}}),"rejected");
+  await expect.poll(()=>host.evaluate(()=>window.__qaLan.state("projection").channel),{timeout:20000}).toBe("closed");checks.push("actual channel close leaves other peer active; fresh ICE pairing new channel, old closed");
   assert.deepEqual(external,[],"Unexpected third-party HTTP(S) request during transport probe");
  }finally{
   const dir=join("test-results","qa-lan-preflight",info.project.name);await mkdir(dir,{recursive:true});
