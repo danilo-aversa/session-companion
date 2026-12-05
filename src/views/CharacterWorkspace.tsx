@@ -18,14 +18,14 @@ import "../ui/character/character.css";
 export interface CharacterWorkspaceProps {store:CharacterStore|null;storageError:string|null;route:CharacterRoute;onNavigate:(r:CharacterRoute)=>void;onBack:()=>void;theme:Theme;offlineReady:boolean}
 type SheetRoute=Extract<CharacterRoute,{page:"character-sheet"}>;
 type Loaded={record:CharacterRecord;session:CharacterSession|null;sessions:CharacterScope[]};
-function SessionEntry({route,sessions,onNavigate,disabled}:{route:SheetRoute;sessions:CharacterScope[];onNavigate:(r:CharacterRoute)=>void;disabled:boolean}){
+function SessionEntry({sessions,onOpen,disabled}:{sessions:CharacterScope[];onOpen:(sessionId:string)=>void;disabled:boolean}){
  const [id,setId]=useState("");
  const valid=validId(id)&&!["__proto__","constructor","prototype"].includes(id);
  const existing=sessions.some(s=>s.sessionId===id);
  return <div className="sc-c-stack">
   <div className="sc-c-session-entry"><Field label="Session ID"><input className="sc-a-input" value={id} placeholder="e.g. session-1" maxLength={128} autoComplete="off" disabled={disabled} onChange={event=>setId(event.currentTarget.value)}/></Field>
-  <Button icon="person" variant="primary" disabled={!valid||disabled} onClick={()=>onNavigate({page:"character-sheet",id:route.id,revision:route.revision,sessionId:id})}>{existing?"Resume session":"Open session copy"}</Button></div>
-  {!!sessions.length&&<div className="sc-actions">{sessions.map(scope=><Button key={scope.sessionId} disabled={disabled} onClick={()=>onNavigate({page:"character-sheet",...scope})}>{scope.sessionId}</Button>)}</div>}
+  <Button icon="person" variant="primary" disabled={!valid||disabled} onClick={()=>onOpen(id)}>{existing?"Resume session":"Open session copy"}</Button></div>
+  {!!sessions.length&&<div className="sc-actions">{sessions.map(scope=><Button key={scope.sessionId} disabled={disabled} onClick={()=>onOpen(scope.sessionId)}>{scope.sessionId}</Button>)}</div>}
  </div>;
 }
 
@@ -73,7 +73,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  }
  async function mutate(action:CharacterAction,expectedVersion?:number){
   const before=current.current;
-  if(!scope||!before?.session||active.current)return false;
+  if(!scope||!before?.session||!before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))||active.current)return false;
   if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return false;}
   const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
   try{
@@ -98,8 +98,26 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   return false;
   }finally{active.current=false;if(live.current===token){setBusy(false);setRest(null);}}
  }
+ async function openSessionCopy(sessionId:string){
+  const before=current.current;
+  if(!before||active.current)return;
+  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
+  try{
+   const fresh=await store.get(key);
+   if(!fresh||fresh.digest!==before.record.digest)throw Error("Archive revision changed. Reload the sheet.");
+   const target={...key,sessionId};
+   const next=await store.openSession(target);
+   if(live.current!==token)return;
+   if(next.digest!==before.record.digest)throw Error("Archive revision changed while opening session.");
+   if(route.sessionId===sessionId){
+    const value={...before,session:next,sessions:before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(target))?before.sessions:[...before.sessions,target]};
+    current.current=value;setLoaded(value);setNotice("Session copy saved.");
+   }else onNavigate({page:"character-sheet",...target});
+  }catch(e){if(live.current===token)setError(errorText(e));}
+  finally{active.current=false;if(live.current===token)setBusy(false);}
+ }
  function restPreview(kind:"short"|"long"){
-  if(!loaded?.session||active.current)return;
+  if(!loaded?.session||active.current||!scope||!loaded.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope)))return;
   try{setError(null);setRest({kind,preview:previewRest(loaded.record,loaded.session,kind),version:loaded.session.version});}
   catch(e){setError(errorText(e));}
  }
@@ -118,15 +136,16 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  const c=loaded.record.source;
  const persisted=!!scope&&loaded.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope));
  return <div className="sc-c-shell" aria-busy={busy}>
-  <div className="sc-c-heading"><div className="sc-c-identity"><h1 ref={heading} tabIndex={-1}>{c.name}</h1><p className="sc-meta">{c.classes.map(cl=>cl.name+" "+cl.level).join(" / ")||"D&D 2024"} · {c.revision}</p><span className="sc-c-scope">{scope?"Session · "+scope.sessionId:"Archive · Read only"}</span>{scope&&!persisted&&<span className="sc-meta">Not yet saved · first change saves the copy</span>}</div>
+  <div className="sc-c-heading"><div className="sc-c-identity"><h1 ref={heading} tabIndex={-1}>{c.name}</h1><p className="sc-meta">{c.classes.map(cl=>cl.name+" "+cl.level).join(" / ")||"D&D 2024"} · {c.revision}</p><span className="sc-c-scope">{scope?"Session · "+scope.sessionId:"Archive · Read only"}</span>{scope&&!persisted&&<span className="sc-meta">Session copy not created</span>}</div>
   <div className="sc-actions"><IconButton label="Back to characters" icon="back" disabled={busy} onClick={()=>onNavigate({page:"character-library"})}/>{scope&&<Button disabled={busy} onClick={()=>onNavigate({page:"character-sheet",...key})}>Open archive</Button>}</div></div>
   {notice&&<p className="sc-c-save-status" role="status">{notice}</p>}
   {busy&&<p className="sc-c-save-status" role="status">Saving…</p>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload sheet</Button></Status>}
-  {!scope&&<SessionEntry route={route} sessions={loaded.sessions} disabled={busy} onNavigate={onNavigate}/>}
+  {!scope&&<SessionEntry sessions={loaded.sessions} disabled={busy} onOpen={id=>void openSessionCopy(id)}/>}
+  {scope&&!persisted&&<Button variant="primary" icon="person" disabled={busy} onClick={()=>void openSessionCopy(scope.sessionId)}>Create session copy</Button>}
   {override&&<div className="sc-c-override-anchor"><OverrideEditor record={loaded.record} derived={derived} disabled={busy} onSave={source=>void saveCorrection(source)} onCancel={()=>setOverride(false)}/></div>}
   <div ref={sectionAnchor} className="sc-c-section-anchor">
-   <CharacterSheet record={loaded.record} derived={derived} session={loaded.session} disabled={busy} section={section} onSection={changeSection} onAction={mutate} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
+   <CharacterSheet record={loaded.record} derived={derived} session={persisted?loaded.session:null} disabled={busy} section={section} onSection={changeSection} onAction={mutate} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
   </div>
   {rest&&<ConfirmDialog title={rest.kind==="short"?"Confirm short rest":"Confirm long rest"} confirmLabel="Apply rest" pending={busy} onCancel={()=>setRest(null)} onConfirm={()=>void mutate({kind:"rest",rest:rest.kind,confirmed:true},rest.version)}>
    <p>{scope?.sessionId} · {c.name}</p>
