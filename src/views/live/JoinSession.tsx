@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from "react";
 import type { GuestCapability,Identity,LiveService,PairRequest } from "../../domain/live/contracts";
-import { Button,ChoiceField,Field,Status } from "../../ui";
+import { TextInput, Button,ChoiceField,Field,Status } from "../../ui";
 import { LivePanel,PairingStatus } from "../../ui/live/LivePrimitives";
 
 export interface JoinPrefill {secret:string;capability:GuestCapability}
@@ -48,7 +48,7 @@ export function JoinSession({service,identity,prefill,onPaired,onIdentity}:{serv
    if(life.current!==token)return;
    setSecret("");setRequest(next);setResume(next.memberId);
    if(next.status==="approved"||next.status==="pending")remember(guest.uid,next.memberId,capability);
-   if(next.status==="approved")onPaired(next.sessionId);
+   if(next.status==="approved")onPaired(next.sessionId,capability);
   }catch{if(life.current===token)setError("Pairing could not be completed. Check the invitation and connection, or ask the Director for a new code.");}
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
@@ -59,9 +59,9 @@ export function JoinSession({service,identity,prefill,onPaired,onIdentity}:{serv
   {error&&<Status tone="error">{error}</Status>}
   {request||resume?<><PairingStatus state={offline?"offline":request?.status==="pending"?"pending":request?.status==="approved"?"connecting":request?.status==="denied"?"denied":request?.status==="revoked"?"revoked":request?.status==="expired"?"expired":"connecting"} onRetry={()=>setRetry(n=>n+1)}/><Button onClick={restart} disabled={busy}>Use another invitation</Button></>:
   <LivePanel title="Join a live session"><div className="sc-d-form">
-   <Field label="Pairing code"><input className="sc-a-input" autoComplete="off" spellCheck={false} value={secret} maxLength={256} disabled={busy} onChange={event=>setSecret(event.currentTarget.value)}/></Field>
+   <Field label="Pairing code"><TextInput autoComplete="off" spellCheck={false} value={secret} maxLength={256} disabled={busy} onChange={event=>setSecret(event.currentTarget.value)}/></Field>
    <ChoiceField label="Device role" value={capability} disabled={busy} options={roles} onChange={value=>setCapability(value as GuestCapability)}/>
-   <Field label="Device name"><input className="sc-a-input" autoComplete="off" value={name} maxLength={80} disabled={busy} onChange={event=>setName(event.currentTarget.value)}/></Field>
+   <Field label="Device name"><TextInput autoComplete="off" value={name} maxLength={80} disabled={busy} onChange={event=>setName(event.currentTarget.value)}/></Field>
    <Button variant="primary" icon="check" disabled={busy||!valid} onClick={()=>void pair()}>{busy?"Requesting…":"Request pairing"}</Button>
    <p className="sc-meta">An invitation starts a request. The Director must approve this device before access is granted.</p>
   </div></LivePanel>}

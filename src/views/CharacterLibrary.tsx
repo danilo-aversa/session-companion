@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CHARACTER_LIMITS, characterKey, type CharacterRecord, type CharacterStore, type CharacterSummary, type CharacterScope, type FoundryOptions } from "../domain/character/contracts";
 import { PackageError, validId } from "../domain/adventure/contracts";
 import type { CharacterRoute } from "../app/character-router";
-import { Button, ChoiceField, ConfirmDialog, Field, FileInput, Status, EmptyState, requestDownload } from "../ui";
+import { TextInput, Button, ChoiceField, ConfirmDialog, Field, FileInput, Status, EmptyState, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
 import { CharacterArchiveSummary, CharacterList } from "../ui/character/CharacterLibraryPrimitives";
 import { SheetPanel } from "../ui/character/SheetPrimitives";
@@ -104,8 +104,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      {mode==="foundry"&&<>
       <p className="sc-meta">Reference: Foundry 14.371 · dnd5e 6.1.2 · D&D 2024. Unsupported fields are reported.</p>
       <div className="sc-c-import-options">
-       <Field label="Archive ID"><input className="sc-a-input" value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
-       <Field label="Revision ID"><input className="sc-a-input" value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} aria-invalid={!validId(revision)}/></Field>
+       <Field label="Archive ID"><TextInput value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
+       <Field label="Revision ID"><TextInput value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} aria-invalid={!validId(revision)}/></Field>
       </div>
      </>}
      <FileInput label="Character JSON" accept=".json,application/json" description="Maximum 2 MiB. Original source retained locally." disabled={busy||mode==="foundry"&&!foundryReady} onFile={importFile}/>
