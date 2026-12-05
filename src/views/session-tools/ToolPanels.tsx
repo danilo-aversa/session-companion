@@ -5,7 +5,8 @@ import {TOOL_LIMITS} from "../../domain/session-tools/contracts";
 import {Button,ChoiceField,ConfirmDialog,Status} from "../../ui";
 import {SourceArea,StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
 import {navigateCharacter} from "../../app/character-router";
-import type {CharacterSession,CharacterSummary} from "../../domain/character/contracts";
+import type {CharacterSession} from "../../domain/character/contracts";
+import {readPartyRoster} from "./party-roster";
 
 export type SendToolAction=(action:ToolAction)=>Promise<boolean>;
 export interface PanelProps{state:ToolSession;disabled:boolean;send:SendToolAction;remote?:boolean}
@@ -18,17 +19,14 @@ export function PartyOverview({members,loading,error,onRefresh}:{members:readonl
 }
 export function useLocalParty(sessionId:string,enabled=true){
  const [members,setMembers]=useState<PartyMember[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
- useEffect(()=>{let alive=true;if(!enabled){setMembers([]);setLoading(false);return;}setLoading(true);setError(null);setMembers([]);
+ useEffect(()=>{let alive=true;if(!enabled){setMembers([]);setError(null);setLoading(false);return;}setLoading(true);setError(null);setMembers([]);
   void (async()=>{const {openCharacterStore}=await import("../../data/character-store");const store=await openCharacterStore();try{
-   const rows:CharacterSummary[]=await store.list();
-   const list:PartyMember[]=[];
-   for(const row of rows){const scope=(await store.listSessions(row)).find(s=>s.sessionId===sessionId);if(!scope)continue;const state=await store.getSession(scope);
-    list.push({id:JSON.stringify([row.id,row.revision]),key:{id:row.id,revision:row.revision},name:row.name,sessionId,hp:state.hp,resources:state.resources,conditions:state.conditions.map(c=>c.name),open:()=>navigateCharacter({page:"character-sheet",...scope})});
-   }
-   if(alive)setMembers(list);
+   const list=await readPartyRoster(store,sessionId);
+   if(alive)setMembers(list.map(({key,name,state})=>({id:JSON.stringify([key.id,key.revision]),key,name,sessionId,hp:state.hp,resources:state.resources,conditions:state.conditions.map(c=>c.name),open:()=>navigateCharacter({page:"character-sheet",...state.scope})})));
   }finally{store.close();}})().catch(()=>{if(alive)setError("Character session data could not be loaded.");}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
  },[sessionId,refresh,enabled]);
+ useEffect(()=>{if(!enabled)return;const reload=()=>{if(document.visibilityState!=="hidden")setRefresh(n=>n+1);};window.addEventListener("focus",reload);document.addEventListener("visibilitychange",reload);return()=>{window.removeEventListener("focus",reload);document.removeEventListener("visibilitychange",reload);};},[enabled]);
  return {members,loading,error,onRefresh:()=>setRefresh(n=>n+1)};
 }
 export function InitiativePanel({tool,state,disabled,send,adventure,characters}:{tool:Extract<ToolState,{kind:"initiative"}>;adventure:Adventure;characters:readonly PartyMember[]}&PanelProps){
@@ -49,7 +47,7 @@ export function InitiativePanel({tool,state,disabled,send,adventure,characters}:
  <ChoiceField label="Linked character" value={pending.character?JSON.stringify([pending.character.id,pending.character.revision]):""} options={[{value:"",label:"No character"},...characters.flatMap(c=>c.key?[{value:JSON.stringify([c.key.id,c.key.revision]),label:c.name}]:[])]} disabled={disabled||stale} onChange={v=>setEdit(old=>{if(!old)return null;const entry={...old.entry};delete entry.character;const row=characters.find(c=>c.key&&JSON.stringify([c.key.id,c.key.revision])===v);if(row?.key){entry.character=row.key;delete entry.entity;}return {...old,entry};})}/>
  <ChoiceField label="Linked entity" value={pending.entity?JSON.stringify([pending.entity.type,pending.entity.id]):""} options={[{value:"",label:"No entity"},...adventure.entities.filter(e=>e.type==="npc"||e.type==="encounter").map(e=>({value:JSON.stringify([e.type,e.id]),label:e.title}))]} disabled={disabled||stale} onChange={v=>setEdit(old=>{if(!old)return null;const entry={...old.entry};delete entry.entity;const entity=adventure.entities.find(e=>JSON.stringify([e.type,e.id])===v);if(entity){entry.entity={type:entity.type,id:entity.id};delete entry.character;}return {...old,entry};})}/>
  {stale&&<Status tone="error">Session changed while editing. Cancel and reopen the entry to avoid overwriting newer state.</Status>}<div className="sc-f-actions"><Button variant="primary" disabled={disabled||stale||!pending.label.trim()} onClick={()=>void save()}>Save initiative entry</Button><Button disabled={disabled} onClick={()=>setEdit(null)}>Cancel edit</Button></div></div>}
- {remove&&<ConfirmDialog title="Remove combatant?" confirmLabel="Remove combatant" pending={disabled} onCancel={()=>setRemove(null)} onConfirm={()=>void (async()=>{if(await send({kind:"initiative-set",id:tool.id,entries:tool.entries.filter(e=>e.id!==remove.id)}))setRemove(null);})()}><p>{remove.label}. Manual order is preserved for remaining entries.</p></ConfirmDialog>}
+ {remove&&<ConfirmDialog title="Remove combatant?" confirmLabel="Remove combatant" confirmDisabled={disabled} onCancel={()=>setRemove(null)} onConfirm={()=>{if(disabled)return;const entries=tool.entries.filter(e=>e.id!==remove.id);setRemove(null);void send({kind:"initiative-set",id:tool.id,entries});}}><p>{remove.label}. Manual order is preserved for remaining entries.</p></ConfirmDialog>}
  <p className="sc-meta">Physical dice and manual tie order. No attacks, damage or duplicate HP state.</p></div>;
 }
 export function ClockPanel({tool,config,state,disabled,send,remote=false}:{tool:Extract<ToolState,{kind:"clock"}>;config:Extract<ToolConfig,{kind:"clock"}>}&PanelProps){
@@ -58,7 +56,7 @@ export function ClockPanel({tool,config,state,disabled,send,remote=false}:{tool:
  return <div className="sc-f-stack"><div className="sc-f-row"><strong className="sc-f-metric">{tool.value} / {config.segments}</strong><span className="sc-meta">{published?(remote?"Published to approved devices":"Published in local disclosure"):"Private"}</span></div>
  <div className="sc-f-clock" role="img" aria-label={tool.value+" of "+config.segments+" segments filled"}>{Array.from({length:config.segments},(_,i)=><span key={i} data-filled={i<tool.value}/>)}</div>
  <div className="sc-f-actions"><Button disabled={disabled||tool.value<=0} onClick={()=>void send({kind:"clock-step",id:tool.id,delta:-1})}>Reduce clock</Button><Button variant="primary" disabled={disabled||tool.value>=config.segments} onClick={()=>void send({kind:"clock-step",id:tool.id,delta:1})}>Advance clock</Button><Button disabled={disabled||tool.value===0} onClick={()=>setConfirm("reset")}>Reset clock</Button><Button disabled={disabled} onClick={()=>published?void send({kind:"clock-revoke",id:tool.id}):setConfirm("publish")}>{published?"Revoke clock":"Publish clock"}</Button></div>
- {confirm&&<ConfirmDialog title={confirm==="reset"?"Reset clock?":"Publish clock?"} confirmLabel={confirm==="reset"?"Reset clock":"Publish clock"} pending={disabled} onCancel={()=>setConfirm(null)} onConfirm={()=>void (async()=>{if(await send(confirm==="reset"?{kind:"clock-reset",id:tool.id}:{kind:"clock-publish",id:tool.id}))setConfirm(null);})()}><p>{confirm==="reset"?"Reset the count to its initial value.":remote?"Publish the label and current count to approved devices.":"Make the label and current count eligible for the local disclosure view. No remote transmission is implied."}</p></ConfirmDialog>}
+ {confirm&&<ConfirmDialog title={confirm==="reset"?"Reset clock?":"Publish clock?"} confirmLabel={confirm==="reset"?"Reset clock":"Publish clock"} confirmDisabled={disabled} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(disabled)return;const action:ToolAction=confirm==="reset"?{kind:"clock-reset",id:tool.id}:{kind:"clock-publish",id:tool.id};setConfirm(null);void send(action);}}><p>{confirm==="reset"?"Reset the count to its initial value.":remote?"Publish the label and current count to approved devices.":"Make the label and current count eligible for the local disclosure view. No remote transmission is implied."}</p></ConfirmDialog>}
  </div>;
 }
 export function TimerPanel({tool,config,disabled,send,remaining}:{tool:Extract<ToolState,{kind:"timer"}>;config:Extract<ToolConfig,{kind:"timer"}>;remaining:(tool:Extract<ToolState,{kind:"timer"}>,now:number)=>number}&PanelProps){
@@ -70,7 +68,7 @@ export function TimerPanel({tool,config,disabled,send,remaining}:{tool:Extract<T
  return <div className="sc-f-stack"><div className="sc-f-row"><output className="sc-f-timer" aria-label="Remaining time">{display}</output><span className="sc-meta">{seconds===0?"Expired":running?"Running":tool.remainingMs===config.durationMs?"Ready":"Paused"}</span></div>
  <div className="sc-f-actions"><Button variant="primary" disabled={disabled||running||seconds===0} onClick={()=>void send({kind:"timer-start",id:tool.id})}>{tool.remainingMs===config.durationMs?"Start timer":"Resume timer"}</Button><Button disabled={disabled||!running} onClick={()=>void send({kind:"timer-pause",id:tool.id})}>Pause timer</Button><Button disabled={disabled} onClick={()=>setReset(true)}>Reset timer</Button></div>
  <p className="sc-meta">Expiry is informational. No automatic consequence; elapsed time uses the persisted deadline and device clock.</p>
- {reset&&<ConfirmDialog title="Reset timer?" confirmLabel="Reset timer" pending={disabled} onCancel={()=>setReset(false)} onConfirm={()=>void (async()=>{if(await send({kind:"timer-reset",id:tool.id}))setReset(false);})()}><p>Restore the configured duration and stop the timer.</p></ConfirmDialog>}</div>;
+ {reset&&<ConfirmDialog title="Reset timer?" confirmLabel="Reset timer" confirmDisabled={disabled} onCancel={()=>setReset(false)} onConfirm={()=>{if(disabled)return;setReset(false);void send({kind:"timer-reset",id:tool.id});}}><p>Restore the configured duration and stop the timer.</p></ConfirmDialog>}</div>;
 }
 export function JournalPanel({tool,state,disabled,send,context}:{tool:Extract<ToolState,{kind:"journal"}>;context?:ContextRef|undefined}&PanelProps){
  const [text,setText]=useState(""),[edit,setEdit]=useState<JournalEntry|null>(null),[version,setVersion]=useState(state.version),[linked,setLinked]=useState(false),[remove,setRemove]=useState<JournalEntry|null>(null);
@@ -85,7 +83,7 @@ export function JournalPanel({tool,state,disabled,send,context}:{tool:Extract<To
  {context&&!edit&&<Button aria-pressed={linked} disabled={disabled} onClick={()=>setLinked(v=>!v)}>{linked?"Context linked":"Link current context"}</Button>}
  {stale&&<Status tone="error">Journal changed while editing. Copy your text, cancel and reopen the note.</Status>}
  <div className="sc-f-actions"><Button variant="primary" disabled={disabled||stale||!text.trim()||(!edit&&tool.entries.length>=TOOL_LIMITS.journal)} onClick={()=>void save()}>{edit?"Save note":"Add journal entry"}</Button>{edit&&<Button disabled={disabled} onClick={()=>{setEdit(null);setText("");}}>Cancel edit</Button>}</div>
- {remove&&<ConfirmDialog title="Delete private journal entry?" confirmLabel="Delete note" pending={disabled} onCancel={()=>setRemove(null)} onConfirm={()=>void (async()=>{if(await send({kind:"journal-remove",id:tool.id,entryId:remove.id}))setRemove(null);})()}><p>This removes the entry from this session journal.</p></ConfirmDialog>}</div>;
+ {remove&&<ConfirmDialog title="Delete private journal entry?" confirmLabel="Delete note" confirmDisabled={disabled} onCancel={()=>setRemove(null)} onConfirm={()=>{if(disabled)return;const entryId=remove.id;setRemove(null);void send({kind:"journal-remove",id:tool.id,entryId});}}><p>This removes the entry from this session journal.</p></ConfirmDialog>}</div>;
 }
 export function HandoutPanel({adventure,state,disabled,send,renderDisclosure,remote=false}:{adventure:Adventure;renderDisclosure:()=>React.ReactNode}&PanelProps){
  const eligible=adventure.entities.filter(e=>e.type==="handout"&&e.visibility==="public"),assets=remote?[]:adventure.assets.filter(a=>a.visibility==="public");
@@ -96,5 +94,5 @@ export function HandoutPanel({adventure,state,disabled,send,renderDisclosure,rem
  {target&&<><h3>{target.title}</h3><p className="sc-f-note">{target.description}</p>{remote?<p className="sc-meta">Online disclosure is text-only. Image assets are not supported.</p>:<h3>Explicit public assets</h3>}{assets.map(asset=><Button key={asset.id} aria-pressed={assetIds.includes(asset.id)} disabled={disabled||published||(!assetIds.includes(asset.id)&&assetIds.length>=8)} onClick={()=>setAssetIds(old=>old.includes(asset.id)?old.filter(id=>id!==asset.id):[...old,asset.id])}>{asset.id} · {assetIds.includes(asset.id)?"Selected":"Not selected"}</Button>)}<Button variant="primary" disabled={disabled} onClick={()=>setConfirm(published?"revoke":"publish")}>{published?"Revoke handout":"Publish handout"}</Button></>}
  <div className="sc-f-entry"><h3>Published disclosure · {remote?"shared preview":"local preview"}</h3>{renderDisclosure()}</div>
  <p className="sc-meta">Revocation stops later authorized access; content already seen cannot be recalled. {remote?"Only explicitly published text is sent.":"Remote handout transport is not used in this local session."}</p>
- {confirm&&target&&<ConfirmDialog title={confirm==="publish"?"Publish this handout?":"Revoke this handout?"} confirmLabel={confirm==="publish"?"Publish handout":"Revoke handout"} pending={disabled} onCancel={()=>setConfirm(null)} onConfirm={()=>void (async()=>{if(await send(confirm==="publish"?{kind:"handout-publish",handoutId:target.id,assetIds:remote?[]:assetIds}:{kind:"handout-revoke",handoutId:target.id}))setConfirm(null);})()}><p>{target.title}{confirm==="publish"?" · "+assetIds.length+" selected public assets.":" · subsequent disclosure will stop."}</p></ConfirmDialog>}</div>;
+ {confirm&&target&&<ConfirmDialog title={confirm==="publish"?"Publish this handout?":"Revoke this handout?"} confirmLabel={confirm==="publish"?"Publish handout":"Revoke handout"} confirmDisabled={disabled} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(disabled)return;const action:ToolAction=confirm==="publish"?{kind:"handout-publish",handoutId:target.id,assetIds:remote?[]:assetIds}:{kind:"handout-revoke",handoutId:target.id};setConfirm(null);void send(action);}}><p>{target.title}{confirm==="publish"?" · "+assetIds.length+" selected public assets.":" · subsequent disclosure will stop."}</p></ConfirmDialog>}</div>;
 }

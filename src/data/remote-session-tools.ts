@@ -1,5 +1,5 @@
 import {LIVE_LIMITS,type LiveService} from "../domain/live/contracts.ts";
-import type {ContextRef,Disclosure,RemoteToolSource,RemoteToolEvent,RemoteToolsStore,ToolContext,ToolSession,ToolReceipt} from "../domain/session-tools/contracts.ts";
+import type {ContextRef,Disclosure,RemoteToolSource,RemoteToolEvent,RemoteToolsStore,ToolContext,ToolSession,ToolReceipt,ToolCommand} from "../domain/session-tools/contracts.ts";
 import {definition,normalizedContext,validateState,validateCommand,evaluateInteraction} from "../domain/session-tools/engine.ts";
 import {obj,arr,id,text,integer,unique,fail,publicHandout} from "../domain/session-tools/validate.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
@@ -7,6 +7,10 @@ import {parseStrictJson} from "../domain/adventure/json.ts";
 const enc=new TextEncoder(),MAX=1024*1024;
 /** The server explicitly rejected this command without applying any state change. */
 export class RemoteToolRejection extends Error{readonly kind:"invalid"|"denied"|"rate-limited";constructor(kind:"invalid"|"denied"|"rate-limited"){super(kind==="invalid"?"Command rejected: invalid action or bounds.":kind==="denied"?"Command rejected: owner authority no longer available.":"Command rejected: rate or session capacity limit reached.");this.name="RemoteToolRejection";this.kind=kind;}}
+/** Locally rejected before any dispatch. Never label this as unknown. */
+export class RemoteToolNotSent extends Error{constructor(message:string){super(message);this.name="RemoteToolNotSent";}}
+/** Dispatch occurred but the authoritative outcome was not established. */
+export class RemoteToolUnknown extends Error{constructor(){super("Command result unknown. Resolve the same request before making new changes.");this.name="RemoteToolUnknown";}}
 export function remoteToolSource(raw:ToolContext):RemoteToolSource{
  const c=normalizedContext(raw),a=c.adventure,contexts:ContextRef[]=[];
  for(const chapter of a.chapters)for(const section of chapter.sections)contexts.push({kind:"section",position:{chapterId:chapter.id,sectionId:section.id}});
@@ -30,12 +34,33 @@ export async function readRemoteDisclosure(service:LiveService,sessionId:string,
  return validateRemoteDisclosure(obj(v,["kind","disclosure"],"remote").disclosure);
 }
 function eventsFrom(v:unknown,c:ToolContext):RemoteToolEvent[]{return arr(v,"events",512).map((x,i)=>{const e=obj(x,["action","at"],"event");return {action:validateCommand({schemaVersion:1,requestId:"restore-"+i,expectedVersion:i,action:e.action},c.adventure).action,at:integer(e.at,"at",0,Number.MAX_SAFE_INTEGER-86400000)};});}
-async function ownerAccess(service:LiveService,c:ToolContext){const identity=await service.identity();if(!identity||identity.anonymous||!service.tools)fail("remote","Owner authority unavailable");const snap=await service.snapshot(c.sessionId,undefined,identity.uid);if(snap.kind!=="snapshot"||snap.snapshot.capability!=="owner"||!snap.snapshot.packageReady||snap.snapshot.adventure.digest!==c.sourceDigest||snap.snapshot.adventure.id!==c.adventure.manifest.id||snap.snapshot.adventure.revision!==c.adventure.manifest.revision)fail("remote","Exact approved live package required");return {uid:identity.uid,tools:service.tools};}
+async function ownerAccess(service:LiveService,c:ToolContext){const identity=await service.identity();if(!identity||identity.anonymous||!service.tools)fail("remote","Owner authority unavailable");const snap=await service.snapshot(c.sessionId,undefined,identity.uid);if(snap.kind!=="snapshot"||snap.snapshot.capability!=="owner"||snap.snapshot.status!=="active"||!snap.snapshot.packageReady||snap.snapshot.adventure.digest!==c.sourceDigest||snap.snapshot.adventure.id!==c.adventure.manifest.id||snap.snapshot.adventure.revision!==c.adventure.manifest.revision)fail("remote","Exact approved live package required");return {uid:identity.uid,tools:service.tools};}
 export async function openRemoteSessionTools(service:LiveService,raw:ToolContext):Promise<RemoteToolsStore>{
- const c=normalizedContext(raw),{uid,tools}=await ownerAccess(service,c);let closed=false;
+ const c=normalizedContext(raw),{uid,tools}=await ownerAccess(service,c);let closed=false,inFlight=false,pending:ToolCommand|null=null;
  const active=()=>{if(closed)fail("remote","Store closed");};
  const initial=await tools.snapshot(c.sessionId,uid);if(resultKind(initial)==="uninitialized")ownerState(await tools.init(c.sessionId,remoteToolSource(c),uid),c);else ownerState(initial,c);
- return {async get(){active();const v=await tools.snapshot(c.sessionId,uid);active();return ownerState(v,c);},async apply(raw){active();const cmd=validateCommand(raw,c.adventure);if(cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");const v=await tools.command(c.sessionId,cmd,uid);active();const k=resultKind(v);if(k==="invalid"||k==="denied"||k==="rate-limited"){obj(v,["kind"],"remote");throw new RemoteToolRejection(k);}if(k==="applied"||k==="duplicate"||k==="conflict"){const o=obj(v,["kind","version","state"],"remote"),state=validateState(o.state,c),version=integer(o.version,"version",0,state.version);if(k!=="duplicate"&&version!==state.version)fail("remote","Receipt version mismatch");return {kind:k,version,state} as ToolReceipt;}if(k==="condition-failed"){const o=obj(v,["kind","reasons","state"],"remote");const state=validateState(o.state,c),serverReasons=arr(o.reasons,"reasons",128,1).map(x=>text(x,"reason",16384)),actionId=cmd.action.kind==="trigger"?cmd.action.actionId:null,action=definition(c.adventure).actions.find(a=>a.id===actionId);const detail=action?evaluateInteraction(action,state.values):null;return {kind:k,reasons:detail&&!detail.allowed&&detail.reasons.length?detail.reasons:serverReasons,state};}return fail("remote",String(k));},async exportBackup(){active();const v=await tools.backup(c.sessionId,uid);active();if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));active();return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;}};
+ async function apply(raw:ToolCommand):Promise<ToolReceipt>{
+  active();let cmd:ToolCommand;
+  try{cmd=validateCommand(raw,c.adventure);if(cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");}catch{throw new RemoteToolNotSent("Invalid local command; nothing was sent.");}
+  if(inFlight)throw new RemoteToolNotSent("A shared command is already in flight.");
+  const retrying=pending!==null;
+  if(pending&&JSON.stringify(pending)!==JSON.stringify(cmd))throw new RemoteToolNotSent("An exact pending request must be resolved first.");
+  // Retain a detached normalized envelope before dispatch, including on malformed or lost reply.
+  pending=structuredClone(cmd);inFlight=true;
+  try{
+   const v=await tools.command(c.sessionId,cmd,uid);active();
+   const receipt=(():ToolReceipt=>{const k=resultKind(v);if(k==="invalid"||k==="denied"||k==="rate-limited"){obj(v,["kind"],"remote");throw new RemoteToolRejection(k);}if(k==="applied"||k==="duplicate"||k==="conflict"){const o=obj(v,["kind","version","state"],"remote"),state=validateState(o.state,c),version=integer(o.version,"version",0,state.version);if(k!=="duplicate"&&version!==state.version||k!=="conflict"&&version!==cmd.expectedVersion+1)fail("remote","Receipt version mismatch");return {kind:k,version,state} as ToolReceipt;}if(k==="condition-failed"){const o=obj(v,["kind","reasons","state"],"remote");const state=validateState(o.state,c);if(state.version!==cmd.expectedVersion)fail("remote","Condition receipt version mismatch");const serverReasons=arr(o.reasons,"reasons",128,1).map(x=>text(x,"reason",16384)),actionId=cmd.action.kind==="trigger"?cmd.action.actionId:null,action=definition(c.adventure).actions.find(a=>a.id===actionId);const detail=action?evaluateInteraction(action,state.values):null;return {kind:k,reasons:detail&&!detail.allowed&&detail.reasons.length?detail.reasons:serverReasons,state};}return fail("remote",String(k));})();
+   pending=null;return receipt;
+  }catch(e){
+   if(e instanceof RemoteToolRejection){
+    if(retrying&&e.kind==="rate-limited")throw new RemoteToolUnknown();
+    pending=null;throw e;
+   }
+   if(closed)pending=null;
+   throw new RemoteToolUnknown();
+  }finally{inFlight=false;}
+ }
+ return {async get(){active();const v=await tools.snapshot(c.sessionId,uid);active();return ownerState(v,c);},apply,pendingCommand(){return pending?structuredClone(pending):null;},async retry(){if(!pending)throw new RemoteToolNotSent("No unresolved shared request.");return apply(pending);},async exportBackup(){active();const v=await tools.backup(c.sessionId,uid);active();if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));active();return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;pending=null;}};
 }
 export async function restoreRemoteSessionTools(service:LiveService,raw:ToolContext,bytes:Uint8Array):Promise<ToolSession>{
  const c=normalizedContext(raw);if(!bytes.length||bytes.length>MAX)fail("backup","Invalid size");
@@ -50,17 +75,19 @@ export type RemoteDisclosureState={status:"connecting"|"confirmed"|"unavailable"
 export interface RemoteDisclosureConnection {getState():RemoteDisclosureState;subscribe(listener:(state:RemoteDisclosureState)=>void):()=>void;start():void;refresh():Promise<void>;close():void}
 /** Read-only, UID-bound lease: never retain a guest disclosure after offline/deny/error/close. */
 export function createRemoteDisclosureConnection(service:LiveService,sessionId:string,expectedUid:string):RemoteDisclosureConnection{
- let state:RemoteDisclosureState={status:"connecting",disclosure:null},started=false,closed=false,generation=0,lastConfirmed=0,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,pending:Promise<void>|null=null;
+ let state:RemoteDisclosureState={status:"connecting",disclosure:null},started=false,closed=false,suspended=false,generation=0,lastConfirmed=0,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,pending:Promise<void>|null=null;
  const listeners=new Set<(state:RemoteDisclosureState)=>void>();
  function update(next:RemoteDisclosureState){state=next;for(const listener of listeners)listener(next);}
  function clear(){if(closed)return;generation++;lastConfirmed=0;update({status:"unavailable",disclosure:null});}
- async function refresh(){if(closed||!started)return;if(pending)return pending;const g=generation;
-  if(typeof document!=="undefined"&&document.visibilityState==="hidden"){clear();return;}
-  pending=(async()=>{try{if(typeof navigator!=="undefined"&&navigator.onLine===false){clear();return;}const disclosure=await readRemoteDisclosure(service,sessionId,expectedUid);if(!closed&&g===generation){lastConfirmed=Date.now();update({status:"confirmed",disclosure});}}catch{if(!closed&&g===generation)clear();}})().finally(()=>{pending=null;});return pending;
+ const available=()=>!closed&&started&&!suspended&&(typeof document==="undefined"||document.visibilityState!=="hidden")&&(typeof navigator==="undefined"||navigator.onLine!==false);
+ async function refresh(force=false){if(!available())return;while(pending){await pending;if(!available()||!force)return;}const g=generation;
+  pending=(async()=>{try{const disclosure=await readRemoteDisclosure(service,sessionId,expectedUid);if(available()&&g===generation){lastConfirmed=Date.now();update({status:"confirmed",disclosure});}}catch{if(!closed&&g===generation)clear();}})().finally(()=>{pending=null;});return pending;
  }
  function schedule(){if(closed||!started)return;clearTimeout(timer);const interval=typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;timer=setTimeout(()=>{void refresh().finally(schedule);},interval);}
- function online(){void refresh().finally(schedule);}
+ function online(){void refresh(true).finally(schedule);}
+ function pagehide(){suspended=true;clear();}
+ function pageshow(){suspended=false;online();}
  function storage(event:StorageEvent){if(event.key===null||event.key.startsWith("session-companion:live-auth:v1:")){clear();online();}}
  function visibility(){if(typeof document!=="undefined"&&document.visibilityState==="hidden"){clear();schedule();return;}if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();online();}
- return {getState:()=>state,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",clear);window.addEventListener("online",online);window.addEventListener("pagehide",clear);window.addEventListener("pageshow",online);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}lease=setInterval(()=>{if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();},250);online();},refresh,close(){if(closed)return;closed=true;generation++;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",clear);window.removeEventListener("online",online);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",online);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}update({status:"closed",disclosure:null});listeners.clear();}};
+ return {getState:()=>state,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",clear);window.addEventListener("online",online);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",pageshow);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}lease=setInterval(()=>{if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();},250);online();},refresh,close(){if(closed)return;closed=true;generation++;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",clear);window.removeEventListener("online",online);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}update({status:"closed",disclosure:null});listeners.clear();}};
 }

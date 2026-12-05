@@ -109,3 +109,24 @@ test("F actual 50 local utility commands to confirmed painted state, persisted t
  const metrics={candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],samples,p95:p95(samples),method:"Browser real click capture to confirmed persisted clock SVG state and next frame; no Playwright call overhead; timer exact persisted deadline after reload."};
  console.log("QA_F_LOCAL_PERF "+JSON.stringify(metrics));await info.attach("safe-f-local-perf.json",{body:JSON.stringify(metrics),contentType:"application/json"});expect(metrics.p95).toBeLessThanOrEqual(100);
 });
+
+
+// Focused local roster regression: strict key, exact revision and scope, actual UI/IDB, no fixture-injected state.
+test("G1 local Party reads canonical persisted HP only from matching character sessions",async({page})=>{
+ await page.setViewportSize({width:1280,height:900});await page.goto("./#/adventures");
+ const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(pkg).toBeEnabled();await pkg.setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});
+ const first={...nativeCharacter("caster"),id:"qa-g1-party",revision:"r1",name:"QA matching actor"},second={...nativeCharacter("martial"),id:"qa-g1-party",revision:"r2",name:"QA unrelated revision"};
+ async function make(actor,sessionId,changeHP){
+  await page.goto("./#/characters");
+  const input=page.getByLabel("Character JSON",{exact:true});if(!(await input.isVisible()))await btn(page,"Import character").click();
+  await expect(input).toBeEnabled();await input.setInputFiles({name:actor.revision+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});
+  await expect(page.getByText(actor.name,{exact:true}).first()).toBeVisible({timeout:30000});await btn(page,"Open character sheet").click();
+  await page.getByLabel("Session ID",{exact:true}).fill(sessionId);await btn(page,"Open session copy").click();
+  const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");if(changeHP){await btn(page,"Decrease HP").click();await expect(hp).toHaveValue("22");await page.reload();await expect(hp).toHaveValue("22");}
+ }
+ await make(first,"local",true);await make(second,"qa-other-scope",false);
+ await page.goto(root+"/reader/arrival/pump");await openTools(page);await tab(page,"Crew · Party overview").click();
+ const party=page.getByRole("region",{name:"Party overview"});await expect(party.getByText("QA matching actor",{exact:true})).toBeVisible();await expect(party.getByText(/^22 \/ /)).toBeVisible();await expect(party.getByText("QA unrelated revision",{exact:true})).toHaveCount(0);await expect(party.getByRole("alert")).toHaveCount(0);
+ await btn(party,"Refresh party").click();await expect(party.getByText("QA matching actor",{exact:true})).toBeVisible();await expect(party.getByText("QA unrelated revision",{exact:true})).toHaveCount(0);
+ await btn(party,"Open sheet").click();await expect(page).toHaveURL(/\/qa-g1-party\/r1\/local$/);await expect(page.getByRole("textbox",{name:"HP",exact:true})).toHaveValue("22");
+});

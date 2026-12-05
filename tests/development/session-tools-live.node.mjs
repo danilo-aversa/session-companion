@@ -19,7 +19,9 @@ test("F actual Postgres authority, typed transitions, CAS, guest redaction, repl
  const envelope=(a,version=state.version)=>({schemaVersion:1,requestId:crypto.randomUUID(),expectedVersion:version,action:a});
  const execute=(cmd,t=dm)=>call(t,"command",{p_command:cmd});
  const first=envelope({kind:"trigger",actionId:"unlock",override:false});ok(await execute(first),"condition-failed");denied(await execute(first,guest));
+ const dBeforeF=ok(await rpc(dm,"sc_snapshot",{p_session:sid,p_since:null}),"snapshot").snapshot.version;
  const race=[envelope({kind:"trigger",actionId:"prime",override:false}),envelope({kind:"trigger",actionId:"prime",override:false})],rr=await Promise.all(race.map(x=>execute(x)));assert.equal(rr.filter(x=>x.value?.kind==="applied").length,1);assert.equal(rr.filter(x=>x.value?.kind==="conflict").length,1);
+ assert.equal(ok(await rpc(dm,"sc_snapshot",{p_session:sid,p_since:null}),"snapshot").snapshot.version,dBeforeF,"F-only command must not invalidate unrelated D CAS");
  const win=rr.findIndex(x=>x.value?.kind==="applied");ok(await execute(race[win]),"duplicate");ok(await execute({...race[win],action:{kind:"undo"}}),"invalid");state=validateState(rr[win].value.state,c);let undo=null;
  async function apply(action){const old=state,cmd=envelope(action),res=ok(await execute(cmd),"applied");state=validateState(res.state,c);const local=transition(c,old,validateCommand(cmd,c.adventure),undo,state.history.at(-1).at);assert.equal(local.kind,"applied");assert.deepEqual(state,local.state);undo=local.undo;}
  await apply({kind:"trigger",actionId:"unlock",override:true});await apply({kind:"undo"});await apply({kind:"trigger",actionId:"unlock",override:true});await apply({kind:"trigger",actionId:"bypass",override:false});

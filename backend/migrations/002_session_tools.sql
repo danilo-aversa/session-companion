@@ -229,7 +229,8 @@ begin
  if found then if t.source<>p_source then return '{"kind":"invalid"}';end if;return jsonb_build_object('kind','owner','state',t.state);end if;
  st:=sc_private.f_initial(p_source,jsonb_build_object('id',s.adventure->'id','revision',s.adventure->'revision','sessionId',s.id));
  insert into sc_private.session_tools(session_id,source,state) values(s.id,p_source,st);
- update sc_private.sessions set version=version+1 where id=s.id;return jsonb_build_object('kind','owner','state',st);
+ -- F has its own CAS version; D snapshot content is unchanged.
+ return jsonb_build_object('kind','owner','state',st);
 end $$;
 create function sc_private.f_command(p_session uuid,p_command jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare u uuid:=sc_private.uid();s sc_private.sessions;t sc_private.session_tools;result jsonb;receipt jsonb;req text;fp text;at_ms bigint;next_events jsonb;
@@ -248,7 +249,7 @@ begin
  if result->>'kind'='condition-failed' then return result||jsonb_build_object('state',t.state);end if;
  next_events:=t.events||jsonb_build_array(jsonb_build_object('action',p_command->'action','at',at_ms));if octet_length(next_events::text)>524288 then return '{"kind":"rate-limited"}';end if;
  update sc_private.session_tools set state=result->'state',undo=nullif(result->'undo','null'::jsonb),events=next_events,receipts=t.receipts||jsonb_build_object(req,jsonb_build_object('digest',fp,'version',result->'state'->'version')) where session_id=s.id;
- update sc_private.sessions set version=version+1 where id=s.id;
+ -- F has its own CAS version; D snapshot content is unchanged.
  return jsonb_build_object('kind','applied','version',result->'state'->'version','state',result->'state');
 end $$;
 create function public.sc_f_snapshot(p_session uuid) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.f_snapshot(p_session) $$;
@@ -285,7 +286,7 @@ begin
   st:=result->'state';prior:=nullif(result->'undo','null'::jsonb);
  end loop;
  insert into sc_private.session_tools(session_id,source,state,undo,events) values(s.id,p_source,st,prior,p_events);
- update sc_private.sessions set version=version+1 where id=s.id;
+ -- F has its own CAS version; D snapshot content is unchanged.
  return jsonb_build_object('kind','owner','state',st);
 end $$;
 create function public.sc_f_backup(p_session uuid) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.f_backup(p_session) $$;

@@ -43,5 +43,5 @@ export interface LiveService {
  exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
  close():void;
 }
-export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
+export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction,rendered?:LiveSnapshot):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
 export const LIVE_LIMITS={characters:6,members:12,invites:12,sessionHours:24,inviteMinutes:10,leaseMs:8000,activePollMs:750,idlePollMs:5000,packageBytes:32*1024*1024,sheetBytes:64*1024,projectionBytes:512*1024,commandBytes:600*1024,backupBytes:1024*1024} as const;

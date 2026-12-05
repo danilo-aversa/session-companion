@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CHARACTER_LIMITS, characterKey, type CharacterRecord, type CharacterStore, type CharacterSummary, type CharacterScope, type FoundryOptions } from "../domain/character/contracts";
+import { CHARACTER_LIMITS, characterKey, type CharacterRecord, type CharacterSource, type CharacterStore, type CharacterSummary, type CharacterScope, type FoundryOptions } from "../domain/character/contracts";
 import { PackageError, validId } from "../domain/adventure/contracts";
 import type { CharacterRoute } from "../app/character-router";
 import { TextInput, Button, ChoiceField, ConfirmDialog, Field, FileInput, Status, EmptyState, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
 import { CharacterArchiveSummary, CharacterList } from "../ui/character/CharacterLibraryPrimitives";
 import { SheetPanel } from "../ui/character/SheetPrimitives";
+import {nativeBytes} from "../domain/character/importer";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
 const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
@@ -71,6 +72,16 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    setImportOpen(false);
   });
  }
+ function importCorrection(source:CharacterSource){
+  void operate(async()=>{
+   const before=selected?.record;if(!before||source.id!==before.source.id||source.revision===before.source.revision)throw Error("Choose a new revision for this archive.");
+   const exact=await store.get(keyOf(before.source));if(!exact||exact.digest!==before.digest)throw Error("Original revision changed. Reload the library.");
+   if(await store.get(keyOf(source)))throw Error("Revision already exists. Choose a new revision ID.");
+   const result=await store.importCharacter(new Blob([Uint8Array.from(nativeBytes(source))],{type:"application/json"}));
+   setNotice("Corrected native revision imported. Original retained.");
+   const rows=await refresh();const row=rows.find(item=>characterKey(item)===characterKey(result.record.source));if(row)await select(row);
+  });
+ }
  function download(kind:"native"|"original"|"backup",record?:CharacterRecord){
   if(performance.now()-lastDownload.current<1100)return;
   void operate(async()=>{
@@ -117,7 +128,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      onOpen={()=>onNavigate({page:"character-sheet",id:selected.record.source.id,revision:selected.record.source.revision})}
      onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}
-     onDelete={()=>setConfirmation({kind:"delete",record:selected.record})}/>:<EmptyState title="Select a character"/>}
+     onDelete={()=>setConfirmation({kind:"delete",record:selected.record})} onCorrect={importCorrection}/>:<EmptyState title="Select a character"/>}
     <SheetPanel title="Restore character backup"><FileInput label="Character backup JSON" accept=".json,application/json" disabled={busy} onFile={file=>setConfirmation({kind:"restore",file})}/></SheetPanel>
    </div>
   </div>

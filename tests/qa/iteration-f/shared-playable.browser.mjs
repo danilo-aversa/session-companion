@@ -77,20 +77,58 @@ test("F actual approved original adventure through Director, trusted Reader, pro
   // Definitive semantic rejection must not poison the next valid command or apply partial effects.
   await action(dm,"Unsafe overpressure test");await expect(ownerPanel(dm).getByRole("alert")).toBeVisible();await current(dm,"Service gate open",false);await current(dm,"Pump pressure",0);await expect(btn(ownerPanel(dm),"Apply Prime pump")).toBeEnabled({timeout:20000});await expect(btn(ownerPanel(dm),"Retry exact command")).toHaveCount(0);
   // One real committed mutation with its reply deliberately lost; retry the identical request, not a second mutation.
-  const endpoint=cfg.url+"/rest/v1/rpc/sc_f_command";let lostBody=null,lostKind=null;
-  const drop=async route=>{if(route.request().method()!=="POST")return route.continue();lostBody=route.request().postData();const reply=await route.fetch({maxRetries:0});lostKind=(await reply.json()).kind;await reply.dispose();await route.abort("failed");};
-  await dm.route(endpoint,drop);
-  try{await action(dm,"Prime pump");await expect(btn(ownerPanel(dm),"Retry exact command")).toBeVisible({timeout:20000});assert.equal(lostKind,"applied");assert.ok(lostBody);await expect(btn(ownerPanel(dm),"Apply Prime pump")).toBeDisabled();}
-  finally{await dm.unroute(endpoint,drop);}
+  const endpoint=cfg.url+"/rest/v1/rpc/sc_f_command";
+  // Cross-browser deterministic fault at the real fetch boundary. The actual
+  // request reaches Supabase, and its actual committed receipt is observed;
+  // only delivery of that one response to the application is interrupted.
+  await dm.evaluate(endpoint=>{
+   const real=window.fetch;window.__qaDroppedF={stage:"armed",kind:null};window.__qaRestoreF=()=>{window.fetch=real;};
+   window.fetch=async function(input,init){
+    const url=typeof input==="string"?input:input instanceof URL?input.href:input.url;
+    if(url!==endpoint||(init?.method??"GET")!=="POST"||window.__qaDroppedF.stage!=="armed")return real.call(window,input,init);
+    window.__qaDroppedF.stage="dispatched";
+    try{const response=await real.call(window,input,init);const receipt=await response.clone().json();window.__qaDroppedF={stage:"dropped",kind:receipt.kind,status:response.status};throw new TypeError("QA intentionally lost committed F response");}
+    finally{window.fetch=real;}
+   };
+  },endpoint);
+  let lostBody;
+  try{
+   const first=dm.waitForResponse(r=>r.url()===endpoint&&r.request().method()==="POST",{timeout:20000});
+   await action(dm,"Prime pump");const committed=await first;lostBody=committed.request().postData();assert.ok(lostBody);assert.equal((await committed.json()).kind,"applied");
+   await expect.poll(()=>dm.evaluate(()=>window.__qaDroppedF),{timeout:20000}).toEqual({stage:"dropped",kind:"applied",status:200});
+   await expect(btn(ownerPanel(dm),"Retry exact command")).toBeVisible({timeout:20000});await expect(btn(ownerPanel(dm),"Apply Prime pump")).toBeDisabled();
+  }finally{const diagnostic=await dm.evaluate(()=>{const d=window.__qaDroppedF;window.__qaRestoreF?.();return d;});console.log("QA_F_LOST_REPLY "+JSON.stringify(diagnostic));}
   const retryResponse=dm.waitForResponse(r=>r.url()===endpoint&&r.request().method()==="POST",{timeout:20000});await btn(ownerPanel(dm),"Retry exact command").click();
   const recovered=await retryResponse;assert.equal(recovered.request().postData(),lostBody,"Retry must reuse the exact command body");assert.equal((await recovered.json()).kind,"duplicate");await expect(dm.getByText("Prior shared command confirmed.",{exact:true})).toBeVisible({timeout:20000});await current(dm,"Pump pressure",1);
   checks.push("real committed F command lost reply; exact idempotent retry confirmed once");
   await action(dm,"Prime pump");await confirmed(dm);await current(dm,"Pump pressure",2);await action(dm,"Unlock service gate");await confirmed(dm);await current(dm,"Service gate open",true);await black(projection);
   for(const g of guests)await expectGuestEmpty(g);
-  await btn(nav(dm),"Projection").click();await btn(dm,"Sala pompe").click();await black(projection);await btn(dm,"Send to projection").click();await dialog(dm,"Send projection");await expect(dm.getByText(/^Published map · \d+ shapes$/)).toBeVisible({timeout:20000});await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible({timeout:20000});noPrivate(await projection.locator("body").innerText());
-  await btn(reader,"Go to next section").click();await expect(heading(reader,"Camera filtri")).toBeVisible();await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible();
-  await btn(dm,"Camera filtri").click();await btn(dm,"Send to projection").click();await dialog(dm,"Send projection");await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible();
-  const hp=a.getByLabel("HP",{exact:true}),old=Number(await hp.inputValue());await btn(a,"Decrease HP").click();await expect(hp).toHaveValue(String(old-1),{timeout:20000});
+  // A definitive version conflict is a rejected operation, not a lost
+  // response. Exercise the explicit human refresh/review/reconfirm path;
+  // at most one retry, never automatically resubmit an ambiguous mutation.
+  async function reviewedDCommand(page,role,kind,perform,review){
+   for(let attempt=0;attempt<2;attempt++){
+    const from=dReceipts.length;await perform();
+    const refresh=btn(page,"Refresh confirmed state");
+    const notSent=page.getByText(/^(?:A newer snapshot arrived\.|Command not sent\.)/);
+    await expect.poll(async()=>dReceipts.slice(from).find(x=>x.role===role&&x.action===kind)?.kind??(await notSent.isVisible()?"not-sent":null),{timeout:20000}).not.toBeNull();
+    const receipt=dReceipts.slice(from).find(x=>x.role===role&&x.action===kind);
+    if(receipt?.kind==="applied"||receipt?.kind==="duplicate"){await expect(page.getByText("Change confirmed.",{exact:true})).toBeVisible({timeout:20000});return;}
+    if(!receipt)await expect(notSent).toBeVisible();else assert.equal(receipt.kind,"conflict","Unexpected D result; no retry of ambiguous/rejected command");
+    await expect(refresh).toBeVisible();await expect(btn(page,"Retry same request")).toHaveCount(0);assert.equal(attempt,0,"Repeated definitive conflict after explicit review");
+    await refresh.click();await online(page);await review();checks.push("explicit D "+kind+" conflict recovery: refreshed, reviewed, reconfirmed");
+   }
+  }
+  await btn(nav(dm),"Projection").click();await btn(dm,"Sala pompe").click();await black(projection);
+  const publish=async()=>{await btn(dm,"Send to projection").click();await dialog(dm,"Send projection");};
+  await reviewedDCommand(dm,"owner","publish",publish,async()=>{await expect(btn(dm,"Sala pompe")).toHaveAttribute("aria-pressed","true");await black(projection);});
+  await expect(dm.getByText(/^Published map · \d+ shapes$/)).toBeVisible({timeout:20000});const map=projection.getByRole("img",{name:"Projected map"});await expect(map).toBeVisible({timeout:20000});noPrivate(await projection.locator("body").innerText());const priorMap=await map.innerHTML();
+  await btn(reader,"Go to next section").click();await expect(heading(reader,"Camera filtri")).toBeVisible();await expect(map).toBeVisible();
+  await btn(dm,"Camera filtri").click();await reviewedDCommand(dm,"owner","publish",publish,async()=>{await expect(btn(dm,"Sala pompe")).toHaveAttribute("aria-pressed","true");await expect(btn(dm,"Camera filtri")).toHaveAttribute("aria-pressed","true");});
+  await expect.poll(()=>map.innerHTML(),{timeout:20000}).not.toEqual(priorMap);noPrivate(await projection.locator("body").innerText());
+  const hp=a.getByRole("textbox",{name:"HP",exact:true}),old=Number(await hp.inputValue());
+  await reviewedDCommand(a,"player","hp",()=>btn(a,"Decrease HP").click(),async()=>{await expect(hp).toHaveValue(String(old));});
+  await expect(hp).toHaveValue(String(old-1),{timeout:20000});
   await btn(nav(dm),"Party").click();await expect(dm.getByRole("region",{name:"Party overview"}).getByText(sources[0].name,{exact:true})).toBeVisible();await expect(dm.getByRole("region",{name:"Party overview"}).getByText(new RegExp("^"+(old-1)+" / "))).toBeVisible({timeout:20000});
   await openTools(dm);await showAll(dm);await current(dm,"Service gate open",true);await current(dm,"Pump pressure",2);
   checks.push("server-authoritative condition/override/undo, explicit map reveal independent of gate, canonical HP");

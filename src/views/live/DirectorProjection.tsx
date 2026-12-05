@@ -43,7 +43,7 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
   <p className="sc-meta">Draft selection is private. Send explicitly to replace the shared projection.</p>
   {error&&<Status tone="error">{error}</Status>}
   <div className="sc-actions"><Button icon="reset" disabled={disabled} onClick={()=>change({kind:"reset"})}>Clear draft</Button><Button icon="project" variant="primary" disabled={disabled||publishing||!draft.revealed.length} onClick={()=>setConfirm(true)}>Send to projection</Button></div>
-  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(false)} pending={publishing} onConfirm={()=>{if(!disabled&&!publishing)void publish();}}><p>Only selected disclosed regions in the current camera will be published. This replaces the existing shared view.</p></ConfirmDialog>}
+  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(false)} pending={publishing} confirmDisabled={disabled} onConfirm={()=>{if(!disabled&&!publishing)void publish();}}><p>Only selected disclosed regions in the current camera will be published. This replaces the existing shared view.</p></ConfirmDialog>}
  </div>;
 }
 export function DirectorProjection({adventure,snapshot,disabled,send}:{adventure:Adventure|null;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction}){

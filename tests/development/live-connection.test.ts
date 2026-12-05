@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createLiveConnection} from "../../src/data/live-connection.ts";
+import {createLiveConnection,sameCommandPreimage} from "../../src/data/live-connection.ts";
 import type {Identity,LiveService,PlayerSnapshot,SnapshotResult} from "../../src/domain/live/contracts.ts";
 const sessionId="a0000000-0000-4000-8000-000000000001";
 const uid="a0000000-0000-4000-8000-000000000002";
@@ -17,6 +17,34 @@ function setup(){
  return {connection,who,read,command,setVersion:(v:number)=>{version=v;}};
 }
 describe("Live connection identity and compare-and-swap binding",()=>{
+ it("recovers a transient identity lookup failure on initial connection, without changing bound identity",async()=>{
+  const who=vi.fn(async():Promise<Identity|null>=>identity).mockRejectedValueOnce(Error("offline"));
+  const read=vi.fn(async()=>snapshot(1));const connection=createLiveConnection({identity:who,snapshot:read} as unknown as LiveService,sessionId);
+  try{connection.start();await vi.waitFor(()=>expect(connection.getState().status).toBe("stale"));
+   await connection.refresh();expect(connection.getState().status).toBe("confirmed");expect(read).toHaveBeenCalledWith(sessionId,undefined,uid);
+  }finally{connection.close();}
+ });
+ it("a player can preflight an unrelated D version change only if its complete assigned sheet is identical",()=>{
+  const character={id:other,sheet:{hp:{max:30,current:23,temp:0}}} as NonNullable<PlayerSnapshot["character"]>;
+  const old:PlayerSnapshot={id:sessionId,version:1,status:"active",capability:"player",character};
+  const action={kind:"hp",characterId:other,current:22,temp:0} as const;
+  expect(sameCommandPreimage(old,{...old,version:2},action)).toBe(true);
+  expect(sameCommandPreimage(old,{...old,version:2,character:{...character,sheet:{...character.sheet,hp:{max:30,current:21,temp:0}}}},action)).toBe(false);
+  expect(sameCommandPreimage(old,{...old,version:2,character:null},action)).toBe(false);
+  expect(sameCommandPreimage(old,{...old,version:2},{kind:"blackout"})).toBe(false);
+ });
+ it("first player dispatch uses newly confirmed unchanged sheet version and sends only once",async()=>{
+  const {connection,read,command}=setup();
+  try{await vi.waitFor(()=>expect(connection.getState().status).toBe("confirmed"));
+   const character={id:other,sheet:{hp:{max:30,current:23,temp:0}}} as NonNullable<PlayerSnapshot["character"]>;
+   const before:PlayerSnapshot={id:sessionId,version:1,status:"active",capability:"player",character};
+   read.mockResolvedValueOnce({kind:"snapshot",snapshot:before});await connection.refresh();
+   read.mockResolvedValueOnce({kind:"snapshot",snapshot:{...before,version:2}});
+   read.mockResolvedValueOnce({kind:"snapshot",snapshot:{...before,version:3,character:{...character,sheet:{...character.sheet,hp:{max:30,current:22,temp:0}}}}});
+   command.mockResolvedValueOnce({kind:"applied",version:3});await connection.send({kind:"hp",characterId:other,current:22,temp:0},before);
+   expect(command).toHaveBeenCalledTimes(1);expect(command).toHaveBeenCalledWith(expect.objectContaining({expectedVersion:2}),uid);
+  }finally{connection.close();}
+ });
  it("binds authoritative reads and commands to the original identity",async()=>{
   const {connection,command,read}=setup();
   try{await vi.waitFor(()=>expect(connection.getState().status).toBe("confirmed"));

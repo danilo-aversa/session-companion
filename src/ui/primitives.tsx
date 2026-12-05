@@ -58,8 +58,8 @@ export function Nav({ items, current, onNavigate, disabled = false }: {
   </nav>;
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, pending = false }: {
-  title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean;
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, pending = false, confirmDisabled = false }: {
+  title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean; confirmDisabled?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -80,7 +80,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
     <div className="sc-dialog-heading"><span className="sc-dialog-mark"><Glyph name="warning"/></span><h2 id={titleId}>{title}</h2></div><div className="sc-dialog-content" id={descriptionId}>{children}</div>
     <div className="sc-actions sc-dialog-actions">
       <Button disabled={pending} onClick={onCancel}>Cancel</Button>
-      <Button variant="danger" disabled={pending} onClick={onConfirm}>{pending ? "Working…" : confirmLabel}</Button>
+      <Button variant="danger" disabled={pending||confirmDisabled} onClick={onConfirm}>{pending ? "Working…" : confirmLabel}</Button>
     </div>
   </dialog>;
 }

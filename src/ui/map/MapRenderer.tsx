@@ -68,8 +68,31 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
 },(before,after)=>before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
 type RegionItem={shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
-const ElementLayer=memo(function ElementLayer({items,palette,symbols}:{items:readonly RenderItem[];palette:Palette;symbols:Record<string,string>}){
- return <>{items.map((item,index)=><Shape key={index} item={item} palette={palette} symbols={symbols}/>)}</>;
+type CrateBatch={items:RenderItem[];hatch:string|null};
+/** Combine only consecutive rectangular crates whose inflated paint envelopes
+ * are disjoint. The base paths remain individual, selectable and identical.
+ * Keep separate groups for overlap, different alpha, selection and other
+ * primitives. The gap is in world mm and covers non-scaling strokes at the
+ * current (conservatively bucketed) pixel scale. No geometry is simplified. */
+export function crateBatches(items:readonly RenderItem[],gap:number):CrateBatch[]{
+ const result:CrateBatch[]=[];let run:RenderItem[]=[],hatches:string[]=[];
+ const flush=()=>{if(run.length)result.push({items:run,hatch:run.length>1?hatches.join(""):null});run=[];hatches=[];};
+ const overlaps=(a:Bounds,b:Bounds)=>a.x+a.width+gap>=b.x&&b.x+b.width+gap>=a.x&&a.y+a.height+gap>=b.y&&b.y+b.height+gap>=a.y;
+ for(const item of items){
+  const hatch=item.kind==="crate"&&!item.selected?crateHatch(item.shape):null;
+  if(hatch===null||!Number.isFinite(gap)||gap<=0){flush();result.push({items:[item],hatch:null});continue;}
+  if(run.length>=128||run.some(other=>!!other.undisclosed!==!!item.undisclosed||overlaps(other.shape.bounds,item.shape.bounds)))flush();
+  run.push(item);hatches.push(hatch);
+ }
+ flush();return result;
+}
+const CrateBase=memo(function CrateBase({item,palette}:{item:RenderItem;palette:Palette}){
+ const path=useMemo(()=>shapePath(item.shape),[item.shape]);
+ return <path d={path} fill={materialPaint(palette,item.material)} fillOpacity={item.undisclosed?.42:1} fillRule="evenodd" stroke={item.undisclosed?palette.muted:palette.ink} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" onClick={item.onSelect} className={item.onSelect?"sc-map-selectable":undefined}/>;
+});
+const ElementLayer=memo(function ElementLayer({items,palette,symbols,gap}:{items:readonly RenderItem[];palette:Palette;symbols:Record<string,string>;gap:number}){
+ const batches=useMemo(()=>crateBatches(items,gap),[items,gap]);
+ return <>{batches.map((batch,index)=>batch.hatch!==null?<g key={index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={index} item={batch.items[0]!} palette={palette} symbols={symbols}/>)}</>;
 });
 const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
@@ -101,6 +124,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
   const drawnWidth=Math.min(width,height*view.width/view.height);
   const scale=scaleBar(view.width,drawnWidth);
+  const gap=drawnWidth>0?2**Math.ceil(Math.log2(3*view.width/drawnWidth)):Infinity;
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -113,7 +137,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
       {!projection && regions && <RegionLayer regions={regions} palette={p}/>}
-      <ElementLayer items={ordered} palette={p} symbols={symbols}/>
+      <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap}/>
       {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
 

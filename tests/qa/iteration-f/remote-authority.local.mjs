@@ -26,9 +26,12 @@ test("F independent real six-identity authorization, conditional gameplay, expli
   const cmd=(s,action,requestId=crypto.randomUUID())=>({schemaVersion:1,requestId,expectedVersion:s.version,action});
   const run=(actor,command)=>f(actor,sid,"command",{p_command:command});
   const init=initialToolSession(ctx);
+  const dVersion=async(id=sid)=>sameKind(await rpc(dm,"sc_snapshot",{p_session:id,p_since:null}),"snapshot","D version authority").snapshot.version;
+  const beforeInit=await dVersion();
   for(const actor of [undefined,...guests,outsider]){deny(await snap(actor),"Unpaired F snapshot");deny(await f(actor,sid,"init",{p_source:src}),"Unpaired initialization");deny(await f(actor,sid,"backup"),"Unpaired backup");}
   sameKind(await f(dm,sid,"init",{p_source:{...src,sourceDigest:"0".repeat(64)}}),"invalid","Wrong source");
   assert.deepEqual(validateState(sameKind(await f(dm,sid,"init",{p_source:src}),"owner","F initialization").state,ctx),init);
+  assert.equal(await dVersion(),beforeInit,"F initialization must not mutate the D snapshot version");
   const altered=structuredClone(src);altered.definition.variables[1].initial=1;sameKind(await f(dm,sid,"init",{p_source:altered}),"invalid","Source cannot be replaced after init");
   const members=[];
   for(let i=0;i<guests.length;i++){
@@ -41,7 +44,7 @@ test("F independent real six-identity authorization, conditional gameplay, expli
    const ds=sameKind(await rpc(g,"sc_snapshot",{p_session:sid,p_since:null}),"snapshot","D role DTO").snapshot;roleSnapshot(ds,roles[i]);assert.ok(!Object.hasOwn(ds,"interactions")&&!Object.hasOwn(ds,"tools"));
    if(roles[i]!=="reader")deny(await http("/storage/v1/object/authenticated/sc-adventures/"+sid+"/adventure.scadventure",{token:g.token}),"Private package for untrusted role");
   }
-  let state=await getOwner(),undo=null;
+  let state=await getOwner(),undo=null;const beforeTools=await dVersion();
   const apply=async(action)=>{const old=state,c=cmd(state,action),out=sameKind(await run(dm,c),"applied","F "+action.kind);state=validateState(out.state,ctx);const local=transition(ctx,old,validateCommand(c,p.adventure),undo,state.history.at(-1).at);assert.equal(local.kind,"applied");assert.deepEqual(state,local.state);undo=local.undo;return c;};
   const empty=async()=>{for(const g of guests){const dto=sameKind(await snap(g),"guest","Guest snapshot");clean(dto);assert.deepEqual(validateRemoteDisclosure(dto.disclosure),{handouts:[],clocks:[]});}};
   const denied= sameKind(await run(dm,cmd(state,trigger("unlock"))),"condition-failed","Locked gate");assert.ok(denied.reasons.length);assert.deepEqual(await getOwner(),state);
@@ -58,13 +61,16 @@ test("F independent real six-identity authorization, conditional gameplay, expli
   await apply(trigger("bypass"));await apply(trigger("restore"));assert.equal(state.values.flow,"restored");assert.deepEqual(state.history.at(-1).requests,["evacuation"]);await empty();
   for(const action of [{kind:"handout-publish",handoutId:"private-orders",assetIds:[]},{kind:"handout-publish",handoutId:"evacuation",assetIds:["notice-image"]},{kind:"handout-publish",handoutId:"evacuation",assetIds:["gauge"]},{kind:"clock-step",id:"tide",delta:100}])sameKind(await run(dm,cmd(state,action)),"invalid","Disallowed effect or publication");
   assert.deepEqual(await getOwner(),state);await apply({kind:"handout-publish",handoutId:"evacuation",assetIds:[]});await apply({kind:"clock-publish",id:"tide"});
+  assert.equal(await dVersion(),beforeTools,"F commands/publication must not cause unrelated D CAS conflicts");
   const disclosed={handouts:[{id:"evacuation",title:"Avviso del pontile",text:publicHandout,assetIds:[]}],clocks:[{id:"tide",label:"Rising tide",value:2,segments:6}]};
   for(const g of guests){const dto=sameKind(await snap(g),"guest","Explicit publication");clean(dto);assert.deepEqual(validateRemoteDisclosure(dto.disclosure),disclosed);}
   deny(await snap(outsider),"Foreign identity after publication");
-  await d(dm,sid,{kind:"revoke",memberId:members[4]});deny(await snap(guests[4]),"Revoked published disclosure");
+  await d(dm,sid,{kind:"revoke",memberId:members[4]});assert.ok(await dVersion()>beforeTools,"Real D command must still advance D version");const afterD=await dVersion();deny(await snap(guests[4]),"Revoked published disclosure");
   await apply({kind:"handout-revoke",handoutId:"evacuation"});await apply({kind:"clock-revoke",id:"tide"});for(const g of guests.slice(0,4)){const dto=sameKind(await snap(g),"guest","Revoked publication");assert.deepEqual(dto.disclosure,{handouts:[],clocks:[]});}
+  assert.equal(await dVersion(),afterD,"F revocation remains in its own version domain");
   const backup=sameKind(await f(dm,sid,"backup"),"backup","Owner backup");assert.equal(backup.sourceDigest,p.digest);assert.ok(backup.events.length>0);
-  const newId=await create();const restore=sameKind(await f(dm,newId,"restore",{p_source:src,p_events:backup.events}),"owner","Fresh restore");assert.deepEqual(validateState(restore.state,{...ctx,sessionId:newId}),{...state,scope:{...state.scope,sessionId:newId}});
+  const newId=await create(),beforeRestore=await dVersion(newId);const restore=sameKind(await f(dm,newId,"restore",{p_source:src,p_events:backup.events}),"owner","Fresh restore");assert.deepEqual(validateState(restore.state,{...ctx,sessionId:newId}),{...state,scope:{...state.scope,sessionId:newId}});
+  assert.equal(await dVersion(newId),beforeRestore,"F restore must not mutate D version");
   sameKind(await f(dm,newId,"restore",{p_source:src,p_events:backup.events}),"invalid","Existing target restore");
   for(const actor of [...guests,outsider])deny(await snap(actor,newId),"Old identities cannot read restored session");
   await d(dm,sid,{kind:"end"});for(const g of guests)deny(await snap(g),"Ended session");
