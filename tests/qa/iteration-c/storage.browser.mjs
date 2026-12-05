@@ -1,0 +1,77 @@
+import {test,expect} from "@playwright/test";
+import {nativeCharacter,scope} from "./character-fixtures.mjs";
+import {foundryActor} from "./foundry-fixtures.mjs";
+
+test("C actual IndexedDB archive/session CAS, backup transaction and reload",async({page})=>{
+ await page.goto("./");
+ const result=await page.evaluate(async({source,actor,scope})=>{
+  const {openCharacterStore}=await import(new URL("src/data/character-store.ts",document.baseURI).href);
+  const a=await openCharacterStore(), b=await openCharacterStore();
+  const key={id:source.id,revision:source.revision}, other={...scope,sessionId:"qa-b"};
+  const file=v=>new File([JSON.stringify(v)],"fixture.json"), decoder=new TextDecoder();
+  const assert=(v,m)=>{if(!v)throw Error(m)};
+  const equal=(x,y,m)=>assert(JSON.stringify(x)===JSON.stringify(y),m);
+  async function reject(f,m){let failed=false;try{await f()}catch{failed=true}assert(failed,m)}
+  const original=JSON.stringify(source);
+  const rec=await a.importCharacter(file(source));
+  await b.importCharacter(file(source));
+  assert((await a.list()).length===1,"duplicate archive");
+  await reject(()=>a.importCharacter(file({...source,name:"different"})),"same revision collision");
+  equal(decoder.decode(await a.exportOriginal(key)),original,"original exact bytes");
+  await a.importCharacter(file({...source,revision:"r2"}));
+  const fk={id:"qa-foundry",revision:"r1"};
+  await a.importCharacter(file(actor),{...fk,rules:"2024"});
+  equal(decoder.decode(await a.exportOriginal(fk)),JSON.stringify(actor),"Foundry exact original");
+  const virtual=await a.getSession(scope);
+  assert(virtual.version===0,"virtual version");
+  assert((await a.listSessions(key)).length===0,"implicit persistence");
+  await reject(()=>a.apply(scope,virtual.version,{kind:"notes",text:"invalid"}),"virtual write");
+  const first=await a.openSession(scope);
+  assert(first.version>0,"persisted token");
+  equal(await b.getSession(scope),first,"cross connection read");
+  const results=await Promise.allSettled([a.apply(scope,first.version,{kind:"hp",current:20,max:35,temp:3}),b.apply(scope,first.version,{kind:"hp",current:19,max:35,temp:2})]);
+  assert(results.filter(x=>x.status==="fulfilled").length===1,"CAS one winner");
+  let s=await a.getSession(scope);
+  assert(s.version>first.version,"token advanced");
+  s=await a.apply(scope,s.version,{kind:"resource",id:"focus",current:2,max:3});
+  s=await a.apply(scope,s.version,{kind:"inventory",id:"flask",quantity:2});
+  s=await a.apply(scope,s.version,{kind:"notes",text:"QA session only"});
+  const independent=await b.openSession(other);
+  equal(independent.hp,first.hp,"session isolated");
+  equal((await a.getSession({...scope,revision:"r2"})).hp,first.hp,"revision isolated");
+  equal(decoder.decode(await a.exportOriginal(key)),original,"archive unchanged");
+  const snapshot=await a.exportBackup();
+  const backup=JSON.parse(decoder.decode(snapshot));
+  const before=await a.getSession(scope);
+  const broken=structuredClone(backup);broken.records[0].digest="0".repeat(64);
+  await reject(()=>a.restoreBackup(file(broken)),"digest mismatch");
+  equal(await a.getSession(scope),before,"invalid backup mutated state");
+  const nativeAdd=IDBObjectStore.prototype.add;
+  let adds=0;
+  IDBObjectStore.prototype.add=function(...args){if(this.name==="archive"&&++adds===2)throw new Error("QA injected archive write failure");return nativeAdd.apply(this,args)};
+  try{await reject(()=>a.restoreBackup(file(backup)),"injected failure must reject")}finally{IDBObjectStore.prototype.add=nativeAdd}
+  assert(adds===2,"injection reached second archive write");
+  equal(await a.getSession(scope),before,"transaction rollback");
+  assert((await a.list()).length===3,"archive rollback");
+  await a.restoreBackup(file(backup));
+  const restored=await b.getSession(scope);
+  assert(restored.version>before.version,"restore fresh CAS token");
+  equal({...restored,version:0},{...before,version:0},"restored gameplay");
+  await reject(()=>b.apply(scope,before.version,{kind:"notes",text:"stale after restore"}),"stale writer accepted");
+  await reject(()=>a.remove(key,"0".repeat(64)),"delete digest mismatch");
+  await a.remove(key,rec.record.digest);
+  assert((await a.listSessions(key)).length===0,"delete cascade");
+  assert((await a.list()).length===2,"delete scoped archive");
+  await a.restoreBackup(file(backup));
+  const final=await b.getSession(scope);
+  assert(final.version>restored.version,"second restore fresh CAS");
+  return {key,scope,final,archiveCount:(await b.list()).length};
+ },{source:nativeCharacter("caster"),actor:foundryActor("caster"),scope});
+ expect(result.archiveCount).toBe(3);
+ await page.reload();
+ const persisted=await page.evaluate(async scope=>{
+  const {openCharacterStore}=await import(new URL("src/data/character-store.ts",document.baseURI).href);
+  return (await openCharacterStore()).getSession(scope);
+ },result.scope);
+ expect(persisted).toEqual(result.final);
+});

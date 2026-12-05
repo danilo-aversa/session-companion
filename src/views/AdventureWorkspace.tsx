@@ -111,7 +111,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
           <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
-          <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...key,mapId:map.id});}}/><Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button></div>
+          <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...key,mapId:map.id});}}/>}<Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button></div>
         </div>
         <ReferenceBrowser store={store} adventure={adventure}
           selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}
@@ -129,10 +129,11 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, onB
   const childBusy = activity?.key === viewKey ? activity.busy : true;
   const mutating = activity?.key === viewKey && activity.mutating;
   const navItems = selected
-    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }] as const
-    : [{ id: "native-library", label: "Adventures", icon: "library" }] as const;
+    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }, { id: "characters", label: "Characters", icon: "person" }] as const
+    : [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "characters", label: "Characters", icon: "person" }] as const;
   function navigate(id: string) {
-    if (id === "native-library") onNavigate({ page: "native-library" });
+    if (id === "characters") location.hash="#/characters";
+    else if (id === "native-library") onNavigate({ page: "native-library" });
     else if (route.page !== "native-library") {
       const key = { id: route.id, revision: route.revision };
       if (id === "reader") onNavigate(readerRoute(key));

@@ -33,7 +33,7 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
   await page.goto("./#/adventures");await expect(nativeInput(page)).toBeEnabled();
   await nativeInput(page).setInputFiles({name:"qa-observatory.scadventure",mimeType:"application/zip",buffer:raw});
   await btn(page,"Open reader").click();await page.getByRole("link",{name:"Explore the observatory",exact:true}).click();
-  await expect(plan(page)).toBeVisible();await expect(page.getByLabel("Floor",{exact:true})).toHaveValue("lower");
+  await expect(plan(page)).toBeVisible();await expect(page.getByRole("combobox",{name:/^Floor/})).toHaveValue("lower");
   const controls=page.getByRole("group",{name:"Map view controls"});
   const before=await plan(page).getAttribute("viewBox");
   await btn(controls,"Zoom in").click();await expect(plan(page)).not.toHaveAttribute("viewBox",before);
@@ -41,8 +41,8 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
   await page.getByRole("region",{name:"Interactive map",exact:true}).focus();await page.keyboard.press("ArrowRight");
   await btn(controls,"Fit floor").click();
   const grid=btn(controls,"Toggle grid"),pressed=await grid.getAttribute("aria-pressed");await grid.click();await expect(grid).not.toHaveAttribute("aria-pressed",pressed);
-  await page.getByLabel("Map theme",{exact:true}).selectOption("obsidian");await capture(page,info,states,"map-obsidian");
-  await page.getByLabel("Map theme",{exact:true}).selectOption("blueprint");
+  await page.getByRole("combobox",{name:/^Map theme/}).selectOption("obsidian");await capture(page,info,states,"map-obsidian");
+  await page.getByRole("combobox",{name:/^Map theme/}).selectOption("blueprint");
   await capture(page,info,states,"map-initial");
   const reveal=page.getByRole("region",{name:"Reveal regions"});
   await reveal.getByRole("button",{name:/^Public Hall/}).click();await btn(reveal,"Reveal region").click();await expect(btn(reveal,"Hide region")).toBeEnabled();
@@ -60,14 +60,14 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
   expect(live.shapes.some(s=>s.kind==="door"||s.kind==="stairs")).toBe(false);
   await capture(popup,info,states,"projection-visible");
   const projectionBefore=await projected(popup).getAttribute("viewBox");
-  await page.getByLabel("Floor",{exact:true}).selectOption("upper");await expect(page.getByLabel("Floor",{exact:true})).toHaveValue("upper");
+  await page.getByRole("combobox",{name:/^Floor/}).selectOption("upper");await expect(page.getByRole("combobox",{name:/^Floor/})).toHaveValue("upper");
   await capture(page,info,states,"map-upper");
   await expect(projected(popup)).toHaveAttribute("viewBox",projectionBefore);
   await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Reader",exact:true}).click();
   await expect(page.getByRole("article",{name:"Adventure reader"})).toBeVisible();
   await expect(projected(popup)).toBeVisible();
   await page.getByRole("link",{name:"Explore the observatory",exact:true}).click();await expect(plan(page)).toBeVisible();
-  await page.getByLabel("Floor",{exact:true}).selectOption("lower");await reveal.getByRole("button",{name:/^Public Hall/}).click();
+  await page.getByRole("combobox",{name:/^Floor/}).selectOption("lower");await reveal.getByRole("button",{name:/^Public Hall/}).click();
   await expect(btn(reveal,"Hide region")).toBeEnabled();await btn(reveal,"Hide region").click();
   await expect(projected(popup)).toHaveCount(0);
   await capture(popup,info,states,"projection-hidden");

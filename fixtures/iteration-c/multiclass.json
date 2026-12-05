@@ -1,0 +1,104 @@
+{
+  "format": "session-companion-character",
+  "schemaVersion": 1,
+  "system": "dnd-2024",
+  "id": "mira",
+  "revision": "r1",
+  "name": "Mira Starling",
+  "classes": [
+    {
+      "id": "ranger",
+      "name": "Ranger",
+      "level": 3,
+      "progression": "half",
+      "ability": "wis"
+    },
+    {
+      "id": "sorcerer",
+      "name": "Sorcerer",
+      "level": 3,
+      "progression": "full",
+      "ability": "cha"
+    },
+    {
+      "id": "warlock",
+      "name": "Warlock",
+      "level": 2,
+      "progression": "pact",
+      "ability": "cha"
+    }
+  ],
+  "abilities": {
+    "str": 10,
+    "dex": 16,
+    "con": 14,
+    "int": 12,
+    "wis": 16,
+    "cha": 18
+  },
+  "saves": {
+    "str": 1,
+    "dex": 0,
+    "con": 1,
+    "int": 0,
+    "wis": 0,
+    "cha": 0
+  },
+  "skills": {
+    "acr": 0,
+    "ani": 0,
+    "arc": 0,
+    "ath": 2,
+    "dec": 0,
+    "his": 0,
+    "ins": 0,
+    "itm": 0,
+    "inv": 0,
+    "med": 0,
+    "nat": 0,
+    "prc": 1,
+    "prf": 0,
+    "per": 0,
+    "rel": 0,
+    "slt": 0,
+    "ste": 0,
+    "sur": 0
+  },
+  "armor": {
+    "kind": "medium",
+    "base": 14,
+    "abilities": [
+      "dex"
+    ],
+    "dexCap": 2,
+    "shield": 2,
+    "bonus": 0
+  },
+  "initiativeBonus": 0,
+  "speedFt": 30,
+  "size": "medium",
+  "xp": 34000,
+  "hp": {
+    "max": 48,
+    "current": 36,
+    "temp": 0
+  },
+  "items": [],
+  "attacks": [],
+  "spells": [],
+  "resources": [],
+  "conditions": [],
+  "slotCurrent": {
+    "slot-1": 3,
+    "slot-2": 2,
+    "slot-3": 1,
+    "pact-1": 1
+  },
+  "overrides": {
+    "initiative": {
+      "value": 7,
+      "reason": "Explicit externally adjudicated modifier"
+    }
+  },
+  "notes": "PRIVATE FIXTURE NOTE"
+}
