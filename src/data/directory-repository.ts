@@ -172,7 +172,7 @@ export async function chooseDirectory():Promise<DirectoryRepository>{
 async function openSelected(handle:PermissionHandle,epoch:number,revision:string){
  // Check the persisted selection under the same-origin directory writer lock.
  // Broadcast is an immediate UX hint, not the authority for fencing writes.
- const guard=async()=>{const cached=await handleCache();if(!cached.handle||cached.revision!==revision||!await handle.isSameEntry(cached.handle))throw Error("Data directory selection changed in another tab; reopen the selected directory")};
+ const guard=async()=>{const cached=await handleCache();if(!cached.handle||cached.revision!==revision||!await handle.isSameEntry(cached.handle))throw Error("Data directory selection changed in another tab; reopen the selected directory");if(await handle.queryPermission(permission)!=="granted")throw Error("Data directory permission revoked; authorize the folder again")};
  const repo=await openDirectoryRepository(handle,false,guard);
  if(epoch!==selectionEpoch||revision!==selectedRevision){repo.close();throw Error("Directory selection changed")}
  return track(repo)
@@ -183,9 +183,13 @@ export async function reopenDirectory():Promise<DirectoryRepository>{
  return openSelected(selected,selectionEpoch,selectedRevision)
 }
 export async function requestDirectoryAccess():Promise<DirectoryRepository>{
- const handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ const handle=selected,epoch=selectionEpoch,intent=++selectionIntent;
  if(!handle||await handle.requestPermission(permission)!=="granted")throw Error("Directory permission denied");
- const repo=await openSelected(handle,epoch,revision);notify();return repo
+ if(epoch!==selectionEpoch||intent!==selectionIntent)throw Error("Directory selection changed");
+ // Explicit reauthorization rotates the selection identity, so a permission
+ // loss cannot silently restore old peer credentials from disk.
+ await replaceSelection(handle,intent);
+ return openSelected(handle,selectionEpoch,selectedRevision)
 }
 export async function disconnectDirectory(){await replaceSelection(null,++selectionIntent)}
 

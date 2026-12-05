@@ -24,13 +24,15 @@ const server=createServer({requestTimeout:10000,headersTimeout:5000,connectionsC
  const send=(status,value)=>{res.statusCode=status;res.end(JSON.stringify(value))};
  const match=/^\/rooms\/([a-f0-9]{32})(?:\/(offer|answer))?$/.exec(req.url??"");
  const tableMatch=/^\/tables\/([a-f0-9]{32})(?:\/claims(?:\/([a-f0-9]{32})(?:\/(offer|answer))?)?)?$/.exec(req.url??"");
- const known=req.url==="/health"||req.url==="/rooms"||!!match||req.url==="/tables"||!!tableMatch;
+ const health=req.url==="/health"||req.url==="/health/table-v1";
+ const readiness=()=>req.url==="/health/table-v1"?{ok:true,protocol:"sc-table-v1"}:{ok:true};
+ const known=health||req.url==="/rooms"||!!match||req.url==="/tables"||!!tableMatch;
  if(!known)return send(404,{ok:false});
- if(req.url==="/health"&&req.method==="GET"&&!req.headers.origin)return send(200,{ok:true});
+ if(health&&req.method==="GET"&&!req.headers.origin)return send(200,readiness());
  if(req.headers.origin!==allowed)return send(403,{ok:false});
  res.setHeader("Access-Control-Allow-Origin",allowed);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,DELETE,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Authorization,Content-Type");
  if(req.method==="OPTIONS"){res.statusCode=204;return res.end()}
- if(req.url==="/health"&&req.method==="GET")return send(200,{ok:true});
+ if(health&&req.method==="GET")return send(200,readiness());
  // Never trust client-supplied forwarding headers. Behind an edge, quotas may
  // aggregate clients into one bucket; this deliberately fails closed.
  sweep();const addr=req.socket.remoteAddress??"unknown";if(limited(addr+":request",1500))return send(429,{ok:false});

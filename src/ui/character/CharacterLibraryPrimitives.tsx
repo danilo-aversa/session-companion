@@ -1,3 +1,4 @@
+import {characterRevisionLabel} from "./revision-label";
 import type { CharacterDiagnostic, CharacterRecord, CharacterSource, CharacterSummary, CharacterScope } from "../../domain/character/contracts";
 import { Button, IconButton, EmptyState } from "../primitives";
 import { SearchField } from "../reader-primitives";
@@ -20,7 +21,7 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
  {(items.length>4||query)&&<SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>}
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
  <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
- <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.revision}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
+ <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{characterRevisionLabel(item.revision)}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
  </Button></li>)}</ul>}
  </section>;
 }
@@ -30,7 +31,7 @@ export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExpo
  const c=record.source;
  return <div className="sc-c-stack">
  <SheetPanel title={c.name} action={<IconButton label="Delete character revision" icon="trash" disabled={disabled} onClick={onDelete}/>}>
- <div className="sc-c-row-copy"><span className="sc-c-scope">{c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
+ <div className="sc-c-row-copy"><span className="sc-c-scope">{characterRevisionLabel(c.revision)}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
  <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character</Button>
  <div className="sc-actions"><IconButton label="Export native character" icon="download" disabled={disabled||downloadDisabled} onClick={onExport}/><IconButton label="Export original character" icon="file" disabled={disabled||downloadDisabled} onClick={onOriginal}/></div>
  </SheetPanel>

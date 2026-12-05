@@ -1,4 +1,4 @@
-import {directorySelectionEpoch,directorySelectionIdentity,subscribeDirectory,reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
+import {directorySelectionEpoch,directorySelectionIdentity,directoryStatus,subscribeDirectory,reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
 import {openLanHostService,requireLanOwner,type LanGuest,type LanHostService} from "./lan-service.ts";
 import type {OwnerSnapshot} from "../domain/live/contracts.ts";
 import {exact} from "../domain/character/validate.ts";
@@ -6,27 +6,29 @@ import {uuid,version} from "../domain/live/validate.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
-let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null;
+let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null,permissionTimer:ReturnType<typeof setTimeout>|null=null;
+ function monitorHostPermission(service:LanHostService){if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=setTimeout(async()=>{if(host!==service)return;const status=await directoryStatus();if(host!==service)return;if(status.state!=="ready"){void stopBrowserHost().catch(()=>undefined);return}monitorHostPermission(service)},5000)}
 let guest:LanGuest|null=null,epoch=directorySelectionEpoch(),intent=0;
 const listeners=new Set<()=>void>();
 const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not own transport */}};
 export const subscribeBrowserHost=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}};
 export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
-let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:Promise<LanGuest|null>|null=null,guestIntent=0;
- export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>{if(guest!==value||!hasTableResume(id))return;guestRetry=setTimeout(()=>{if(guest===value)void ensureBrowserGuest(id).catch(()=>undefined)},1000)});async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
-export function closeBrowserGuest(){guestIntent++;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;previous?.close();clearTableResume();notify()}
+let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:Promise<LanGuest|null>|null=null,guestAbort:AbortController|null=null,guestIntent=0;
+ function scheduleRejoin(value:LanGuest,attempt=0){if(guest!==value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=6)return;if(guestRetry)clearTimeout(guestRetry);guestRetry=setTimeout(()=>{if(guest!==value)return;guestRetry=null;void ensureBrowserGuest(value.sessionId).catch(()=>scheduleRejoin(value,attempt+1))},Math.min(15000,1000*2**attempt))}
+ export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>scheduleRejoin(value));async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
+export function closeBrowserGuest(){guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;previous?.close();clearTableResume();notify()}
  /** Explicit exit confirms release of the character on the local authority before forgetting the device. */
- export async function leaveBrowserGuest(){const current=guest;if(current&&!current.isClosed())await current.leave();if(guest===current)closeBrowserGuest()}
- export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(guestOpening)return guestOpening;const ticket=++guestIntent;const job=resumeTableAdmission(sessionId).then(value=>{if(ticket!==guestIntent){value.close();return null}retainBrowserGuest(value);return value});guestOpening=job;void job.finally(()=>{if(guestOpening===job)guestOpening=null}).catch(()=>undefined);return job}
-export function stopBrowserHost(){intent++;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
+ export async function leaveBrowserGuest(sessionId?:string){const target=sessionId??guest?.sessionId;let current=guest;if(target&&(!current||current.sessionId!==target||current.isClosed())){if(!hasTableResume(target))throw Error("Cannot confirm release. Ask the Director to remove this device.");current=await ensureBrowserGuest(target)}if(!current||current.isClosed()||target&&current.sessionId!==target)throw Error("Reconnect before leaving. Character release is not confirmed.");await current.leave();if(guest===current)closeBrowserGuest()}
+ export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(guestOpening)return guestOpening;const ticket=++guestIntent,controller=new AbortController();guestAbort=controller;const job=resumeTableAdmission(sessionId,controller.signal).then(value=>{if(ticket!==guestIntent||controller.signal.aborted){value.close();return null}if(guestAbort===controller)guestAbort=null;retainBrowserGuest(value);return value});guestOpening=job;void job.finally(()=>{if(guestOpening===job)guestOpening=null;if(guestAbort===controller)guestAbort=null}).catch(()=>undefined);return job}
+export function stopBrowserHost(){intent++;if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=null;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
 subscribeDirectory(()=>{const next=directorySelectionEpoch();if(next!==epoch){epoch=next;void stopBrowserHost().catch(()=>undefined)}});
 /** Module lifetime, not route lifetime. Never opens a host from a guest link. */
 export function startBrowserHost():Promise<LanHostService>{
  if(host)return Promise.resolve(host);if(opening)return opening;
  const token=++intent,selectedEpoch=directorySelectionEpoch();
  const job=(async()=>{if(closing)await closing;const repository=await reopenDirectory();let opened:LanHostService|undefined;try{opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}const selection=await readSelection(repository);if(!selection||selection.selectionIdentity!==directorySelectionIdentity())await opened.fenceTableResumes();if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}
- host=opened;detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
+ host=opened;monitorHostPermission(opened);detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
  opening=job;void job.finally(()=>{if(opening===job)opening=null}).catch(()=>undefined);return job;
 }
 
@@ -60,13 +62,14 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  }finally{library.close()}
 }
 let launching=false;
-/** UI calls this once, then navigates to the returned authoritative session id. */
-export async function startBrowserSessionFromRevision(selection:BrowserSessionSelection){
+export type BrowserPlaySelection=Omit<BrowserSessionSelection,"characters">&{characters?:BrowserSessionSelection["characters"]};
+/** Load saved campaign refs only when actually creating a new session. Existing Play must not depend on a damaged/changed setup. */
+export async function startBrowserSessionFromRevision(selection:BrowserPlaySelection){
  if(launching)throw Error("A browser session launch is already in progress");launching=true;
- try{const copy:BrowserSessionSelection={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost(),repo=service.repository!;const saved=await readSelection(repo),matches:OwnerSnapshot[]=[];
+ try{const copy:BrowserPlaySelection={adventure:{...selection.adventure},...(selection.characters!==undefined?{characters:selection.characters.map(c=>({...c}))}:{}),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost(),repo=service.repository!;const saved=await readSelection(repo),matches:OwnerSnapshot[]=[];
  for(const row of await service.list()){if(row.status!=="active")continue;const candidate=requireLanOwner(await service.snapshot(row.id));if(candidate.adventure.id===copy.adventure.id&&candidate.adventure.revision===copy.adventure.revision&&candidate.adventure.digest===copy.adventure.digest&&candidate.packageReady)matches.push(candidate)}
  const current=matches.find(x=>x.id===saved?.sessionId);if(!current&&matches.length>1)throw Error("More than one saved session for this revision. Select the session to resume.");
- const existing=current??matches[0];const result=existing?await service.resume(existing.id):await createBrowserSessionFromRevision(service,copy);await activateBrowserSession(service,result);return result}finally{launching=false}
+ const existing=current??matches[0];let result:OwnerSnapshot;if(existing)result=await service.resume(existing.id);else{const characters=copy.characters??await (await import("./campaign-parties.ts")).readCampaignParty(repo,copy.adventure);result=await createBrowserSessionFromRevision(service,{...copy,characters})}await activateBrowserSession(service,result);return result}finally{launching=false}
 }
 
 /** Active session and its reusable table credential live in the selected directory.
@@ -110,7 +113,7 @@ const tableListeners=new Set<()=>void>();
 export const subscribeTableAdmission=(fn:()=>void)=>{tableListeners.add(fn);return()=>{tableListeners.delete(fn)}};
 export const currentTableAdmission=()=>tableState;
 function publishTable(value:TableAdmissionState|null){tableState=value;for(const fn of tableListeners)try{fn()}catch{/* observers */}}
-export function stopTableAdmission(){if(activeSession&&host)host.setTableToken(activeSession,null);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
+export function stopTableAdmission(){if(activeSession&&host)host.suspendTableAdmission(activeSession);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
 /** Network work never delays local play. Exactly one lifecycle per active host. */
 export function ensureTableAdmission(sessionId:string):Promise<void>{
  if(!host||activeSession!==sessionId)return Promise.resolve();

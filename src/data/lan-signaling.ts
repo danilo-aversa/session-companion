@@ -18,14 +18,15 @@ async function unseal(key:string,room:string,kind:"offer"|"answer"|"request",raw
 class SignalingHttpError extends Error{constructor(readonly status:number){super(status===429?"Signaling rate limit reached":`Signaling unavailable (${status})`)}}
 const retryable=(e:unknown)=>!(e instanceof SignalingHttpError)||[408,502,503,504].includes(e.status);
 async function rpc(endpoint:string,path:string,auth:string|null,method="GET",body?:unknown,signal?:AbortSignal){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000),abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();try{const res=await fetch(endpoint+path,{method,headers:{...(auth?{Authorization:"Bearer "+auth}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"});if(!res.ok)throw new SignalingHttpError(res.status);const reader=res.body?.getReader();if(!reader)throw Error("Signaling response unavailable");let length=0;const chunks:Uint8Array[]=[];try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>MAX){await reader.cancel();throw Error("Signaling response limit")}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(length);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length}return JSON.parse(dec.decode(bytes)) as unknown}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}}
-export async function verifyConfiguredSignaling(){
- const endpoint=configuredSignaling();if(!endpoint)throw Error("Online pairing is not configured in this build. Local preparation remains available.");
- // A free hosted service may cold-start. Health is a simple GET (no credentials,
- // no preflight); retries are bounded and only occur on an explicit invite action.
+export async function verifyConfiguredSignaling(protocol:"legacy"|"table"="legacy",signal?:AbortSignal,rawEndpoint?:string){
+ const endpoint=rawEndpoint?origin(rawEndpoint):configuredSignaling();if(!endpoint)throw Error("Online pairing is not configured in this build. Local preparation remains available.");
+ // Cold-start is automatic for active Play, bounded, and cancellable. Never
+ // announce a QR against a legacy server that cannot serve reusable claims.
  const deadline=Date.now()+(endpoint.startsWith("https:")?75000:0);
- for(;;){if(navigator.onLine===false)throw Error("Internet unavailable for guest pairing; local session remains available");
- try{const health=exact(await rpc(endpoint,"/health",null),["ok"],"signal health");if(health.ok!==true)throw Error("Online pairing service unavailable");return endpoint}
- catch(e){if(!retryable(e)||Date.now()>=deadline)throw Error("Pairing service unavailable. Retry the invitation; the local session is unchanged.",{cause:e});await new Promise(r=>setTimeout(r,1500))}
+ const waitSignal=signal??new AbortController().signal;
+ for(;;){if(waitSignal.aborted)throw Error("Pairing cancelled");if(navigator.onLine===false)throw Error("Internet unavailable for guest pairing; local session remains available");
+ try{const health=exact(await rpc(endpoint,protocol==="table"?"/health/table-v1":"/health",null,"GET",undefined,waitSignal),protocol==="table"?["ok","protocol"]:["ok"],"signal health");if(health.ok!==true||protocol==="table"&&health.protocol!=="sc-table-v1")throw Error("Pairing service protocol differs");return endpoint}
+ catch(e){if(waitSignal.aborted||!retryable(e)||Date.now()>=deadline)throw Error("Pairing service unavailable; the local session is unchanged.",{cause:e});await delay(1500,waitSignal)}
  }
 }
 const delay=(ms:number,signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{if(signal.aborted){reject(Error("Invitation cancelled"));return}const abort=()=>{clearTimeout(timer);reject(Error("Invitation cancelled"))};const timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},ms);signal.addEventListener("abort",abort,{once:true})});
@@ -64,7 +65,7 @@ export interface TableLobbyCredential {token:string;hostAuth:string}
 export function newTableLobbyCredential():TableLobbyCredential{return {token:secret(),hostAuth:secret()}}
 type ClaimJob={controller:AbortController;offerId?:string};
 export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string,credential:TableLobbyCredential=newTableLobbyCredential()):Promise<TableLobby>{
- const endpoint=rawEndpoint?origin(rawEndpoint):await verifyConfiguredSignaling();if(signal.aborted)throw Error("Table closed");
+ const endpoint=await verifyConfiguredSignaling("table",signal,rawEndpoint);if(signal.aborted)throw Error("Table closed");
  const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
  const generation=await host.tableGeneration(sid),tag=await tableTag(sid),base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,cleanup:Promise<void>|null=null,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
@@ -79,11 +80,16 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    const row=exact(raw,["id","publicKey","request","phase"],"table claim"),shared=await claimKey(keys.privateKey,row.publicKey,scope);
    const request=exact(JSON.parse(await unseal(shared,scope,"request",row.request)),["role","name","readerProof","resume","resumeHash"],"table request");
    const role=approvedRole(request.role),name=text(request.name,"device name",80);void name;
-   fromHex(request.resumeHash,32);const resumeHash=request.resumeHash as string;let memberId:string|undefined,resumeSecret:string|undefined;
-   if(request.resume!==null){const resume=exact(request.resume,["memberId","secret"],"resume proof");memberId=uuid(resume.memberId);fromHex(resume.secret,32);resumeSecret=resume.secret as string;if(!await host.checkTableResume(sid,memberId,role,resumeSecret))throw Error("Rejoin denied")}
-   else if(role==="reader"&&(Date.now()>=readerExpires||!equalProof(request.readerProof,readerProof)))throw Error("Reader proof required");
+   fromHex(request.resumeHash,32);const resumeHash=request.resumeHash as string;let memberId:string|undefined,resumeSecret:string|undefined,newMemberId:string|undefined;
+   if(request.resume!==null){const resume=exact(request.resume,["memberId","secret","pending"],"resume proof");memberId=uuid(resume.memberId);fromHex(resume.secret,32);resumeSecret=resume.secret as string;
+    if(typeof resume.pending!=="boolean"||await digestBytes(enc.encode(resumeSecret))!==resumeHash)throw Error("Invalid resume proof");
+    const result=await host.checkTableResume(sid,memberId,role,resumeSecret);
+    if(result==="missing"&&resume.pending===true){newMemberId=memberId;memberId=undefined;resumeSecret=undefined}
+    else if(result!=="approved")throw Error("Rejoin denied")
+   }
+   if(!memberId&&role==="reader"&&(Date.now()>=readerExpires||!equalProof(request.readerProof,readerProof)))throw Error("Reader proof required");
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
-   const offer=await host.createOffer(sid,role,{resumeHash,...(memberId&&resumeSecret?{memberId,resumeSecret}:{})});job.offerId=offer.inviteId;
+   const offer=await host.createOffer(sid,role,{resumeHash,generation,...(memberId&&resumeSecret?{memberId,resumeSecret}:{}),...(newMemberId?{newMemberId}:{})});job.offerId=offer.inviteId;
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
    const response=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",offer.offer)},job.controller.signal),["ok"],"table offer");if(response.ok!==true)throw Error("Offer denied");
    const deadline=Date.now()+65000;
@@ -107,9 +113,9 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  }})();void loop.catch(async e=>{if(!stopped){await stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
  return {status:info(),stop};
 }
-type ResumeRecord={token:string;tag:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string};
+type ResumeRecord={token:string;tag:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string;pending:boolean};
 const RESUME_KEY="sc-table-resume-v1";
-function readResume():ResumeRecord|null{try{const raw=sessionStorage.getItem(RESUME_KEY);if(!raw)return null;const x=exact(JSON.parse(raw),["token","tag","role","memberId","sessionId","secret","name"],"resume");tableParts(x.token as string);fromHex(x.secret,32);fromHex(x.tag,32);return {token:x.token as string,tag:x.tag as string,role:approvedRole(x.role),memberId:uuid(x.memberId),sessionId:uuid(x.sessionId),secret:x.secret as string,name:text(x.name,"device name",80)}}catch{return null}}
+function readResume():ResumeRecord|null{try{const raw=sessionStorage.getItem(RESUME_KEY);if(!raw)return null;const decoded=JSON.parse(raw) as Record<string,unknown>;const x=exact({pending:false,...decoded},["token","tag","role","memberId","sessionId","secret","name","pending"],"resume");if(typeof x.pending!=="boolean")return null;tableParts(x.token as string);fromHex(x.secret,32);fromHex(x.tag,32);return {token:x.token as string,tag:x.tag as string,role:approvedRole(x.role),memberId:uuid(x.memberId),sessionId:uuid(x.sessionId),secret:x.secret as string,name:text(x.name,"device name",80),pending:x.pending}}catch{return null}}
 function saveResume(record:ResumeRecord){try{sessionStorage.setItem(RESUME_KEY,JSON.stringify(record))}catch{/* Join remains confirmed; automatic reload rejoin unavailable. */}}
 export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);saveResume({...saved,token})}}
 export function clearTableResume(){try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
@@ -126,20 +132,20 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved?.tag===table.tag&&saved.role===role?saved:null;
   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
-  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret}:null,resumeHash:await digestBytes(enc.encode(resumeSecret))};
+  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&resume.token===token}:null,resumeHash:await digestBytes(enc.encode(resumeSecret))};
   const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
   const deadline=Date.now()+65000;let offer:unknown=null;
   while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
   if(offer===null)throw Error("Table connection timed out");
   guest=await prepareLanGuest(await unseal(shared,scope,"offer",offer),name);
   if(guest.capability!==role||await tableTag(guest.sessionId)!==table.tag||resume&&(guest.memberId!==resume.memberId||guest.sessionId!==resume.sessionId))throw Error("Table identity differs");
-  const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name};
+  const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true};
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
-  saveResume(record);
+  if(controller.signal.aborted)throw Error("Connection cancelled");saveResume(record);
   const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted)throw Error("Table admission not confirmed");
-  saveResume(record);
+  saveResume({...record,pending:false});
   confirmed=true;return guest;
  }finally{signal?.removeEventListener("abort",abort);if(!confirmed){guest?.close();void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }

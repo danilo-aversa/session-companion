@@ -37,7 +37,6 @@ export function InteractionPanel({adventure,state,context,disabled,send}:{advent
  {actions.map(action=>{const check=evaluateInteraction(action,state.values);return <article className="sc-f-entry" key={action.id}><div className="sc-f-row"><strong>{action.label}</strong><span className="sc-meta">{check.allowed?"Condition satisfied":"Condition not satisfied"}</span></div><p>{effectText(action,adventure)}</p>{check.reasons.map((reason,i)=><p key={i} className="sc-meta">{reason}</p>)}<div className="sc-f-actions"><Button variant="primary" disabled={disabled} onClick={()=>{setReviewMessage(null);setConfirmation({action,override:false,version:state.version});}}>Apply {action.label}</Button>{!check.allowed&&<Button disabled={disabled} onClick={()=>{setReviewMessage(null);setConfirmation({action,override:true,version:state.version});}}>Override condition</Button>}</div></article>;})}
  {undo&&<Button disabled={disabled} onClick={()=>void send({kind:"undo"})}>Undo latest private transition</Button>}
  {last?.requests.length? <Status><p>Disclosure requested, not published.</p>{last.requests.map(id=><p key={id}>{adventure.entities.find(e=>e.type==="handout"&&e.id===id)?.title??id}</p>)}</Status>:null}
- <p className="sc-meta">No automatic map reveal, publication, combat or timer consequence.</p>
  {confirmation&&<ConfirmDialog title={confirmation.override?"Override condition?":"Apply interaction?"} confirmLabel={confirmation.override?"Override and apply":"Confirm action"} confirmDisabled={disabled||confirmation.version!==state.version} onCancel={()=>{if(confirmation.version!==state.version)setReviewMessage("Session changed. Review the current state and reopen the action.");setConfirmation(null);}} onConfirm={()=>{if(disabled||confirmation.version!==state.version)return;const action={kind:"trigger" as const,actionId:confirmation.action.id,override:confirmation.override};setConfirmation(null);void send(action);}}><p>{confirmation.action.label} · {effectText(confirmation.action,adventure)}</p><p>{confirmation.override?"Only the condition is overridden. Bounds and authorization are still enforced.":"The engine checks current conditions and applies the entire transition atomically."}</p>{confirmation.version!==state.version&&<p>Session changed. Reopen this action before confirming.</p>}</ConfirmDialog>}
  </div>;
 }
@@ -55,14 +54,14 @@ function PublicImage({id,loadAsset,retryImages}:{id:string;loadAsset:(id:string)
 export function DisclosurePreview({data,loadAsset,remote=false,retryImages=true}:{data:Disclosure;remote?:boolean;retryImages?:boolean;loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
  return <div className="sc-f-stack" aria-label={remote?"Shared disclosure":"Local disclosure preview"}>{!data.handouts.length&&!data.clocks.length?<p className="sc-meta">Nothing published.</p>:null}{data.clocks.map(c=><p key={c.id}>{c.label}: {c.value} / {c.segments}</p>)}{data.handouts.map(h=><section className="sc-f-entry" key={h.id}><h3>{h.title}</h3><p className="sc-f-note">{h.text}</p>{h.assetIds.map(id=>loadAsset?<PublicImage key={id} id={id} retryImages={retryImages} loadAsset={loadAsset}/>:<p key={id}>Disclosed asset · {id}</p>)}</section>)}</div>;
 }
-function AddTool({state,disabled,send}:{state:ToolSession;disabled:boolean;send:SendToolAction}){
+function AddTool({state,disabled,send,onAdded}:{state:ToolSession;disabled:boolean;send:SendToolAction;onAdded:(id:string)=>void}){
  const [kind,setKind]=useState<ToolConfig["kind"]>("initiative"),[label,setLabel]=useState(""),[segments,setSegments]=useState(6),[seconds,setSeconds]=useState(60);
- const valid=label.trim().length>0&&(kind!=="clock"||segments>=1&&segments<=100)&&(kind!=="timer"||seconds>=1&&seconds<=86400);
- async function add(){const base={id:crypto.randomUUID(),label:label.trim()};const config:ToolConfig=kind==="clock"?{...base,kind,segments}:kind==="timer"?{...base,kind,durationMs:seconds*1000}:{...base,kind};if(await send({kind:"add-tool",config}))setLabel("");}
+ const valid=(kind!=="clock"||segments>=1&&segments<=100)&&(kind!=="timer"||seconds>=1&&seconds<=86400);
+ async function add(){const base={id:crypto.randomUUID(),label:label.trim()||utilityLabels[kind]};const config:ToolConfig=kind==="clock"?{...base,kind,segments}:kind==="timer"?{...base,kind,durationMs:seconds*1000}:{...base,kind};if(await send({kind:"add-tool",config})){setLabel("");onAdded(base.id);}}
  return <div className="sc-f-form"><ChoiceField label="Utility type" value={kind} options={UTILITY_KINDS.map(value=>({value,label:utilityLabels[value]}))} disabled={disabled} onChange={v=>setKind(v as ToolConfig["kind"])}/><StudioText label="Utility name" maxLength={128} value={label} disabled={disabled} onChange={setLabel}/>{kind==="clock"&&<StudioInteger label="Clock segments" value={segments} disabled={disabled} onChange={setSegments}/>} {kind==="timer"&&<StudioInteger label="Timer duration (seconds)" value={seconds} disabled={disabled} onChange={setSeconds}/>}<Button variant="primary" disabled={disabled||!valid||state.configs.length>=TOOL_LIMITS.instances} onClick={()=>void add()}>Add utility</Button></div>;
 }
 export function ToolsContent({adventure,state,context,disabled,send,party,loadAsset,remote=false,allowRemoteAssets=false}:{adventure:Adventure;state:ToolSession;remote?:boolean;allowRemoteAssets?:boolean;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction;party:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void};loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
- const [selected,setSelected]=useState("actions"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
+ const [selected,setSelected]=useState(()=>definition(adventure).actions.length||definition(adventure).variables.length?"actions":state.configs.length?"tool:"+(state.configs.find(c=>state.pinned.includes(c.id))??state.configs[0]!).id:"add"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
  const selectedId=selected.startsWith("tool:")?selected.slice(5):null;
  const config=state.configs.find(c=>c.id===selectedId),tool=state.tools.find(t=>t.id===selectedId);
  const disclosureVisible=selected==="disclosure"||tool?.kind==="handout";
@@ -72,7 +71,7 @@ export function ToolsContent({adventure,state,context,disabled,send,party,loadAs
  const active=selected==="actions"||selected==="add"||selected==="disclosure"||!!config?selected:"actions";
  let content:ReactNode=null;
  if(active==="actions")content=<InteractionPanel adventure={adventure} context={context} {...shared}/>;
- else if(active==="add")content=<AddTool {...shared}/>;
+ else if(active==="add")content=<AddTool {...shared} onAdded={id=>setSelected("tool:"+id)}/>;
  else if(active==="disclosure"&&disclosure)content=<DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>;
  else if(tool&&config){
   switch(tool.kind){

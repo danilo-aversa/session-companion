@@ -48,7 +48,7 @@ export function DirectoryGate({access}:{access:Control}){
   <h1>Data folder</h1>
   
   {access.mode==="checking"?<Status>Opening data folder…</Status>:<>
-   {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:{access.status?.name&&<p>{access.status.name}</p>}}
+   {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
    <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy} onClick={()=>{location.hash="#/settings";}}/></div>
    {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}

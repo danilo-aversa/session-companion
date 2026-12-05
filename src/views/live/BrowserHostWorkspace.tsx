@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useDMNavigationLock} from "../../app/dm-navigation";
 import type {LiveWorkspaceProps} from "../LiveWorkspace";
 import type {SessionSummary} from "../../domain/live/contracts";
-import {takeTableFragment,inviteLink} from "../../app/live-router";
+import {takeTableFragment,takePrivateReaderFragment,inviteLink} from "../../app/live-router";
 import {inviteQrMatrix} from "../../domain/live/qr";
 import {createLiveConnection} from "../../data/live-connection";
 import {configuredSignaling,hasTableResume} from "../../data/lan-signaling";
@@ -30,7 +30,7 @@ function HostEntry({service,onSession,onActivity,onNew}:{service:LanHostService;
  </div>
 }
 export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
- const [host,setHost]=useState(currentBrowserHost),[activeSession,setActiveSession]=useState(currentActiveBrowserSession),[guest,setGuest]=useState(currentBrowserGuest),[directory,setDirectory]=useState<DirectoryStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[prefill,setPrefill]=useState<string|null>(null),[joinVersion,setJoinVersion]=useState(0),[childBusy,setChildBusy]=useState(false),[resumeError,setResumeError]=useState(false),[resumeAttempt,setResumeAttempt]=useState(0),[rejoining,setRejoining]=useState(false),[guestClosed,setGuestClosed]=useState(false);
+ const [host,setHost]=useState(currentBrowserHost),[activeSession,setActiveSession]=useState(currentActiveBrowserSession),[guest,setGuest]=useState(currentBrowserGuest),[directory,setDirectory]=useState<DirectoryStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[prefill,setPrefill]=useState<string|null>(null),[privateProof,setPrivateProof]=useState<string|null>(null),[joinVersion,setJoinVersion]=useState(0),[childBusy,setChildBusy]=useState(false),[resumeError,setResumeError]=useState(false),[resumeAttempt,setResumeAttempt]=useState(0),[rejoining,setRejoining]=useState(false),[guestClosed,setGuestClosed]=useState(false);
  useDMNavigationLock(route.page==="live-entry"&&(busy||childBusy));
  const mounted=useRef(false),active=useRef(false);
  useEffect(()=>{mounted.current=true;const stop=subscribeBrowserHost(()=>{setHost(currentBrowserHost());setGuest(currentBrowserGuest());setActiveSession(currentActiveBrowserSession())});return()=>{mounted.current=false;stop()}},[]);
@@ -38,7 +38,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  const guestSession=route.page==="live-session"&&(guest?.sessionId===route.sessionId||guestHint(route.sessionId))?route.sessionId:null;
  const guestRoute=route.page==="live-join"||!!guestSession;
  useEffect(()=>{if(guestRoute)return;let serial=0,alive=true;const update=()=>{const token=++serial;void directoryStatus().then(value=>{if(alive&&token===serial)setDirectory(value)})};update();const stop=subscribeDirectory(update);return()=>{alive=false;stop()}},[guestRoute]);
- useEffect(()=>{if(route.page==="live-join"){const invitation=takeTableFragment();if(invitation){setPrefill(invitation);setJoinVersion(v=>v+1)}}else setPrefill(null)},[route]);
+ useEffect(()=>{if(route.page==="live-join"){const privateInvitation=takePrivateReaderFragment();const invitation=privateInvitation?.token??takeTableFragment();if(invitation){setPrefill(invitation);setPrivateProof(privateInvitation?.proof??null);setJoinVersion(v=>v+1)}}else{setPrefill(null);setPrivateProof(null)}},[route]);
  async function perform(task:()=>Promise<unknown>){if(active.current)return;active.current=true;setBusy(true);setError(null);try{await task()}catch(e){if(mounted.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(message(e))}finally{active.current=false;if(mounted.current)setBusy(false)}}
  useEffect(()=>{
   if(guestRoute||directory?.state!=="ready"){autoStart.current=false;return}
@@ -46,7 +46,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  },[guestRoute,directory?.state,host,busy]);
  const navigateSession=useCallback((id:string)=>onNavigate({page:"live-session",sessionId:id}),[onNavigate]);
  const join=useCallback((value:LanGuest)=>{retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);navigateSession(value.sessionId)},[navigateSession]);
- const exitGuest=useCallback(()=>{void leaveBrowserGuest().then(()=>onNavigate({page:"live-join"})).catch(e=>setError(message(e)))},[onNavigate]);
+ const exitGuest=useCallback(()=>{setError(null);void leaveBrowserGuest(guestSession??undefined).then(()=>onNavigate({page:"live-join"})).catch(e=>setError(message(e)))},[guestSession,onNavigate]);
  const resumeTarget=route.page==="live-session"&&!guestRoute?route.sessionId:null;
  useEffect(()=>{
   if(guestRoute||!host||busy)return;
@@ -65,7 +65,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
 
  if(route.page==="live-session"&&guest?.sessionId===route.sessionId&&!guestClosed)return <ConnectedSession key={route.sessionId} guest={guest} service={guest.service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exitGuest} exitError={error} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  if(guestSession){if(projectionHint(guestSession))return <RemoteProjection dto={null} confirmed={false}/>;return <LiveShell theme={theme} role="Guest" state={rejoining?"connecting":"offline"} onExit={exitGuest}>{error&&<Status tone="error">{error}</Status>}<Status tone={resumeError?"error":"info"}>{rejoining?"Reconnecting…":"Connection unavailable"}</Status>{resumeError&&hasTableResume(guestSession)&&<IconButton label="Retry connection" icon="reset" onClick={()=>setResumeAttempt(n=>n+1)}/>}</LiveShell>}
- if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"}><TableJoin key={joinVersion} prefill={prefill} onJoined={join}/></LiveShell>;
+ if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"}><TableJoin key={joinVersion} prefill={prefill} privateProof={privateProof} onJoined={join}/></LiveShell>;
  if(route.page==="live-session"&&host&&activeSession===route.sessionId)return <ConnectedSession key={route.sessionId} service={host} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={onBack} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  const ready=directory?.state==="ready";
  return <LiveShell dm={route.page==="live-entry"} theme={theme} role="Live sessions" state={busy||!directory?"connecting":ready?"local-ready":"local-required"} onExit={onBack} exitDisabled={busy||childBusy}>
