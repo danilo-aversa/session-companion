@@ -64,6 +64,9 @@ jobs:
         id: stack
         if: always() && steps.cli.outcome == 'success'
         run: bash backend/local/prepare.sh
+      - name: Verify actual isolated public configuration without provisioning or network
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: node scripts/check-live-config.mjs --local
       - name: Actual local service versions (no credentials)
         if: always() && steps.stack.outcome == 'success'
         run: |

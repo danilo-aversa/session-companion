@@ -58,3 +58,13 @@ test("G.1 actual reviewed Foundry revision persists independently and restores n
  }finally{a.close();}
  },bytes("foundry-14.371-dnd5e-6.1.2.synthetic"));expect(checks).toEqual({hp:true,original:true,exported:true,pool:true,public:true});
 });
+
+test("G.1 real persisted Character Engine 50 resource changes, unchanged source and exact CAS",async({page},info)=>{
+ await page.goto("./");const result=await page.evaluate(async raw=>{
+ const {openCharacterStore}=await import(new URL("src/data/character-store.ts",location.href).href) as typeof import("../../src/data/character-store.ts");
+ const a=await openCharacterStore();const src=Uint8Array.from(raw),key={id:"brann",revision:"r1"},scope={...key,sessionId:"perf"},samples:number[]=[];
+ try{const r=(await a.importCharacter(new File([src],"character.json"))).record;let state=await a.openSession(scope);const pool=state.resources.find(x=>x.max>0);if(!pool)throw Error("Missing test pool");for(let i=0;i<50;i++){const t=performance.now();state=await a.apply(scope,state.version,{kind:"resource",id:pool.id,current:i%2});samples.push(performance.now()-t);}
+ return {p95:samples.sort((a,b)=>a-b)[47]!,persisted:JSON.stringify(await a.getSession(scope))===JSON.stringify(state),immutable:JSON.stringify((await a.get(key))?.source)===JSON.stringify(r.source)};
+ }finally{a.close();}
+ },bytes("martial"));console.log("DEV_C_STORE_PERF",info.project.name,JSON.stringify(result));expect(result.p95).toBeLessThanOrEqual(100);expect(result.persisted).toBe(true);expect(result.immutable).toBe(true);
+});

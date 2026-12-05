@@ -45,10 +45,10 @@ export async function openCharacterStore():Promise<CharacterStore>{
  function allocate(meta:IDBObjectStore,min:number,guard:(f:()=>void)=>()=>void,done:(v:number)=>void){const q=meta.get("clock");q.onsuccess=guard(()=>{const old=q.result??0;if(!Number.isSafeInteger(old)||old<0)invalid("session","Invalid persisted clock");const next=Math.max(old+1,min);if(!Number.isSafeInteger(next)||next>=Number.MAX_SAFE_INTEGER-1)invalid("session","Revision clock exhausted");meta.put(next,"clock");done(next);});}
  function state(scope:CharacterScope,action?:{version:number;action:CharacterAction},create=false):Promise<CharacterSession>{
   const sc=scopeValue(scope),k=characterScopeKey(sc),ak=characterKey(sc);
-  return tx(action||create?"readwrite":"readonly",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?validateCharacterSession(r,old,sc):initialCharacterSession(r,sc);
+  return tx(action||create?"readwrite":"readonly",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?(action?old:validateCharacterSession(r,old,sc)):initialCharacterSession(r,sc);
    if(!action&&(!create||old)){done(base);return;}if(action&&!old)reject("CHARACTER_CONFLICT","session","Open a persisted session before editing");
    if(action&&base.version!==action.version)reject("CHARACTER_CONFLICT","session","Session changed; reload before applying");
-   const next=action?reduceCharacterSession(r,base,action.action):base;
+   const next=action?reduceCharacterSession(r,base,action.action,sc):base;
    const save=()=>allocate(meta,base.version+1,guard,version=>{next.version=version;sessionSize(next);s.put({key:k,archiveKey:ak,state:next});done(next);});
    if(old)save();else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");save();});}
   });});});
