@@ -1,0 +1,22 @@
+import type {MapRoute} from "./native-router";
+import {currentActiveBrowserSession,currentBrowserHost} from "../data/browser-host";
+import {navigateLive} from "./live-router";
+export type PlayMapIntent={sessionId:string;mapId:string;floorId?:string;regionId?:string;ticket:number};
+let intent:PlayMapIntent|null=null,ticket=0;
+const listeners=new Set<()=>void>();
+export const subscribePlayMap=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener)}};
+export const currentPlayMap=()=>intent;
+/** A local Reader map link for the exact active adventure opens the retained
+ * Director map, never a competing local reveal/authority scope. */
+export async function openActivePlayMap(route:MapRoute,digest:string,alive:()=>boolean){
+ const sid=currentActiveBrowserSession(),host=currentBrowserHost();
+ if(!sid||!host)return false;
+ const snapshot=await host.snapshot(sid);
+ if(!alive()||host!==currentBrowserHost()||sid!==currentActiveBrowserSession())return false;
+ if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner"||snapshot.snapshot.status!=="active")return false;
+ const a=snapshot.snapshot.adventure;
+ if(a.id!==route.id||a.revision!==route.revision||a.digest!==digest)return false;
+ intent={sessionId:sid,mapId:route.mapId,...(route.floorId?{floorId:route.floorId}:{}),...(route.regionId?{regionId:route.regionId}:{}),ticket:++ticket};
+ for(const fn of listeners)fn();
+ navigateLive({page:"live-session",sessionId:sid});return true;
+}
