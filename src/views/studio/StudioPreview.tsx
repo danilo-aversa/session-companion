@@ -31,7 +31,7 @@ export function StudioMapPreview({map,floorId,selectedId,onSelect,theme="bluepri
  const {ref,size}=useMeasuredSize<HTMLDivElement>();
  const compiled=useMemo(()=>{try{return compileFloor(map,floorId);}catch{return null;}},[map,floorId]);
  if(!compiled)return <Status tone="error">Unable to compile this validated floor.</Status>;
- const dimensions={width:size.width||960,height:size.height||540};
+ const dimensions={width:size.width>1?size.width:960,height:size.height>1?size.height:540};
  return <div ref={ref} className="sc-e-map-preview" aria-label="Draft map preview">
   <MapRenderer items={compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,selected:element.id===selectedId,...(onSelect?{onSelect:()=>onSelect(element.id)}:{})}))} view={fitView(compiled.bounds,dimensions)} theme={theme} gridMm={map.gridMm} grid width={dimensions.width} height={dimensions.height}/>
  </div>;

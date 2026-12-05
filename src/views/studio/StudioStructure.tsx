@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { ENTITY_TYPES,LIMITS,validId,type AssetDescriptor,type AssetMedia,type Entity,type EntityType,type PackageManifest,type Visibility } from "../../domain/adventure/contracts";
+import { useEffect,useMemo,useRef,useState } from "react";
+import { ENTITY_TYPES,LIMITS,validId,type Adventure,type AssetDescriptor,type AssetMedia,type Entity,type EntityType,type PackageManifest,type Visibility } from "../../domain/adventure/contracts";
 import type { DraftEdit } from "../../domain/studio/contracts";
 import { Button,ChoiceField,ConfirmDialog,FileInput,Status } from "../../ui";
 import { StudioPanel,StudioText,SourceArea } from "../../ui/studio/StudioPrimitives";
 import { jsonSource,readText,replaceJson,replaceText,moveItem } from "./source-tools";
 
-type Props={files:ReadonlyMap<string,Uint8Array>;selected:string;onSelect:(path:string)=>void;stage:(edits:readonly DraftEdit[])=>void;disabled:boolean};
+type Props={files:ReadonlyMap<string,Uint8Array>;validated:Adventure|null;selected:string;onSelect:(path:string)=>void;stage:(edits:readonly DraftEdit[])=>void;disabled:boolean};
 const visibility=[{value:"private",label:"DM only"},{value:"public",label:"Public"}];
 const entityTypes=ENTITY_TYPES.map(value=>({value,label:value}));
 const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -14,6 +14,7 @@ const strings=(v:unknown,keys:string[])=>isObject(v)&&keys.every(key=>typeof v[k
 export function editableManifest(files:ReadonlyMap<string,Uint8Array>):PackageManifest|null{
  const m=jsonSource<PackageManifest>(files.get("manifest.json"));
  if(!m||!strings(m,["id","revision","title","summary"])||!Array.isArray(m.chapters)||!Array.isArray(m.entities)||!Array.isArray(m.assets)||!m.chapters.every(c=>strings(c,["id","title","path"]))||!m.entities.every(e=>strings(e,["id","type","path"]))||!m.assets.every(a=>strings(a,["id","path","mediaType","visibility"])))return null;
+ if(m.schemaVersion!==1&&m.schemaVersion!==2)return null;
  if(m.schemaVersion===2&&(!Array.isArray(m.maps)||!m.maps.every(d=>strings(d,["id","title","path"]))))return null;
  return m;
 }
@@ -32,8 +33,11 @@ function EntityEditor({entity,manifest,disabled,onChange}:{entity:Entity;manifes
   <Button disabled={disabled||!options.some(o=>o.value===target)||relations.some(r=>JSON.stringify([r.type,r.id])===target)} onClick={()=>{const e=manifest.entities.find(e=>JSON.stringify([e.type,e.id])===target);if(e)onChange({...entity,relationships:[...relations,{id:e.id,type:e.type}]});setTarget("");}}>Add relationship</Button>
  </StudioPanel>;
 }
-export function StudioStructure({files,selected,onSelect,stage,disabled}:Props){
- const manifest=editableManifest(files);
+export function StudioStructure({files,validated,selected,onSelect,stage,disabled}:Props){
+ const manifestBytes=files.get("manifest.json");
+ const manifest=useMemo(()=>editableManifest(files),[manifestBytes]);
+ const currentFiles=useRef(files),mounted=useRef(true);currentFiles.current=files;
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const [newId,setNewId]=useState(""),[title,setTitle]=useState(""),[kind,setKind]=useState<"chapter"|"entity"|"asset">("chapter"),[type,setType]=useState<EntityType>("location"),[assetVisibility,setAssetVisibility]=useState<Visibility>("private");
  const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[remove,setRemove]=useState<{kind:"chapters"|"entities"|"assets";path:string}|null>(null);
  const [ref,setRef]=useState(""),[refLabel,setRefLabel]=useState("");
@@ -45,7 +49,7 @@ export function StudioStructure({files,selected,onSelect,stage,disabled}:Props){
  const e=entityDescriptor?jsonSource<Entity>(files.get(selected)):null;
  const entity=e&&strings(e,["id","type","title","description","visibility"])&&Array.isArray(e.relationships)&&e.relationships.every(r=>strings(r,["id","type"]))?e:null;
  const chapter=m.chapters.find(c=>c.path===selected);
- const refOptions=[...m.entities.map(e=>({value:"entity:"+e.type+"/"+e.id,label:e.type+" · "+e.id})),...m.assets.map(a=>({value:"asset:"+a.id,label:"Image · "+a.id}))];
+ const refOptions=[...m.entities.map(e=>({value:"entity:"+e.type+"/"+e.id,label:e.type+" · "+e.id})),...m.assets.map(a=>({value:"asset:"+a.id,label:"Image · "+a.id})),...(validated?.chapters??[]).flatMap(c=>c.sections.map(s=>({value:"section:"+c.id+"/"+s.id,label:"Section · "+c.title+" / "+s.title}))),...(validated?.maps??[]).flatMap(map=>map.floors.flatMap(f=>f.regions.map(region=>({value:"map:"+map.id+"/"+f.id+"/"+region.id,label:"Map · "+map.title+" / "+region.label}))))];
  function appendReference(){
   const raw=readText(files.get(selected));
   if(!chapter||raw===null||!refOptions.some(option=>option.value===ref)||!refLabel.trim()||/[\[\]\r\n]/.test(refLabel))return;
@@ -60,16 +64,20 @@ export function StudioStructure({files,selected,onSelect,stage,disabled}:Props){
   else return;
   setNewId("");setTitle("");setError(null);onSelect(path);
  }
- async function asset(file:File){
-  if(!addId||disabled||busy)return;
+ async function asset(file:File,replacement?:AssetDescriptor){
+  if((!replacement&&!addId)||disabled||busy)return;
   const media=file.type as AssetMedia;
   const extension=media==="image/png"?"png":media==="image/jpeg"?"jpg":media==="image/webp"?"webp":null;
   if(!extension||file.size<1||file.size>LIMITS.asset){setError("Select a local PNG, JPEG or WebP of at most 8 MiB.");return;}
-  const path="assets/"+newId+"."+extension;
-  if(files.has(path)){setError("A source file already uses this path.");return;}
+  const path=replacement?.path??"assets/"+newId+"."+extension;
+  if(replacement&&media!==replacement.mediaType){setError("Replacement must match the declared raster media type.");return;}
+  if(!replacement&&files.has(path)){setError("A source file already uses this path.");return;}
   setBusy(true);setError(null);
-  try{const bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length!==file.size)throw Error("Read size mismatch");const descriptor:AssetDescriptor={id:newId,path,mediaType:media,visibility:assetVisibility};commit({...m,assets:[...m.assets,descriptor]},[{kind:"add",path,bytes}]);setNewId("");onSelect(path);}
-  catch{setError("Asset could not be read.");}finally{setBusy(false);}
+  try{const bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length!==file.size)throw Error("Read size mismatch");
+   if(!mounted.current)return;
+   if(currentFiles.current!==files){setError("Draft changed during the file read. Select the asset again.");return;}
+   if(replacement)stage([{kind:"replace",path,bytes}]);else {const descriptor:AssetDescriptor={id:newId,path,mediaType:media,visibility:assetVisibility};commit({...m,assets:[...m.assets,descriptor]},[{kind:"add",path,bytes}]);setNewId("");}onSelect(path);
+  }catch{if(mounted.current)setError("Asset could not be read.");}finally{if(mounted.current)setBusy(false);}
  }
  function deleteSelected(){
   if(!remove)return;
@@ -89,7 +97,7 @@ export function StudioStructure({files,selected,onSelect,stage,disabled}:Props){
   <StudioPanel title="Entities">{m.entities.map(item=><div className="sc-e-row" key={item.path}><Button aria-current={selected===item.path?"page":undefined} onClick={()=>onSelect(item.path)}>{item.type} · {item.id}</Button><Button disabled={disabled} onClick={()=>setRemove({kind:"entities",path:item.path})}>Remove</Button></div>)}</StudioPanel>
   {entity&&<EntityEditor key={selected} entity={entity} manifest={m} disabled={disabled} onChange={next=>stage([replaceJson(selected,next)])}/>}
   <StudioPanel title="Assets">
-   <p className="sc-meta">Local raster images only. Alt text belongs to the chapter reference. Public visibility requires explicit review.</p>
+   <p className="sc-meta">Local raster images only. Alt text belongs to the chapter reference. Public visibility requires explicit review.</p>{selected&&m.assets.some(a=>a.path===selected)&&<FileInput label="Replace selected raster asset" accept={m.assets.find(a=>a.path===selected)!.mediaType} disabled={disabled||busy} onFile={file=>void asset(file,m.assets.find(a=>a.path===selected))}/>} 
    {m.assets.map(a=><div className="sc-e-stack" key={a.path}><div className="sc-e-row"><Button onClick={()=>onSelect(a.path)}>{a.id} · {Math.ceil((files.get(a.path)?.length??0)/1024)} KiB</Button><Button disabled={disabled} onClick={()=>setRemove({kind:"assets",path:a.path})}>Remove</Button></div><ChoiceField label={"Visibility: "+a.id} value={a.visibility} options={visibility} disabled={disabled} onChange={v=>commit({...m,assets:m.assets.map(item=>item.path===a.path?{...item,visibility:v as Visibility}:item)})}/></div>)}
   </StudioPanel>
   <StudioPanel title="Add source">

@@ -25,7 +25,7 @@ export async function reviewedText(file:File):Promise<RevisionPatch>{
  return JSON.parse(await file.text()) as RevisionPatch;
 }
 export type ReviewedPatch={file:File;review:PatchReview;source:RevisionPatch};
-export function StudioReview({draft,validation,review,disabled,dirty,onValidate,onPatch,onApply,onApprove,onOpen}:{draft:DraftSource;validation:DraftValidation|null;review:ReviewedPatch|null;disabled:boolean;dirty:boolean;onValidate:()=>void;onPatch:(file:File)=>void;onApply:()=>void;onApprove:()=>void;onOpen:(path:string,line?:number)=>void}){
+export function StudioReview({draft,validation,review,disabled,dirty,onValidate,onPatch,onApply,onDismiss,onApprove,onOpen}:{draft:DraftSource;validation:DraftValidation|null;review:ReviewedPatch|null;disabled:boolean;dirty:boolean;onValidate:()=>void;onPatch:(file:File)=>void;onApply:()=>void;onDismiss:()=>void;onApprove:()=>void;onOpen:(path:string,line?:number)=>void}){
  const [preview,setPreview]=useState<"reader"|"map">("reader");
  const [filePath,setFilePath]=useState("");
  const impact=review?.review.files.find(f=>f.path===filePath)??review?.review.files[0];
@@ -57,7 +57,7 @@ export function StudioReview({draft,validation,review,disabled,dirty,onValidate,
     {impact&&<><ChoiceField label="Inspect changed file" value={impact.path} options={review.review.files.map(f=>({value:f.path,label:f.path}))} onChange={setFilePath}/>
      {isTextPath(impact.path)?<div className="sc-e-diff"><section><h3>Before</h3><pre>{impact.before===null?"File absent":excerpt(oldText)}</pre></section><section><h3>After</h3><pre>{impact.after===null?"File removed":excerpt(afterText)}</pre></section></div>:<p className="sc-meta">Binary file: compare verified size and SHA-256 above.</p>}</>}
     {review.review.geometryChanged&&<div className="sc-e-stack"><h3>Before / after map</h3>{prior?<AdventureMapPreview adventure={prior}/>:<Status>Validate the saved base to see its map.</Status>}<h3>Staged candidate map</h3><AdventureMapPreview key={review.review.candidateDigest} adventure={review.review.adventure}/></div>}
-    <Button variant="primary" disabled={disabled||dirty} onClick={onApply}>Apply reviewed patch</Button>
+    <div className="sc-e-inline"><Button variant="primary" disabled={disabled||dirty} onClick={onApply}>Apply reviewed patch</Button><Button disabled={disabled} onClick={onDismiss}>Dismiss patch review</Button></div>
    </div>}
   </StudioPanel>
   <StudioPanel title="Approve new revision"><p className="sc-meta">Target: {draft.adventureId} / {draft.targetRevision}. Exports a native package only after revalidating this exact snapshot. Existing revisions and running sessions stay unchanged.</p><Button variant="primary" icon="download" disabled={disabled||dirty||!valid||!!review} onClick={onApprove}>Approve and export</Button></StudioPanel>
