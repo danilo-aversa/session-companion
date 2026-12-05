@@ -26,25 +26,40 @@ const verticalKinds = new Set<ElementKind>(["shaft","lift","vertical-opening"]);
 /** The symbol registry is paint-only. Decorations are clipped to compiled footprints. */
 const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;palette:Palette;symbols:Record<string,string>}) {
   const {shape,kind,material}=item;
-  const path=shapePath(shape);
+  const path=useMemo(()=>shapePath(shape),[shape]);
   const line=lineKinds.has(kind);
   const vertical=verticalKinds.has(kind);
   const fill=!shape.closed ? "none" : vertical ? palette.void : materialPaint(palette,material);
   const stroke=item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
   const symbol=kind==="stairs" || kind==="ramp" ? symbols.steps : vertical ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
+  const decoration=shape.closed&&symbol;
+  const base=<path d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
+      {...(!decoration&&!active&&item.onSelect?{onClick:item.onSelect,className:"sc-map-selectable"}:{})}/>;
+  if(!decoration&&!active)return base;
   return <g onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
-    <path d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}/>
-    {shape.closed && symbol && <path d={path} fill={`url(#${symbol})`} fillOpacity={item.undisclosed ? .5 : 1} fillRule="evenodd" pointerEvents="none"/>}
+    {base}
+    {decoration && <path d={path} fill={`url(#${symbol})`} fillOpacity={item.undisclosed ? .5 : 1} fillRule="evenodd" pointerEvents="none"/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
+},(before,after)=>before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
+type RegionItem={shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;label:string};
+/** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
+const ElementLayer=memo(function ElementLayer({items,palette,symbols}:{items:readonly RenderItem[];palette:Palette;symbols:Record<string,string>}){
+ return <>{items.map((item,index)=><Shape key={index} item={item} palette={palette} symbols={symbols}/>)}</>;
+});
+const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
+});
+const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
+ return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
 });
 interface SharedMapRendererProps {
   view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;
 }
 export type MapRendererProps=SharedMapRendererProps & (
   {projection:true;items:readonly ProjectionShape[];regions?:never} |
-  {projection?:false;items:readonly RenderItem[];regions?:readonly {shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;label:string}[]}
+  {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
 export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions}:MapRendererProps) {
   const p=palettes[theme];
@@ -67,10 +82,11 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
-      {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed ? .28 : .12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}
-      {ordered.map((item,index)=><Shape key={index} item={item} palette={p} symbols={symbols}/>)}
+      {!projection && regions && <RegionLayer regions={regions} palette={p}/>}
+      <ElementLayer items={ordered} palette={p} symbols={symbols}/>
       {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
-      {!projection && regions?.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={p.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}
+      {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
+
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;
