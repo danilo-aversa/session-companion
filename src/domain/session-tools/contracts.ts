@@ -23,3 +23,14 @@ export interface SessionToolsStore {get():Promise<ToolSession>;apply(command:Too
 export interface ToolContext {adventure:Adventure;sourceDigest:string;sessionId:string}
 export const UTILITY_KINDS=["initiative","clock","timer","journal","handout","party"] as const;
 export const LIVE_TOOLS_SUPPORTED=false as boolean;
+
+export interface RemoteToolSource {schemaVersion:1;sourceDigest:string;definition:InteractionDocument;handouts:{id:string;title:string;text:string}[];contexts:ContextRef[]}
+export interface RemoteToolEvent {action:ToolAction;at:number}
+export interface RemoteToolTransport {
+ snapshot(sessionId:string,uid:string):Promise<unknown>;
+ init(sessionId:string,source:RemoteToolSource,uid:string):Promise<unknown>;
+ command(sessionId:string,command:ToolCommand,uid:string):Promise<unknown>;
+ backup(sessionId:string,uid:string):Promise<unknown>;
+ restore(sessionId:string,source:RemoteToolSource,events:RemoteToolEvent[],uid:string):Promise<unknown>;
+}
+export interface RemoteToolsStore {get():Promise<ToolSession>;apply(command:ToolCommand):Promise<ToolReceipt>;exportBackup():Promise<Uint8Array>;close():void}

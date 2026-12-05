@@ -28,6 +28,7 @@ cp "$repo/backend/migrations/001_live_authority.sql" "${migrations[0]}"
 cmp "$repo/backend/migrations/001_live_authority.sql" "${migrations[0]}"
 sha256sum "${migrations[0]}"
 if [[ -f "$repo/backend/migrations/002_session_tools.sql" ]]; then
+  sleep 1 # CLI migration IDs are second-resolution; keep strict ordering.
   supabase migration new session_tools > f-migration-new.log 2>&1
   mapfile -t f_migrations < <(find supabase/migrations -maxdepth 1 -name '*_session_tools.sql')
   [[ "${#f_migrations[@]}" = 1 ]]

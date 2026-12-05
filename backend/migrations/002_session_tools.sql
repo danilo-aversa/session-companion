@@ -57,17 +57,27 @@ begin
   if d is null or not sc_private.f_value(p->'value',d) then return null;end if;
   if op='eq' then passed:=v=p->'value';
   elsif d->>'kind'='integer' and op in ('lt','lte','gt','gte') then
-   passed:=case op when 'lt' then v<p->'value' when 'lte' then v<=p->'value' when 'gt' then v>p->'value' else v>=p->'value' end;
+   passed:=case op when 'lt' then v<(p->'value') when 'lte' then v<=(p->'value') when 'gt' then v>(p->'value') else v>=(p->'value') end;
   else return null;end if;
  end if;
  return jsonb_build_object('ok',passed,'nodes',nodes);
 end $$;
+create function sc_private.f_context(v jsonb) returns boolean language sql immutable set search_path='' as $
+ select coalesce(case v->>'kind'
+ when 'section' then sc_private.keys(v,array['kind','position']) and sc_private.keys(v->'position',array['chapterId','sectionId']) and sc_private.f_id(v->'position'->'chapterId') and sc_private.f_id(v->'position'->'sectionId')
+ when 'entity' then sc_private.keys(v,array['kind','ref']) and sc_private.keys(v->'ref',array['id','type']) and sc_private.f_id(v->'ref'->'id') and v->'ref'->>'type' in ('location','npc','encounter','clue','objective','handout','lore')
+ when 'region' then sc_private.keys(v,array['kind','ref']) and sc_private.keys(v->'ref',array['mapId','floorId','regionId']) and sc_private.f_id(v->'ref'->'mapId') and sc_private.f_id(v->'ref'->'floorId') and sc_private.f_id(v->'ref'->'regionId')
+ when 'element' then sc_private.keys(v,array['kind','mapId','floorId','elementId']) and sc_private.f_id(v->'mapId') and sc_private.f_id(v->'floorId') and sc_private.f_id(v->'elementId')
+ else false end,false)
+$;
+revoke all on function sc_private.f_context(jsonb) from public,anon,authenticated;
 -- Validate the owner's immutable declaration; no mutable state is accepted.
 create function sc_private.f_source(s jsonb) returns boolean language plpgsql immutable set search_path='' as $$
 declare d jsonb;v jsonb;a jsonb;e jsonb;h jsonb;k text;defs jsonb:='{}';vals jsonb:='{}';seen text[]:='{}';choices text[];
 begin
  if octet_length(s::text)>262144 or not sc_private.keys(s,array['schemaVersion','sourceDigest','definition','handouts','contexts']) or s->'schemaVersion'<>'1'::jsonb or jsonb_typeof(s->'sourceDigest')<>'string' or (s->>'sourceDigest') !~ '^[a-f0-9]{64}$' then return false;end if;
  d:=s->'definition';if not sc_private.keys(d,array['schemaVersion','variables','actions','utilities']) or d->'schemaVersion'<>'1'::jsonb or not sc_private.f_array(d->'variables',128) or not sc_private.f_array(d->'actions',128) or not sc_private.f_array(d->'utilities',32) or not sc_private.f_array(s->'handouts',32) or not sc_private.f_array(s->'contexts',4096) then return false;end if;
+ for h in select value from jsonb_array_elements(s->'contexts') loop if not sc_private.f_context(h) then return false;end if;end loop;
  for h in select value from jsonb_array_elements(s->'handouts') loop
   if not sc_private.keys(h,array['id','title','text']) or not sc_private.f_id(h->'id') or not sc_private.f_text(h->'title',256) or not sc_private.f_text(h->'text',16384,false) or h->>'id'=any(seen) then return false;end if;seen:=array_append(seen,h->>'id');
  end loop;
@@ -86,7 +96,7 @@ begin
  seen:='{}';
  for a in select value from jsonb_array_elements(d->'actions') loop
   if not sc_private.keys(a,array['id','label','effects'],array['context','condition']) or not sc_private.f_id(a->'id') or not sc_private.f_text(a->'label',256) or a->>'id'=any(seen) or not sc_private.f_array(a->'effects',16,1) then return false;end if;seen:=array_append(seen,a->>'id');
-  if a ? 'context' and not (s->'contexts') @> jsonb_build_array(a->'context') then return false;end if;
+  if a ? 'context' and not exists(select 1 from jsonb_array_elements(s->'contexts') q where q=a->'context') then return false;end if;
   if a ? 'condition' and sc_private.f_pred(a->'condition',defs,vals) is null then return false;end if;
   for e in select value from jsonb_array_elements(a->'effects') loop
    if e->>'op'='request-disclosure' then
@@ -166,7 +176,7 @@ begin
    if not sc_private.keys(a,array['kind','id','entries']) or not sc_private.f_array(a->'entries',64) then return null;end if;
    for entry in select value from jsonb_array_elements(a->'entries') loop
     if not sc_private.keys(entry,array['id','label','initiative','notes'],array['entity','character']) or not sc_private.f_id(entry->'id') or entry->>'id'=any(seen) or not sc_private.f_text(entry->'label',256) or not sc_private.integer(entry->'initiative',-1000000,1000000) or not sc_private.f_text(entry->'notes',2048,false) then return null;end if;seen:=array_append(seen,entry->>'id');
-    if entry ? 'entity' and not (src->'contexts') @> jsonb_build_array(jsonb_build_object('kind','entity','ref',entry->'entity')) then return null;end if;
+    if entry ? 'entity' and not exists(select 1 from jsonb_array_elements(src->'contexts') q where q=jsonb_build_object('kind','entity','ref',entry->'entity')) then return null;end if;
     if entry ? 'character' and (not sc_private.keys(entry->'character',array['id','revision']) or not sc_private.f_id(entry->'character'->'id') or not sc_private.f_id(entry->'character'->'revision')) then return null;end if;
    end loop;
    old_entry:=(t->'entries')->((t->>'turn')::int);select (ordinality-1)::int into idx2 from jsonb_array_elements(a->'entries') with ordinality where value->'id'=old_entry->'id';
@@ -181,7 +191,7 @@ begin
    select value,(ordinality-1)::int into old_entry,idx2 from jsonb_array_elements(t->'entries') with ordinality where value->'id'=a->'entryId';
    if k='journal-remove' then if not sc_private.keys(a,array['kind','id','entryId']) or old_entry is null then return null;end if;t:=jsonb_set(t,'{entries}',(t->'entries')-idx2);
    else
-    if not sc_private.keys(a,array['kind','id','entryId','text'],array['context']) or not sc_private.f_text(a->'text',4096) or (a ? 'context' and not (src->'contexts') @> jsonb_build_array(a->'context')) then return null;end if;
+    if not sc_private.keys(a,array['kind','id','entryId','text'],array['context']) or not sc_private.f_text(a->'text',4096) or (a ? 'context' and not exists(select 1 from jsonb_array_elements(src->'contexts') q where q=a->'context')) then return null;end if;
     if k='journal-add' and (old_entry is not null or jsonb_array_length(t->'entries')>=128) or k='journal-edit' and old_entry is null then return null;end if;
     n:=coalesce((old_entry->>'createdAt')::bigint,at_ms);entry:=jsonb_build_object('id',a->'entryId','text',a->'text','createdAt',n,'updatedAt',greatest(n,at_ms));if a ? 'context' then entry:=entry||jsonb_build_object('context',a->'context');end if;
     if old_entry is null then t:=jsonb_set(t,'{entries}',(t->'entries')||jsonb_build_array(entry));else t:=jsonb_set(t,array['entries',idx2::text],entry);end if;
@@ -247,3 +257,37 @@ revoke all on function public.sc_f_snapshot(uuid),public.sc_f_init(uuid,jsonb),p
 revoke all on function sc_private.f_snapshot(uuid),sc_private.f_init(uuid,jsonb),sc_private.f_command(uuid,jsonb) from public,anon,authenticated;
 revoke all on function sc_private.f_id(jsonb),sc_private.f_text(jsonb,int,boolean),sc_private.f_array(jsonb,int,int),sc_private.f_value(jsonb,jsonb),sc_private.f_config(jsonb),sc_private.f_initial_tool(jsonb),sc_private.f_pred(jsonb,jsonb,jsonb,int),sc_private.f_source(jsonb),sc_private.f_initial(jsonb,jsonb),sc_private.f_disclosure(jsonb,jsonb),sc_private.f_reduce(jsonb,jsonb,jsonb,jsonb,bigint) from public,anon,authenticated;
 grant execute on function public.sc_f_snapshot(uuid),public.sc_f_init(uuid,jsonb),public.sc_f_command(uuid,jsonb),sc_private.f_snapshot(uuid),sc_private.f_init(uuid,jsonb),sc_private.f_command(uuid,jsonb) to authenticated;
+
+-- Restore only into a fresh, package-ready, undisclosed D session; replay validated inputs.
+create function sc_private.f_backup(p_session uuid) returns jsonb language plpgsql security definer set search_path='' as $$
+declare u uuid:=sc_private.uid();s sc_private.sessions;t sc_private.session_tools;
+begin
+ if u is null then return '{"kind":"denied"}';end if;
+ select * into s from sc_private.sessions where id=p_session for share;
+ if not found or s.owner_uid<>u or not sc_private.permanent() then return '{"kind":"denied"}';end if;
+ select * into t from sc_private.session_tools where session_id=s.id;
+ if not found then return '{"kind":"uninitialized"}';end if;
+ return jsonb_build_object('kind','backup','sourceDigest',t.source->'sourceDigest','events',t.events);
+end $$;
+create function sc_private.f_restore(p_session uuid,p_source jsonb,p_events jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
+declare u uuid:=sc_private.uid();s sc_private.sessions;st jsonb;prior jsonb:=null;e jsonb;result jsonb;
+begin
+ if u is null then return '{"kind":"denied"}';end if;
+ select * into s from sc_private.sessions where id=p_session for update;
+ if not found or s.owner_uid<>u or not sc_private.permanent() or not sc_private.active(s) then return '{"kind":"denied"}';end if;
+ if not s.package_ready or p_source->'sourceDigest' is distinct from s.adventure->'digest' or not sc_private.f_source(p_source) or not sc_private.f_array(p_events,512) or octet_length(p_events::text)>524288 or exists(select 1 from sc_private.session_tools where session_id=s.id) or exists(select 1 from sc_private.members where session_id=s.id and status='approved') then return '{"kind":"invalid"}';end if;
+ st:=sc_private.f_initial(p_source,jsonb_build_object('id',s.adventure->'id','revision',s.adventure->'revision','sessionId',s.id));
+ for e in select value from jsonb_array_elements(p_events) loop
+  if not sc_private.keys(e,array['action','at']) or not sc_private.integer(e->'at',0,9007199168340991) then return '{"kind":"invalid"}';end if;
+  result:=sc_private.f_reduce(p_source,st,e->'action',prior,(e->>'at')::bigint);
+  if result is null or result->>'kind'<>'applied' then return '{"kind":"invalid"}';end if;
+  st:=result->'state';prior:=nullif(result->'undo','null'::jsonb);
+ end loop;
+ insert into sc_private.session_tools(session_id,source,state,undo,events) values(s.id,p_source,st,prior,p_events);
+ update sc_private.sessions set version=version+1 where id=s.id;
+ return jsonb_build_object('kind','owner','state',st);
+end $$;
+create function public.sc_f_backup(p_session uuid) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.f_backup(p_session) $$;
+create function public.sc_f_restore(p_session uuid,p_source jsonb,p_events jsonb) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.f_restore(p_session,p_source,p_events) $$;
+revoke all on function public.sc_f_backup(uuid),public.sc_f_restore(uuid,jsonb,jsonb),sc_private.f_backup(uuid),sc_private.f_restore(uuid,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.sc_f_backup(uuid),public.sc_f_restore(uuid,jsonb,jsonb),sc_private.f_backup(uuid),sc_private.f_restore(uuid,jsonb,jsonb) to authenticated;

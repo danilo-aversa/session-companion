@@ -1,0 +1,45 @@
+import type {LiveService} from "../domain/live/contracts.ts";
+import type {ContextRef,Disclosure,RemoteToolSource,RemoteToolEvent,RemoteToolsStore,ToolContext,ToolSession,ToolReceipt} from "../domain/session-tools/contracts.ts";
+import {definition,normalizedContext,validateState,validateCommand} from "../domain/session-tools/engine.ts";
+import {obj,arr,id,text,integer,unique,fail,publicHandout} from "../domain/session-tools/validate.ts";
+import {digestBytes} from "../domain/adventure/zip.ts";
+import {parseStrictJson} from "../domain/adventure/json.ts";
+const enc=new TextEncoder(),MAX=1024*1024;
+export function remoteToolSource(raw:ToolContext):RemoteToolSource{
+ const c=normalizedContext(raw),a=c.adventure,contexts:ContextRef[]=[];
+ for(const chapter of a.chapters)for(const section of chapter.sections)contexts.push({kind:"section",position:{chapterId:chapter.id,sectionId:section.id}});
+ for(const e of a.entities)contexts.push({kind:"entity",ref:{id:e.id,type:e.type}});
+ for(const m of a.maps??[])for(const f of m.floors){for(const reg of f.regions)contexts.push({kind:"region",ref:{mapId:m.id,floorId:f.id,regionId:reg.id}});for(const el of f.elements)contexts.push({kind:"element",mapId:m.id,floorId:f.id,elementId:el.id});}
+ const handouts=a.entities.filter(e=>e.type==="handout"&&e.visibility==="public").map(e=>{const h=publicHandout(a,e.id,"remote/handout");return {id:h.id,title:h.title,text:h.description};});
+ const source:RemoteToolSource={schemaVersion:1,sourceDigest:c.sourceDigest,definition:definition(a),handouts,contexts};
+ if(handouts.length>32||contexts.length>4096||enc.encode(JSON.stringify(source)).length>250000)fail("remote","Source exceeds live quota");
+ return source;
+}
+function resultKind(v:unknown){if(!v||typeof v!=="object"||!("kind" in v))return fail("remote","Invalid RPC response");return v.kind;}
+function ownerState(v:unknown,c:ToolContext):ToolSession{if(resultKind(v)!=="owner")fail("remote",String(resultKind(v)));return validateState(obj(v,["kind","state"],"remote").state,c);}
+export function validateRemoteDisclosure(raw:unknown):Disclosure{
+ const o=obj(raw,["handouts","clocks"],"disclosure");
+ return {handouts:unique(arr(o.handouts,"handouts",32).map(v=>{const h=obj(v,["id","title","text","assetIds"],"handout");arr(h.assetIds,"assetIds",0);return {id:id(h.id,"id"),title:text(h.title,"title"),text:text(h.text,"text",16384,false),assetIds:[]};}),x=>x.id,"handouts"),clocks:unique(arr(o.clocks,"clocks",32).map(v=>{const c=obj(v,["id","label","value","segments"],"clock"),segments=integer(c.segments,"segments",1,100);return {id:id(c.id,"id"),label:text(c.label,"label"),value:integer(c.value,"value",0,segments),segments};}),x=>x.id,"clocks")};
+}
+export async function readRemoteDisclosure(service:LiveService,sessionId:string,expectedUid:string):Promise<Disclosure>{
+ if(!service.tools)fail("remote","Live tools unavailable");
+ const v=await service.tools.snapshot(sessionId,expectedUid);
+ if(resultKind(v)!=="guest")fail("remote","Guest disclosure denied");
+ return validateRemoteDisclosure(obj(v,["kind","disclosure"],"remote").disclosure);
+}
+function eventsFrom(v:unknown,c:ToolContext):RemoteToolEvent[]{return arr(v,"events",512).map((x,i)=>{const e=obj(x,["action","at"],"event");return {action:validateCommand({schemaVersion:1,requestId:"restore-"+i,expectedVersion:i,action:e.action},c.adventure).action,at:integer(e.at,"at",0,Number.MAX_SAFE_INTEGER-86400000)};});}
+async function ownerAccess(service:LiveService,c:ToolContext){const identity=await service.identity();if(!identity||identity.anonymous||!service.tools)fail("remote","Owner authority unavailable");const snap=await service.snapshot(c.sessionId,undefined,identity.uid);if(snap.kind!=="snapshot"||snap.snapshot.capability!=="owner"||!snap.snapshot.packageReady||snap.snapshot.adventure.digest!==c.sourceDigest||snap.snapshot.adventure.id!==c.adventure.manifest.id||snap.snapshot.adventure.revision!==c.adventure.manifest.revision)fail("remote","Exact approved live package required");return {uid:identity.uid,tools:service.tools};}
+export async function openRemoteSessionTools(service:LiveService,raw:ToolContext):Promise<RemoteToolsStore>{
+ const c=normalizedContext(raw),{uid,tools}=await ownerAccess(service,c);let closed=false;
+ const active=()=>{if(closed)fail("remote","Store closed");};
+ const initial=await tools.snapshot(c.sessionId,uid);if(resultKind(initial)==="uninitialized")ownerState(await tools.init(c.sessionId,remoteToolSource(c),uid),c);else ownerState(initial,c);
+ return {async get(){active();return ownerState(await tools.snapshot(c.sessionId,uid),c);},async apply(raw){active();const cmd=validateCommand(raw,c.adventure);if(cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");const v=await tools.command(c.sessionId,cmd,uid),k=resultKind(v);if(k==="applied"||k==="duplicate"||k==="conflict"){const o=obj(v,["kind","version","state"],"remote"),state=validateState(o.state,c),version=integer(o.version,"version",0,state.version);if(k!=="duplicate"&&version!==state.version)fail("remote","Receipt version mismatch");return {kind:k,version,state} as ToolReceipt;}if(k==="condition-failed"){const o=obj(v,["kind","reasons","state"],"remote");return {kind:k,reasons:arr(o.reasons,"reasons",128).map(x=>text(x,"reason",16384)),state:validateState(o.state,c)};}return fail("remote",String(k));},async exportBackup(){active();const v=await tools.backup(c.sessionId,uid);if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;}};
+}
+export async function restoreRemoteSessionTools(service:LiveService,raw:ToolContext,bytes:Uint8Array):Promise<ToolSession>{
+ const c=normalizedContext(raw);if(!bytes.length||bytes.length>MAX)fail("backup","Invalid size");
+ const o=obj(parseStrictJson(bytes,"live-tools-backup"),["format","schemaVersion","sourceDigest","events","digest"],"backup");
+ if(o.format!=="session-companion-live-tools"||o.schemaVersion!==1||o.sourceDigest!==c.sourceDigest)fail("backup","Wrong format or source");
+ const events=eventsFrom(o.events,c),body={format:o.format,schemaVersion:1,sourceDigest:c.sourceDigest,events};
+ if(await digestBytes(enc.encode(JSON.stringify(body)))!==o.digest)fail("backup","Digest mismatch");
+ const {uid,tools}=await ownerAccess(service,c);return ownerState(await tools.restore(c.sessionId,remoteToolSource(c),events,uid),c);
+}
