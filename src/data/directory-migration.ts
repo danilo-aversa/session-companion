@@ -2,7 +2,8 @@ import {type DirectoryRepository,type DiskSnapshot,sameDiskPreimage,chooseMigrat
 import {openNativeLibrary} from "./native-library.ts";
 import {openCharacterStore} from "./character-store.ts";
 import {openDraftStore} from "./draft-store.ts";
-import {openMapStateStore,migrateMapStateToDirectory} from "./map-state.ts";
+import {migratePersistedMapRowToDirectory} from "./map-state.ts";
+import {scopeKey} from "../domain/map/contracts.ts";
 import {migrateSessionToolsToDirectory} from "./session-tools.ts";
 import {migrateNativeLibraryToDirectory} from "./directory-native-library.ts";
 import {migrateCharactersToDirectory} from "./directory-character-store.ts";
@@ -50,17 +51,18 @@ export async function migrateLegacyBrowserDataToFolder(destination:FileSystemDir
   const nativeResult=await migrateNativeLibraryToDirectory(native,staged.repo),characterResult=await migrateCharactersToDirectory(characters,staged.repo),draftResult=await migrateDraftsToDirectory(drafts,staged.repo);
   const list=await native.list();
   async function source(id:string,revision:string){const entry=list.find(row=>row.id===id&&row.revision===revision),adventure=entry&&await native.get({id,revision});if(!entry||!adventure)throw Error("Legacy session refers to a missing native adventure; preserve the browser archive and resolve the reference first");return {entry,adventure}}
-  if(mapRows.length){const legacyMap=await openMapStateStore();try{for(const raw of mapRows){
+  for(const raw of mapRows){
    const row=exact(raw,["key","fingerprint","state"],"legacy map"),state=row.state as {scope?:unknown},scope=validateScope(state.scope);
+   if(row.key!==scopeKey(scope))throw Error("Legacy map key differs from its stored scope");
    const {adventure}=await source(scope.id,scope.revision),map=adventure.maps?.find(m=>m.id===scope.mapId);
-   if(!map)throw Error("Legacy map source no longer exists");await migrateMapStateToDirectory(legacyMap,staged.repo,scope,map)
-  }}finally{legacyMap.close()}}
+   if(!map)throw Error("Legacy map source no longer exists");await migratePersistedMapRowToDirectory(raw,staged.repo,scope,map)
+  }
   for(const raw of toolRows){
    const row=exact(raw,["key","state","undo","receipts"],"legacy tools"),state=row.state as {scope?:{id?:unknown;revision?:unknown;sessionId?:unknown};sourceDigest?:unknown};
    if(!state.scope||!validId(state.scope.sessionId))throw Error("Invalid legacy tool scope");
    const key=keyValue({id:state.scope.id,revision:state.scope.revision}),{entry,adventure}=await source(key.id,key.revision);
    if(entry.digest!==state.sourceDigest)throw Error("Legacy tools source digest differs");
-   await migrateSessionToolsToDirectory({adventure,sourceDigest:entry.digest,sessionId:state.scope.sessionId},staged.repo);
+   await migrateSessionToolsToDirectory({adventure,sourceDigest:entry.digest,sessionId:state.scope.sessionId},staged.repo,raw);
   }
   if(theme==="light"||theme==="dark"){const current=await staged.repo.read("settings");await staged.repo.commit("settings",current,new TextEncoder().encode(theme))}
   const after=await Promise.all([native.exportBackup(),characters.exportBackup(),drafts.exportBackup()].map(async p=>fingerprint(await p)));
