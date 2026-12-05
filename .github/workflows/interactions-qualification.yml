@@ -76,6 +76,22 @@ jobs:
       - name: Development F real browser persistence and timing
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-f-engine.config.ts
+      - name: Independent F real IndexedDB browser qualification
+        if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-f/dev.config.mjs
+      - name: Independent F production playable flow
+        if: always() && steps.browsers.outcome == 'success' && steps.build.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs
+      - name: Preserve independent F synthetic evidence
+        if: always() && github.head_ref == 'iteration-f/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-independent-evidence-${{ github.run_id }}
+          path: |
+            test-results/qa-f-safe/
+            tests/qa/iteration-f/test-results/qa-f-safe/
+            qa-evidence/session-tools-reference/
+          if-no-files-found: warn
       - name: Independent E real IndexedDB browser qualification
         if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
         run: npx playwright test -c tests/qa/iteration-e/dev.config.mjs
@@ -95,22 +111,6 @@ jobs:
             qa-evidence/studio-reference/
             test-results/qa-e-safe/
             tests/qa/iteration-e/test-results/qa-e-safe/
-          if-no-files-found: warn
-      - name: Independent F real IndexedDB browser qualification
-        if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
-        run: npx playwright test -c tests/qa/iteration-f/dev.config.mjs
-      - name: Independent F production playable flow
-        if: always() && steps.browsers.outcome == 'success' && steps.build.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
-        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs
-      - name: Preserve independent F synthetic evidence
-        if: always() && github.head_ref == 'iteration-f/integration-candidate'
-        uses: actions/upload-artifact@v4
-        with:
-          name: f-independent-evidence-${{ github.run_id }}
-          path: |
-            test-results/qa-f-safe/
-            tests/qa/iteration-f/test-results/qa-f-safe/
-            qa-evidence/session-tools-reference/
           if-no-files-found: warn
       - name: Verify unchanged source
         if: always()
