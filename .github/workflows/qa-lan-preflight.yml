@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: qa-lan-preflight-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
   DEV_SHA: 6a5bc7e3b1fe27f46f94873d5986f6ae92150da924e7314121188f5f41d6e258
