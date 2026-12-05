@@ -24,3 +24,6 @@ Use comfortable touch targets, contrast, restrained motion with reduced-motion s
 ## Detailed design pending
 
 Exact palettes, number and names of themes, typography, UI geometry, navigation, component catalog, theme-token schema, responsive layouts, visual acceptance and performance budgets. The example fantasy/industrial/horror/science-fiction palettes are illustrative, not approved final themes. No implementation authorized by this decision alone.
+
+## 2026-12-05 — Arcane application identity (maintainer direction)
+The neutral Foundation appearance is superseded by the requested arcane visual direction: blue, azure, violet and fuchsia; restrained geometric/alchemical seals and background motifs; magical glow, shimmer and finite feedback. Keep existing typography and readability, a clear operational hierarchy, high contrast during transitions (not just settled colors), and responsive usability. Avoid pervasive motion and intrusive decoration; honor reduced motion. Theme separation and all existing semantic/security contracts remain unchanged. The Arcane Paper/Slate implementation is the current candidate, not an approved visual baseline until maintainer review. No forced aesthetic on adventure or map content.

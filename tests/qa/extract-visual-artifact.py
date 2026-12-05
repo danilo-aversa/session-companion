@@ -11,7 +11,7 @@ import stat
 import sys
 import zipfile
 
-MAX_ARCHIVE = 64 * 1024 * 1024
+MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_PNG = 2 * 1024 * 1024
 MAX_MANIFEST = 128 * 1024
 ENGINES = ("chromium", "firefox", "webkit")

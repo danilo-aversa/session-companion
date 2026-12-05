@@ -104,7 +104,7 @@ jobs:
             refdir="$(mktemp -d "$RUNNER_TEMP/sc-reviewed-XXXXXX")"
             read -r artifact candidate run digest < <(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(r.artifactId,r.candidateSha,r.runId,r.archiveSha256)' "$review")
             [[ "$artifact" =~ ^[0-9]+$ ]]
-            curl --fail --silent --show-error --location --max-time 120 --max-filesize 67108864 \
+            curl --fail --silent --show-error --location --max-time 120 --max-filesize 134217728 \
               -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" -o "$refdir/source.zip"
             python3 tests/qa/extract-visual-artifact.py "$refdir/source.zip" "$refdir/extracted" "$review"
