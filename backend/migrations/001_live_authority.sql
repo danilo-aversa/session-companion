@@ -117,6 +117,7 @@ create function sc_private.sheet(v jsonb) returns boolean language plpgsql immut
  elsif field='inventory' then if not sc_private.keys(r,array['name','quantity']) or not sc_private.integer(r->'quantity',0,1000000) then return false;end if;
  elsif field='attacks' then if not sc_private.keys(r,array['name','bonus']) or not sc_private.integer(r->'bonus',-100000,1000000,true) then return false;end if;
  elsif field='spells' then if not sc_private.keys(r,array['name','level']) or not sc_private.integer(r->'level',0,9) then return false;end if;
+ end if;
  end loop;
  end loop;
  return true;
