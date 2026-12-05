@@ -105,12 +105,13 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   });
  }
  return <div className="sc-c-shell" aria-busy={busy}>
-  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><Button icon="upload" variant="primary" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(!showImport)}>Import character</Button><Button icon="download" disabled={busy||downloadCooling} onClick={()=>download("backup")}>Backup</Button></div></div>
+  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><Button icon="upload" variant="primary" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(true)}>Import character</Button><Button icon="download" disabled={busy||downloadCooling} onClick={()=>download("backup")}>Backup</Button></div></div>
   {notice&&<Status tone={notice.startsWith("Download requested")?"info":"success"}>{notice}</Status>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload library</Button></Status>}
   <div className="sc-c-library-layout">
    <div className="sc-c-stack">
     {showImport&&<SheetPanel title="Import character">
+     <div className="sc-actions"><Button disabled={busy} onClick={()=>setImportOpen(false)}>Close import</Button></div>
      <ChoiceField label="Import format" value={mode} disabled={busy} options={[{value:"native",label:"Native JSON"},{value:"foundry",label:"Foundry actor JSON"}]} onChange={value=>setMode(value==="foundry"?"foundry":"native")}/>
      {mode==="foundry"&&<>
       <p className="sc-meta">Reference: Foundry 14.371 · dnd5e 6.1.2 · D&D 2024. Unsupported fields are reported.</p>
