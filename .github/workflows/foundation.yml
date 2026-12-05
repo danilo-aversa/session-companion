@@ -80,6 +80,22 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           if [ -d tests/qa/iteration-b ]; then node --test tests/qa/iteration-b/*.node.mjs; else echo "::notice::Independent B Node NOT_RUN on standalone branch."; fi
+      - name: C actual native and Foundry CLI
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          for name in martial caster multiclass; do
+            node scripts/character.mjs validate "fixtures/iteration-c/$name.json"
+            node scripts/character.mjs normalize "fixtures/iteration-c/$name.json" "$temp/$name.json"
+            node scripts/character.mjs validate "$temp/$name.json"
+          done
+          node scripts/character.mjs normalize fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json "$temp/foundry.json" synthetic-foundry r1
+          node scripts/character.mjs validate "$temp/foundry.json"
+      - name: C independent Node rules/import/backup
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-c ]; then node --test tests/qa/iteration-c/*.node.mjs; else echo "::notice::Independent C Node NOT_RUN on standalone branch."; fi
       - name: Production build
         id: build
         if: always() && steps.install.outcome == 'success'
@@ -92,6 +108,40 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
       - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npm run test:browser
+      - name: Preserve C actual reference generation and build
+        if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request' && hashFiles('qa-evidence/character-reference/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-c-reference-${{ github.run_id }}
+          path: |
+            qa-evidence/character-reference
+            dist
+          if-no-files-found: error
+      - name: C actual IndexedDB and concurrent sessions
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-c-engine.config.ts --output test-results/iteration-c-engine
+      - name: C independent real browser engine
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-c/dev.config.mjs ]; then npx playwright test -c tests/qa/iteration-c/dev.config.mjs; else echo "::notice::Independent C browser engine NOT_RUN."; fi
+      - name: C independent actual production sheet
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-c/production.config.mjs ] && [ -f src/views/CharacterWorkspace.tsx ]; then
+            npx playwright test -c tests/qa/iteration-c/production.config.mjs
+          else echo "::notice::Independent C production NOT_RUN; suite or UI missing."; fi
+      - name: Preserve C qualification evidence
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-c-evidence-${{ github.run_id }}
+          path: |
+            test-results/iteration-c-engine
+            tests/qa/iteration-c/test-results
+            tests/qa/iteration-c/playwright-report
+            qa-evidence/character-reference
+            dist
+          if-no-files-found: error
       - name: Iteration A Development real browser engine
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-a-engine.config.ts --output test-results/iteration-a-engine
