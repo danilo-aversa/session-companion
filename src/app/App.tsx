@@ -1,11 +1,12 @@
-import {lazy,Suspense,useEffect,useRef,useState,type ComponentType} from "react";
+import {lazy,Suspense,useEffect,useRef,useState,type ComponentType,type ReactNode} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
 import type {CharacterStore} from "../domain/character/contracts";
 import {readCharacterRoute,navigateCharacter,type CharacterRoute} from "./character-router";
 import type {NativeStore} from "../domain/adventure/contracts";
 import {navigate,readRoute} from "./router";
 import {readNativeRoute,navigateNative,type NativeRoute,type MapRoute} from "./native-router";
-import {readTheme,writeTheme} from "./preferences";
+import {readTheme,writeTheme,type ThemePreference,type AppTheme} from "./preferences";
+import {DMNavigationFrame,type DMSection} from "./dm-navigation";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import type {DraftStore,StudioRoute} from "../domain/studio/contracts";
@@ -36,16 +37,23 @@ const studioModule=import.meta.glob<{StudioWorkspace:ComponentType<StudioProps>}
 const StudioWorkspace=studioModule?lazy(()=>studioModule().then(m=>({default:m.StudioWorkspace}))):null;
 export function App(){
  const [hash,setHash]=useState(()=>location.hash),accepted=useRef(hash);
+ const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
+ const changeTheme=(theme:AppTheme)=>setPreference(writeTheme(theme,()=>localStorage));
  useEffect(()=>{const update=()=>{const next=location.hash;if(!acceptStudioHash(accepted.current,next)){history.replaceState(history.state,"",location.pathname+location.search+accepted.current);return;}accepted.current=next;setHash(next);};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
- const liveRoute=readLiveRoute(hash);
- if(liveRoute)return LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={readTheme(()=>localStorage).theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
- if(hash.startsWith("#/projection")){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(hash);return m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
- return <DMApp hash={hash}/>;
+ const effectiveHash=NativeWorkspace&&["","#","#/"].includes(hash)?"#/adventures":hash;
+ const liveRoute=readLiveRoute(effectiveHash),projection=effectiveHash.startsWith("#/projection"),gallery=effectiveHash==="#/gallery";
+ const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readStudioRoute(effectiveHash)?"studio":readRoute(effectiveHash).page==="settings"?"settings":"library";
+ const mode=projection||gallery||liveRoute?.page==="live-join"?"guest":liveRoute?.page==="live-session"?"session":"dm";
+ const sessionId=liveRoute?.page==="live-session"?liveRoute.sessionId:undefined;
+ let page:ReactNode;
+ if(liveRoute)page=LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
+ else if(projection){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(effectiveHash);page=m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
+ else page=<DMApp hash={effectiveHash} preference={preference} onThemeChange={changeTheme}/>;
+ return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId}>{page}</DMNavigationFrame>;
 }
-function DMApp({hash}:{hash:string}){
+function DMApp({hash,preference,onThemeChange}:{hash:string;preference:ThemePreference;onThemeChange:(theme:AppTheme)=>void}){
   const [store,setStore]=useState<LibraryStore|null>(null);
   const [storageError,setStorageError]=useState<string|null>(null);
-  const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
   const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash),studioRoute=readStudioRoute(hash);
   const studioPage=Boolean(studioRoute);
@@ -82,6 +90,6 @@ function DMApp({hash}:{hash:string}){
   if(NativeWorkspace&&nativeRoute)return <Suspense fallback={<p role="status">Opening adventure workspace…</p>}><NativeWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} onBack={()=>navigate({page:"library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>;
   const optionalNative=NativeWorkspace?{onOpenNative:()=>navigateNative({page:"native-library"})}:{};
   return <Workspace store={store} storageError={storageError} route={readRoute(hash)} onNavigate={navigate}
-    theme={preference.theme} onThemeChange={theme=>setPreference(writeTheme(theme,()=>localStorage))}
+    theme={preference.theme} onThemeChange={onThemeChange}
     offlineReady={offlineReady} preferenceWarning={preference.warning} {...optionalNative}/>;
 }

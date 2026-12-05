@@ -43,10 +43,10 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   return <section className="sc-empty"><div className="sc-empty-mark"><Sigil/></div><div className="sc-empty-copy"><h2>{title}</h2>{children && <div>{children}</div>}</div></section>;
 }
 
-export function Nav({ items, current, onNavigate, disabled = false }: {
-  items: readonly NavItem[]; current: string; onNavigate: (id: string) => void; disabled?: boolean;
+export function Nav({ items, current, onNavigate, disabled = false, label = "Main navigation" }: {
+  items: readonly NavItem[]; current: string; onNavigate: (id: string) => void; disabled?: boolean; label?:string;
 }) {
-  return <nav className="sc-nav" aria-label="Main navigation">
+  return <nav className="sc-nav" aria-label={label}>
     {items.map(item => {
       const currentPage = current === item.id ? "page" : undefined;
       return item.iconOnly && item.icon
