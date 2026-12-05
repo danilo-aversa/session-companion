@@ -2,7 +2,7 @@
 
 Free, open-source browser companion for in-person tabletop RPGs. Prepare portable adventures with AI or by hand, read them on a tablet, project shared maps and give players their own mobile character sheets. Physical dice, manual adjudication and table interaction remain central.
 
-**Status:** product direction accepted; Foundation ready to start. No application or deployed site yet.
+**Status:** functional candidate in final integration and qualification (Foundation–F). Application release and hosted shared play are not yet approved. See [cumulative PR #68](https://github.com/danilo-aversa/session-companion/pull/68) and the [first-use guide](docs/authoring/first-use.md). Main may still contain documentation only.
 
 - [Accepted product decisions](docs/core/README.md)
 - [Roadmap](docs/core/roadmap.md)
