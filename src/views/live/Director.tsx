@@ -26,13 +26,14 @@ function MemberRow({member,snapshot,disabled,send,confirm}:{member:Member;snapsh
   </div>}
  </li>;
 }
-export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh}:{service:LiveService;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>}){
+export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,onToolsOperationState}:{service:LiveService;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<(Confirmation&{version:number})|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
  const [view,setView]=useState<"participants"|"map"|"characters"|"tools"|"party">("participants");
  const [localMissing,setLocalMissing]=useState(false),[toolsStatus,setToolsStatus]=useState<"idle"|"busy"|"unknown">("idle");
  const active=useRef(false),life=useRef(0);
+ useEffect(()=>onToolsOperationState?.(toolsStatus),[onToolsOperationState,toolsStatus]);
  useEffect(()=>{
   let alive=true;setAdventure(null);setLocalMissing(false);
   void exactLocalPackage(snapshot.adventure).then(result=>{if(alive)setAdventure(result.adventure);}).catch(()=>{if(alive)setLocalMissing(true);});
