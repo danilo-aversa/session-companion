@@ -18,7 +18,7 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
   <section className="sc-preferences-content" aria-labelledby="sc-preference-heading" aria-busy={locked}>
    <header className="sc-preferences-title"><h2 id="sc-preference-heading">{active.label}</h2><p className="sc-meta">{active.description}</p></header>
    {category==="appearance"?<div className="sc-preferences-group">
-    <div className="sc-preferences-row"><div><h3>Color theme</h3><p className="sc-meta">Changes apply immediately across the application. The current diagnostic build saves this display preference in the browser.</p></div>
+    <div className="sc-preferences-row"><div><h3>Color theme</h3><p className="sc-meta">Changes apply across the application after the selected directory confirms the save. Browser diagnostics use a separate browser-only preference.</p></div>
      <div className="sc-preferences-theme">{(["light","dark"] as const).map(value=><Button key={value} className={"sc-theme-choice sc-theme-choice--"+value} aria-pressed={theme===value} variant={theme===value?"primary":"secondary"} onClick={()=>onThemeChange(value)}><span className="sc-pref-preview" data-preview={value} aria-hidden="true"><span/><span/><span/></span>{value==="light"?"Paper · Light":"Slate · Dark"}</Button>)}</div>
     </div>
     <div className="sc-preferences-row"><div><h3>Shared materials</h3><p className="sc-meta">Frosted Glass surfaces and Satin Metal controls follow both palettes. Reduced motion and high-contrast settings follow your browser.</p></div><div className="sc-actions"><Button icon="check" variant="primary" onClick={()=>onThemeChange("light")} disabled={theme==="light"}>Reset appearance</Button></div></div>
