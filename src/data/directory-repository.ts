@@ -150,7 +150,7 @@ export async function chooseDirectory():Promise<DirectoryRepository>{
  if(intent!==selectionIntent)throw Error("Directory selection superseded");
  const probe=await openDirectoryRepository(handle,true);probe.close();
  await replaceSelection(handle,intent);
- if(intent!==selectionIntent||selected!==handle)throw Error("Directory selection superseded");
+ if(intent!==selectionIntent||!selected||!await handle.isSameEntry(selected))throw Error("Directory selection superseded");
  return openSelected(handle,selectionEpoch,selectedRevision)
 }
 async function openSelected(handle:PermissionHandle,epoch:number,revision:string){
@@ -172,3 +172,25 @@ export async function requestDirectoryAccess():Promise<DirectoryRepository>{
  const repo=await openSelected(handle,epoch,revision);notify();return repo
 }
 export async function disconnectDirectory(){await replaceSelection(null,++selectionIntent)}
+
+/** Publish an already validated migration snapshot to a new folder. No root marker
+ * is published until every namespace has been durably written and read back. */
+export async function publishFreshDirectorySnapshot(destination:FileSystemDirectoryHandle,entries:ReadonlyMap<string,Uint8Array>):Promise<DirectoryCopyResult>{
+ if(!navigator.locks)throw Error("Exclusive directory writes unavailable");
+ const rows=[...entries].sort(([a],[b])=>a.localeCompare(b));let bytes=0;
+ if(rows.length>2048)throw Error("Migration namespace limit");
+ for(const [key,value] of rows){if(!canonicalNamespace(key)||!(value instanceof Uint8Array)||value.length>MAX)throw Error("Invalid migration namespace");bytes+=value.length;if(bytes>512*1024*1024)throw Error("Migration exceeds 512 MiB")}
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  try{await destination.getDirectoryHandle(ROOT);throw Error("Destination already contains application data; choose a fresh folder")}catch(e){if(!missing(e))throw e}
+  const target=await destination.getDirectoryHandle(ROOT,{create:true});
+  try{
+   for(const [key,value] of rows){const data=Uint8Array.from(value),m:Marker={schemaVersion:1,generation:1,token:crypto.randomUUID(),digest:await digestBytes(data),bytes:data.length,at:new Date().toISOString()},dir=await target.getDirectoryHandle(key,{create:true});await write(dir,"generation-"+m.token+".bin",data);await write(dir,"commit-a.json",encoder.encode(JSON.stringify(m)))}
+   await write(target,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})));await readRoot(target);
+   return {folder:destination.name,namespaces:rows.length,bytes,completedAt:new Date().toISOString()};
+  }catch(e){throw Error("Migration not confirmed; the destination may contain incomplete files. Choose a fresh folder to retry.",{cause:e})}
+ });
+}
+export async function chooseMigrationDestination():Promise<FileSystemDirectoryHandle>{
+ const picker=(window as Picker).showDirectoryPicker;if(!picker||!supportsDirectory())throw Error("Directory picker unavailable");
+ return picker.call(window,{mode:"readwrite",id:"session-companion-migration"});
+}

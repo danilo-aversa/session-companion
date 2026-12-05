@@ -58,3 +58,25 @@ test("Changing Master folder in a second tab fences the first tab's selected rep
  const result=await first.evaluate(async()=>{const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);const stale=await oldRepo.commit("settings",oldPreimage,new TextEncoder().encode("bad")).then(()=>false,()=>true);const current=await m.reopenDirectory(),currentValue=new TextDecoder().decode((await current.read("settings")).bytes);current.close();const root=await navigator.storage.getDirectory(),original=await m.openDirectoryRepository(await root.getDirectoryHandle("first")),originalValue=new TextDecoder().decode((await original.read("settings")).bytes);original.close();return {stale,currentValue,originalValue}});
  expect(result).toEqual({stale:true,currentValue:"dark",originalValue:"light"});
 });
+
+test("Aggregate browser migration publishes validated archives and exact B/F sessions to a new directory without clearing legacy state",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","OPFS diagnostic directory handles");
+ await page.goto(info.project.use.baseURL);
+ const fixture=await readFile("fixtures/iteration-c/martial.json","utf8");
+ const result=await page.evaluate(async fixture=>{
+ const load=p=>import(new URL(p,document.baseURI).href);
+ const {openNativeLibrary}=await load("src/data/native-library.ts"),{openCharacterStore}=await load("src/data/character-store.ts"),{openDraftStore}=await load("src/data/draft-store.ts"),{openMapStateStore}=await load("src/data/map-state.ts"),{openSessionTools}=await load("src/data/session-tools.ts"),{interactionExample}=await load("src/domain/session-tools/example.ts"),{writeZip}=await load("src/domain/adventure/zip.ts"),{validatePackageArchive}=await load("src/domain/adventure/package.ts"),{openDirectoryRepository}=await load("src/data/directory-repository.ts"),{migrateLegacyBrowserDataToFolder}=await load("src/data/directory-migration.ts");
+ const native=await openNativeLibrary(),c=await openCharacterStore(),d=await openDraftStore(),m=await openMapStateStore();
+ const pkg=await validatePackageArchive(writeZip(interactionExample())),key={id:pkg.adventure.manifest.id,revision:pkg.adventure.manifest.revision},map=pkg.adventure.maps[0],scope={...key,mapId:map.id,sessionId:"migration"},tc={adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:"migration"};
+ const t=await openSessionTools(tc);await native.importPackage(new File([pkg.bytes],"migration.scadventure"));
+ const actor=await c.importCharacter(new File([fixture],"actor.json")),cs={id:actor.record.source.id,revision:actor.record.source.revision,sessionId:"migration"},initial=await c.openSession(cs);await c.apply(cs,initial.version,{kind:"hp",current:24,max:initial.hp.max,temp:1});
+ const draft=await d.create("interactive","Migrated draft");const oldMap=await m.get(scope,map);await m.apply(scope,map,oldMap.version,{kind:"reveal",floorId:"ground",regionId:"intake"});
+ const command={schemaVersion:1,requestId:"migration-clock",expectedVersion:0,action:{kind:"clock-step",id:"rising-water",delta:1}};await t.apply(command);
+ localStorage.setItem("session-companion:theme:v1","dark");
+ const root=await navigator.storage.getDirectory(),target=await root.getDirectoryHandle("migration-target",{create:true}),result=await migrateLegacyBrowserDataToFolder(target),repo=await openDirectoryRepository(target);
+ const nc=await openCharacterStore(repo),nd=await openDraftStore(repo),nm=await openMapStateStore(repo),nt=await openSessionTools(tc,undefined,repo),nn=await openNativeLibrary(repo);
+ const restored={adventures:result.adventures,characters:result.characters,drafts:result.drafts,mapSessions:result.mapSessions,toolSessions:result.toolSessions,hp:(await nc.getSession(cs)).hp.current,draft:(await nd.get(draft.id)).title,region:(await nm.get(scope,map)).revealed.length,receipt:(await nt.apply(command)).kind,theme:new TextDecoder().decode((await repo.read("settings")).bytes),source:(await c.getSession(cs)).hp.current,library:(await nn.list()).length};
+ nc.close();nd.close();nm.close();nt.close();nn.close();repo.close();native.close();c.close();d.close();m.close();t.close();return restored
+ },fixture);
+ expect(result).toEqual({adventures:1,characters:1,drafts:1,mapSessions:1,toolSessions:1,hp:24,draft:"Migrated draft",region:1,receipt:"duplicate",theme:"dark",source:24,library:1});
+});
