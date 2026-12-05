@@ -15,10 +15,11 @@ test("C engine real IndexedDB archive, CAS, rollback, restore and recovery",asyn
    checks.unchanged=(await a.importCharacter(file(martial))).status==="unchanged";
    checks.original=JSON.stringify(Array.from(await a.exportOriginal(key)))===JSON.stringify(martial);
    checks.virtual=(await a.getSession(scope)).version===0&&(await a.listSessions(key)).length===0;
+   checks.partyVirtual=(await a.readParty!("session-a")).length===0;
    const s=await a.openSession(scope);
    const writes=await Promise.allSettled([a.apply(scope,s.version,{kind:"hp",max:49,current:20,temp:0}),b.apply(scope,s.version,{kind:"hp",max:49,current:21,temp:0})]);
    checks.cas=writes.filter(x=>x.status==="fulfilled").length===1&&writes.filter(x=>x.status==="rejected").length===1;
-   const saved=await a.getSession(scope);checks.isolated=(await a.getSession({...scope,sessionId:"session-b"})).hp.current===32&&(await a.get(key))?.source.hp.current===32;
+   const saved=await a.getSession(scope);const party=await a.readParty!("session-a");checks.party=party.length===1&&party[0]?.summary.id===key.id&&party[0]?.state.hp.current===saved.hp.current&&(await a.readParty!("session-b")).length===0;checks.isolated=(await a.getSession({...scope,sessionId:"session-b"})).hp.current===32&&(await a.get(key))?.source.hp.current===32;
    const put=IDBObjectStore.prototype.put;
    IDBObjectStore.prototype.put=function(...args:Parameters<typeof put>){if(this.name==="sessions")throw Error("injected write failure");return put.apply(this,args);};
    try{await a.apply(scope,saved.version,{kind:"hp",max:49,current:5,temp:0});checks.rollback=false;}catch{checks.rollback=JSON.stringify(await a.getSession(scope))===JSON.stringify(saved);}finally{IDBObjectStore.prototype.put=put;}
@@ -34,5 +35,5 @@ test("C engine real IndexedDB archive, CAS, rollback, restore and recovery",asyn
   }finally{a.close();b.close();}
   return checks;
  },{martial:bytes("martial"),foundry:bytes("foundry-14.371-dnd5e-6.1.2.synthetic")});
- expect(results).toEqual({imported:true,unchanged:true,original:true,virtual:true,cas:true,isolated:true,rollback:true,foundry:true,restoreRollback:true,restored:true,staleRestore:true,reopen:true,delete:true});
+ expect(results).toEqual({imported:true,unchanged:true,original:true,virtual:true,partyVirtual:true,party:true,cas:true,isolated:true,rollback:true,foundry:true,restoreRollback:true,restored:true,staleRestore:true,reopen:true,delete:true});
 });
