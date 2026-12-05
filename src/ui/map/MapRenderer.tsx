@@ -39,18 +39,19 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
 });
-export interface MapRendererProps {
-  items:readonly RenderItem[]; view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;
-  width:number; height:number; projection?:boolean;
-  /** DM-only overlay rendered from already compiled region paths. */
-  regions?:readonly {shape:CompiledShape; selected:boolean; revealed:boolean; onSelect:()=>void}[];
+interface SharedMapRendererProps {
+  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;
 }
+export type MapRendererProps=SharedMapRendererProps & (
+  {projection:true;items:readonly ProjectionShape[];regions?:never} |
+  {projection?:false;items:readonly RenderItem[];regions?:readonly {shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;label:string}[]}
+);
 export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions}:MapRendererProps) {
   const p=palettes[theme];
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
   const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
-  const ordered=useMemo(()=>[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items]);
+  const ordered=useMemo(()=>[...items].map(item=>projection?{kind:item.kind,layer:item.layer,shape:item.shape,material:item.material}:item).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
   const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
   const drawnWidth=Math.min(width,height*view.width/view.height);
@@ -66,7 +67,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
-      {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed ? .28 : .12} onClick={region.onSelect} className="sc-map-selectable"/>)}
+      {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed ? .28 : .12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}
       {ordered.map((item,index)=><Shape key={index} item={item} palette={p} symbols={symbols}/>)}
       {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
       {!projection && regions?.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={p.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}

@@ -1,3 +1,4 @@
+import type { NativeStore } from "../domain/adventure/contracts";
 import type { MapDocument, MapScope, MapSessionState, MapStateStore, ProjectionDTO } from "../domain/map/contracts";
 import { scopeKey } from "../domain/map/contracts";
 import { projectMap } from "../domain/map/projection";
@@ -7,7 +8,7 @@ import { openProjectionPublisher, type ProjectionPublisher } from "../app/projec
 /** Master-window controller. No source model is sent to the receiver. The
  * actual domain projection is the single authority for every rendered DTO. */
 interface ActiveProjection {
-  scope:string; publisher:ProjectionPublisher; window:Window; map:MapDocument;
+  scope:string; publisher:ProjectionPublisher; window:Window; map:MapDocument; nativeStore:NativeStore; digest:string;
   last:MapSessionState|null; black:boolean; timer:number; guard:MapStateStore|null; checking:boolean;
 }
 let current:ActiveProjection|null=null;
@@ -55,6 +56,9 @@ async function guardPublication(p:ActiveProjection,scope:MapScope){
       if(current!==p){service.close();return;}
       p.guard=service;
     }
+    const revision=(await p.nativeStore.list()).find(item=>item.id===scope.id&&item.revision===scope.revision);
+    if(current!==p)return;
+    if(!revision||revision.digest!==p.digest){closeLocalProjection();return;}
     const state=await p.guard.get(scope,p.map);
     if(current!==p||p.last!==prior)return;
     const allowed=new Set(state.revealed);
@@ -72,7 +76,7 @@ async function guardPublication(p:ActiveProjection,scope:MapScope){
   finally{p.checking=false;}
 }
 /** Direct user gesture opens a dedicated route with only a random channel ID. */
-export function launchProjection(scope:MapScope,map:MapDocument):void {
+export function launchProjection(scope:MapScope,map:MapDocument,nativeStore:NativeStore,digest:string):void {
   const existing=forScope(scope);if(existing){existing.window.focus();return;}
   closeLocalProjection();
   const channel=crypto.randomUUID();
@@ -82,7 +86,7 @@ export function launchProjection(scope:MapScope,map:MapDocument):void {
     const popup=window.open(target.href,"sc_projection_"+channel,"popup,width=1000,height=740");
     if(!popup)throw Error("Projection window blocked. Allow pop-ups for this site and retry.");
     try{popup.opener=null;}catch{/* Dedicated route still has no source rendering input. */}
-    const p:ActiveProjection={scope:scopeKey(scope),publisher,window:popup,map,last:null,black:true,timer:0,guard:null,checking:false};
+    const p:ActiveProjection={scope:scopeKey(scope),publisher,window:popup,map,nativeStore,digest,last:null,black:true,timer:0,guard:null,checking:false};
     p.timer=window.setInterval(()=>void guardPublication(p,scope),750);
     current=p;notify();
   }catch(error){publisher.close();throw error;}

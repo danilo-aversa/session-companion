@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { NativeStore } from "../domain/adventure/contracts";
+import { validId, type NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Bounds, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
@@ -18,7 +18,9 @@ export interface MapWorkspaceProps {
   store:NativeStore|null;storageError:string|null;route:MapRoute;onNavigate:(r:NativeRoute)=>void;
   theme:Theme;offlineReady:boolean;
 }
-interface LoadedMap { map:MapDocument; maps:readonly MapDocument[]; title:string }
+interface LoadedMap { map:MapDocument; maps:readonly MapDocument[]; title:string; digest:string }
+const selectionKey=(route:MapRoute)=>"session-companion:active-map-session:v1:"+JSON.stringify([route.id,route.revision,route.mapId]);
+function readSession(route:MapRoute){try{const value=localStorage.getItem(selectionKey(route));return validId(value)?value:"local";}catch{return "local";}}
 function viewRoute(route:MapRoute,mapId:string):MapRoute {
   return {page:"map",id:route.id,revision:route.revision,mapId};
 }
@@ -33,7 +35,7 @@ export function cameraInsideFloor(view:Bounds|null,floor:Bounds):{bounds:Bounds}
   return {bounds:{x,y,width:right-x,height:bottom-y}};
 }
 
-function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void}){
+function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:{map:MapDocument;route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string}){
   const scope:MapScope={id:route.id,revision:route.revision,mapId:map.id,sessionId:session};
   const key=scopeKey(scope);
   const [service,setService]=useState<MapStateStore|null>(null);
@@ -100,7 +102,7 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
     kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
     undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),onSelect:()=>setSelected(element.regionId)
   }))??[],[compiled,visibleLayers,revealed]);
-  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
+  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
 
   async function apply(action:MapAction,after?:(next:MapSessionState)=>void){
     const snapshot=currentState.current;
@@ -151,7 +153,7 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   function toggleLayer(layer:Layer){setVisibleLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;});}
   function openProjection(){
     if(!currentState.current)return;
-    try{launchProjection(scope,map);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
+    try{launchProjection(scope,map,nativeStore,digest);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
     catch(reason){setError(errorText(reason));}
   }
   function send(){
@@ -210,23 +212,30 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   </div>;
 }
 
-export function MapWorkspace({store,storageError,route,onNavigate,theme,offlineReady}:MapWorkspaceProps){
+export function MapWorkspace(props:MapWorkspaceProps){return <MapWorkspaceContent key={JSON.stringify([props.route.id,props.route.revision,props.route.mapId])} {...props}/>;}
+function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineReady}:MapWorkspaceProps){
   const [loaded,setLoaded]=useState<LoadedMap|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
-  const [session,setSession]=useState("local");
+  const [session,setSession]=useState(()=>readSession(route));
+  const [sessionWarning,setSessionWarning]=useState<string|null>(null);
   const {id,revision,mapId}=route;
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
     let live=true;setLoaded(null);setError(null);
     if(!store)return;
-    void store.get({id,revision}).then(adventure=>{
+    void (async()=>{
+      const before=(await store.list()).find(item=>item.id===id&&item.revision===revision);
+      if(!before)throw Error("Adventure revision not found.");
+      const adventure=await store.get({id,revision});
+      const after=(await store.list()).find(item=>item.id===id&&item.revision===revision);
+      if(!after||after.digest!==before.digest)throw Error("Adventure revision changed. Reload the map.");
       if(!live)return;
       const maps=adventure?.maps??[];
       const map=maps.find(m=>m.id===mapId);
       if(!map)throw Error("Map or adventure revision not found.");
-      setLoaded({map:validateMap(map),maps,title:adventure!.manifest.title});
-    }).catch(reason=>{if(live)setError(errorText(reason));});
+      setLoaded({map:validateMap(map),maps,title:adventure!.manifest.title,digest:after.digest});
+    })().catch(reason=>{if(live)setError(errorText(reason));});
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
   useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
@@ -243,11 +252,12 @@ export function MapWorkspace({store,storageError,route,onNavigate,theme,offlineR
         <div className="sc-b-title"><h1 tabIndex={-1} ref={heading}>{loaded?.map.title??"Map"}</h1>{loaded&&<p className="sc-meta">{loaded.title} · {revision}</p>}</div>
         {loaded&&loaded.maps.length>1&&<ChoiceField label="Map" value={mapId} onChange={value=>onNavigate(viewRoute(route,value))} options={loaded.maps.map(map=>({value:map.id,label:map.title}))}/>}
       </div>
+      {sessionWarning&&<Status>{sessionWarning}</Status>}
       {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>
         :error?<Status tone="error"><p>{error}</p><Button onClick={()=>setRetry(value=>value+1)}>Retry map load</Button></Status>
-        :!loaded?<Status>Opening map…</Status>
-        :<MapSession key={JSON.stringify([id,revision,mapId,session])} map={loaded.map} route={route} session={session} onNavigate={onNavigate}
-          onSession={value=>{if(value!==session){closeLocalProjection();setSession(value);}}}/>}
+        :!loaded||!store?<Status>Opening map…</Status>
+        :<MapSession key={JSON.stringify([id,revision,mapId,session])} map={loaded.map} route={route} session={session} onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}
+          onSession={value=>{if(value!==session){closeLocalProjection();try{localStorage.setItem(selectionKey(route),value);setSessionWarning(null);}catch{setSessionWarning("Session selection cannot be remembered by this browser. Reveal state remains stored separately.");}setSession(value);}}}/>}
       <footer className="sc-footer"><span>Local same-browser projection · Not remote sharing</span><span>{offlineReady?"Offline assets ready":"Offline readiness not confirmed"}</span></footer>
     </main>
   </div>;
