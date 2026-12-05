@@ -33,7 +33,9 @@ export function validateDetailPage(value:unknown,expected:DetailRequest):DetailP
  if(request.part==="fields"){const fields=arr(o.fields,p,16).map(field);if(nextOffset!==null&&nextOffset!==request.offset+fields.length)invalid(p,"Field page offset mismatch");return {...base,fields};}
  const activities=arr(o.activities,p,16).map(header);if(new Set(activities.map(a=>a.id)).size!==activities.length||nextOffset!==null&&nextOffset!==request.offset+activities.length)invalid(p,"Activity page offset mismatch");return {...base,activities};
 }
-const publicFields=(rows:readonly {label:string;value:string;visibility:string}[])=>rows.filter(r=>r.visibility==="player").map(({label,value})=>({label,value}));
+const rawCache=new WeakMap<CharacterRecord,unknown>();
+ function rawSource(record:CharacterRecord){if(rawCache.has(record))return rawCache.get(record);const raw=parseCharacterJson(enc.encode(record.original));rawCache.set(record,raw);return raw;}
+ const publicFields=(rows:readonly {label:string;value:string;visibility:string}[])=>rows.filter(r=>r.visibility==="player").map(({label,value})=>({label,value}));
 /** Authority resolves record from its private binding, never from a guest-supplied archive id. */
 export function readPublicDetailPage(record:CharacterRecord,raw:unknown):DetailPage{
  const request=validateDetailRequest(raw),details=characterDetails(record),hidden=privateDetailIds(record);
@@ -46,7 +48,7 @@ export function readPublicDetailPage(record:CharacterRecord,raw:unknown):DetailP
   const stored=details.entries.find(e=>e.id===key&&e.visibility==="player");if(!stored||hidden.has(key))invalid(p,"Detail unavailable");
   let entry=stored;
   if(record.origin==="foundry"){
-   try{const source=parseCharacterJson(enc.encode(record.original)),candidate=extractFoundryEntry(source,key);if(candidate?.visibility==="player")entry=candidate;}catch{/* use bounded stored data */}
+   try{const source=rawSource(record),candidate=extractFoundryEntry(source,key);if(candidate?.visibility==="player")entry=candidate;}catch{/* use bounded stored data */}
   }
   if(request.target==="activity"){
    const prior=stored.activities.find(a=>a.id===request.id&&a.visibility==="player"),a=entry.activities.find(a=>a.id===request.id&&a.visibility==="player");

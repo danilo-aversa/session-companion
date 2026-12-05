@@ -1,3 +1,4 @@
+import {minimalNativeDetails,emptyNativePlay} from "./native-view.ts";
 import {withFoundryContainers} from "./containment.ts";
 import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
@@ -162,7 +163,7 @@ export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):bo
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
 const detailCache=new WeakMap<CharacterRecord,import("./detail-contracts.ts").SheetDetails|null>();
 export function characterDetails(record:CharacterRecord):import("./detail-contracts.ts").SheetDetails|undefined{
- if(record.origin!=="foundry")return record.source.details;
+ if(record.origin!=="foundry"){if(record.source.details)return record.source.details;const cached=detailCache.get(record);if(cached)return cached;const details=minimalNativeDetails(record.source);detailCache.set(record,details);return details;}
  const cached=detailCache.get(record);if(cached!==undefined)return cached??undefined;
  try{const raw=parseCharacterJson(encoder.encode(record.original)),details=withFoundryContainers(raw,record.source.details??extractFoundryDetails(raw,true));detailCache.set(record,details);return details;}
  catch{detailCache.set(record,record.source.details??null);return record.source.details;}
@@ -174,8 +175,9 @@ export function characterDetails(record:CharacterRecord):import("./detail-contra
  */
 const viewCache=new WeakMap<CharacterRecord,CharacterSource>();
 export function characterViewSource(record:CharacterRecord):CharacterSource{
- const original=record.source;if(original.combat||record.origin!=="foundry")return original;
+ const original=record.source;if(original.combat&&original.play||record.origin==="native"&&original.play)return original;
  const cached=viewCache.get(record);if(cached)return cached;
+ if(record.origin==="native"){try{const view=validateCharacter({...original,schemaVersion:2,details:characterDetails(record),play:emptyNativePlay()});viewCache.set(record,view);return view;}catch{viewCache.set(record,original);return original;}}
  try{
   const raw=parseCharacterJson(encoder.encode(record.original)),details=characterDetails(record);
   if(original.play&&original.schemaVersion===2){const enriched=validateCharacter({...original,...(details?{details}:{}),combat:buildCombatProfile(raw,original.abilities,new Set(original.items.map(i=>i.id)))});viewCache.set(record,enriched);return enriched;}
