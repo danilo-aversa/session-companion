@@ -28,3 +28,23 @@ test("Directory actual consumer roundtrip: Character, Studio, map state, F and s
  c2.close();d2.close();m2.close();t2.close();again.close();return {hp:oldHp.hp.current,version:oldHp.version===hp.version,brief:oldDraft.metadata.brief,map:oldMap.version===changed.version,tools:oldTools.version===receipt.state.version,duplicate:duplicate.kind,theme:theme.theme,stale,restoredHp:restoredHp.hp.current,restoredVersion:restoredHp.version>oldHp.version,restoredDraft:restoredDraft.version>oldDraft.version};
  },fixture);expect(result).toEqual({hp:22,version:true,brief:"Saved brief",map:true,tools:true,duplicate:"duplicate",theme:"dark",stale:true,restoredHp:22,restoredVersion:true,restoredDraft:true});
 });
+
+test("Whole directory backup copies verified current namespaces to a fresh folder without replacing either source or unrelated files",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","OPFS diagnostic directory handles");
+ await page.goto(info.project.use.baseURL);
+ const result=await page.evaluate(async()=>{
+ const {openDirectoryRepository,copyDirectoryRepository}=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);
+ const root=await navigator.storage.getDirectory(),source=await root.getDirectoryHandle("source",{create:true}),dest=await root.getDirectoryHandle("backup",{create:true}),encode=s=>new TextEncoder().encode(s),decode=b=>new TextDecoder().decode(b);
+ const a=await openDirectoryRepository(source,true);
+ const unrelated=await dest.getFileHandle("keep.txt",{create:true}),w=await unrelated.createWritable();await w.write("keep");await w.close();
+ const ns=["settings","adventures","characters","drafts","live-authority","map-"+"a".repeat(64),"tools-"+"b".repeat(64),"package-"+"c".repeat(64)];
+ for(const key of ns){const initial=await a.read(key);await a.commit(key,initial,encode(key+"-one"));const next=await a.read(key);await a.commit(key,next,encode(key+"-two"))}
+ const copy=await copyDirectoryRepository(a,dest);
+ const b=await openDirectoryRepository(dest);const values=await Promise.all(ns.map(async key=>decode((await b.read(key)).bytes)));
+ const blocked=await copyDirectoryRepository(a,dest).then(()=>false,()=>true);
+ const original=decode((await a.read("settings")).bytes),before=await b.read("settings");await b.commit("settings",before,encode("backup edited"));const after=decode((await a.read("settings")).bytes);
+ a.close();b.close();
+ return {namespaces:copy.namespaces,values,blocked,original,after,unrelated:await(await unrelated.getFile()).text()};
+ });
+ expect(result).toEqual({namespaces:8,values:["settings","adventures","characters","drafts","live-authority","map-"+"a".repeat(64),"tools-"+"b".repeat(64),"package-"+"c".repeat(64)].map(key=>key+"-two"),blocked:true,original:"settings-two",after:"settings-two",unrelated:"keep"});
+});

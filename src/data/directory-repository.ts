@@ -12,6 +12,9 @@ type Marker={schemaVersion:1;generation:number;token:string;digest:string;bytes:
 export type DiskPreimage={readonly generation:number;readonly token:string|null;readonly recovered:boolean};
 export type DiskSnapshot=DiskPreimage&{bytes:Uint8Array|null;lastSave:string|null};
 export const sameDiskPreimage=(a:DiskPreimage,b:DiskPreimage)=>a.generation===b.generation&&a.token===b.token&&a.recovered===b.recovered;
+export interface DirectoryCopyResult{folder:string;namespaces:number;bytes:number;completedAt:string}
+const copies=new WeakMap<DirectoryRepository,(destination:FileSystemDirectoryHandle)=>Promise<DirectoryCopyResult>>();
+const canonicalNamespace=(key:string)=>["adventures","characters","drafts","settings","live-authority"].includes(key)||/^(map|tools|package)-[a-f0-9]{64}$/.test(key);
 export interface DirectoryRepository{
  readonly name:string;
  read(key:string):Promise<DiskSnapshot>;
@@ -50,7 +53,48 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  lastSave=next.at;notify();return snapshot(confirmed)
  });
  }
- return {name:handle.name,async read(key){return lock(async()=>{const value=snapshot(await readInternal(key));active();return value})},commit:(key,expected,bytes)=>commitInternal(key,expected,bytes,false),async recover(key,expected){const preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};const current=await lock(async()=>snapshot(await readInternal(key)));if(!current.bytes||!current.recovered||!sameDiskPreimage(current,preimage))throw Error("Recovery precondition failed");return commitInternal(key,preimage,current.bytes,true)},close(){closed=true}};
+ const repository:DirectoryRepository={name:handle.name,async read(key){return lock(async()=>{const value=snapshot(await readInternal(key));active();return value})},commit:(key,expected,bytes)=>commitInternal(key,expected,bytes,false),async recover(key,expected){const preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};const current=await lock(async()=>snapshot(await readInternal(key)));if(!current.bytes||!current.recovered||!sameDiskPreimage(current,preimage))throw Error("Recovery precondition failed");return commitInternal(key,preimage,current.bytes,true)},close(){closed=true}};
+ copies.set(repository,async destination=>lock(async()=>{
+  active();await readRoot(root);
+  if(await root.resolve(destination)!==null||await destination.isSameEntry(handle))throw Error("Choose a separate backup folder, outside the application data directory");
+  try{await destination.getDirectoryHandle(ROOT);throw Error("Backup destination already contains application data; choose a fresh folder")}catch(e){if(!missing(e))throw e}
+  // Enumerate only app-owned namespaces; never traverse arbitrary child names.
+  const entries=root as FileSystemDirectoryHandle&{entries():AsyncIterableIterator<[string,FileSystemHandle]>};
+  const keys:string[]=[];
+  for await(const [name,entry] of entries.entries()){
+   if(name==="repository.json"&&entry.kind==="file")continue;
+   if(entry.kind!=="directory"||!canonicalNamespace(name))throw Error("Unrecognized entry in application data; no backup created");
+   keys.push(name);if(keys.length>2048)throw Error("Backup namespace limit");
+  }
+  keys.sort();
+  // Preflight all current generations, then stream one namespace at a time under the same-origin writer lock.
+  const reviewed=new Map<string,DiskPreimage>();let bytes=0;
+  for(const key of keys){const current=snapshot(await readInternal(key));if(current.recovered)throw Error("Recover "+key+" before copying the directory");if(current.bytes){bytes+=current.bytes.length;if(bytes>512*1024*1024)throw Error("Directory backup exceeds 512 MiB");reviewed.set(key,current)}}
+  const target=await destination.getDirectoryHandle(ROOT,{create:true});
+  // No repository marker exists in the destination until every generation has been written and verified.
+  try{
+   for(const [key,expected] of reviewed){
+    active();const current=await readInternal(key);
+    if(!current.marker||!current.bytes||!sameDiskPreimage(snapshot(current),expected))throw Error("Source changed during backup");
+    const dir=await target.getDirectoryHandle(key,{create:true}),m=current.marker;
+    await write(dir,"generation-"+m.token+".bin",current.bytes);
+    await write(dir,"commit-"+current.slot+".json",encoder.encode(JSON.stringify(m)));
+   }
+   for(const [key,expected] of reviewed){const current=snapshot(await readInternal(key));if(!sameDiskPreimage(current,expected))throw Error("Source changed during backup")}
+   active();await write(target,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})));await readRoot(target);
+   return {folder:destination.name,namespaces:reviewed.size,bytes,completedAt:new Date().toISOString()};
+  }catch(e){throw Error("Backup not confirmed; the destination may contain incomplete files. Do not select it as Master storage. Choose a fresh folder to retry.",{cause:e})}
+ }));
+ return repository;
+}
+export async function copyDirectoryRepository(repository:DirectoryRepository,destination:FileSystemDirectoryHandle){const copy=copies.get(repository);if(!copy)throw Error("Directory copy unavailable");return copy(destination)}
+/** Must be called from an explicit user gesture. Source selection is never changed. */
+export async function backupSelectedDirectory():Promise<DirectoryCopyResult>{
+ const picker=(window as Picker).showDirectoryPicker;if(!picker||!supportsDirectory())throw Error("Directory picker unavailable");
+ const epoch=directorySelectionEpoch(),destination=await picker.call(window,{mode:"readwrite",id:"session-companion-backup"});
+ if(epoch!==directorySelectionEpoch())throw Error("Source directory changed; retry backup");
+ const repository=await reopenDirectory();
+ try{if(epoch!==directorySelectionEpoch())throw Error("Source directory changed; retry backup");return await copyDirectoryRepository(repository,destination)}finally{repository.close()}
 }
 let selected:PermissionHandle|null=null,lastSave:string|null=null,selectionEpoch=0,selectionIntent=0;const opened=new Set<DirectoryRepository>();
 function invalidateOpened(){for(const repo of opened)repo.close();opened.clear()}
