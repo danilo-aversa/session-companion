@@ -58,13 +58,13 @@ test("D production six device journey over actual local service",async({browser}
   const guests=[reader,projection,a,b,c];
   // Use real production import UI rather than injecting fabricated IndexedDB state.
   await dm.goto(base+"#/adventures");
-  await dm.getByLabel("Adventure package (.scadventure)",{exact:true}).setInputFiles({name:"qa.scadventure",mimeType:"application/zip",buffer:Buffer.from(f.bytes)});
+  const adventureInput=dm.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(adventureInput).toBeEnabled();await adventureInput.setInputFiles({name:"qa.scadventure",mimeType:"application/zip",buffer:Buffer.from(f.bytes)});
   await expect(dm.getByText("QA Observatory",{exact:true}).first()).toBeVisible({timeout:30000});
   await dm.goto(base+"#/characters");
   for(let i=0;i<f.sources.length;i++){
    const input=dm.getByLabel("Character JSON",{exact:true});
    if(i>0)await button(dm,"Import character").click();
-   await input.setInputFiles({name:"qa-character-"+i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(f.sources[i]))});
+   await expect(input).toBeEnabled();await input.setInputFiles({name:"qa-character-"+i+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(f.sources[i]))});
    await expect(dm.getByText(f.sources[i].name,{exact:true}).first()).toBeVisible({timeout:30000});
   }
   checks.push("real local imports");
@@ -72,7 +72,7 @@ test("D production six device journey over actual local service",async({browser}
   await dm.getByLabel("Email",{exact:true}).fill(creds.email);await dm.getByLabel("Password",{exact:true}).fill(creds.password);await button(dm,"Sign in").click();
   await button(dm,"New session").click();
   await dm.getByLabel("Session title",{exact:true}).fill("QA Live Production");
-  await dm.getByLabel("Adventure revision",{exact:true}).selectOption({label:"QA Observatory · r1"});
+  await dm.getByRole("combobox",{name:"Adventure revision",exact:true}).selectOption({label:"QA Observatory · r1"});
   for(const s of f.sources)await button(dm,s.name+" · "+s.revision).click();
   await button(dm,"Create and upload").click();await confirm(dm,"Create and upload");
   await expect(heading(dm,"QA Live Production")).toBeVisible({timeout:30000});await connected(dm);
@@ -80,11 +80,11 @@ test("D production six device journey over actual local service",async({browser}
   for(let i=0;i<guests.length;i++){
    const guest=guests[i],profile=profiles[i+1];
    await configure(guest,base,"#/live/join");
-   await dm.getByLabel("Device role",{exact:true}).selectOption(profile.capability);
+   await dm.getByRole("combobox",{name:"Device role",exact:true}).selectOption(profile.capability);
    await button(dm,"Create invitation").click();
    const code=await dm.locator(".sc-d-invite-code").textContent();
    assert.ok(/^[a-f0-9]{10}$/.test(code??""),"Invitation format");
-   await guest.getByLabel("Device role",{exact:true}).selectOption(profile.capability);
+   await guest.getByRole("combobox",{name:"Device role",exact:true}).selectOption(profile.capability);
    await guest.getByLabel("Device name",{exact:true}).fill(profile.name);
    await guest.getByLabel("Pairing code",{exact:true}).fill(code);
    await button(guest,"Request pairing").click();
@@ -98,7 +98,7 @@ test("D production six device journey over actual local service",async({browser}
   for(let i=0;i<3;i++){
    const p=[a,b,c][i],profile=profiles[i+3];
    await expect(p.getByText("Approved · waiting for the Director to assign a character.",{exact:true})).toBeVisible({timeout:20000});
-   await dm.getByLabel("Character for "+profile.name,{exact:true}).selectOption({label:f.sources[i].name});
+   await dm.getByRole("combobox",{name:"Character for "+profile.name,exact:true}).selectOption({label:f.sources[i].name});
    await button(member(dm,profile.name),"Apply assignment").click();
    await expect(heading(p,f.sources[i].name)).toBeVisible({timeout:20000});
    noLeak(await p.locator("body").innerText(),[...privateMap,...f.sources.filter((_,j)=>i!==j).map(s=>s.name)]);
@@ -123,7 +123,7 @@ test("D production six device journey over actual local service",async({browser}
   const hp=a.getByLabel("HP",{exact:true}),old=Number(await hp.inputValue());
   assert.ok(old>0,"Synthetic HP fixture must be positive");
   await button(a,"Decrease HP").click();await expect(hp).toHaveValue(String(old-1),{timeout:20000});
-  await button(dm,"Characters").click();await dm.getByLabel("Shared character",{exact:true}).selectOption({label:f.sources[0].name});
+  await button(dm,"Characters").click();await dm.getByRole("combobox",{name:"Shared character",exact:true}).selectOption({label:f.sources[0].name});
   await expect(dm.getByLabel("HP",{exact:true})).toHaveValue(String(old-1),{timeout:20000});
   // Measure from real request dispatch to confirmed player UI and passive Director UI convergence.
   for(let i=0;i<50;i++){
@@ -167,7 +167,7 @@ test("D production six device journey over actual local service",async({browser}
   assert.notEqual(dm.url(),sessionUrl,"Restore reactivated original session identity");
   await expect(dm.getByText("No pairing requests.",{exact:true})).toBeVisible();
   await b.goto(dm.url());await expect(heading(b,"Access revoked")).toBeVisible({timeout:15000});
-  await button(dm,"Characters").click();await dm.getByLabel("Shared character",{exact:true}).selectOption({label:f.sources[0].name});
+  await button(dm,"Characters").click();await dm.getByRole("combobox",{name:"Shared character",exact:true}).selectOption({label:f.sources[0].name});
   await expect(dm.getByLabel("HP",{exact:true})).toHaveValue(String(old-1));
   await button(dm,"End session").click();await confirm(dm,"End session");
   checks.push("export, end, restore fresh identity and preserved confirmed HP");
@@ -175,6 +175,6 @@ test("D production six device journey over actual local service",async({browser}
   assert.deepEqual(bad,[],"Uncaught browser runtime errors");
  }finally{
   const body=JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2);evidence(info,"safe-production-checks.json",body);await info.attach("safe-production-checks.json",{body,contentType:"application/json"});
-  for(const d of devices)await d.context.close();
+  await Promise.allSettled(devices.map(d=>d.context.close()));
  }
 });
