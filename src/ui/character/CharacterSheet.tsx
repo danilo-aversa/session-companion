@@ -32,7 +32,8 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
  const hp=session?.hp??{...record.source.hp,max:derived.hpMax.value};
  const editable=!!session&&!disabled;
  const complete=hp.current!==null&&hp.max!==null&&hp.current<=hp.max;
- const [fix,setFix]=useState(false);
+ const [fix,setFix]=useState(false),[hpPreimage,setHpPreimage]=useState("");
+ const staleFix=fix&&hpPreimage!==JSON.stringify(hp);
  const [max,setMax]=useState(String(hp.max??""));
  const [current,setCurrent]=useState(String(hp.current??""));
  const [temp,setTemp]=useState(String(hp.temp));
@@ -44,9 +45,9 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
   {session&&complete?<IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={!editable} onChange={value=>onAction({kind:"hp",current:value,max:hp.max!,temp:hp.temp})}/>:null}
   <div className="sc-c-temp"><span>Temp HP</span>{session&&complete?<IntegerControl label="temporary HP" value={hp.temp} max={CHARACTER_LIMITS.number} disabled={!editable} onChange={value=>onAction({kind:"hp",current:hp.current!,max:hp.max!,temp:value})}/>:<strong>{hp.temp}</strong>}</div>
   {!complete&&<p className="sc-meta">HP input incomplete. {session?"Set explicit values to enable adjustments.":derived.hpMax.reason}</p>}
-  {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
+  {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setHpPreimage(JSON.stringify(hp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
   {session&&fix&&<div className="sc-c-hp-form">{([{label:"Current HP",value:current,set:setCurrent},{label:"Maximum HP",value:max,set:setMax},{label:"Temporary HP",value:temp,set:setTemp}]).map(f=><Field key={f.label} label={f.label}><input className="sc-a-input" inputMode="numeric" value={f.value} disabled={disabled} onChange={e=>f.set(e.currentTarget.value)}/></Field>)}
-  <div className="sc-actions"><Button variant="primary" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",...values!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
+  {staleFix&&<p role="status" className="sc-meta">Confirmed HP changed. Cancel and reopen the editor before saving.</p>}<div className="sc-actions"><Button variant="primary" disabled={disabled||staleFix||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",...values!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
  </section>;
 }
 function Pool({resource:r,session,disabled,onAction,quick=false}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void|Promise<boolean>;quick?:boolean}){
