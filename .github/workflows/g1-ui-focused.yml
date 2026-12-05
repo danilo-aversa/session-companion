@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 18
     env:
       BASE_SHA: a87d8a2d345c2383fb90044fe8a26b2487a42d5ac9350c08b97db57d6924343d
-      DEV_SHA: abc3da29d27a7a2bbb3b1cd62e2cd5c231bb327e300fb816c11049ac3e15672d
+      DEV_SHA: a6ac8655ed37d889469de909d8a79593469369264a4e442f5611eb7312584b36
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Compose isolated exact UI test source (never push)
