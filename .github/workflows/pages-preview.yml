@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: ce492e678d6f7844848c99da44d26d98be01550d5f23d1cf4c86760ddb0b42d7
+  CANDIDATE_SHA: 60e7448d22a9d6ff5039bddca4cf182ea101f22016a158426ad9bf71fd1c1ed7
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
