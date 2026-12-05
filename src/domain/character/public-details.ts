@@ -1,18 +1,21 @@
 import {DETAIL_KINDS,DETAIL_LIMITS,PUBLIC_DETAIL_BYTES,type PublicSheetDetails,type PublicDetailEntry,type PublicDetailSection,type PublicDetailActivity,type PublicDetailField,type DetailField} from "./detail-contracts.ts";
 import type {CharacterRecord} from "./contracts.ts";
 import {characterDetails} from "./importer.ts";
+import {safeContainerLinks} from "./containment.ts";
 import {arr,exact,id,text,unique,choice,bounded,invalid} from "./validate.ts";
 const enc=new TextEncoder();
 const bytes=(v:unknown)=>enc.encode(JSON.stringify(v)).length;
 function fields(v:unknown,p:string):PublicDetailField[]{return arr(v,p,DETAIL_LIMITS.fields).map((v,i)=>{const x=exact(v,["label","value"],p+"/"+i);return {label:text(x.label,p+"/label"),value:text(x.value,p+"/value",DETAIL_LIMITS.field,true)};});}
 const description=(v:unknown,p:string)=>text(v,p,DETAIL_LIMITS.description,true);
 function activity(v:unknown,p:string):PublicDetailActivity{const x=exact(v,["id","name","kind","fields","description"],p);return {id:id(x.id,p+"/id"),name:text(x.name,p+"/name"),kind:text(x.kind,p+"/kind"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description")};}
-function entry(v:unknown,p:string):PublicDetailEntry{const x=exact(v,["id","name","kind","fields","description","activities"],p);return {id:id(x.id,p+"/id"),name:text(x.name,p+"/name"),kind:choice(x.kind,DETAIL_KINDS,p+"/kind"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description"),activities:unique(arr(x.activities,p+"/activities",DETAIL_LIMITS.activities).map((a,i)=>activity(a,p+"/activities/"+i)),p+"/activities")};}
+function entry(v:unknown,p:string):PublicDetailEntry{const x=exact(v,["id","name","kind","fields","description","activities"],p,["containerId"]);return {id:id(x.id,p+"/id"),...(Object.hasOwn(x,"containerId")?{containerId:id(x.containerId,p+"/containerId")}:{}),name:text(x.name,p+"/name"),kind:choice(x.kind,DETAIL_KINDS,p+"/kind"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description"),activities:unique(arr(x.activities,p+"/activities",DETAIL_LIMITS.activities).map((a,i)=>activity(a,p+"/activities/"+i)),p+"/activities")};}
 function section(v:unknown,p:string):PublicDetailSection{const x=exact(v,["id","title","fields","description"],p);return {id:id(x.id,p+"/id"),title:text(x.title,p+"/title"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description")};}
 export function validatePublicSheetDetails(v:unknown):PublicSheetDetails{
  const p="sheet/details",o=exact(v,["version","sections","entries","omittedEntries","omittedSections","omittedDescriptions"],p,["omittedMetadata"]);
  if(o.version!==1||bytes(v)>PUBLIC_DETAIL_BYTES)invalid(p,"Unsupported or oversized sheet details");
- return {version:1,sections:unique(arr(o.sections,p+"/sections",DETAIL_LIMITS.sections).map((v,i)=>section(v,p+"/sections/"+i)),p+"/sections"),entries:unique(arr(o.entries,p+"/entries",DETAIL_LIMITS.entries).map((v,i)=>entry(v,p+"/entries/"+i)),p+"/entries"),omittedEntries:bounded(o.omittedEntries,p+"/omittedEntries"),omittedSections:bounded(o.omittedSections,p+"/omittedSections"),omittedDescriptions:bounded(o.omittedDescriptions,p+"/omittedDescriptions"),...(Object.hasOwn(o,"omittedMetadata")?{omittedMetadata:bounded(o.omittedMetadata,p+"/omittedMetadata")}:{})};
+ const entries=unique(arr(o.entries,p+"/entries",DETAIL_LIMITS.entries).map((v,i)=>entry(v,p+"/entries/"+i)),p+"/entries");
+ const links=safeContainerLinks(entries);if(entries.some(e=>e.containerId!==undefined&&links.get(e.id)!==e.containerId))invalid(p,"Invalid visible container relation");
+ return {version:1,sections:unique(arr(o.sections,p+"/sections",DETAIL_LIMITS.sections).map((v,i)=>section(v,p+"/sections/"+i)),p+"/sections"),entries,omittedEntries:bounded(o.omittedEntries,p+"/omittedEntries"),omittedSections:bounded(o.omittedSections,p+"/omittedSections"),omittedDescriptions:bounded(o.omittedDescriptions,p+"/omittedDescriptions"),...(Object.hasOwn(o,"omittedMetadata")?{omittedMetadata:bounded(o.omittedMetadata,p+"/omittedMetadata")}:{})};
 }
 const publicFields=(f:DetailField[])=>f.filter(x=>x.visibility==="player").map(({label,value})=>({label,value}));
 /** A private canonical item always wins over a contradictory detail visibility. */
@@ -29,7 +32,9 @@ export function privateDetailIds(record:CharacterRecord):Set<string>{
 export function publicDetailEntries(record:CharacterRecord):PublicDetailEntry[]{
  const details=characterDetails(record);if(!details)return [];
  const hidden=privateDetailIds(record);
- return details.entries.filter(e=>e.visibility==="player"&&!hidden.has(e.id)).map(e=>({id:e.id,name:e.name,kind:e.kind,fields:publicFields(e.fields),description:e.publicDescription,activities:e.activities.filter(a=>a.visibility==="player").map(a=>({id:a.id,name:a.name,kind:a.kind,fields:publicFields(a.fields),description:a.publicDescription}))}));
+ const visible=details.entries.filter(e=>e.visibility==="player"&&!hidden.has(e.id)),visibleIds=new Set(visible.map(e=>e.id));
+ const links=safeContainerLinks(visible.map(e=>{const {containerId,...entry}=e;return containerId&&visibleIds.has(containerId)?{...entry,containerId}:entry;}));
+ return visible.map(e=>({id:e.id,...(links.has(e.id)?{containerId:links.get(e.id)!}:{}),name:e.name,kind:e.kind,fields:publicFields(e.fields),description:e.publicDescription,activities:e.activities.filter(a=>a.visibility==="player").map(a=>({id:a.id,name:a.name,kind:a.kind,fields:publicFields(a.fields),description:a.publicDescription}))}));
 }
 /** Compact snapshot projection. Explicit omission counters, no silent clipping or private fallback. */
 export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBLIC_DETAIL_BYTES):PublicSheetDetails|undefined{
@@ -58,6 +63,9 @@ export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBL
   metadata.push({target:summary,fields:s.fields});
   if(s.description)descriptions.push({target:summary,text:s.description});
  }
+ // Containment only references included visible identities. Missing parents become root rows.
+ const included=new Set(out.entries.map(e=>e.id));
+ for(const source of entries){if(!source.containerId||!included.has(source.containerId))continue;const target=out.entries.find(e=>e.id===source.id);if(!target)continue;target.containerId=source.containerId;if(!fits()){delete target.containerId;out.omittedMetadata!++;}}
  // Pass 2: priority fields used for navigation/filters across all entries.
  const priority=new Set(["Level","School","Preparation","Casting class","Casting method","Type","Activation","Duration","Range","Properties"]);
  for(const m of metadata)for(const f of m.fields.filter(f=>priority.has(f.label))){

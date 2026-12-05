@@ -1,3 +1,4 @@
+import {withFoundryContainers} from "./containment.ts";
 import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
 import {extendEquipmentBaselines} from "./foundry-combat.ts";
@@ -161,11 +162,10 @@ export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):bo
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
 const detailCache=new WeakMap<CharacterRecord,import("./detail-contracts.ts").SheetDetails|null>();
 export function characterDetails(record:CharacterRecord):import("./detail-contracts.ts").SheetDetails|undefined{
- if(record.source.details)return record.source.details;
- if(record.origin!=="foundry")return undefined;
+ if(record.origin!=="foundry")return record.source.details;
  const cached=detailCache.get(record);if(cached!==undefined)return cached??undefined;
- try{const details=extractFoundryDetails(parseCharacterJson(encoder.encode(record.original)),true);detailCache.set(record,details);return details;}
- catch{detailCache.set(record,null);return undefined;}
+ try{const raw=parseCharacterJson(encoder.encode(record.original)),details=withFoundryContainers(raw,record.source.details??extractFoundryDetails(raw,true));detailCache.set(record,details);return details;}
+ catch{detailCache.set(record,record.source.details??null);return record.source.details;}
 }
 
 
@@ -178,7 +178,7 @@ export function characterViewSource(record:CharacterRecord):CharacterSource{
  const cached=viewCache.get(record);if(cached)return cached;
  try{
   const raw=parseCharacterJson(encoder.encode(record.original)),details=characterDetails(record);
-  if(original.play&&original.schemaVersion===2){const enriched=validateCharacter({...original,combat:buildCombatProfile(raw,original.abilities,new Set(original.items.map(i=>i.id)))});viewCache.set(record,enriched);return enriched;}
+  if(original.play&&original.schemaVersion===2){const enriched=validateCharacter({...original,...(details?{details}:{}),combat:buildCombatProfile(raw,original.abilities,new Set(original.items.map(i=>i.id)))});viewCache.set(record,enriched);return enriched;}
   if(!details)return original;
   const extended=extendEquipmentBaselines(raw,addActivityPools(raw,extendRecordedBaselines(raw,original,[]),[]),[]);
   const hidden=new Set(details.entries.filter(e=>e.visibility==="private").map(e=>e.id));
