@@ -4,11 +4,14 @@ import {validateMap} from "../domain/map/geometry.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {reject} from "../domain/adventure/contracts.ts";
 const STORE="sessions";
+// Only the canonical, recursively frozen output of validateMap is cached.
+const fingerprints=new WeakMap<MapDocument,Promise<string>>();
+function mapFingerprint(map:MapDocument):Promise<string>{let pending=fingerprints.get(map);if(!pending){pending=digestBytes(new TextEncoder().encode(JSON.stringify(map)));fingerprints.set(map,pending);void pending.catch(()=>{if(fingerprints.get(map)===pending)fingerprints.delete(map);});}return pending;}
 export async function openMapStateStore():Promise<MapStateStore>{
  const opening=indexedDB.open("session-companion-map-state",1);opening.onupgradeneeded=()=>opening.result.createObjectStore(STORE,{keyPath:"key"});
  const db=await new Promise<IDBDatabase>((resolve,fail)=>{let blocked=false;opening.onerror=()=>fail(opening.error);opening.onblocked=()=>{blocked=true;fail(Error("Map state storage blocked"));};opening.onsuccess=()=>{if(blocked)opening.result.close();else resolve(opening.result);};});db.onversionchange=()=>db.close();
  async function run(scope:MapScope,source:MapDocument,change?:{version:number;action:MapAction}):Promise<MapSessionState>{
-  const map=validateMap(source),s=validateScope(scope),key=scopeKey(s),initial=initialMapState(s,map),fingerprint=await digestBytes(new TextEncoder().encode(JSON.stringify(map)));
+  const map=validateMap(source),s=validateScope(scope),key=scopeKey(s),initial=initialMapState(s,map),fingerprint=await mapFingerprint(map);
   return new Promise((resolve,fail)=>{
    const tx=db.transaction(STORE,change?"readwrite":"readonly"),os=tx.objectStore(STORE),req=os.get(key);let result:MapSessionState|undefined,error:unknown;
    tx.oncomplete=()=>result?resolve(result):fail(Error("Map state transaction without result"));
