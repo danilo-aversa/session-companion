@@ -9,7 +9,7 @@ export async function http(path,{token,method="GET",json,body,headers={}}={}){
 }
 export async function authenticate(permanent=false){
  const x=permanent?await http("/auth/v1/token?grant_type=password",{method:"POST",json:owner()}):await http("/auth/v1/signup",{method:"POST",json:{data:{qa:"isolated-fixture"}}});
- assert.ok(x.ok&&typeof x.value?.access_token==="string"&&x.value?.user?.id,"Actual local Auth failed");
+ assert.ok(x.ok&&typeof x.value?.access_token==="string"&&x.value?.user?.id,"Actual local Auth failed (HTTP "+x.status+")");
  return {token:x.value.access_token,uid:x.value.user.id,anonymous:x.value.user.is_anonymous};
 }
 export const rpc=(identity,name,json={})=>http("/rest/v1/rpc/"+name,{token:identity?.token,method:"POST",json});
