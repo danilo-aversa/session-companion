@@ -3,8 +3,9 @@ import { LIMITS, PackageError, revisionKey, type Diagnostic, type NativeStore, t
 import type { NativeRoute } from "../app/native-router";
 import { Button, ChoiceField, ConfirmDialog, EmptyState, IconButton, SearchField, Status, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
+import type {DiskPreimage} from "../data/directory-repository";
 import { useMasterRepository } from "../app/master-storage";
-import {readCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
+import {readCampaignParty,loadCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
 import { startBrowserSessionFromRevision } from "../data/browser-host";
 import { navigateLive } from "../app/live-router";
 import {readPartyRoster} from "./session-tools/party-roster";
@@ -26,7 +27,7 @@ function errorNotice(error: unknown, message: string): Notice {
 
 export function NativeLibrary({ store, onNavigate, onActivity }: { store: NativeStore; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void }) {
   const repository=useMasterRepository();
-  const [partyOpen,setPartyOpen]=useState(false),[partyAdventure,setPartyAdventure]=useState(""),[partyRows,setPartyRows]=useState<PartyChoice[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CampaignCharacterRef[]>([]),[partyScope,setPartyScope]=useState(""),[partyScopes,setPartyScopes]=useState<string[]>([]),[partyLoading,setPartyLoading]=useState(false);
+  const [partyOpen,setPartyOpen]=useState(false),[partyAdventure,setPartyAdventure]=useState(""),[partyRows,setPartyRows]=useState<PartyChoice[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CampaignCharacterRef[]>([]),[partyScope,setPartyScope]=useState(""),[partyScopes,setPartyScopes]=useState<string[]>([]),[partyLoading,setPartyLoading]=useState(false),[partyPreimage,setPartyPreimage]=useState<DiskPreimage|null>(null);
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -44,11 +45,11 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
 
   const liveReady=!!repository;
   useEffect(()=>{
-    if(!partyOpen||!repository||partyLoading)return;
+    if(!partyOpen||!repository||partyLoading||!partyPreimage)return;
     let alive=true;setPartyRows(null);setPartyError(null);
     void (async()=>{const {openCharacterStore}=await import("../data/character-store");const archive=await openCharacterStore(repository);try{const summaries=await archive.list();const scopes=new Set<string>();for(const row of summaries)for(const saved of await archive.listSessions({id:row.id,revision:row.revision}))scopes.add(saved.sessionId);const rows:PartyChoice[]=partyScope?(await readPartyRoster(archive,partyScope)).flatMap(({key,state})=>{const row=summaries.find(c=>c.id===key.id&&c.revision===key.revision&&c.digest===state.digest);return row?[{...row,sessionId:partyScope,expectedVersion:state.version,savedHP:state.hp.current}]:[];}):summaries;if(alive){setPartyScopes([...scopes].sort());setPartyRows(rows);setParty(old=>old.flatMap(c=>{const row=rows.find(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId);return row?[row]:[c]}));}}finally{archive.close();}})().catch(()=>{if(alive)setPartyError("Character archive could not be read. Close and reopen the selection.");});
     return()=>{alive=false;};
-  },[partyOpen,repository,partyScope,partyLoading,partyAdventure]);
+  },[partyOpen,repository,partyScope,partyLoading,partyAdventure,!!partyPreimage]);
   async function refresh(generation = life.current) {
     const sequence = ++request.current;
     setReading(true);
@@ -100,9 +101,9 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   }
   function chooseParty(item:RevisionSummary){
     if(!repository||active.current||partyLoading)return;const key=revisionKey(item);
-    if(partyAdventure===key){setPartyOpen(v=>!v);return;}
-    setPartyLoading(true);setPartyAdventure(key);setPartyOpen(true);setPartyRows(null);setPartyError(null);setParty([]);setPartyScope("");
-    const generation=life.current;void readCampaignParty(repository,item).then(saved=>{if(life.current===generation){setParty(saved);setPartyScope(saved[0]?.sessionId??"")}}).catch(e=>{if(life.current===generation)setPartyError(errorText(e))}).finally(()=>{if(life.current===generation)setPartyLoading(false)});
+    if(partyAdventure===key&&partyOpen){setPartyOpen(false);return;}
+    setPartyLoading(true);setPartyPreimage(null);setPartyAdventure(key);setPartyOpen(true);setPartyRows(null);setPartyError(null);setParty([]);setPartyScope("");
+    const generation=life.current;void loadCampaignParty(repository,item).then(saved=>{if(life.current===generation){setParty(saved.characters);setPartyScope(saved.characters[0]?.sessionId??"");setPartyPreimage(saved.preimage)}}).catch(e=>{if(life.current===generation)setPartyError(errorText(e))}).finally(()=>{if(life.current===generation)setPartyLoading(false)});
   }
   function importPackage(file: File) {
     void perform("Adventure import rejected.", async generation => {
@@ -179,7 +180,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={disabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>
             </div></details></div>
-            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><div className="sc-actions"><IconButton label="Save campaign party" icon="check" disabled={disabled||partyLoading||!partyRows||!repository||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository)void perform("Party save failed.",async()=>{await saveCampaignParty(repository,item,party);setNotice({tone:"success",message:"Campaign party saved."})})}}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id&&row.revision===c.revision)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old,c])}>{c.name} · {c.revision}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
+            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><div className="sc-actions"><IconButton label="Save campaign party" icon="check" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setNotice({tone:"success",message:"Campaign party saved."})})}}/><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id&&row.revision===c.revision)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old,c])}>{c.name} · {c.revision}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
         
           </li>)}
         </ul>}
