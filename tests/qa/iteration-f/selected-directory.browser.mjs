@@ -15,31 +15,43 @@ import {nativeCharacter} from "../iteration-c/character-fixtures.mjs";
 const exec=promisify(execFile),hash=x=>createHash("sha256").update(x).digest("hex");
 const rootName="SessionCompanion-v1";
 async function os(...args){return (await exec("xdotool",args,{timeout:5000})).stdout.trim();}
-async function installPicker(page){
- await page.evaluate(async()=>{
-  const mod=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);
-  window.__qaPicker={state:"unselected"};window.__qaDirectoryModule=mod;
-  document.getElementById("qa-real-directory-picker")?.remove();const button=document.createElement("button");button.id="qa-real-directory-picker";button.textContent="QA select real data folder";
-  Object.assign(button.style,{position:"fixed",zIndex:"999999",top:"8px",left:"8px",padding:"12px"});
-  button.addEventListener("click",async()=>{window.__qaPicker={state:"pending"};try{window.repo=await mod.chooseDirectory();window.__qaPicker={state:"ready",name:repo.name};}catch(e){window.__qaPicker={state:"error",type:e instanceof DOMException?e.name:"RepositoryError"};}});
-  document.body.append(button);
- });
-}
 async function selectFolder(page,path){
- await page.bringToFront();await installPicker(page);
- assert.equal(await page.evaluate(()=>window.__qaDirectoryModule.supportsDirectory()),true,"Actual secure native picker capability required");
- const click=page.locator("#qa-real-directory-picker").click();await click;
- await expect.poll(()=>page.evaluate(()=>window.__qaPicker.state)).toBe("pending");
- // Native UI only. Never type into the page or an arbitrary window: check
- // the chooser title before sending folder navigation keystrokes.
- let chooserTitle="";
- await expect.poll(async()=>{chooserTitle=await os("getactivewindow","getwindowname").catch(()=>"");return /select.*(?:folder|directory)|choose.*(?:folder|directory)|open.*(?:folder|directory)|^Open$|^Select$|^Choose$/i.test(chooserTitle);},{timeout:12000}).toBe(true);
- await os("key","--clearmodifiers","ctrl+l");await os("type","--clearmodifiers","--delay","1",path);await os("key","--clearmodifiers","Return");
- // GTK may first navigate to the entered directory and still require Select.
- await expect.poll(async()=>{const state=await page.evaluate(()=>window.__qaPicker.state);if(state!=="pending")return true;const title=await os("getactivewindow","getwindowname").catch(()=>"");if(title===chooserTitle)await os("key","--clearmodifiers","Return");return false;},{timeout:15000}).toBe(true);
- const picked=await page.evaluate(()=>window.__qaPicker);
+ await page.bringToFront();
+ const gate=page.getByRole("main",{name:"Master data directory"});
+ if(await gate.isVisible()){
+  await expect(gate.getByRole("button",{name:"Choose data folder",exact:true})).toBeEnabled();
+ }else{
+  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Preferences",exact:true}).click();
+  await page.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();
+ }
+ const mod=await page.evaluate(async()=>{window.__qaDirectoryModule=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);return window.__qaDirectoryModule.supportsDirectory()});
+ assert.equal(mod,true,"Actual secure native picker capability required");
+ const changed=page.getByRole("button",{name:"Change data folder",exact:true});
+ const click=await changed.isVisible()?changed:page.getByRole("button",{name:"Choose data folder",exact:true});
+ if(await changed.isVisible()){await changed.click();await page.getByRole("dialog",{name:"Change data folder?"}).getByRole("button",{name:"Choose folder",exact:true}).click();}
+ else await click.click();
+ // Enumerate visible X11 windows in the dedicated runner display. Never type
+ // into a page or unrelated window; select an actual native folder dialog.
+ let chooserTitle="",chooserId="",observed=[];
+ try{
+  await expect.poll(async()=>{
+   const ids=(await os("search","--onlyvisible","--name",".").catch(()=>"")).split(/\s+/).filter(Boolean);
+   observed=[];for(const id of ids){const title=await os("getwindowname",id).catch(()=>"");observed.push({id,title});if(/select.*(?:folder|directory)|choose.*(?:folder|directory)|open.*(?:folder|directory)|^Open$|^Select$|^Choose$/i.test(title)){chooserTitle=title;chooserId=id;return true;}}
+   return false;
+  },{timeout:15000}).toBe(true);
+ }catch(e){console.log("QA_NATIVE_PICKER_WINDOWS "+JSON.stringify(observed));throw e;}
+ await os("windowactivate","--sync",chooserId);await os("key","--clearmodifiers","ctrl+l");await os("type","--clearmodifiers","--delay","1",path);await os("key","--clearmodifiers","Return");
+ await expect.poll(async()=>{
+  const ready=await page.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).state);
+  if(ready==="ready")return true;
+  const title=await os("getwindowname",chooserId).catch(()=>"");
+  if(title===chooserTitle)await os("key","--clearmodifiers","Return");
+  return false;
+ },{timeout:18000}).toBe(true);
+ const picked=await page.evaluate(async()=>{window.repo=await window.__qaDirectoryModule.reopenDirectory();return {state:"ready",name:repo.name}});
  assert.deepEqual(picked,{state:"ready",name:basename(path)},"Native chooser must return a real authorized folder");
- await expect.poll(()=>page.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).state)).toBe("ready");
+ await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Library",exact:true}).click();
+ await expect(page.getByLabel("Adventure package (.scadventure)",{exact:true})).toBeEnabled({timeout:30000});
 }
 async function inspect(dir){
  const root=join(dir,rootName),names=(await readdir(root,{withFileTypes:true})).filter(x=>x.isDirectory()).map(x=>x.name).sort(),records=[];
@@ -52,12 +64,15 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
  const contexts=[],checks=[],evidence={};
  const start=async()=>{const context=await browser.newContext();contexts.push(context);const p=await context.newPage();await p.goto(info.project.use.baseURL);return p;};
  try{
-  const page=await start();await selectFolder(page,dir);checks.push("actual native folder selected via browser UI");
+  const page=await start();await expect(page.getByRole("main",{name:"Master data directory"})).toBeVisible();await expect(page.getByLabel("Adventure package (.scadventure)",{exact:true})).toHaveCount(0);await selectFolder(page,dir);checks.push("actual mounted directory gate and native folder selected via browser UI");
   const p=Array.from(towerBytes()),actor=nativeCharacter("caster");
+  // Import through the actual mounted Library, not merely a repository call.
+  await page.getByLabel("Adventure package (.scadventure)",{exact:true}).setInputFiles({name:"qa-folder.scadventure",mimeType:"application/zip",buffer:Buffer.from(p)});
+  await expect(page.getByRole("region",{name:"Native adventures"}).getByRole("heading",{name:"La campana e la torre di servizio",exact:true})).toBeVisible({timeout:30000});
   const expected=await page.evaluate(async({p,actor})=>{
    const load=x=>import(new URL(x,document.baseURI).href),{openNativeLibrary}=await load("src/data/native-library.ts"),{openCharacterStore}=await load("src/data/character-store.ts"),{openDraftStore}=await load("src/data/draft-store.ts"),{openMapStateStore}=await load("src/data/map-state.ts"),{openSessionTools}=await load("src/data/session-tools.ts"),{writeDirectoryTheme}=await load("src/app/preferences.ts"),{validatePackageArchive}=await load("src/domain/adventure/package.ts");
    window.pkg=await validatePackageArchive(new Uint8Array(p));const a=window.pkg.adventure,scope={id:a.manifest.id,revision:a.manifest.revision},m=a.maps[0];window.mapScope={...scope,mapId:m.id,sessionId:"qa-folder"};window.characterScope={id:actor.id,revision:actor.revision,sessionId:"qa-folder"};window.toolContext={adventure:a,sourceDigest:window.pkg.digest,sessionId:"qa-folder"};
-   const lib=await openNativeLibrary(repo);await lib.importPackage(new File([window.pkg.bytes],"qa-folder.scadventure"));await lib.setPosition(scope,{chapterId:"repair",sectionId:"loft"});await lib.toggleBookmark(scope,{chapterId:"repair",sectionId:"loft"});lib.close();
+   const lib=await openNativeLibrary(repo);if(!(await lib.list()).some(x=>x.digest===window.pkg.digest))throw Error("Mounted import not persisted in chosen directory");await lib.setPosition(scope,{chapterId:"repair",sectionId:"loft"});await lib.toggleBookmark(scope,{chapterId:"repair",sectionId:"loft"});lib.close();
    const c=await openCharacterStore(repo);await c.importCharacter(new File([JSON.stringify(actor)],"qa-character.json"));const s=await c.openSession(characterScope);await c.apply(characterScope,s.version,{kind:"hp",current:22,max:35,temp:4});c.close();
    const d=await openDraftStore(repo),draft=await d.importSource(new File([window.pkg.bytes],"qa-tower.zip"));window.draftId=draft.id;await d.save(draft.id,draft.version,[],{brief:"QA selected folder draft",plan:"",review:""});d.close();
    const maps=await openMapStateStore(repo),before=await maps.get(mapScope,m);await maps.apply(mapScope,m,before.version,{kind:"reveal",floorId:"loft",regionId:"signal-room"});maps.close();
@@ -88,7 +103,7 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
   assert.equal(await reopened.evaluate(async()=>new TextDecoder().decode((await repo.read("qa-cas")).bytes)),"first");checks.push("actual filesystem write denial preserves last good state");
   await selectFolder(reopened,other);const empty=await reopened.evaluate(async()=> (await repo.read("adventures")).generation);assert.equal(empty,0);assert.equal(await readFile(join(dir,"unrelated.txt"),"utf8"),"QA sentinel unchanged");evidence.after=await inspect(dir);checks.push("explicit directory switch, no silent merge or sentinel modification");
  }finally{
-  const safe=join("test-results","qa-directory-safe");await mkdir(safe,{recursive:true});await writeFile(join(safe,"selected-directory.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,checks,evidence,scope:"actual headed Chromium native chooser on synthetic runner directory; physical Windows/Edge and full mounted app separate"},null,2));
+  const safe=join("test-results","qa-directory-safe");await mkdir(safe,{recursive:true});await writeFile(join(safe,"selected-directory.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,checks,evidence,scope:"actual headed Chrome mounted directory gate and import, native chooser on synthetic Linux runner folder; physical Windows/Edge separate"},null,2));
   await Promise.allSettled(contexts.map(c=>c.close()));await rm(parent,{recursive:true,force:true});
  }
 });
