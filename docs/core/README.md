@@ -26,3 +26,5 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 - [Iteration G — Functional closure and first usable release](iteration-g.md) — active final increment.
 
 - [Browser-first — online pairing, local session authority](lan-first.md) — **active overriding mandate** for D/F/G shared transport and release; no offline multiplayer or mandatory hosted game-state requirement.
+
+- [Custom data directory — durable filesystem storage](local-storage.md) — **active overriding mandate** for DM persistence; replaces primary IndexedDB storage.

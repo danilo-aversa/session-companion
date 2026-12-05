@@ -1,5 +1,7 @@
 # Foundation — implementation mandate FND-01
 
+> **2026-12-05 storage amendment:** [Custom data directory](local-storage.md) supersedes IndexedDB as primary DM persistence for the first usable release. Preserve earlier Foundation evidence, schemas, tests and safe migration; do not misrepresent legacy IDB checks as disk qualification.
+
 Date: 2026-12-04. Direction working specification implementing approved STEP 01–14. Practical path names, budgets and first-slice details below are Direction defaults, not separately user-approved product decisions. Change with documented evidence; no scope expansion.
 
 ## Scope and boundaries
