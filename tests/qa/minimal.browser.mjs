@@ -102,7 +102,11 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       // fictitious DOM tooltip or the title attribute alone.
       const tip=await button.evaluate(e=>{
         const s=getComputedStyle(e,"::after"),r=e.getBoundingClientRect();
-        const text=s.content.replace(/^["']|["']$/g,"");
+        // Firefox preserves attr(aria-label) in the computed CSS serialization.
+        // Resolve only the declared attribute expression; any other expression
+        // or missing label still fails the original name/paint/geometry checks.
+        const rawContent=s.content;
+        const text=rawContent==="attr(aria-label)"?(e.getAttribute("aria-label")??""):rawContent.replace(/^["']|["']$/g,"");
         const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
         ctx.font=s.fontWeight+" "+s.fontSize+" "+s.fontFamily;
         const w=ctx.measureText(text).width+parseFloat(s.paddingLeft)+parseFloat(s.paddingRight);
@@ -117,7 +121,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
           if(/hidden|clip|auto|scroll/.test(cs.overflowX)&&(rect.left<b.left-1||rect.right>b.right+1))clipped.push(p.className+":x");
           if(/hidden|clip|auto|scroll/.test(cs.overflowY)&&(rect.top<b.top-1||rect.bottom>b.bottom+1))clipped.push(p.className+":y");
         }
-        return {text,display:s.display,visibility:s.visibility,opacity:s.opacity,position:s.position,rect,clipped,color:s.color,background:s.backgroundColor,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),pointer:s.pointerEvents};
+        return {text,rawContent,display:s.display,visibility:s.visibility,opacity:s.opacity,position:s.position,rect,clipped,color:s.color,background:s.backgroundColor,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),pointer:s.pointerEvents};
       });
       evidence.icons.push({name,before,focused,tip});
       soft(tip.text===name&&tip.display!=="none"&&tip.visibility==="visible"&&Number(tip.opacity)>.5&&tip.position==="absolute",name+": missing visible keyboard tooltip");

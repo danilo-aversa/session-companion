@@ -11,11 +11,13 @@ const waitReady=p=>p.waitForFunction(()=>document.querySelector("main")?.getAttr
 async function armMeasure(p,event,name,kind){
   await p.evaluate(({event,name,kind})=>{
     window.__qaPerf=new Promise((resolve,reject)=>{
+      // Bound the missing-event path as well as the post-event render interval.
+      const timer=setTimeout(()=>{document.removeEventListener(event,handle,true);reject(Error("QA measurement input event was not observed"));},15000);
       const handle=e=>{
         const target=e.target;
-        const matches=kind==="import"?target instanceof HTMLInputElement&&target.type==="file":target instanceof Element&&target.closest("button")?.textContent?.trim()===name;
+        const matches=kind==="import"?target instanceof HTMLInputElement&&target.type==="file":target instanceof Element&&((target.closest("button")?.getAttribute("aria-label")??target.closest("button")?.textContent)?.trim()===name);
         if(!matches)return;
-        document.removeEventListener(event,handle,true);
+        clearTimeout(timer);document.removeEventListener(event,handle,true);
         const start=performance.now();
         const sample=()=>{
           const heading=kind==="import"?document.querySelector('[aria-label="Adventure detail"] h2'):document.querySelector("main h1");
