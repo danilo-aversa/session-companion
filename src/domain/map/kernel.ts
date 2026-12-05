@@ -12,7 +12,8 @@ const fp=(p:Point)=>new FPoint(p.x,p.y);
 const segment=(a:Point,b:Point)=>new Segment(fp(a),fp(b));
 export function segmentIntersections(a:Point,b:Point,c:Point,d:Point):Point[]{return segment(a,b).intersect(segment(c,d)).map(p=>({x:p.x,y:p.y}));}
 export function pointOnSegment(p:Point,a:Point,b:Point):boolean{return segment(a,b).contains(fp(p));}
-export function polygonOf(s:CompiledShape):Polygon{const p=new Polygon(s.outer.map(fp));for(const hole of s.holes)p.addFace(hole.map(fp));return p;}
+const polygons=new WeakMap<CompiledShape,Polygon>();
+export function polygonOf(s:CompiledShape):Polygon{const old=polygons.get(s);if(old)return old;const p=new Polygon(s.outer.map(fp));for(const hole of s.holes)p.addFace(hole.map(fp));polygons.set(s,p);return p;}
 export function containsPoint(s:CompiledShape,p:Point):boolean{return s.closed&&polygonOf(s).contains(fp(p));}
 export function containsLine(s:CompiledShape,a:Point,b:Point):boolean{return s.closed&&polygonOf(s).contains(segment(a,b));}
 const rings=(s:CompiledShape)=>[s.outer,...s.holes];

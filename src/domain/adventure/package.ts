@@ -1,4 +1,3 @@
-import {validateMap} from "../map/geometry.ts";
 import {MAP_LIMITS} from "../map/contracts.ts";
 import {ENTITY_TYPES,LIMITS,reject,validId,type PackageManifest,type Entity,type EntityType,type Visibility,type AssetMedia,type Adventure,type PackageFile,type ValidatedPackage,type EntityRef} from "./contracts.ts";
 import {unzip,readBounded,decodeText,digestBytes,canonicalPath} from "./zip.ts";
@@ -41,7 +40,7 @@ export async function validatePackageArchive(input:Uint8Array):Promise<Validated
  const chapters=manifest.chapters.map(a=>{const chapter=parseChapter(decodeText(get(a.path),a.path),a);for(const section of chapter.sections)visitInlines(section.blocks,()=>{if(++packageNodes>131072)reject("MARKDOWN_LIMIT",a.path,"Package inline node budget exceeded");});return chapter;});
  const entities=manifest.entities.map(a=>{const e=validateEntity(parseStrictJson(get(a.path),a.path),a.path);if(e.id!==a.id||e.type!==a.type)reject("ENTITY_ID",a.path,"Entity descriptor identity mismatch");return e;});
  for(const a of manifest.assets)await verifyRaster(get(a.path),a.mediaType,a.path);
- const locations=new Set(entities.filter(e=>e.type==="location").map(e=>e.id));const maps=(manifest.maps??[]).map(d=>{const m=validateMap(parseStrictJson(get(d.path),d.path),d.path,locations);if(m.id!==d.id||m.title!==d.title)reject("MAP_ID",d.path,"Map descriptor identity or title mismatch");return m;});
+ const locations=new Set(entities.filter(e=>e.type==="location").map(e=>e.id));const maps=manifest.schemaVersion===2?await (async()=>{const {validateMap}=await import("../map/geometry.ts");return manifest.maps.map(d=>{const m=validateMap(parseStrictJson(get(d.path),d.path),d.path,locations);if(m.id!==d.id||m.title!==d.title)reject("MAP_ID",d.path,"Map descriptor identity or title mismatch");return m;});})():[];
  const refs=new Set(entities.map(refKey)),sections=new Set(chapters.flatMap(c=>c.sections.map(s=>c.id+"/"+s.id))),assets=new Set(manifest.assets.map(a=>a.id));
  for(const e of entities)for(const ref of e.relationships)if(!refs.has(refKey(ref)))reject("REFERENCE",manifest.entities.find(a=>a.id===e.id)!.path,"Unknown entity "+refKey(ref));
  for(const chapter of chapters){const path=manifest.chapters.find(a=>a.id===chapter.id)!.path;for(const section of chapter.sections)visitInlines(section.blocks,n=>{

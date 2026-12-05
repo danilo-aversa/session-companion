@@ -1,0 +1,8 @@
+{
+  "id": "hall",
+  "type": "location",
+  "title": "Meridian hall",
+  "description": "A location in the original synthetic observatory.",
+  "visibility": "public",
+  "relationships": []
+}
