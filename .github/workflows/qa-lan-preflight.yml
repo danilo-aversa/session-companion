@@ -11,7 +11,7 @@ concurrency:
   group: qa-g1-integrated-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 env:
-  INTEGRATED_SHA: a825a9efba19a89cf2531f0dea9040ea400e985c5837dcd444df5ba7a4805cbe
+  INTEGRATED_SHA: 244adf19a14cabe9955fe0c22ab2cdecea4a5fc3ed417e0cc929192113c8014b
   QA_HEAD: ${{ github.event.pull_request.head.sha }}
 jobs:
   qualify:
@@ -36,7 +36,7 @@ jobs:
           for sha in "$INTEGRATED_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$INTEGRATED_SHA"
           git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/host-mounted.browser.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/map-overlay.browser.mjs tests/qa/iteration-f/map-overlay.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/performance.browser.mjs tests/qa/iteration-b/map.browser.mjs tests/qa/iteration-d/production.browser.mjs tests/qa/iteration-f/shared-playable.browser.mjs
-          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact integrated candidate with QA-only overlay"
+          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit --allow-empty -m "Exact integrated candidate with QA-only overlay"
           test -z "$(git diff --name-only "$INTEGRATED_SHA" HEAD | grep -v '^tests/qa/' || true)"
           git diff --exit-code "$INTEGRATED_SHA" HEAD -- src scripts package.json package-lock.json .github
           sha="$(git rev-parse HEAD)"
