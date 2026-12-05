@@ -111,7 +111,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><Button icon="upload" variant="primary" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(true)}>Import character</Button><Button icon="download" disabled={busy||!ready||downloadCooling} onClick={()=>download("backup")}>Backup</Button></div></div>
   {notice&&<Status tone={notice.startsWith("Download requested")?"info":"success"}>{notice}</Status>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload library</Button></Status>}
-  <div className="sc-c-library-layout">
+  <div className="sc-c-library-layout" data-selected={!!selected}>
    <div className="sc-c-stack">
     {showImport&&<SheetPanel title="Import character">
      <div className="sc-actions"><Button disabled={busy} onClick={()=>setImportOpen(false)}>Close import</Button></div>
