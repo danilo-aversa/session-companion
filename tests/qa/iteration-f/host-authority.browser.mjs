@@ -2,8 +2,6 @@
  // real rendezvous and real durable repository; no fabricated receipts.
 import {test,expect} from "@playwright/test";
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {fileURLToPath} from "node:url";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {towerBytes,privateMarkers} from "./multifloor-fixture.mjs";
@@ -17,19 +15,14 @@ const characterPrivate=["QA_C_DM_ONLY_906","QA_C_PRIVATE_SOURCE_901","QA_C_UNSUP
 const noLeak=(value,markers=[...privateMarkers,...characterPrivate])=>{const s=JSON.stringify(value);for(const m of markers)assert.ok(!s.includes(m),"Unauthorized synthetic private marker");};
 test("G1 browser-host actual automatic rendezvous, tower, role privacy, durable receipt, recovery",async({browser},info)=>{
  test.setTimeout(240000);const devices=[],traffic=[],violations=[],paths=[],checks=[],confirm=[],converge=[];
- const script=fileURLToPath(new URL("../../../scripts/lan-signal-server.mjs",import.meta.url));
- const server=spawn(process.execPath,[script],{cwd:fileURLToPath(new URL("../../..",import.meta.url)),env:{...process.env,SC_SIGNAL_PORT:"4190",SC_SIGNAL_ALLOWED_ORIGIN:origin},stdio:["ignore","ignore","pipe"]});
- let startupError="",exit=null;
- server.on("error",e=>{startupError=e.code??e.name});server.on("exit",(code,signal)=>{exit={code,signal}});
- server.stderr.on("data",b=>{if(startupError.length<2048)startupError+=String(b).slice(0,2048-startupError.length)});
  const useDirectory=info.project.name==="chromium"; // OPFS diagnostic only; selected OS folder separate.
  try{
-  await expect.poll(async()=>{if(exit) return "server-exited";try{return (await fetch(signal+"/health")).ok?"ready":"http-error"}catch{return "unreachable"}},{timeout:10000}).toBe("ready");
+  await expect.poll(async()=>{try{return (await fetch(signal+"/health")).ok}catch{return false}},{timeout:10000}).toBe(true);
   for(let i=0;i<6;i++){
    const context=await browser.newContext({viewport:i===0?{width:1440,height:900}:i===1?{width:820,height:1180}:{width:390,height:844}}),page=await context.newPage();devices.push({context,page});
    context.on("request",r=>{
     const u=new URL(r.url());if(u.origin===origin)return;if(u.origin!==signal){if(/^https?:$/.test(u.protocol))violations.push("unexpected origin");return;}
-    const method=r.method(),kind=u.pathname==="/rooms"?"rooms":/^\/rooms\/[a-f0-9]{32}(?:\/(offer|answer))?$/.test(u.pathname)?"room":"unknown";
+    const method=r.method(),kind=u.pathname==="/health"?"health":u.pathname==="/rooms"?"rooms":/^\/rooms\/[a-f0-9]{32}(?:\/(offer|answer))?$/.test(u.pathname)?"room":"unknown";
     traffic.push({role:i===0?"host":roles[i-1],method,kind,bytes:r.postDataBuffer()?.length??0});
     if(kind==="unknown"||u.search||u.hash)violations.push("unexpected signaling path");const raw=r.postData();if(!raw)return;
     try{const b=JSON.parse(raw),keys=Object.keys(b).sort().join(",");if(method==="POST"&&(keys!=="expires,guestHash,offer,room"||!/^[A-Za-z0-9_-]+$/.test(b.offer)))violations.push("unexpected room payload");if(method==="PUT"&&(keys!=="answer"||!/^[A-Za-z0-9_-]+$/.test(b.answer)))violations.push("unexpected answer payload");noLeak(b,[...privateMarkers,...characterPrivate,...actors,publicHandout]);}catch{violations.push("uninspectable or private signaling body");}
@@ -117,7 +110,7 @@ test("G1 browser-host actual automatic rendezvous, tower, role privacy, durable 
   await expect.poll(()=>guests[1].evaluate(()=>{const s=connection.getState();return (s.status==="stale"||s.status==="denied")&&s.snapshot===null;}),{timeout:10000}).toBe(true);
   assert.deepEqual(violations,[]);checks.push("explicit text+asset disclosure, revocation, actual restart, fresh backup restore, journal and F state preserved");
  }finally{
-  const dir=join("test-results","qa-host-safe",info.project.name);await mkdir(dir,{recursive:true});await writeFile(join(dir,"authority.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,repository:useDirectory?"OPFS diagnostic":"explicit IDB diagnostic",startup:{exit,error:startupError},checks,paths,traffic,violations,confirm,converge,confirmP95:confirm.length?p95(confirm):null,convergeP95:converge.length?p95(converge):null,scope:"actual browser-host API transport; no mounted QR UI or physical device/picker claim"},null,2));
-  await Promise.allSettled(devices.map(d=>d.context.close()));server.kill();
+  const dir=join("test-results","qa-host-safe",info.project.name);await mkdir(dir,{recursive:true});await writeFile(join(dir,"authority.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,repository:useDirectory?"OPFS diagnostic":"explicit IDB diagnostic",checks,paths,traffic,violations,confirm,converge,confirmP95:confirm.length?p95(confirm):null,convergeP95:converge.length?p95(converge):null,scope:"actual browser-host API transport; no mounted QR UI or physical device/picker claim"},null,2));
+  await Promise.allSettled(devices.map(d=>d.context.close()));
  }
 });
