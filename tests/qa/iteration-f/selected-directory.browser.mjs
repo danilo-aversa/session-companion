@@ -62,7 +62,7 @@ async function inspect(dir){
  return records;
 }
 test("G1 real selected native directory, canonical files, clean origin reselection and failed writes",async({browser},info)=>{
- test.setTimeout(240000);assert.equal(info.project.name,"chromium");
+ test.setTimeout(360000);assert.equal(info.project.name,"chromium");
  const parent=await mkdtemp(join(tmpdir(),"sc-qa-real-folder-")),dir=join(parent,"QA-directory-A"),other=join(parent,"QA-directory-B"),backup=join(parent,"QA-directory-backup");await mkdir(dir);await mkdir(other);await mkdir(backup);await writeFile(join(backup,"backup-sentinel.txt"),"unrelated backup file");await writeFile(join(dir,"unrelated.txt"),"QA sentinel unchanged");
  const contexts=[],checks=[],evidence={};
  const start=async()=>{const context=await browser.newContext();contexts.push(context);const p=await context.newPage();await p.goto(info.project.use.baseURL);return p;};
@@ -96,6 +96,34 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
    return {reader:reader.position,bookmark:reader.bookmarks.length,exact:exact.length===p.length&&exact.every((v,i)=>v===p[i]),hp:character.hp.current,draft:draft.metadata.brief,reveal:map.revealed.length,clock:state.tools.find(t=>t.id==="tide").value,duplicate:duplicate.kind,theme:theme.theme};
   },{expected,p});
   assert.deepEqual(actual,{reader:{chapterId:"repair",sectionId:"loft"},bookmark:1,exact:true,hp:22,draft:"QA selected folder draft",reveal:1,clock:1,duplicate:"duplicate",theme:"dark"});checks.push("fresh origin context selected same directory and recovered exact state and receipt");
+  // Normal selected-folder Master, no rendezvous configured in this test server.
+  // Local launch must work through the actual Library UI with the saved HP,
+  // not a reinitialized actor or a simulated connection.
+  await expect(reopened.getByText("Local start available · guest invitations not configured",{exact:true})).toBeVisible();
+  await reopened.getByRole("button",{name:"Choose characters · 0",exact:true}).click();
+  const choices=reopened.getByRole("region",{name:"Live character selection"});
+  await choices.getByLabel("Character source").selectOption("qa-folder");
+  const savedChoice=choices.getByRole("button",{name:actor.name+" · "+actor.revision+" · HP 22",exact:true});
+  await savedChoice.click();await expect(savedChoice).toHaveAttribute("aria-pressed","true");
+  await reopened.getByRole("button",{name:"Start live session",exact:true}).click();
+  await expect(reopened).toHaveURL(/#\/live\/session\//,{timeout:30000});
+  const localHash=new URL(reopened.url()).hash;
+  await expect(reopened.getByRole("heading",{name:"La campana e la torre di servizio",exact:true})).toBeVisible();
+  await expect(reopened.getByRole("button",{name:"Create invitation",exact:true})).toBeDisabled();
+  await expect(reopened.getByText(/Local session active\. Guest invitations are unavailable/)).toBeVisible();
+  const readHost=async page=>page.evaluate(async()=>{
+   const mod=await import(new URL("src/data/browser-host.ts",document.baseURI).href),host=mod.currentBrowserHost();
+   if(!host)throw Error("Actual browser host missing");
+   const id=location.hash.split("/").at(-1),result=await host.snapshot(id);
+   if(result.kind!=="snapshot"||result.snapshot.capability!=="owner")throw Error("Owner snapshot unavailable");
+   const s=result.snapshot;return {id:s.id,packageReady:s.packageReady,characters:s.characters.map(c=>({name:c.sheet.name,hp:c.sheet.hp.current})),blackout:s.projection.blackout,members:s.members.length};
+  });
+  const launched=await readHost(reopened);
+  assert.deepEqual(launched,{id:localHash.split("/").at(-1),packageReady:true,characters:[{name:actor.name,hp:22}],blackout:true,members:0});
+  await reopened.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Live session",exact:true}).click();
+  await reopened.getByRole("button",{name:"Stop browser host",exact:true}).click();
+  await expect(reopened.getByRole("button",{name:"Start browser host",exact:true})).toBeEnabled();
+  checks.push("actual one-click Library start without rendezvous, exact saved party HP and no guest invitation; host stopped before backup");
   // Back up before the deliberately noncanonical qa-cas test namespace exists.
   // Actual Preferences action + OS picker, with a new clean browser origin.
   const sourceBeforeCopy=await inspect(dir);
@@ -117,6 +145,12 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
    return {all:entries.every(x=>x.generation>0&&!x.recovered&&x.bytes?.length>0),theme:new TextDecoder().decode(entries[3].bytes)};
   });assert.deepEqual(recoveredBackup,{all:true,theme:"dark"});
   await expect(restored.getByRole("region",{name:"Native adventures"}).getByRole("heading",{name:"La campana e la torre di servizio",exact:true})).toBeVisible();
+  // Resume the copied actual host session in the fresh browser context.
+  await restored.evaluate(h=>{location.hash=h},localHash);
+  await restored.getByRole("button",{name:"Resume host",exact:true}).click();
+  await expect(restored.getByRole("heading",{name:"La campana e la torre di servizio",exact:true})).toBeVisible({timeout:30000});
+  assert.deepEqual(await readHost(restored),launched,"Restored physical backup must reopen the actual authoritative session and saved party");
+  await restored.evaluate(async()=>{const mod=await import(new URL("src/data/browser-host.ts",document.baseURI).href);await mod.stopBrowserHost()});
   await restored.context().close();await reopened.bringToFront();
   checks.push("actual mounted complete directory backup, exact latest generation hashes, source and sentinel unchanged, clean context selects copy");
   const cas=await reopened.evaluate(async()=>{const m=window.__qaDirectoryModule,b=await m.reopenDirectory(),enc=new TextEncoder(),one=await repo.commit("qa-cas",await repo.read("qa-cas"),enc.encode("first"));const both=await Promise.allSettled([repo.commit("qa-cas",one,enc.encode("second-a")),b.commit("qa-cas",one,enc.encode("second-b"))]);b.close();return {applied:both.filter(x=>x.status==="fulfilled").length,rejected:both.filter(x=>x.status==="rejected").length,generation:(await repo.read("qa-cas")).generation};});assert.deepEqual(cas,{applied:1,rejected:1,generation:2});
