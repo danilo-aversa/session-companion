@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
-      BASE_SHA: a87d8a2d345c2383fb90044fe8a26b2487a42d5ac9350c08b97db57d6924343d
+      BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
       DEV_SHA: a6ac8655ed37d889469de909d8a79593469369264a4e442f5611eb7312584b36
       QA_SHA: 3259a84360d5f7afb8f89749b0386188c03d9742e163da0c51d04e4faaf1933c
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
@@ -36,6 +36,8 @@ jobs:
             src/ui/character/CharacterLibraryPrimitives.tsx \
             src/ui/character/character.css \
             src/views/CharacterLibrary.tsx \
+            src/views/NativeLibrary.tsx \
+            src/ui/character/SheetPrimitives.tsx \
             src/views/session-tools/party-roster.ts \
             src/views/session-tools/party-roster.test.ts \
             src/views/session-tools/ToolPanels.tsx \
@@ -67,7 +69,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/CharacterLibrary.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/live/{Director,DirectorProjection,ConnectedSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{CharacterLibrary,NativeLibrary}.tsx src/ui/character/SheetPrimitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/live/{Director,DirectorProjection,ConnectedSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
       - name: Focused canonical roster, import review, map batching, confirmation
         if: always() && steps.install.outcome == 'success'
         run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
@@ -79,10 +81,10 @@ jobs:
         id: browsers
         if: always() && steps.build.outcome == 'success'
         run: npx playwright install --with-deps chromium webkit
-      - name: Actual synthetic Foundry import review desktop and phone
+      - name: Actual synthetic Foundry review, long warnings and changed-state restore on desktop, tablet and phone
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/ui-ux/g1.config.mjs
-      - name: Existing independent actual F local desktop journey (includes party)
+      - name: Independent local Party scope regression and confirmed-clock timing
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'G1 local Party|50 local utility commands'
       - name: WebKit F real 50 local utility commands
