@@ -3,12 +3,13 @@ const id="[A-Za-z0-9_-]{1,128}";
 function inline(text:string,path:string,line:number,depth=0):Inline[]{
  if(text.length>16384)reject("MARKDOWN_LIMIT",path,"Inline group exceeds 16 KiB",line);
  if(depth>4)reject("MARKDOWN",path,"Inline nesting too deep",line);
- const result:Inline[]=[];let plain="",i=0;let noMoreLinks=false;const hasReferenceStyle=text.includes("][");
+ const result:Inline[]=[];const firstLine=line;const newlines:number[]=[];for(let p=0;p<text.length;p++)if(text[p]==="\n")newlines.push(p);const sourceLine=(offset:number)=>{let lo=0,hi=newlines.length;while(lo<hi){const mid=(lo+hi)>>>1;if(newlines[mid]!<offset)lo=mid+1;else hi=mid;}return firstLine+lo;};let plain="",i=0;let noMoreLinks=false;const hasReferenceStyle=text.includes("][");
  const flush=()=>{if(plain){result.push({kind:"text",text:plain});plain="";}};
  while(i<text.length){
-  const c=text[i]!;
+  const c=text[i]!;line=sourceLine(i);
+  if(c==="\n"){plain+=" ";i++;continue;}
   if(c==="\\"&&i+1<text.length&&/[\\`*_[\]()!<>|]/.test(text[i+1]!)){plain+=text[i+1];i+=2;continue;}
-  if(c==="`"){const end=text.indexOf("`",i+1);if(end>i+1){flush();result.push({kind:"code",text:text.slice(i+1,end)});i=end+1;continue;}}
+  if(c==="`"){const end=text.indexOf("`",i+1);if(end>i+1){flush();result.push({kind:"code",text:text.slice(i+1,end).replace(/\n/g," ")});i=end+1;continue;}}
   if(c==="["||(c==="!"&&text[i+1]==="[")){
    const image=c==="!",start=i+(image?2:1),close=noMoreLinks?-1:text.indexOf("](",start);if(close<0)noMoreLinks=true;
    if(close>=start){const end=text.indexOf(")",close+2);if(end<0)reject("MARKDOWN",path,"Unclosed link",line);
@@ -59,7 +60,7 @@ function parseBlocks(lines:string[],path:string,start:number,budget:ChapterBudge
   if(/^#{1,6}\s|^> |^\s{4}|^---$/.test(line))reject("MARKDOWN",path,"Unsupported block or missing explicit section ID",at(i));
   const parts=[line];const begin=i++;
   while(i<lines.length&&lines[i]!.trim()&&!/^(:::|```|#|\|)/.test(lines[i]!)&&!list.test(lines[i]!)){if(/^> |^\s{4}/.test(lines[i]!))reject("MARKDOWN",path,"Unsupported block",at(i));parts.push(lines[i++]!);}
-  blocks.push({kind:"paragraph",inlines:inl(parts.join(" "),begin)});
+  blocks.push({kind:"paragraph",inlines:inl(parts.join("\n"),begin)});
   if(blocks.length>8192)reject("MARKDOWN_LIMIT",path,"Too many blocks",at(i));
  }
  return blocks;
