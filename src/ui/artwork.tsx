@@ -36,18 +36,42 @@ export function Brand({ title, subtitle }: { title: string; subtitle?: string })
 /** Static drafting geometry; separate from reading surfaces and input hit targets. */
 export function DraftingField() {
   return <svg className="sc-drafting-field" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice"
-    fill="none" stroke="currentColor" strokeWidth=".85" aria-hidden="true" focusable="false">
+    fill="none" stroke="currentColor" strokeWidth=".6" aria-hidden="true" focusable="false">
     <g transform="translate(1320 290)">
       <circle r="246"/><circle r="316"/><circle r="389"/><circle r="472"/>
       <path d="M0-389 389 0 0 389-389 0Z M0-246 246 0 0 246-246 0Z"/>
       <path d="M-472 0H472 M0-472V472 M-334-334 334 334 M334-334-334 334"/>
       <path d="M-275-275H275V275H-275Z M-174-174H174V174H-174Z" opacity=".58"/>
       <path d="M-472-96H472 M-472 96H472 M-96-472V472 M96-472V472" opacity=".36"/>
+      <g opacity=".66">
+        <circle r="82"/><circle r="128"/><circle r="194"/><circle r="270"/><circle r="340"/><circle r="428"/>
+        <circle r="457" strokeDasharray="1 8"/><circle r="304" strokeDasharray="2 12"/>
+        <path d="M0-316 274-158 274 158 0 316-274 158-274-158Z M0-316 274 158-274 158Z M0 316-274-158 274-158Z"/>
+        <path d="M-389 0Q0-472 389 0Q0 472-389 0Z M0-389Q472 0 0 389Q-472 0 0-389Z"/>
+        <path d="M-316-158H316 M-316 158H316 M-158-316V316 M158-316V316" opacity=".55"/>
+        <circle cx="0" cy="-246" r="52"/><circle cx="246" cy="0" r="52"/><circle cx="0" cy="246" r="52"/><circle cx="-246" cy="0" r="52"/>
+        <circle cx="0" cy="-246" r="39"/><circle cx="246" cy="0" r="39"/><circle cx="0" cy="246" r="39"/><circle cx="-246" cy="0" r="39"/>
+        <path d="M-128 0H128 M0-128V128 M-91-91 91 91 M91-91-91 91 M0-82 82 0 0 82-82 0Z"/>
+        <path d="M-340-24h32m-16-16v32 M308-24h32m-16-16v32 M-16-340h32m-16-16v32 M-16 340h32m-16-16v32"/>
+      </g>
     </g>
     <g transform="translate(170 840)" opacity=".74">
       <circle r="164"/><circle r="224"/><circle r="292"/>
       <path d="M0-292 292 0 0 292-292 0Z M0-164 164 0 0 164-164 0Z M-292 0H292 M0-292V292 M-206-206 206 206 M206-206-206 206"/>
+      <g opacity=".62">
+        <circle r="76"/><circle r="118"/><circle r="194"/><circle r="258"/><circle r="278" strokeDasharray="1 8"/>
+        <path d="M0-224 194-112 194 112 0 224-194 112-194-112Z M0-224 194 112-194 112Z M0 224-194-112 194-112Z"/>
+        <path d="M-224 0Q0-292 224 0Q0 292-224 0Z M0-224Q292 0 0 224Q-292 0 0-224Z"/>
+        <path d="M-118-118H118V118H-118Z M0-118 118 0 0 118-118 0Z"/>
+        <circle cx="-164" cy="0" r="32"/><circle cx="164" cy="0" r="32"/><circle cx="0" cy="-164" r="32"/><circle cx="0" cy="164" r="32"/>
+      </g>
     </g>
     <path d="M0 530H1600 M480 0V1000 M0 1000 1000 0 M580 1000 1580 0" opacity=".35"/>
+    <g opacity=".35">
+      <path d="M170 840 1320 290 M170 840 1320 550 M170 840 480 530 1320 290 M0 1000 480 530 1000 0"/>
+      <circle cx="480" cy="530" r="38"/><circle cx="480" cy="530" r="58"/><circle cx="480" cy="530" r="82"/>
+      <path d="M420 530h120 M480 470v120 M439 489 521 571 M521 489 439 571"/>
+      <path d="M0 520H1600 M490 0V1000" strokeDasharray="1 12"/>
+    </g>
   </svg>;
 }

@@ -47,12 +47,20 @@ async function sample(page){
         const focusVisible=e.matches(":focus-visible");
         const ariaLabel=e.getAttribute("aria-label"),title=e.getAttribute("title");
         controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,ariaLabel,title,navLabelLines:e.closest("nav")?new Set(lineTops).size:null,focusVisible,focused:document.activeElement===e});
-        // Control edge against its actual surrounding surface; a filled
-        // control may be sufficiently distinct even if its border is subtle.
-        // Inactive nav labels are intentionally link-like within a visibly
-        // grouped nav; no enclosing border is required to identify them.
-        const inactiveNav=e.closest("nav")&&!e.hasAttribute("aria-current")&&!e.matches(":hover");
-        if(!inactiveNav)boundaries.push({label,kind:"control",alternatives:[...(style.borderTopStyle!=="none"&&parseFloat(style.borderTopWidth)>0?[style.borderTopColor]:[]),style.backgroundColor],layers:outside});
+        // Inputs retain a visible boundary. Borderless buttons are identified
+        // by their meaningful rendered text/glyph, while focus is tested separately.
+        // Check the actual identifying paint against its immediate surface,
+        // not an optional decorative enclosing line.
+        if(e.matches("input[type=file]")){
+          boundaries.push({label,kind:"control",alternatives:[...(style.borderTopStyle!=="none"&&parseFloat(style.borderTopWidth)>0?[style.borderTopColor]:[]),style.backgroundColor],layers:outside});
+        }else{
+          const svg=e.querySelector("svg.sc-glyph");
+          const text=e.textContent.trim();
+          const iconOnly=!text&&!!svg&&!!ariaLabel;
+          controls.at(-1).borderWidth=parseFloat(style.borderTopWidth);
+          controls.at(-1).affordance=iconOnly?"glyph":text?"text":"missing";
+          boundaries.push({label,kind:"button-affordance",alternatives:iconOnly?[getComputedStyle(svg).color]:text?[style.color]:[],layers:paintLayers(e),minimum:iconOnly?3:4.5});
+        }
         if(focusVisible&&style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0)boundaries.push({label,kind:"focus",alternatives:[style.outlineColor],layers:outside});
         if(e.matches("input[type=file]")){
           const native=getComputedStyle(e,"::file-selector-button");
@@ -86,7 +94,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       soft(data.theme===theme,state+": wrong theme");
       soft(data.media===reduced,state+": wrong motion preference");
       soft(data.documentWidth<=width+1,state+": horizontal overflow");
-      for(const c of data.controls){soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);if(c.navLabelLines!==null){const iconOnly=c.ariaLabel==="Preferences";soft(c.navLabelLines===(iconOnly?0:1),state+": incorrect nav label geometry "+(c.ariaLabel??c.text)+" lines="+c.navLabelLines);if(iconOnly)soft(c.title==="Preferences",state+": missing Preferences tooltip fallback");}}
+      for(const c of data.controls){soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);if(c.affordance!==undefined){soft(c.borderWidth===0,state+": visible button border "+c.label);soft(c.affordance!=="missing",state+": missing identifying label/glyph "+c.label);}if(c.navLabelLines!==null){const iconOnly=c.ariaLabel==="Preferences";soft(c.navLabelLines===(iconOnly?0:1),state+": incorrect nav label geometry "+(c.ariaLabel??c.text)+" lines="+c.navLabelLines);if(iconOnly)soft(c.title==="Preferences",state+": missing Preferences tooltip fallback");}}
       soft(data.art.length>0,state+": original decorative artwork missing");
       for(const a of data.art)soft(a.hidden==="true"&&a.focusable==="false"&&a.pointerEvents==="none",state+": decorative artwork accessible/focusable/intercepts pointer "+a.label);
       for(const t of data.texts){
@@ -95,10 +103,10 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
         if(result.status==="REVIEW")evidence.review.push({state,label:t.label,text:t.text,color:t.color,layers:t.layers,...result});
       }
       for(const boundary of data.boundaries){
-        const results=boundary.alternatives.map(color=>textContrast({color,layers:boundary.layers,fontSize:24,fontWeight:700}));
+        const results=boundary.alternatives.map(color=>textContrast({color,layers:boundary.layers,fontSize:boundary.minimum===4.5?16:24,fontWeight:700}));
         if(results.some(r=>r.status==="PASS"))continue;
         if(results.some(r=>r.status==="REVIEW"))evidence.review.push({state,...boundary,results,reason:"control/focus edge uses complex background"});
-        else evidence.failures.push({state,...boundary,results,reason:"control/focus edge below 3:1 against surrounding surface"});
+        else evidence.failures.push({state,...boundary,results,reason:"control identification or focus contrast below required threshold"});
       }
       for(const e of data.effects){
         const budget=motionBudget(e);

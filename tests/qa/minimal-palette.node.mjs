@@ -21,16 +21,15 @@ const maxAlpha=theme=>{
 for(const [theme,t] of Object.entries({light,dark}))test("F08-MINIMAL "+theme+" maximum drafting opacity and icon/tooltip contrast envelope",()=>{
   const c=k=>{const value=parse(t[k]);assert.ok(value,"Missing/invalid token "+k);return value;};
   const alpha=maxAlpha(theme),results=[];
-  // Only the standalone page-heading export is on the drafted canvas. Its
-  // normal and hover border must use the stronger focus token. All other
-  // control-line borders sit on opaque nav/header/sidebar/detail/settings surfaces.
-  assert.match(css,/\.sc-page-heading>\.sc-icon-button\s*,\s*\.sc-page-heading>\.sc-icon-button:hover:not\(:disabled\)\s*\{[^}]*border-color:var\(--sc-focus\)/,"Standalone canvas control boundary must be contrast-safe");
+  // The standalone export is identified by its glyph and accessible label,
+  // rather than a surrounding box. Field boundaries and keyboard focus remain.
+  assert.match(css,/\.sc-theme \.sc-page-heading>\.sc-icon-button\s*,\s*\.sc-theme \.sc-page-heading>\.sc-icon-button:hover:not\(:disabled\)\s*\{[^}]*color:var\(--sc-focus\)/,"Standalone canvas control glyph must be contrast-safe");
   const add=(name,fg,bg,min)=>results.push({name,ratio:contrastRatio(fg,bg),min});
   for(let i=0;i<=20;i++)for(let j=0;j<=20;j++){
     const bg=composite([...c("atmosphere-a").slice(0,3),i/20],composite([...c("atmosphere-b").slice(0,3),j/20],c("canvas")));
     const painted=composite([...c("ornament").slice(0,3),alpha],bg);
     for(const fg of ["text","muted"])add(fg+"/drafted background",c(fg),painted,4.5);
-    add("focus and standalone export border/drafted background",c("focus"),painted,3);
+    add("focus and standalone export glyph/drafted background",c("focus"),painted,3);
   }
   for(const bg of ["surface","elevated","surface-hover","selected","canvas"])add("control-line/"+bg,c("control-line"),c(bg),3);
   for(const bg of ["surface","elevated","surface-hover","error-bg"])add("delete glyph/"+bg,c("error-text"),c(bg),3);

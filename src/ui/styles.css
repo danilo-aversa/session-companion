@@ -254,3 +254,19 @@
 @media (prefers-reduced-motion:reduce) {
   .sc-theme *, .sc-theme *::before,.sc-theme *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+
+/* Borderless button affordances; preserve field boundaries and keyboard focus. */
+.sc-theme .sc-button {border:0}
+.sc-theme .sc-button--secondary {background:transparent}
+.sc-theme .sc-button--secondary:hover:not(:disabled) {background:var(--sc-surface-hover);box-shadow:none}
+.sc-theme .sc-nav .sc-button[aria-current="page"] {background-color:var(--sc-accent);color:var(--sc-on-accent)}
+.sc-theme .sc-list-item[aria-current="true"] {background:var(--sc-selected)}
+.sc-theme .sc-list-item[aria-current="true"]:hover:not(:disabled) {background:var(--sc-selected)}
+.sc-theme .sc-theme-choice[aria-pressed="false"] {background:var(--sc-surface-hover)}
+.sc-theme .sc-page-heading>.sc-icon-button,
+.sc-theme .sc-page-heading>.sc-icon-button:hover:not(:disabled) {color:var(--sc-focus)}
+.sc-theme .sc-icon-button.sc-button--danger {background:transparent;color:var(--sc-error-text)}
+.sc-theme .sc-icon-button.sc-button--danger:hover:not(:disabled) {background:var(--sc-error-bg)}
+@media (forced-colors:active) {
+  .sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}
+}
