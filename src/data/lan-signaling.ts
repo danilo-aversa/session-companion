@@ -58,19 +58,20 @@ function expiry(value:unknown){if(typeof value!=="number"||!Number.isSafeInteger
 function tableParts(token:string){if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table QR");return {room:token.slice(0,32),key:token.slice(32)}}
 const equalProof=(a:unknown,b:string)=>typeof a==="string"&&/^[a-f0-9]{32}$/.test(a)&&a===b;
 export interface TableLobbyStatus {token:string;expiresAt:string;readerProof:string}
-export interface TableLobby {status:TableLobbyStatus;stop():void}
+export interface TableLobby {status:TableLobbyStatus;stop():Promise<void>}
 export interface TableLobbyCredential {token:string;hostAuth:string}
 export function newTableLobbyCredential():TableLobbyCredential{return {token:secret(),hostAuth:secret()}}
 type ClaimJob={controller:AbortController;offerId?:string};
 export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string,credential:TableLobbyCredential=newTableLobbyCredential()):Promise<TableLobby>{
  const endpoint=rawEndpoint?origin(rawEndpoint):await verifyConfiguredSignaling();if(signal.aborted)throw Error("Table closed");
  const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
- const base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
+ const base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,cleanup:Promise<void>|null=null,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
- function stop(){if(stopped)return;stopped=true;controller.abort();signal.removeEventListener("abort",stop);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();void rpc(endpoint,base,hostAuth,"DELETE").catch(()=>undefined)}
- signal.addEventListener("abort",stop,{once:true});if(signal.aborted){stop();throw Error("Table closed")}
+ function stop():Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
+ const abortLobby=()=>{void stop()};
+ signal.addEventListener("abort",abortLobby,{once:true});if(signal.aborted){await stop();throw Error("Table closed")}
  async function register(){const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",{table:room,guestHash,publicKey:keys.publicKey},controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable");const renewal=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"table expiry");expires=expiry(renewal.expires)}
- try{await rpc(endpoint,base,hostAuth,"DELETE",undefined,controller.signal).catch(e=>{if(!(e instanceof SignalingHttpError)||e.status!==404)throw e});await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){stop();throw e}
+ try{await rpc(endpoint,base,hostAuth,"DELETE",undefined,controller.signal).catch(e=>{if(!(e instanceof SignalingHttpError)||e.status!==404)throw e});await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){await stop();throw e}
  async function process(raw:unknown,id:string,job:ClaimJob){
   const path=base+"/claims/"+id,scope=room+":"+id;
   try{
@@ -100,8 +101,8 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    for(const raw of response.claims){const claim=exact(raw,["id","publicKey","request","phase"],"table claim");fromHex(claim.id,16);const id=claim.id as string;if(claim.phase!=="requested"||jobs.has(id)||jobs.size>=5)continue;const job:ClaimJob={controller:new AbortController()};jobs.set(id,job);void process(raw,id,job)}
    failures=0;await delay(1000,controller.signal)
   }catch(e){if(stopped)return;if(e instanceof SignalingHttpError&&e.status===404){try{for(const job of jobs.values()){job.controller.abort();if(job.offerId)host.cancelOffer(job.offerId)}jobs.clear();await register();onStatus(info());failures=0;continue}catch{/* bounded retry below */}}
-   if(++failures>=5||Date.now()>=expires){stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(2500,controller.signal)}catch{return}}
- }})();void loop.catch(e=>{if(!stopped){stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
+   if(++failures>=5||Date.now()>=expires){await stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(2500,controller.signal)}catch{return}}
+ }})();void loop.catch(async e=>{if(!stopped){await stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
  return {status:info(),stop};
 }
 type ResumeRecord={token:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string};
