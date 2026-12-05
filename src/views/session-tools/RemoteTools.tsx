@@ -33,10 +33,11 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  // independently because F commands have their own version, not the D snapshot version.
  useEffect(()=>{setFresh(false);if(!store||disabled)return;let alive=true,pending=false,last=0,epoch=0;
   const generation=life.current;
-  async function poll(){if(!alive||pending||active.current||navigator.onLine===false||document.visibilityState==="hidden")return;pending=true;const observed=epoch;try{
+  const canPoll=()=>navigator.onLine!==false&&document.visibilityState!=="hidden";
+  async function poll(){if(!alive||pending||active.current||!canPoll())return;pending=true;const observed=epoch;try{
    const next=await store!.get();
-   if(alive&&life.current===generation&&observed===epoch&&!active.current&&navigator.onLine!==false&&document.visibilityState!=="hidden"){last=Date.now();setState(old=>!old||next.version>old.version?next:old);setFresh(true);}
-  }catch{if(alive&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
+   if(alive&&life.current===generation&&observed===epoch&&!active.current&&canPoll()){last=Date.now();setState(old=>!old||next.version>old.version?next:old);setFresh(true);}
+  }catch{if(alive&&life.current===generation&&observed===epoch&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
   const clear=()=>{epoch++;last=0;setFresh(false);};
   const timer=window.setInterval(()=>{if(last&&Date.now()-last>=LIVE_LIMITS.leaseMs)clear();void poll();},LIVE_LIMITS.activePollMs);
   window.addEventListener("offline",clear);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
