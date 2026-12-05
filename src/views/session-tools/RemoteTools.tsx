@@ -33,15 +33,15 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  // independently because F commands have their own version, not the D snapshot version.
  useEffect(()=>{setFresh(false);if(!store||disabled)return;let alive=true,pending=false,last=0;
   const generation=life.current;
-  async function poll(){if(!alive||pending||active.current)return;pending=true;try{
+  async function poll(){if(!alive||pending||active.current||navigator.onLine===false||document.visibilityState==="hidden")return;pending=true;try{
    const next=await store!.get();
    if(alive&&life.current===generation&&!active.current){last=Date.now();setState(old=>!old||next.version>old.version?next:old);setFresh(true);}
   }catch{if(alive&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
   const clear=()=>{last=0;setFresh(false);};
   const timer=window.setInterval(()=>{if(last&&Date.now()-last>=LIVE_LIMITS.leaseMs)clear();void poll();},LIVE_LIMITS.activePollMs);
-  window.addEventListener("offline",clear);window.addEventListener("pagehide",clear);
+  window.addEventListener("offline",clear);window.addEventListener("pagehide",clear);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
   void poll();
-  return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",clear);window.removeEventListener("pagehide",clear);};
+  return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",clear);window.removeEventListener("pagehide",clear);document.removeEventListener("visibilitychange",visibility);};
  },[store,disabled]);
  return <section className="sc-f-shell" aria-label="Shared session tools"><div className="sc-f-row"><div><h2>Shared session tools</h2><p className="sc-meta">Server-authoritative · {state?"v"+state.version:"not opened"} · text-only disclosure</p></div>{store&&<Button disabled={busy||disabled} onClick={refresh}>Refresh session tools</Button>}</div>
  {!service.tools?<Status>Shared tools are not supported by this service.</Status>:null}{error&&<Status tone="error">{error}</Status>}{notice&&<p role="status">{notice}</p>}
