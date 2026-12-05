@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {key,start,next,packageBytes,packageCases} from "./adventure-fixtures.mjs";
-import {as64,hash,independentBackup,invalidBackups,backupRecords} from "./backup-fixtures.mjs";
+import {as64,hash,independentBackup,invalidBackups} from "./backup-fixtures.mjs";
 import {original as legacy} from "../fixtures.mjs";
 const fixture=packageBytes(),r2={...key,revision:"r2"};
 const second=packageBytes({revision:"r2",title:"The Clockwork Archive II"});
