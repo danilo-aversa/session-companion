@@ -56,7 +56,7 @@ jobs:
             tests/ui-ux/g1-character.browser.mjs \
             tests/ui-ux/g1.config.mjs \
             src/ui/confirm-dialog.test.tsx
-          git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs
+          git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
           git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
