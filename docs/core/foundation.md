@@ -29,3 +29,7 @@ Responsive neutral shell, usable Library/home with import/export, detail, delete
 ## Exclusions
 
 Full adventure ZIP/Markdown Reader, geometry renderer, character sheets/Foundry importer, cloud auth/sync, Studio, utilities, rule automation and Character Builder. No app-specific content from Forgia uploaded. No license change. Foundation exits only after independent qualification and Direction review of exact merged composition. Future features require later mandates.
+
+## Operational amendment — completion depth and integration
+
+The existing functional scope is unchanged. Follow the mandatory autonomous execution standard in [workflow](workflow.md). A minimal smoke slice means minimum product capability, not minimal engineering effort. Complete real error/recovery behavior, concurrency/transaction tests, schema agreement, safe update/offline behavior, accessible and visually polished UI, and reliable reproducible CI within the Foundation scope. Treat all demonstrated defects and failed checks as work to resolve, not reasons to terminate. UI may publish a draft PR immediately; Dev and UI coordinate exact mount and integration candidate without requiring premature main merge. QA independently qualifies the actual candidate, continues all independent checks and validates corrections. Direction authorizes normal automatic PR CI; no manual dispatch/deployment or cloud provisioning without separate Direction authorization. No scope expansion into Iterations A–G.

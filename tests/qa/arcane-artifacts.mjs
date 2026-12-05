@@ -1,0 +1,56 @@
+// Read independently retained browser evidence, never rewrite capture files or
+// turn incomplete diagnostics into reviewed visual references.
+import {readFile,readdir} from "node:fs/promises";
+import {join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {browsers,viewports} from "./visual-provenance.mjs";
+const themes=["light","dark"];
+export const requiredArcane=browsers.flatMap(b=>Object.keys(viewports).flatMap(v=>themes.map(t=>b+"/"+v+"/"+t)));
+const normal=["empty","detail","keyboard-focus","delete-hover","confirm","error","settings","primary-hover"];
+const reduced=["settings","primary-hover","detail","confirm","error"];
+export function verifyArcaneEvidence(records,candidate){
+  if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact candidate SHA required");
+  const results={},issues=[];
+  for(const record of records){
+    const key=[record.browser,record.viewport,record.theme].join("/");
+    if(!requiredArcane.includes(key)||Object.hasOwn(results,key))throw Error("Unexpected or duplicate Arcane scenario "+key);
+    if(record.candidate!==candidate||!record.browserVersion)throw Error("Candidate/runtime mismatch "+key);
+    const entries=record.states??[];
+    const n=entries.filter(s=>s.reduced===false).map(s=>s.state);
+    const r=entries.filter(s=>s.reduced===true).map(s=>s.state);
+    if(JSON.stringify(n)!==JSON.stringify(normal)||JSON.stringify(r)!==JSON.stringify(reduced))issues.push({key,reason:"missing/wrong state sequence",normal:n,reduced:r});
+    if(!Array.isArray(record.failures)||record.failures.length)issues.push({key,reason:"appearance failures",failures:record.failures});
+    if(!Array.isArray(record.errors)||record.errors.length)issues.push({key,reason:"runtime errors",errors:record.errors});
+    const feedback=record.motionEvents?.find(m=>m.state==="error-feedback")?.events??[];
+    if(!feedback.some(e=>e.name==="sc-feedback"&&e.type==="animationstart")||!feedback.some(e=>e.name==="sc-feedback"&&e.type==="animationend"))issues.push({key,reason:"feedback animation events missing"});
+    const hover=record.motionEvents?.find(m=>m.state==="primary-hover");
+    if(!hover)issues.push({key,reason:"hover evidence missing"});
+    else if(hover.outcome!=="NOT_APPLICABLE_POINTER_MEDIA"){
+      if(hover.events?.filter(e=>e.name==="sc-sheen"&&e.type==="animationstart").length!==1||hover.events?.filter(e=>e.name==="sc-sheen"&&e.type==="animationend").length!==1)issues.push({key,reason:"one-shot shimmer evidence incomplete"});
+    }
+    for(const state of entries){
+      if(state.theme!==record.theme||state.media!==state.reduced||!Array.isArray(state.controls)||!state.controls.length||!Array.isArray(state.art)||!state.art.length)issues.push({key,state:state.state,reason:"runtime state evidence incomplete"});
+    }
+    results[key]={browserVersion:record.browserVersion,normal:n.length,reduced:r.length,reviewCases:record.review?.length??null,motionEvents:record.motionEvents};
+  }
+  for(const key of requiredArcane)if(!Object.hasOwn(results,key))issues.push({key,reason:"missing scenario"});
+  return {candidate,scenarios:Object.keys(results).length,required:requiredArcane.length,results,issues,automatedPass:issues.length===0,review:"REQUIRED — unresolved paint and subjective quality cases are not automatic approvals"};
+}
+export async function collectArcaneEvidence(root,candidate){
+  const records=[];
+  async function walk(dir){
+    for(const e of await readdir(dir,{withFileTypes:true})){
+      if(e.isSymbolicLink())throw Error("Unexpected artifact symlink");
+      const path=join(dir,e.name);
+      if(e.isDirectory()&&e.name!=="attachments")await walk(path);
+      else if(e.isFile()&&e.name==="arcane-appearance-evidence.json")records.push(JSON.parse(await readFile(path,"utf8")));
+    }
+  }
+  await walk(root);
+  return verifyArcaneEvidence(records,candidate);
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const [root,candidate]=process.argv.slice(2);
+  if(!root||!candidate)throw Error("Usage: node tests/qa/arcane-artifacts.mjs <extracted artifact> <exact SHA>");
+  const result=await collectArcaneEvidence(resolve(root),candidate);console.log(JSON.stringify(result,null,2));process.exitCode=result.automatedPass?0:1;
+}

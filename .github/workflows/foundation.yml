@@ -5,10 +5,12 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
     env:
+      QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact commit using repository object format
@@ -45,13 +47,119 @@ jobs:
       - name: Install exact dependencies
         id: install
         run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: node scripts/measure.mjs
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:browser
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - name: Production build
+        id: build
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - if: always() && steps.build.outcome == 'success'
+        run: node scripts/measure.mjs
+      - name: Install three browsers
+        id: browsers
+        if: always() && steps.build.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npm run test:browser
+      - name: Independent QA domain, schema, offline and UI checks
+        if: always() && steps.install.outcome == 'success'
+        run: node --test tests/qa/*.node.mjs
+      - name: Independent QA dev storage and gallery
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/playwright.config.mjs --output test-results/qa-dev
+      - name: Independent QA production browsers (unreviewed captures)
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_VISUAL_MODE: capture
+        run: npx playwright test -c tests/qa/production.config.mjs --output test-results/qa-prod
+      - name: Independent reviewed visual baseline comparison
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_VISUAL_MODE: compare
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          review=tests/qa/visual-baselines/review.json
+          if [ ! -f "$review" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "::error::Reviewed visual reference manifest is required before main deployment."
+              exit 1
+            fi
+            echo "::notice::Capture-only PR qualification. Reviewed visual comparison NOT_RUN; not release-qualified."
+            exit 0
+          fi
+          # Prefer durable checked-in reference PNGs. For a reviewed artifact-backed
+          # baseline, restore only exact verified bytes; expired/missing artifacts fail.
+          node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReview} from "./tests/qa/visual-provenance.mjs";validateReview(JSON.parse(await readFile(process.argv[1],"utf8")))' "$review"
+          if ! node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReferences} from "./tests/qa/visual-provenance.mjs";await validateReferences(JSON.parse(await readFile(process.argv[1],"utf8")), "tests/qa/visual-baselines")' "$review"; then
+            # Do not silently substitute a wrong or partial committed reference set.
+            if find tests/qa/visual-baselines -name '*.png' -print -quit | grep -q .; then
+              echo "::error::Committed references are incomplete or differ from the approved manifest."
+              exit 1
+            fi
+            refdir="$(mktemp -d "$RUNNER_TEMP/sc-reviewed-XXXXXX")"
+            read -r artifact candidate run digest < <(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(r.artifactId,r.candidateSha,r.runId,r.archiveSha256)' "$review")
+            [[ "$artifact" =~ ^[0-9]+$ ]]
+            curl --fail --silent --show-error --location --max-time 120 --max-filesize 134217728 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" -o "$refdir/source.zip"
+            python3 tests/qa/extract-visual-artifact.py "$refdir/source.zip" "$refdir/extracted" "$review"
+            node tests/qa/stage-visual.mjs "$refdir/extracted" "$refdir/reference" "$candidate" "$run" "$artifact" "$digest"
+            export QA_VISUAL_REFERENCE_ROOT="$refdir/reference"
+          fi
+          # The QA suite independently validates review, all reference bytes, hashes,
+          # environment, state, dimensions and approved tolerance.
+          npx playwright test -c tests/qa/production.config.mjs --grep 'F08/F09' --output test-results/qa-visual-compare
+      - name: Build exact prior candidate for worker update
+        id: prior
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          PRIOR_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+        run: |
+          set -euo pipefail
+          prior="$RUNNER_TEMP/sc-prior-candidate"
+          mkdir "$prior"
+          git init --object-format=sha256 "$prior"
+          git -C "$prior" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$prior" fetch --no-tags --depth=1 origin "$PRIOR_SHA"
+          git -C "$prior" checkout --detach FETCH_HEAD
+          test "$(git -C "$prior" rev-parse HEAD)" = "$PRIOR_SHA"
+          cd "$prior"
+          npm ci
+          npm run build
+          sha256sum dist/sw.js
+      - name: Independent QA actual worker update A to B
+        if: always() && steps.prior.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_UPDATE_A_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+          QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export QA_UPDATE_A="$RUNNER_TEMP/sc-prior-candidate/dist"
+          export QA_UPDATE_B="$GITHUB_WORKSPACE/dist"
+          sha256sum "$QA_UPDATE_A/sw.js" "$QA_UPDATE_B/sw.js"
+          npx playwright test -c tests/qa/update.config.mjs --output test-results/qa-update
+      - name: Verify source unchanged after qualification
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Preserve exact candidate build and QA evidence
+        if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundation-candidate-${{ github.run_id }}
+          path: |
+            dist
+            test-results
+            qa-report
+            tests/qa/qa-report
+            playwright-report
+            qa-evidence
       - name: Audit dependencies (independent of browser outcome)
         if: always() && steps.install.outcome == 'success'
         run: npm audit --audit-level=high

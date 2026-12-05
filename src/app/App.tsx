@@ -1,38 +1,27 @@
-import {useEffect,useState} from "react";
+import {lazy,Suspense,useEffect,useState} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
-import {navigate,readRoute,type Route} from "./router";
-import {readTheme,writeTheme,type AppTheme} from "./preferences";
-import {IntegrationView} from "./IntegrationView";
+import {navigate,readRoute} from "./router";
+import {readTheme,writeTheme} from "./preferences";
+import {Workspace} from "../views/Workspace";
 import {useOfflineReady} from "./offline";
 import "./root.css";
-export interface WorkspaceProps {
-  store:LibraryStore|null;storageError:string|null;route:Route;onNavigate:(route:Route)=>void;
-  theme:AppTheme;onThemeChange:(theme:AppTheme)=>void;
-}
-export interface FoundationViewProps {store:LibraryStore;route:Route;go:(route:Route)=>void;offlineReady:boolean}
+
+// Compile-time guard removes gallery code and dynamic import from production.
+const Gallery=import.meta.env.DEV?lazy(()=>import("../ui/gallery").then(m=>({default:m.ComponentGallery}))):null;
 export function App(){
   const [store,setStore]=useState<LibraryStore|null>(null);
   const [storageError,setStorageError]=useState<string|null>(null);
-  const [route,setRoute]=useState(()=>readRoute(location.hash));
+  const [hash,setHash]=useState(()=>location.hash);
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
   useEffect(()=>{
     let disposed=false;let active:LibraryStore|undefined;
     void openLibrary().then(s=>{if(disposed)s.close();else{active=s;setStore(s);}},e=>{if(!disposed)setStorageError(e instanceof Error?e.message:String(e));});
-    const update=()=>setRoute(readRoute(location.hash)); window.addEventListener("hashchange",update);
+    const update=()=>setHash(location.hash); window.addEventListener("hashchange",update);
     return()=>{disposed=true;active?.close();window.removeEventListener("hashchange",update);};
   },[]);
-  const workspace:WorkspaceProps={store,storageError,route,onNavigate:navigate,theme:preference.theme,onThemeChange:theme=>setPreference(writeTheme(theme,()=>localStorage))};
-  // Direction replaces TemporaryWorkspace with the named Workspace export after UI PR integration.
-  return <div data-app-theme={preference.theme}>
-    {preference.warning&&<p role="status">{preference.warning}</p>}
-    <TemporaryWorkspace {...workspace} offlineReady={offlineReady}/>
-  </div>;
-}
-function TemporaryWorkspace({store,storageError,route,onNavigate,theme,onThemeChange,offlineReady}:WorkspaceProps&{offlineReady:boolean}){
-  if(storageError)return <main><h1>Storage unavailable</h1><p role="alert">{storageError}</p><p>Check browser storage permissions and reload. Existing data was not reset.</p><button onClick={()=>location.reload()}>Retry</button></main>;
-  if(!store)return <main aria-busy="true"><h1>Session Companion</h1><p>Opening local library…</p></main>;
-  return <><IntegrationView store={store} route={route} go={onNavigate} offlineReady={offlineReady}/>
-    {route.page==="settings"&&<label>Application theme <select value={theme} onChange={e=>onThemeChange(e.target.value==="dark"?"dark":"light")}><option value="light">Light</option><option value="dark">Dark</option></select></label>}
-  </>;
+  if(Gallery&&hash==="#/gallery")return <Suspense fallback={<p role="status">Loading component gallery…</p>}><Gallery/></Suspense>;
+  return <Workspace store={store} storageError={storageError} route={readRoute(hash)} onNavigate={navigate}
+    theme={preference.theme} onThemeChange={theme=>setPreference(writeTheme(theme,()=>localStorage))}
+    offlineReady={offlineReady} preferenceWarning={preference.warning}/>;
 }
