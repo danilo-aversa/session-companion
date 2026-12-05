@@ -25,12 +25,12 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await page.goto("./#/studio");await btn(page,"Fork revision").click();
   await page.getByLabel("Import declarative source ZIP",{exact:true}).setInputFiles({name:"qa-f-source.zip",mimeType:"application/zip",buffer:raw});
   await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
-  const files=page.getByRole("navigation",{name:"Draft source files"});
-  await files.getByRole("button",{name:"interactions/session.json",exact:true}).click();
-  const sourceField=page.getByLabel("Source text",{exact:true});const doc=JSON.parse(await sourceField.inputValue());
-  doc.actions.find(a=>a.id==="prime").label="Prime pump";
-  doc.utilities.find(t=>t.id==="breath").durationMs=120000;
-  await sourceField.fill(JSON.stringify(doc,null,2)+"\n");await btn(page,"Save changes").click();await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
+  await btn(page.getByRole("navigation",{name:"Draft work modes"}),"Interactions").click();
+  await field(page,"Utility configuration").selectOption("breath");
+  await page.getByLabel("Timer duration (milliseconds)",{exact:true}).fill("120000");
+  await field(page,"Variable").selectOption("pressure");
+  await page.getByLabel("Variable label",{exact:true}).fill("Pump pressure");
+  await btn(page,"Save changes").click();await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
   await btn(page.getByRole("navigation",{name:"Draft work modes"}),"Validate / review").click();await btn(page,"Validate draft").click();
   await expect(page.getByText("Exact saved snapshot validated.",{exact:true})).toBeVisible();await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan",exact:true})).toBeVisible();
   const approved=await download(page,async()=>{await btn(page,"Approve and export").click();await dialog(page,"Approve and export");});
