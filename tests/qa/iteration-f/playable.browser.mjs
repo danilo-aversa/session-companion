@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {validatePackageArchive} from "../../../src/domain/adventure/package.ts";
-import {packageBytes,key,title,secret,publicHandout,hiddenHandout,hash,source,hashes,forbidden} from "./playable-fixture.mjs";
+import {packageBytes,key,title,secret,publicHandout,hiddenHandout,hash,source,forbidden} from "./playable-fixture.mjs";
 import {nativeCharacter} from "../iteration-c/character-fixtures.mjs";
 const btn=(p,name)=>p.getByRole("button",{name,exact:true});
 const dialog=(p,name)=>btn(p.getByRole("dialog"),name).click();
