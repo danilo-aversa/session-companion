@@ -36,7 +36,9 @@ test("C 50 actual resource interactions and five cached sheet loads",async({page
   interactions.push(measured);
   await expect(hp).toHaveValue(expected);
  }
+ const phases=await page.evaluate(()=>Object.fromEntries([...new Set(performance.getEntriesByType("measure").filter(e=>e.name.startsWith("sc-ui:")).map(e=>e.name))].map(name=>{const values=performance.getEntriesByName(name,"measure").map(e=>e.duration).sort((a,b)=>a-b);return [name,{n:values.length,p50:values[Math.ceil(values.length*.5)-1],p95:values[Math.ceil(values.length*.95)-1],samples:values}]})));
  const median=[...loads].sort((a,b)=>a-b)[2],p95=[...interactions].sort((a,b)=>a-b)[Math.ceil(interactions.length*.95)-1];
- await info.attach("character-sheet-timings.json",{body:JSON.stringify({loads,interactions,median,p95,userAgent:await page.evaluate(()=>navigator.userAgent),viewport:page.viewportSize()},null,2),contentType:"application/json"});
+ const result={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",browser:info.project.name,loads,interactions,median,p95,phases,userAgent:await page.evaluate(()=>navigator.userAgent),viewport:page.viewportSize()};
+ await info.attach("character-sheet-timings.json",{body:JSON.stringify(result,null,2),contentType:"application/json"});console.log("QA_C_SHEET_PERF "+JSON.stringify(result));
  expect(median).toBeLessThanOrEqual(1000);expect(p95).toBeLessThanOrEqual(100);
 });
