@@ -21,10 +21,11 @@ export async function exactLocalPackage(identity:LiveSeed["adventure"]):Promise<
 }
 const key=(r:{id:string;revision:string})=>JSON.stringify([r.id,r.revision]);
 type LocalCatalog={adventures:RevisionSummary[];characters:CharacterSummary[]};
-export function CreateLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
+export function CreateLiveSession({service,onCreated,onActivity}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void;onActivity?:(busy:boolean)=>void}){
  const [catalog,setCatalog]=useState<LocalCatalog|null>(null),[selection,setSelection]=useState(""),[characters,setCharacters]=useState<string[]>([]),[title,setTitle]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[confirmation,setConfirmation]=useState(false);
  const active=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{onActivity?.(busy);return()=>onActivity?.(false);},[busy,onActivity]);
  useEffect(()=>{
   let alive=true;let library:NativeStore|undefined,archive:CharacterStore|undefined;
   void (async()=>{try{library=await openNativeLibrary();archive=await openCharacterStore();const result={adventures:await library.list(),characters:await archive.list()};if(alive)setCatalog(result);}catch{if(alive)setError("Local archive unavailable.");}finally{library?.close();archive?.close();}})();
@@ -72,10 +73,11 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
  </LivePanel>;
 }
 
-export function RestoreLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
+export function RestoreLiveSession({service,onCreated,onActivity}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void;onActivity?:(busy:boolean)=>void}){
  const [backup,setBackup]=useState<File|null>(null),[pkg,setPkg]=useState<File|null>(null),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[error,setError]=useState(false);
  const active=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{onActivity?.(busy);return()=>onActivity?.(false);},[busy,onActivity]);
  async function restore(){
   if(!backup||!pkg||active.current)return;active.current=true;setBusy(true);setError(false);
   try{
