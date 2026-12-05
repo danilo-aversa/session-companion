@@ -1,6 +1,6 @@
 # Core — accepted direction
 
-All 14 original product decisions were approved by the maintainer on 2026-12-04; PD-03 and PD-07 were amended on 2026-12-05 to LAN-first browser hosting. These documents are authoritative; Issue #1 preserves discussion history, not an alternative specification. Detailed implementation choices must be recorded before affected code changes; do not equate approval with implementation.
+All 14 original product decisions were approved by the maintainer on 2026-12-04; PD-03 and PD-07 were amended on 2026-12-05 to browser-first online pairing with local game-state preference. These documents are authoritative; Issue #1 preserves discussion history, not an alternative specification. Detailed implementation choices must be recorded before affected code changes; do not equate approval with implementation.
 
 | STEP | Document |
 |---|---|
@@ -25,4 +25,4 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 
 - [Iteration G — Functional closure and first usable release](iteration-g.md) — active final increment.
 
-- [LAN-first — browser-hosted live session](lan-first.md) — **active overriding mandate** for D/F/G shared transport and release; no hosted Supabase requirement.
+- [Browser-first — online pairing, local session authority](lan-first.md) — **active overriding mandate** for D/F/G shared transport and release; no offline multiplayer or mandatory hosted game-state requirement.
