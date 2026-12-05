@@ -8,7 +8,7 @@ import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
-import { LiveCommandNotSent, sameCommandPreimage } from "../../data/live-connection";
+import { LiveCommandNotSent, sameCommandPreimage,liveNetworkAvailable } from "../../data/live-connection";
 import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-state";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
@@ -23,6 +23,8 @@ export interface ConnectedSessionProps{
  qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;
 }
 export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
+ // The data-layer host owns the only local-authority marker; LAN guests do not.
+ const localAuthority=service.localAuthority===true;
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
@@ -33,24 +35,24 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   const unsubscribe=c.subscribe(next=>{
    if(!live||life.current!==token)return;
    setState(next);
-   if(next.status==="confirmed"&&next.snapshot){rememberRoleHint(sessionId,next.snapshot.capability);setProjection(next.snapshot.capability==="projection");setFresh(foreground.current&&navigator.onLine);}
+   if(next.status==="confirmed"&&next.snapshot){rememberRoleHint(sessionId,next.snapshot.capability);setProjection(next.snapshot.capability==="projection");setFresh(foreground.current&&liveNetworkAvailable(service));}
    else setFresh(false);
   });
   setState(c.getState());c.start();
-  const off=()=>{setNetwork(false);setFresh(false);};
+  const off=()=>{setNetwork(false);if(!liveNetworkAvailable(service))setFresh(false);else void c.refresh().catch(()=>{});};
   const on=()=>{foreground.current=document.visibilityState!=="hidden";setNetwork(navigator.onLine);setFresh(false);void c.refresh().catch(()=>{});};
   const pagehide=()=>{foreground.current=false;setFresh(false);};
   const visibility=()=>{foreground.current=document.visibilityState!=="hidden";if(!foreground.current)setFresh(false);else on();};
   window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
   return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
- },[service,sessionId,createConnection]);
- const online=confirmedOnline(state,network,fresh);
+ },[service,sessionId,createConnection,localAuthority]);
+ const online=confirmedOnline(state,liveNetworkAvailable(service),fresh);
  const locked=!online||busy||!!state.pending||conflict;
  async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
   const c=connection.current;
   if(active.current)return false;
-  if(!c||!online||!foreground.current||!navigator.onLine){setError("Command not sent. Reconnect and refresh the confirmed session.");return false;}
+  if(!c||!online||!foreground.current||!liveNetworkAvailable(service)){setError("Command not sent. Reconnect and refresh the confirmed session.");return false;}
   if(action&&(conflict||c.getState().pending)){setError(c.getState().pending?"Resolve the outstanding request before changing the session.":"Refresh and review the confirmed state before trying again.");return false;}
   if(action&&(c.getState().status!=="confirmed"||!sameCommandPreimage(state.snapshot,c.getState().snapshot,action))){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
   active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
@@ -76,18 +78,18 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
- const status=network?connectionLabel(state,conflict):"offline";
+ const status=localAuthority||network?connectionLabel(state,conflict):"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}
    {busy&&<p role="status" className="sc-c-save-status">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
-   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. Reconnect before changing session data.</p><Button disabled={!network||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
-   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":network&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
-   :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
+   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={(!localAuthority&&!network)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
+   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":(localAuthority||network)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
+   :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
    :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:<Status>Approved · waiting for the Director to assign a character.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}

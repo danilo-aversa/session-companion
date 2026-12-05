@@ -5,13 +5,13 @@ import {validatePackageArchive} from "../domain/adventure/package.ts";
 import {openSessionTools} from "./session-tools.ts";
 import {remoteToolSource} from "./remote-session-tools.ts";
 import {disclosureView} from "../domain/session-tools/engine.ts";
-import {PackageError} from "../domain/adventure/contracts.ts";
+import {PackageError,LIMITS} from "../domain/adventure/contracts.ts";
 export function lanTools(authority:LanAuthority,repository?:DirectoryRepository):RemoteToolTransport{
  // Package is validated once per exact session identity, never from untrusted guest input.
  const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>();
  async function access(sid:string,uid:string,owner=false){
  const result=await authority.snapshot(uid,sid);if(result.kind!=="snapshot"||result.snapshot.status!=="active"||owner&&result.snapshot.capability!=="owner")throw Error("Tools denied");
- const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady)throw Error("Package unavailable");
+ const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady||host.snapshot.status!=="active"||Date.parse(host.snapshot.expiresAt)<=Date.now())throw Error("Package unavailable or session expired");
  const identity=host.snapshot.adventure;
  let pending=contexts.get(sid);if(!pending){pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();contexts.set(sid,pending);void pending.catch(()=>contexts.delete(sid))}
  return pending;
@@ -25,6 +25,6 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  async backup(){throw Error("Use native LAN backup")},async restore(){throw Error("Use native LAN restore")},
  nativeBackup:(sid,uid)=>use(sid,uid,true,store=>store.exportBackup()),
  restoreNative:(sid,bytes,uid)=>use(sid,uid,true,async store=>({kind:"owner",state:await store.restoreFresh(bytes)})),
- asset:(sid,assetId,uid)=>use(sid,uid,false,async(store,c,files)=>{const d=disclosureView(c.adventure,await store.get());if(!d.handouts.some(h=>h.assetIds.includes(assetId)))throw Error("Asset denied");const asset=c.adventure.assets.find(a=>a.id===assetId&&a.visibility==="public"),bytes=asset&&files.get(asset.path);if(!bytes)throw Error("Asset unavailable");const final=await authority.snapshot(uid,sid);if(final.kind!=="snapshot"||!disclosureView(c.adventure,await store.get()).handouts.some(h=>h.assetIds.includes(assetId)))throw Error("Asset revoked");return bytes})
+ asset:(sid,assetId,uid)=>use(sid,uid,false,async(store,c,files)=>{const d=disclosureView(c.adventure,await store.get());if(!d.handouts.some(h=>h.assetIds.includes(assetId)))throw Error("Asset denied");const asset=c.adventure.assets.find(a=>a.id===assetId&&a.visibility==="public"),bytes=asset&&files.get(asset.path);if(!bytes||!bytes.length||bytes.length>LIMITS.asset)throw Error("Asset unavailable");const final=await authority.snapshot(uid,sid);if(final.kind!=="snapshot"||!disclosureView(c.adventure,await store.get()).handouts.some(h=>h.assetIds.includes(assetId)))throw Error("Asset revoked");return Uint8Array.from(bytes)})
  }
 }

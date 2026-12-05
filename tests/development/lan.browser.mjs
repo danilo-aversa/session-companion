@@ -46,3 +46,18 @@ test("LAN actual direct WebRTC authority, six independent contexts, D/F and rest
  await dm.evaluate(async()=>{await host.shutdown();directory?.close()});
  }finally{for(const c of contexts)await c.close()}
 });
+
+// Targeted manual regression: recover an exact lost end receipt from disk, never re-open the session.
+test("Local authority exact end receipt survives reopen without permitting another write",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","Actual OPFS directory diagnostic");
+ await page.goto(info.project.use.baseURL);
+ const result=await page.evaluate(async()=>{
+  const load=p=>import(new URL(p,document.baseURI).href);
+  const {openDirectoryRepository}=await load("src/data/directory-repository.ts"),{openLanHostService}=await load("src/data/lan-service.ts"),{interactionExample}=await load("src/domain/session-tools/example.ts"),{writeZip}=await load("src/domain/adventure/zip.ts"),{validatePackageArchive}=await load("src/domain/adventure/package.ts");
+  const handle=await navigator.storage.getDirectory(),pkg=await validatePackageArchive(writeZip(interactionExample()));let repo=await openDirectoryRepository(handle,true),host=await openLanHostService({repository:repo});
+  const session=await host.createWithPackage({title:"QA ended receipt",adventure:{id:pkg.adventure.manifest.id,revision:pkg.adventure.manifest.revision,digest:pkg.digest,bytes:pkg.bytes.length},characters:[]},pkg.bytes);
+  const cmd={schemaVersion:1,sessionId:session.id,requestId:crypto.randomUUID(),expectedVersion:session.version,action:{kind:"end"}},first=await host.command(cmd);
+  await host.shutdown();repo.close();repo=await openDirectoryRepository(handle);host=await openLanHostService({repository:repo});
+  try{const exact=await host.command(cmd),altered=await host.command({...cmd,action:{kind:"blackout"}}),fresh=await host.command({...cmd,requestId:crypto.randomUUID(),action:{kind:"blackout"}}),state=(await host.snapshot(session.id)).snapshot;return {first:first.kind,exact:exact.kind,sameVersion:exact.version===first.version,altered:altered.kind,fresh:fresh.kind,status:state.status}}finally{await host.shutdown();repo.close()}
+ });expect(result).toEqual({first:"applied",exact:"duplicate",sameVersion:true,altered:"invalid",fresh:"denied",status:"ended"});
+});
