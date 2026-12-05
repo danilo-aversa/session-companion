@@ -15,23 +15,41 @@ export async function makeToolBackup(state:ToolSession):Promise<Uint8Array>{cons
 export async function parseToolBackup(bytes:Uint8Array,c:ToolContext):Promise<ToolSession>{
  if(bytes.length>TOOL_LIMITS.backupBytes)fail("backup","Backup exceeds limit");const o=obj(parseStrictJson(bytes,"backup"),["format","schemaVersion","state","digest"],"backup");if(o.format!=="session-companion-tools"||o.schemaVersion!==1||typeof o.digest!=="string"||await digestBytes(encode({format:o.format,schemaVersion:1,state:o.state}))!==o.digest)fail("backup","Backup identity/digest mismatch");return validateState(o.state,c);
 }
-export async function openSessionTools(input:ToolContext):Promise<SessionToolsStore>{
- const context=normalizedContext(input),initial=initialToolSession(context),key=JSON.stringify(initial.scope);
+/** Opt-in timing sink, used by focused browser tests. No content/identity is emitted. */
+export interface LocalToolTiming {validate:number;digest:number;read:number;row:number;transition:number;write:number;commit:number;total:number}
+export async function openSessionTools(input:ToolContext,observe?: (timing:LocalToolTiming)=>void):Promise<SessionToolsStore>{
+ const context=normalizedContext(input),initial=initialToolSession(context),key=JSON.stringify(initial.scope);let closed=false;
  const o=indexedDB.open("session-companion-tools",1);o.onupgradeneeded=()=>o.result.createObjectStore(STORE,{keyPath:"key"});
- const db=await new Promise<IDBDatabase>((resolve,reject)=>{let blocked=false;o.onblocked=()=>{blocked=true;reject(Error("Session tools upgrade blocked"));};o.onerror=()=>reject(o.error);o.onsuccess=()=>{if(blocked)o.result.close();else resolve(o.result);};});db.onversionchange=()=>db.close();
- const row=(v:unknown):Row=>{if(v===undefined)return {key,state:structuredClone(initial),undo:null,receipts:[]};const r=v as Row;if(r.key!==key||!Array.isArray(r.receipts)||r.receipts.length>TOOL_LIMITS.receipts)fail("session","Invalid stored row");const state=validateState(r.state,context);const receipts=r.receipts.map(x=>{const o=obj(x,["id","digest","version"],"receipt");if(typeof o.digest!=="string"||!/^[a-f0-9]{64}$/.test(o.digest))fail("receipt","Invalid digest");return {id:id(o.id,"receipt"),digest:o.digest,version:integer(o.version,"receipt",1,state.version)};});if(new Set(receipts.map(x=>x.id)).size!==receipts.length)fail("receipt","Duplicate request ID");let undo:Undo|null=null;if(r.undo!==null){const o=obj(r.undo,["version","values"],"undo"),variables=definition(context.adventure).variables,values=obj(o.values,variables.map(v=>v.id),"undo");if(o.version!==state.version||state.history.at(-1)?.kind!=="trigger"||state.history.at(-1)?.version!==state.version||state.history.at(-1)?.requests.length!==0)fail("undo","Invalid preimage");undo={version:state.version,values:Object.fromEntries(variables.map(v=>[v.id,typedValue(values[v.id],v,"undo")]))};}return {key,state,receipts,undo};};
- function read():Promise<ToolSession>{return tx(db,"readonly",(s,done,abort)=>request(s.get(key),v=>done(row(v).state),abort));}
- function mutate<T>(operation:(r:Row)=>{row?:Row;result:T}):Promise<T>{return tx(db,"readwrite",(s,done,abort)=>request(s.get(key),v=>{const out=operation(row(v));if(!out.row){done(out.result);return;}const write=()=>request(s.put(out.row!),()=>done(out.result),abort);if(v===undefined)request(s.count(),n=>{if(n>=TOOL_LIMITS.sessions)fail("session","Session quota reached; export existing sessions before clearing application data");write();},abort);else write();},abort));}
+ const db=await new Promise<IDBDatabase>((resolve,reject)=>{let blocked=false;o.onblocked=()=>{blocked=true;reject(Error("Session tools upgrade blocked"));};o.onerror=()=>reject(o.error);o.onsuccess=()=>{if(blocked)o.result.close();else resolve(o.result);};});const close=()=>{closed=true;db.close();};db.onversionchange=close;
+ const active=()=>{if(closed)fail("session","Session tools store closed");};
+ const row=(v:unknown):Row=>{if(v===undefined)return {key,state:structuredClone(initial),undo:null,receipts:[]};const r=obj(v,["key","state","undo","receipts"],"session/row") as unknown as Row;if(r.key!==key||!Array.isArray(r.receipts)||r.receipts.length>TOOL_LIMITS.receipts)fail("session","Invalid stored row");const state=validateState(r.state,context);const receipts=r.receipts.map(x=>{const o=obj(x,["id","digest","version"],"receipt");if(typeof o.digest!=="string"||!/^[a-f0-9]{64}$/.test(o.digest))fail("receipt","Invalid digest");return {id:id(o.id,"receipt"),digest:o.digest,version:integer(o.version,"receipt",1,state.version)};});if(new Set(receipts.map(x=>x.id)).size!==receipts.length)fail("receipt","Duplicate request ID");let undo:Undo|null=null;if(r.undo!==null){const o=obj(r.undo,["version","values"],"undo"),variables=definition(context.adventure).variables,values=obj(o.values,variables.map(v=>v.id),"undo");if(o.version!==state.version||state.history.at(-1)?.kind!=="trigger"||state.history.at(-1)?.version!==state.version||state.history.at(-1)?.requests.length!==0)fail("undo","Invalid preimage");undo={version:state.version,values:Object.fromEntries(variables.map(v=>[v.id,typedValue(values[v.id],v,"undo")]))};}return {key,state,receipts,undo};};
+ function read():Promise<ToolSession>{active();return tx(db,"readonly",(s,done,abort)=>request(s.get(key),v=>done(row(v).state),abort));}
+ async function mutate<T>(operation:(r:Row)=>{row?:Row;result:T},timing?:LocalToolTiming):Promise<T>{
+  active();const start=timing?performance.now():0;let last=start;
+  const mark=(phase:"read"|"row"|"transition"|"write"|"commit")=>{if(timing){const now=performance.now();timing[phase]+=now-last;last=now;}};
+  const result=await tx<T>(db,"readwrite",(s,done,abort)=>request(s.get(key),v=>{
+   mark("read");const current=row(v);mark("row");const out=operation(current);mark("transition");
+   if(!out.row){done(out.result);return;}
+   const write=()=>request(s.put(out.row!),()=>{mark("write");done(out.result);},abort);
+   if(v===undefined)request(s.count(),n=>{if(n>=TOOL_LIMITS.sessions)fail("session","Session quota reached; export existing sessions before clearing application data");write();},abort);else write();
+  },abort));mark("commit");return result;
+ }
  async function apply(raw:ToolCommand):Promise<ToolReceipt>{
-  const command=validateCommand(raw,context.adventure),payload=encode(command);if(payload.length>TOOL_LIMITS.stateBytes)fail("command","Command exceeds limit");const digest=await digestBytes(payload);
-  return mutate<ToolReceipt>(r=>{
+  active();const start=observe?performance.now():0,timing:LocalToolTiming|undefined=observe?{validate:0,digest:0,read:0,row:0,transition:0,write:0,commit:0,total:0}:undefined;
+  const command=validateCommand(raw,context.adventure),payload=encode(command);if(payload.length>TOOL_LIMITS.stateBytes)fail("command","Command exceeds limit");
+  if(timing)timing.validate=performance.now()-start;
+  const digest=await digestBytes(payload);
+  if(timing)timing.digest=performance.now()-start-timing.validate;
+  const receipt=await mutate<ToolReceipt>(r=>{
    const prior=r.receipts.find(x=>x.id===command.requestId);if(prior){if(prior.digest!==digest)fail("requestId","Request ID reused with different payload");return {result:{kind:"duplicate",version:prior.version,state:r.state}};}
    if(r.state.version!==command.expectedVersion)return {result:{kind:"conflict",version:r.state.version,state:r.state}};
    const result=transition(context,r.state,command,r.undo);if(result.kind==="condition-failed")return {result};
    const next={key,state:result.state,undo:result.undo,receipts:[...r.receipts,{id:command.requestId,digest,version:result.state.version}].slice(-TOOL_LIMITS.receipts)};
    return {row:next,result:{kind:"applied",version:next.state.version,state:next.state}};
-  });
+  },timing);
+  if(timing){timing.total=performance.now()-start;try{observe?.(timing);}catch{/* Diagnostics cannot turn a committed receipt into an error. */}}
+  return receipt;
  }
  function lifecycle(expectedVersion:number,archived:boolean){return mutate<ToolSession>(r=>{if(r.state.version!==expectedVersion)fail("session","Stale version");if(r.state.archived===archived)return {result:r.state};const state={...r.state,archived,version:integer(r.state.version+1,"version",1,Number.MAX_SAFE_INTEGER-1)};return {row:{...r,state,undo:null},result:state};});}
- return {get:read,apply,archive:v=>lifecycle(v,true),reopen:v=>lifecycle(v,false),async exportBackup(){return makeToolBackup(await read());},async restoreBackup(file:PackageFile,expectedVersion:number){const restored=await parseToolBackup(await readBounded(file,TOOL_LIMITS.backupBytes),context);return mutate<ToolSession>(r=>{if(r.state.version!==expectedVersion)fail("backup","Stale version");const state={...restored,version:integer(Math.max(r.state.version,restored.version)+1,"version",1,Number.MAX_SAFE_INTEGER-1)};return {row:{key,state,undo:null,receipts:r.receipts},result:state};});},close(){db.close();}};
+ return {get:read,apply,archive:v=>lifecycle(v,true),reopen:v=>lifecycle(v,false),async exportBackup(){return makeToolBackup(await read());},async restoreBackup(file:PackageFile,expectedVersion:number){active();const restored=await parseToolBackup(await readBounded(file,TOOL_LIMITS.backupBytes),context);return mutate<ToolSession>(r=>{if(r.state.version!==expectedVersion)fail("backup","Stale version");const state={...restored,version:integer(Math.max(r.state.version,restored.version)+1,"version",1,Number.MAX_SAFE_INTEGER-1)};return {row:{key,state,undo:null,receipts:r.receipts},result:state};});},close};
 }

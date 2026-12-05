@@ -81,8 +81,8 @@ export function transition(c:ToolContext,before:ToolSession,command:ToolCommand,
  return {kind:"applied",state:s,undo:nextUndo};
 }
 export function validateState(raw:unknown,c:ToolContext):ToolSession{
- const p="session",o=obj(raw,["schemaVersion","scope","sourceDigest","version","values","configs","tools","pinned","publishedHandouts","publishedClocks","history","archived"],p),initial=initialToolSession(c),scope=obj(o.scope,["id","revision","sessionId"],p);
- if(o.schemaVersion!==1||scope.id!==initial.scope.id||scope.revision!==initial.scope.revision||scope.sessionId!==initial.scope.sessionId||o.sourceDigest!==c.sourceDigest)fail(p,"Session scope or source mismatch");
+ const p="session",o=obj(raw,["schemaVersion","scope","sourceDigest","version","values","configs","tools","pinned","publishedHandouts","publishedClocks","history","archived"],p),scope=obj(o.scope,["id","revision","sessionId"],p),expected={id:c.adventure.manifest.id,revision:c.adventure.manifest.revision,sessionId:c.sessionId};
+ if(o.schemaVersion!==1||scope.id!==expected.id||scope.revision!==expected.revision||scope.sessionId!==expected.sessionId||o.sourceDigest!==c.sourceDigest)fail(p,"Session scope or source mismatch");
  const version=integer(o.version,p,0,Number.MAX_SAFE_INTEGER-1),variables=definition(c.adventure).variables,valuesRaw=obj(o.values,variables.map(v=>v.id),p),values=Object.fromEntries(variables.map(v=>[v.id,typedValue(valuesRaw[v.id],v,p)]));
  const configs=unique(arr(o.configs,p,TOOL_LIMITS.instances).map(x=>toolConfig(x,p)),x=>x.id,p);
  const tools=unique(arr(o.tools,p,TOOL_LIMITS.instances).map((v):ToolState=>{const x=obj(v,["id","kind"],p,["entries","turn","round","value","remainingMs","deadline"]),key=id(x.id,p),cfg=configs.find(c=>c.id===key);if(!cfg||cfg.kind!==x.kind)fail(p,"Mismatched config");
@@ -95,7 +95,7 @@ export function validateState(raw:unknown,c:ToolContext):ToolSession{
  const keys=(raw:unknown,clock=false)=>unique(arr(raw,p,TOOL_LIMITS.instances).map(x=>{const k=id(x,p);if(!configs.some(c=>c.id===k&&(!clock||c.kind==="clock")))fail(p,"Unknown pinned or published utility");return k;}),x=>x,p);
  const publishedHandouts=unique(arr(o.publishedHandouts,p,32).map(v=>{const z=obj(v,["id","assetIds"],p);return {id:publicHandout(c.adventure,z.id,p).id,assetIds:publicAssets(c.adventure,z.assetIds,p)};}),v=>v.id,p);
  const history=arr(o.history,p,TOOL_LIMITS.history).map((v):ToolHistory=>{const z=obj(v,["version","at","kind","label","override","requests"],p);return {version:integer(z.version,p,1,version),at:integer(z.at,p,0,Number.MAX_SAFE_INTEGER),kind:choice(z.kind,commandKinds,p),label:text(z.label,p),override:bool(z.override,p),requests:arr(z.requests,p,TOOL_LIMITS.effects).map(x=>publicHandout(c.adventure,x,p).id)};});if(history.some((h,i)=>i>0&&h.version<=history[i-1]!.version))fail(p,"Invalid history order");
- const state:ToolSession={...initial,version,values,configs,tools,pinned:keys(o.pinned),publishedHandouts,publishedClocks:keys(o.publishedClocks,true),history,archived:bool(o.archived,p)};
+ const state:ToolSession={schemaVersion:1,scope:expected,sourceDigest:c.sourceDigest,version,values,configs,tools,pinned:keys(o.pinned),publishedHandouts,publishedClocks:keys(o.publishedClocks,true),history,archived:bool(o.archived,p)};
  if(new TextEncoder().encode(JSON.stringify(state)).length>TOOL_LIMITS.stateBytes)fail(p,"State exceeds byte limit");return state;
 }
 
