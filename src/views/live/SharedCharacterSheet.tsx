@@ -1,0 +1,48 @@
+import { useState } from "react";
+import { ABILITIES, SKILLS, type Skill } from "../../domain/character/contracts";
+import type { LiveAction, SharedSheet } from "../../domain/live/contracts";
+import { Button, Field, IconButton } from "../../ui";
+import { ABILITY_LABELS, SKILL_LABELS } from "../../ui/character/CharacterSheet";
+import { IntegerControl, ResourceControl, SheetPanel, StatValue } from "../../ui/character/SheetPrimitives";
+import { formatModifier, resourcePercent } from "../../ui/character/edit-values";
+
+type Section="overview"|"actions"|"resources"|"inventory";
+const tabs=[{id:"overview",label:"Overview",icon:"person"},{id:"actions",label:"Actions",icon:"bolt"},{id:"resources",label:"Resources",icon:"heart"},{id:"inventory",label:"Inventory",icon:"bag"}] as const;
+const value=(n:number|null)=>n===null?"—":String(n);
+export type SendAction=(action:LiveAction)=>Promise<boolean>;
+/** A Player (or owner inspecting a shared slot) receives ONLY the shared sheet allowlist. */
+export function SharedCharacterSheet({characterId,sheet,disabled,send}:{characterId:string;sheet:SharedSheet;disabled:boolean;send:SendAction}){
+ const [section,setSection]=useState<Section>("overview");
+ const [condition,setCondition]=useState("");
+ const hp=sheet.hp;
+ const validHp=hp.current!==null&&hp.max!==null&&hp.current>=0&&hp.current<=hp.max;
+ const hpAction=(current:number,temp:number)=>void send({kind:"hp",characterId,current,temp});
+ const pools=(slotsOnly=false)=>sheet.resources.filter(resource=>!slotsOnly||resource.kind==="slot"||resource.kind==="pact");
+ const resources=(slotsOnly=false)=>pools(slotsOnly).length?pools(slotsOnly).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>):<p className="sc-meta">No resource pools.</p>;
+ const conditions=<SheetPanel title="Conditions">
+  {sheet.conditions.length?<ul className="sc-c-row-list">{sheet.conditions.map((name,i)=><li className="sc-c-row" key={i}><span>{name}</span><IconButton icon="close" label={"Remove condition: "+name} disabled={disabled} onClick={()=>void send({kind:"condition",characterId,name,active:false})}/></li>)}</ul>:<p className="sc-meta">None</p>}
+  <div className="sc-d-form"><Field label="Condition name"><input className="sc-a-input" maxLength={256} value={condition} disabled={disabled} onChange={e=>setCondition(e.currentTarget.value)}/></Field><Button icon="plus" disabled={disabled||!condition.trim()||/[<>\x00-\x1f]/.test(condition)} onClick={()=>void send({kind:"condition",characterId,name:condition.trim(),active:true}).then(ok=>{if(ok)setCondition("");})}>Add condition</Button></div>
+  <p className="sc-meta">Manual status.</p>
+ </SheetPanel>;
+ return <div className="sc-d-player sc-c-shell">
+  <div className="sc-d-heading"><div className="sc-c-identity"><h1>{sheet.name}</h1><p className="sc-meta">{sheet.level===null?"Level unavailable":"Level "+sheet.level}</p></div></div>
+  <div className="sc-c-vitals">
+   <section className="sc-c-hp" aria-label="Hit points">
+    <div className="sc-c-resource-label"><span>Hit points</span><strong>{value(hp.current)} <span className="sc-c-hp-max">/ {value(hp.max)}</span></strong></div>
+    {validHp&&<><div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(hp.current!,hp.max!)+"%"}}/></div><IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={disabled} onChange={current=>hpAction(current,hp.temp)}/></>}
+    {!validHp&&<p className="sc-meta">HP unavailable. Ask the Director.</p>}
+    <div className="sc-c-temp"><span>Temp HP</span>{validHp?<IntegerControl label="temporary HP" value={hp.temp} max={1000000} disabled={disabled} onChange={temp=>hpAction(hp.current!,temp)}/>:<strong>{hp.temp}</strong>}</div>
+   </section>
+   <StatValue label="Armor class" value={sheet.ac} icon="shield"/><StatValue label="Initiative" value={formatModifier(sheet.initiative)} icon="bolt"/><StatValue label="Speed" value={sheet.speed===null?null:sheet.speed+" ft"}/>
+  </div>
+  <div className="sc-c-nav-anchor"><nav className="sc-c-sheet-nav" aria-label="Player sheet sections">{tabs.map(tab=><Button key={tab.id} icon={tab.icon} aria-current={tab.id===section?"page":undefined} onClick={()=>setSection(tab.id)}>{tab.label}</Button>)}</nav></div>
+  {section==="overview"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
+   <SheetPanel title="Ability scores"><div className="sc-c-stat-grid">{ABILITIES.map(k=><StatValue key={k} label={ABILITY_LABELS[k]} value={sheet.abilities[k]}/>)}</div></SheetPanel>
+   <SheetPanel title="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(k=><li className="sc-c-row" key={k}><span>{ABILITY_LABELS[k]}</span><strong>{formatModifier(sheet.saves[k])??"—"}</strong></li>)}</ul></SheetPanel>
+   <SheetPanel title="Skills"><ul className="sc-c-row-list">{(Object.keys(SKILLS) as Skill[]).map(k=><li className="sc-c-row" key={k}><span>{SKILL_LABELS[k]}</span><strong>{formatModifier(sheet.skills[k])??"—"}</strong></li>)}</ul></SheetPanel>
+  </div><div className="sc-c-stack">{sheet.resources.length>0&&<SheetPanel title="Quick resources" action={<Button onClick={()=>setSection("resources")}>All resources</Button>}>{sheet.resources.slice(0,3).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>)}</SheetPanel>}{conditions}</div></div>
+  :section==="actions"?<div className="sc-c-sheet-layout"><div className="sc-c-stack"><SheetPanel title="Attacks">{sheet.attacks.length?<ul className="sc-c-row-list">{sheet.attacks.map((a,i)=><li className="sc-c-row" key={i}><span>{a.name}</span><strong>{formatModifier(a.bonus)??"—"}</strong></li>)}</ul>:<p className="sc-meta">No attacks supplied.</p>}</SheetPanel><SheetPanel title="Spells">{sheet.spells.length?<ul className="sc-c-row-list">{[...sheet.spells].sort((a,b)=>a.level-b.level).map((s,i)=><li className="sc-c-row" key={i}><span>{s.name}</span><span className="sc-meta">{s.level===0?"Cantrip":"Level "+s.level}</span></li>)}</ul>:<p className="sc-meta">No spells supplied.</p>}</SheetPanel></div><SheetPanel title="Spell slots">{resources(true)}</SheetPanel></div>
+  :section==="resources"?<div className="sc-c-sheet-layout"><SheetPanel title="Resources">{resources()}</SheetPanel>{conditions}</div>
+  :<SheetPanel title="Inventory">{sheet.inventory.length?<ul className="sc-c-row-list">{sheet.inventory.map((i,n)=><li className="sc-c-row" key={n}><span>{i.name}</span><strong>{i.quantity}</strong></li>)}</ul>:<p className="sc-meta">Empty inventory.</p>}</SheetPanel>}
+ </div>;
+}
