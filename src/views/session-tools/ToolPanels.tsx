@@ -2,7 +2,7 @@ import {useEffect,useState} from "react";
 import type {Adventure,RevisionKey} from "../../domain/adventure/contracts";
 import type {ContextRef,InitiativeEntry,ToolAction,ToolConfig,ToolState,ToolSession,JournalEntry} from "../../domain/session-tools/contracts";
 import {TOOL_LIMITS} from "../../domain/session-tools/contracts";
-import {Button,ChoiceField,ConfirmDialog,Field,Status,TextInput} from "../../ui";
+import {Button,ChoiceField,ConfirmDialog,Status} from "../../ui";
 import {SourceArea,StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
 import {navigateCharacter} from "../../app/character-router";
 import type {CharacterSession,CharacterSummary} from "../../domain/character/contracts";
@@ -16,9 +16,9 @@ export function PartyOverview({members,loading,error,onRefresh}:{members:readonl
  {error&&<Status tone="error">{error}</Status>}{loading?<Status>Reading existing character sessions…</Status>:members.length===0?<p className="sc-meta">No character session copies in this scope. Open a character sheet for this session first.</p>:members.map(m=><div className="sc-f-party-row" key={JSON.stringify([m.key.id,m.key.revision,m.sessionId])}><div><strong>{m.name}</strong><p className="sc-meta">{m.key.revision} · {m.sessionId}</p></div><div><strong>{m.hp.current??"—"} / {m.hp.max??"—"}</strong><p className="sc-meta">HP · {m.hp.temp} temporary</p></div><div>{m.conditions.join(", ")||"No conditions"}<p className="sc-meta">{m.resources.map(x=>x.name+" "+x.current+"/"+x.max).join(" · ")||"No tracked resources"}</p></div><Button onClick={m.open}>Open sheet</Button></div>)}
  </section>;
 }
-export function LocalParty({sessionId}:{sessionId:string}){
+export function useLocalParty(sessionId:string,enabled=true){
  const [members,setMembers]=useState<PartyMember[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
- useEffect(()=>{let alive=true;setLoading(true);setError(null);setMembers([]);
+ useEffect(()=>{let alive=true;if(!enabled){setMembers([]);setLoading(false);return;}setLoading(true);setError(null);setMembers([]);
   void (async()=>{const {openCharacterStore}=await import("../../data/character-store");const store=await openCharacterStore();try{
    const rows:CharacterSummary[]=await store.list();
    const list:PartyMember[]=[];
@@ -28,8 +28,8 @@ export function LocalParty({sessionId}:{sessionId:string}){
    if(alive)setMembers(list);
   }finally{store.close();}})().catch(()=>{if(alive)setError("Character session data could not be loaded.");}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
- },[sessionId,refresh]);
- return <PartyOverview members={members} loading={loading} error={error} onRefresh={()=>setRefresh(n=>n+1)}/>;
+ },[sessionId,refresh,enabled]);
+ return {members,loading,error,onRefresh:()=>setRefresh(n=>n+1)};
 }
 export function InitiativePanel({tool,state,disabled,send,adventure,characters}:{tool:Extract<ToolState,{kind:"initiative"}>;adventure:Adventure;characters:readonly PartyMember[]}&PanelProps){
  const [edit,setEdit]=useState<{entry:InitiativeEntry;version:number}|null>(null),[remove,setRemove]=useState<InitiativeEntry|null>(null);
@@ -45,7 +45,7 @@ export function InitiativePanel({tool,state,disabled,send,adventure,characters}:
  return <div className="sc-f-stack"><div className="sc-f-row"><div><strong className="sc-f-metric">Round {tool.round}</strong><p className="sc-meta">{tool.entries[tool.turn]?.label??"No active turn"}</p></div><div className="sc-f-actions"><Button disabled={disabled||!tool.entries.length} onClick={()=>void send({kind:"initiative-step",id:tool.id,direction:-1})}>Previous turn</Button><Button variant="primary" disabled={disabled||!tool.entries.length} onClick={()=>void send({kind:"initiative-step",id:tool.id,direction:1})}>Next turn</Button></div></div>
  <ol className="sc-f-initiative">{tool.entries.map((entry,index)=><li className="sc-f-row" key={entry.id} data-current={tool.turn===index} aria-current={tool.turn===index?"step":undefined}><div><strong>{entry.label}</strong><p className="sc-meta">{entry.initiative}{entry.notes?" · "+entry.notes:""}</p>{entry.character&&<Button disabled={disabled} onClick={()=>navigateCharacter({page:"character-sheet",...entry.character!,sessionId:state.scope.sessionId})}>Open linked sheet</Button>}</div><div className="sc-f-actions"><Button disabled={disabled||index===0||!!edit} aria-label={"Move "+entry.label+" up"} onClick={()=>step(index,-1)}>Up</Button><Button disabled={disabled||index===tool.entries.length-1||!!edit} aria-label={"Move "+entry.label+" down"} onClick={()=>step(index,1)}>Down</Button><Button disabled={disabled} onClick={()=>setEdit({entry:{...entry},version:state.version})}>Edit</Button><Button disabled={disabled||!!edit} onClick={()=>setRemove(entry)}>Remove</Button></div></li>)}</ol>
  <Button disabled={disabled||!!edit||tool.entries.length>=TOOL_LIMITS.entries} onClick={()=>setEdit({version:state.version,entry:{id:crypto.randomUUID(),label:"",initiative:0,notes:""}})}>Add initiative entry</Button>
- {pending&&<div className="sc-f-form"><StudioText label="Combatant name" value={pending.label} disabled={disabled||stale} onChange={label=>update({label})}/><StudioInteger label="Manual initiative" value={pending.initiative} disabled={disabled||stale} onChange={initiative=>update({initiative})}/><SourceArea label="Combatant notes" rows={3} value={pending.notes} disabled={disabled||stale} onChange={e=>update({notes:e.currentTarget.value})}/>
+ {pending&&<div className="sc-f-form"><StudioText label="Combatant name" value={pending.label} disabled={disabled||stale} onChange={label=>update({label})}/><StudioInteger label="Manual initiative" value={pending.initiative} disabled={disabled||stale} onChange={initiative=>update({initiative})}/><SourceArea label="Combatant notes" rows={3} maxLength={2048} value={pending.notes} disabled={disabled||stale} onChange={e=>update({notes:e.currentTarget.value})}/>
  <ChoiceField label="Linked character" value={pending.character?JSON.stringify([pending.character.id,pending.character.revision]):""} options={[{value:"",label:"No character"},...characters.map(c=>({value:JSON.stringify([c.key.id,c.key.revision]),label:c.name}))]} disabled={disabled||stale} onChange={v=>setEdit(old=>{if(!old)return null;const entry={...old.entry};delete entry.character;const row=characters.find(c=>JSON.stringify([c.key.id,c.key.revision])===v);if(row){entry.character=row.key;delete entry.entity;}return {...old,entry};})}/>
  <ChoiceField label="Linked entity" value={pending.entity?JSON.stringify([pending.entity.type,pending.entity.id]):""} options={[{value:"",label:"No entity"},...adventure.entities.filter(e=>e.type==="npc"||e.type==="encounter").map(e=>({value:JSON.stringify([e.type,e.id]),label:e.title}))]} disabled={disabled||stale} onChange={v=>setEdit(old=>{if(!old)return null;const entry={...old.entry};delete entry.entity;const entity=adventure.entities.find(e=>JSON.stringify([e.type,e.id])===v);if(entity){entry.entity={type:entity.type,id:entity.id};delete entry.character;}return {...old,entry};})}/>
  {stale&&<Status tone="error">Session changed while editing. Cancel and reopen the entry to avoid overwriting newer state.</Status>}<div className="sc-f-actions"><Button variant="primary" disabled={disabled||stale||!pending.label.trim()} onClick={()=>void save()}>Save initiative entry</Button><Button disabled={disabled} onClick={()=>setEdit(null)}>Cancel edit</Button></div></div>}
@@ -56,7 +56,7 @@ export function ClockPanel({tool,config,state,disabled,send}:{tool:Extract<ToolS
  const [confirm,setConfirm]=useState<"reset"|"publish"|null>(null);
  const published=state.publishedClocks.includes(tool.id);
  return <div className="sc-f-stack"><div className="sc-f-row"><strong className="sc-f-metric">{tool.value} / {config.segments}</strong><span className="sc-meta">{published?"Published in local disclosure":"Private"}</span></div>
- <div className="sc-f-clock" role="img" aria-label={tool.value+" of "+config.segments+" segments filled"}>{Array.from({length:Math.min(config.segments,32)},(_,i)=><span key={i} data-filled={i<tool.value}/>)}</div>
+ <div className="sc-f-clock" role="img" aria-label={tool.value+" of "+config.segments+" segments filled"}>{Array.from({length:config.segments},(_,i)=><span key={i} data-filled={i<tool.value}/>)}</div>
  <div className="sc-f-actions"><Button disabled={disabled||tool.value<=0} onClick={()=>void send({kind:"clock-step",id:tool.id,delta:-1})}>Reduce clock</Button><Button variant="primary" disabled={disabled||tool.value>=config.segments} onClick={()=>void send({kind:"clock-step",id:tool.id,delta:1})}>Advance clock</Button><Button disabled={disabled||tool.value===0} onClick={()=>setConfirm("reset")}>Reset clock</Button><Button disabled={disabled} onClick={()=>published?void send({kind:"clock-revoke",id:tool.id}):setConfirm("publish")}>{published?"Revoke clock":"Publish clock"}</Button></div>
  {confirm&&<ConfirmDialog title={confirm==="reset"?"Reset clock?":"Publish clock?"} confirmLabel={confirm==="reset"?"Reset clock":"Publish clock"} pending={disabled} onCancel={()=>setConfirm(null)} onConfirm={()=>void (async()=>{if(await send(confirm==="reset"?{kind:"clock-reset",id:tool.id}:{kind:"clock-publish",id:tool.id}))setConfirm(null);})()}><p>{confirm==="reset"?"Reset the count to its initial value.":"Make the label and current count eligible for the local disclosure view. No remote transmission is implied."}</p></ConfirmDialog>}
  </div>;
@@ -81,7 +81,7 @@ export function JournalPanel({tool,state,disabled,send,context}:{tool:Extract<To
  }
  return <div className="sc-f-stack"><p className="sc-meta">DM-only journal · never published by these controls.</p>
  {tool.entries.map(entry=><article key={entry.id} className="sc-f-entry"><p className="sc-meta">{new Date(entry.updatedAt).toLocaleString()}{entry.context?" · Linked "+entry.context.kind:""}</p><p className="sc-f-note">{entry.text}</p><div className="sc-f-actions"><Button disabled={disabled||!!edit} onClick={()=>{setEdit(entry);setText(entry.text);setVersion(state.version);}}>Edit note</Button><Button disabled={disabled||!!edit} onClick={()=>setRemove(entry)}>Delete note</Button></div></article>)}
- <SourceArea label={edit?"Edit journal entry":"New journal entry"} rows={5} value={text} disabled={disabled||stale} maxLength={8192} onChange={e=>setText(e.currentTarget.value)}/>
+ <SourceArea label={edit?"Edit journal entry":"New journal entry"} rows={5} value={text} disabled={disabled||stale} maxLength={4096} onChange={e=>setText(e.currentTarget.value)}/>
  {context&&!edit&&<Button aria-pressed={linked} disabled={disabled} onClick={()=>setLinked(v=>!v)}>{linked?"Context linked":"Link current context"}</Button>}
  {stale&&<Status tone="error">Journal changed while editing. Copy your text, cancel and reopen the note.</Status>}
  <div className="sc-f-actions"><Button variant="primary" disabled={disabled||stale||!text.trim()||(!edit&&tool.entries.length>=TOOL_LIMITS.journal)} onClick={()=>void save()}>{edit?"Save note":"Add journal entry"}</Button>{edit&&<Button disabled={disabled} onClick={()=>{setEdit(null);setText("");}}>Cancel edit</Button>}</div>
