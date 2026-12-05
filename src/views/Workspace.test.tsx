@@ -42,7 +42,7 @@ describe("Workspace semantic rendering (SSR; no storage or browser simulation)",
 
   it("keeps essential local data warning while removing repeated introductory copy", () => {
     const html = renderToStaticMarkup(<Workspace {...base}/>);
-    expect(html).toContain("Local data · Keep a backup.");
+    expect(html).toContain("Browser data may be cleared · Keep a backup.");
     expect(html).toContain('aria-label="Export backup"');
     expect(html).not.toContain("sc-eyebrow");
     expect(html).not.toContain("Full Reader, maps");

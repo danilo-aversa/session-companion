@@ -71,6 +71,23 @@ describe("Arcane application token and motion contract (static, not runtime pixe
     expect(css).not.toContain("radial-gradient(circle,var(--sc-texture)");
     expect(css).toContain("text-transform:none");
   });
+  it("keeps text and the exposed toolbar boundary readable over drafting lines", () => {
+    for(const [theme,alpha] of [[light,.12],[dark,.15]] as const) {
+      for(const bg of ["canvas","atmosphere-a","atmosphere-b"]) {
+        const base=rgb(theme[bg]!);
+        const ornament=rgb(theme.ornament!);
+        for(const opacity of [0,alpha]) {
+          const composite="#"+base.map((v,i)=>Math.round(v*(1-opacity)+ornament[i]!*opacity).toString(16).padStart(2,"0")).join("");
+          for(const fg of ["text","muted"])expect(ratio(theme[fg]!,composite)).toBeGreaterThanOrEqual(4.5);
+          expect(ratio(theme.focus!,composite)).toBeGreaterThanOrEqual(3);
+        }
+      }
+      expect(ratio(theme["error-text"]!,theme.elevated!)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(theme["error-text"]!,theme["error-bg"]!)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(css).toContain(".sc-page-heading>.sc-icon-button:hover:not(:disabled) {border-color:var(--sc-focus)}");
+    expect(css).toContain(".sc-drafting-field path,.sc-drafting-field circle {vector-effect:non-scaling-stroke}");
+  });
   it("keeps all styling offline and software-owned", () => {
     expect(css).not.toMatch(/@import\b|url\s*\(/i);
     expect(css).toContain("@media (forced-colors:active)");
