@@ -104,14 +104,15 @@ test("E production UI response and preview budgets, 50 real text/property edits"
  async function arm(label){
   await page.evaluate(label=>{
    window.__qaEInput=new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>{document.removeEventListener("input",handler,true);reject(Error("No matching real input event"));},12000);
     const handler=e=>{
      const target=e.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
      const field=target.closest("label");const name=field?.querySelector(".sc-label")?.textContent??target.getAttribute("aria-label")??"";
      if(name!==label)return;
-     document.removeEventListener("input",handler,true);const start=performance.now();
+     document.removeEventListener("input",handler,true);clearTimeout(timeout);const start=performance.now();
      const tick=()=>{if(document.querySelector(".sc-e-heading")?.textContent.includes("Unsaved changes"))requestAnimationFrame(()=>resolve(performance.now()-start));else if(performance.now()-start>10000)reject(Error("No visible edit state"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
     };document.addEventListener("input",handler,true);
-   });
+   });window.__qaEInput.catch(()=>{});
   },label);
  }
  await fileButton(page,"chapters/repair.md").click();const field=page.getByLabel("Source text",{exact:true}),source=await field.inputValue();
@@ -127,10 +128,11 @@ test("E production UI response and preview budgets, 50 real text/property edits"
   for(const [label,selector,samples] of [["Reader preview",".sc-e-reader-preview .sc-a-document",reader],["Map preview",'.sc-e-map-preview [aria-label="Map plan"]',map]]){
    await page.evaluate(({label,selector})=>{
     window.__qaEPreview=new Promise((resolve,reject)=>{
-     function handler(e){const b=e.target instanceof Element?e.target.closest("button"):null;if(!b||b.textContent.trim()!==label)return;document.removeEventListener("click",handler,true);const t=performance.now();
+     const timeout=setTimeout(()=>{document.removeEventListener("click",handler,true);reject(Error("No matching real preview click"));},12000);
+     function handler(e){const b=e.target instanceof Element?e.target.closest("button"):null;if(!b||b.textContent.trim()!==label)return;document.removeEventListener("click",handler,true);clearTimeout(timeout);const t=performance.now();
       const tick=()=>{if(document.querySelector(selector))requestAnimationFrame(()=>resolve(performance.now()-t));else if(performance.now()-t>10000)reject(Error("Preview missing"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
      }document.addEventListener("click",handler,true);
-    });
+    });window.__qaEPreview.catch(()=>{});
    },{label,selector});
    await btn(page,label).click();samples.push(await page.evaluate(()=>window.__qaEPreview));
   }

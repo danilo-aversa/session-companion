@@ -21,8 +21,8 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
  const [view,setView]=useState<import("../../domain/map/contracts").Bounds|null>(null);
  const floor=map.floors.find(f=>f.id===draft.selectedFloorId)!;
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
- const revealed=new Set(draft.revealed);
- const items=compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))}));
+ const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
+ const items=useMemo(()=>compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id]);
  function change(action:MapAction){try{setDraft(reduceMapState(draft,map,action));setError(null);}catch{setError("Invalid map selection.");}}
  async function publish(){
   setConfirm(false);

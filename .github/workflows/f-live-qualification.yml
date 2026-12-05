@@ -24,7 +24,7 @@ jobs:
   qualify:
     if: github.head_ref == 'iteration-f/development' || github.head_ref == 'iteration-f/integration-candidate'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
       QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
@@ -82,6 +82,13 @@ jobs:
       - name: Actual F authority, deterministic replay and privacy
         if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
         run: node backend/local/with-owner.mjs node --test tests/development/session-tools-live.node.mjs
+      - name: Independent F raw authority on exact cumulative candidate
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: node backend/local/with-owner.mjs node --test tests/qa/iteration-f/remote-authority.local.mjs
+      - name: Build exact cumulative application for shared production flow
+        id: production
+        if: always() && steps.app.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npm run build
       - name: Install real browsers for F live transport
         id: browsers
         if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
@@ -95,6 +102,24 @@ jobs:
             node backend/local/with-owner.mjs npx playwright test -c playwright.iteration-f-live.config.ts --project="$browser" || failed=1
           done
           exit "$failed"
+      - name: Independent F actual shared production user journey
+        if: always() && steps.stack.outcome == 'success' && steps.browsers.outcome == 'success' && steps.production.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: |
+          set -euo pipefail
+          failed=0
+          for browser in chromium firefox webkit; do
+            node backend/local/with-owner.mjs npx playwright test -c tests/qa/iteration-f/shared.config.mjs --project="$browser" || failed=1
+          done
+          exit "$failed"
+      - name: Preserve only independent synthetic F evidence
+        if: always() && github.head_ref == 'iteration-f/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-live-independent-${{ github.run_id }}
+          path: |
+            test-results/qa-f-live-safe/
+            tests/qa/iteration-f/test-results/qa-f-live-safe/
+          if-no-files-found: warn
       - name: Stop and destroy disposable local stack
         if: always() && env.SC_D_LOCAL_ROOT != ''
         run: |

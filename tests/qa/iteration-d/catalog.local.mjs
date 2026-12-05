@@ -2,11 +2,11 @@ import test from "node:test";import assert from "node:assert/strict";import {sql
 const query=q=>JSON.parse(sql(q));
 test("D real Postgres catalog: private RLS enabled, no direct API table grants",()=>{
  const rows=query("select json_agg(json_build_object('name',c.relname,'rls',c.relrowsecurity,'anon',has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE'),'authenticated',has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE')) order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='sc_private' and c.relkind='r';");
- assert.deepEqual(rows.map(x=>x.name),["characters","invites","members","rate","receipts","sessions"]);for(const x of rows){assert.equal(x.rls,true,x.name);assert.equal(x.anon,false,x.name);assert.equal(x.authenticated,false,x.name);}
+ assert.deepEqual(rows.map(x=>x.name),["characters","invites","members","rate","receipts","session_tools","sessions"]);for(const x of rows){assert.equal(x.rls,true,x.name);assert.equal(x.anon,false,x.name);assert.equal(x.authenticated,false,x.name);}
 });
 test("D real Postgres catalog: public wrappers invoker, no anonymous execute, fixed search_path",()=>{
  const rows=query("select json_agg(json_build_object('name',p.proname,'definer',p.prosecdef,'anon',has_function_privilege('anon',p.oid,'EXECUTE'),'authenticated',has_function_privilege('authenticated',p.oid,'EXECUTE'),'config',p.proconfig) order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'sc\\_%';");
- assert.deepEqual(rows.map(x=>x.name),["sc_command","sc_create","sc_invite","sc_list","sc_pair","sc_pairing","sc_snapshot"]);for(const x of rows){assert.equal(x.definer,false,x.name);assert.equal(x.anon,false,x.name);assert.equal(x.authenticated,true,x.name);assert.ok(x.config?.some(v=>v.startsWith("search_path=")),x.name);}
+ assert.deepEqual(rows.map(x=>x.name),["sc_command","sc_create","sc_f_backup","sc_f_command","sc_f_init","sc_f_restore","sc_f_snapshot","sc_invite","sc_list","sc_pair","sc_pairing","sc_snapshot"]);for(const x of rows){assert.equal(x.definer,false,x.name);assert.equal(x.anon,false,x.name);assert.equal(x.authenticated,true,x.name);assert.ok(x.config?.some(v=>v.startsWith("search_path=")),x.name);}
 });
 test("D real Postgres catalog: elevated functions pinned path and no anon execute",()=>{
  const rows=query("select json_agg(json_build_object('name',p.proname,'anon',has_function_privilege('anon',p.oid,'EXECUTE'),'config',p.proconfig)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='sc_private' and p.prosecdef;");

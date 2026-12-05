@@ -89,7 +89,14 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
   const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
-  const ordered=useMemo(()=>[...items].map(item=>projection?{kind:item.kind,layer:item.layer,shape:item.shape,material:item.material}:item).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
+  // Broadcast/remote snapshots may carry a new array for an unchanged public
+  // scene. Reuse its exact sanitized geometry; camera updates stay separate.
+  // Serialization includes every rendered field; changed or revoked shapes
+  // never reuse a prior scene. No source identity or private fields are kept.
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material})=>({kind,layer,shape,material}))):null,[items,projection]);
+  const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
+  const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
+  const ordered=projection?publicScene:privateScene;
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
   const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
   const drawnWidth=Math.min(width,height*view.width/view.height);
