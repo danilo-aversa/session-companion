@@ -9,7 +9,7 @@ import {normalizedContext,initialToolSession,evaluateInteraction,validateCommand
 import {TOOL_LIMITS} from "../../../src/domain/session-tools/contracts.ts";
 import {sourceEntries as oldSource} from "../iteration-e/original-adventure.mjs";
 import {packageBytes as legacy} from "../iteration-a/adventure-fixtures.mjs";
-import {source,archive,hash,hashes,packageBytes,interactionDocument,key,secret,hiddenHandout,publicHandout,location,brief,forbidden,tool,command} from "./playable-fixture.mjs";
+import {source,archive,hash,hashes,packageBytes,interactionDocument,key,secret,publicHandout,location,brief,forbidden,tool,command} from "./playable-fixture.mjs";
 const error=e=>e?.name==="PackageError"&&typeof e.diagnostic?.code==="string"&&typeof e.diagnostic?.path==="string";
 const ctx=async()=>{const p=await validatePackageArchive(packageBytes());return normalizedContext({adventure:p.adventure,sourceDigest:p.digest,sessionId:"qa-f-play"});};
 const trigger=(actionId,override=false)=>({kind:"trigger",actionId,override});
