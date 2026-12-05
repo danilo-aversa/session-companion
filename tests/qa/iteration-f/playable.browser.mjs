@@ -77,9 +77,12 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await tab(page,"Public notices · Handouts").click();await field(page,"Public handout").selectOption("evacuation");await btn(page,"Revoke handout").click();await dialog(page,"Revoke handout");await saved(page);
   await tab(page,"Rising tide · Clock / counter").click();await btn(page,"Revoke clock").click();await saved(page);
   const backup=await download(page,()=>btn(page,"Export tools backup").click());const parsed=JSON.parse(backup.toString("utf8"));assert.equal(parsed.state.values.flow,"restored");assert.equal(parsed.state.scope.id,key.id);assert.deepEqual(parsed.state.publishedHandouts,[]);assert.ok(parsed.state.tools.find(t=>t.id==="log").entries.some(e=>e.text===secret));
-  await btn(page,"Archive tools session").click();await dialog(page,"Archive session");await expect(btn(page,"Reopen tools session")).toBeVisible();await btn(page,"Reopen tools session").click();await dialog(page,"Reopen session");
-  await page.getByLabel("Restore tools backup",{exact:true}).setInputFiles({name:"qa-backup.json",mimeType:"application/json",buffer:backup});await dialog(page,"Restore session");await expect(page.getByText("Session state saved.",{exact:true})).toBeVisible();
-  await page.reload();await openTools(page);await current(page,"Water flow","restored");
+  await btn(page,"Archive tools session").click();await dialog(page,"Archive session");await expect(page.getByRole("dialog")).toHaveCount(0);await expect(btn(page,"Reopen tools session")).toBeEnabled();await btn(page,"Reopen tools session").click();await dialog(page,"Reopen session");
+  await expect(page.getByRole("dialog")).toHaveCount(0);await expect(page.getByText("Session state saved.",{exact:true})).toBeVisible();await expect(btn(page,"Archive tools session")).toBeEnabled();const restoreInput=page.getByLabel("Restore tools backup",{exact:true});await expect(restoreInput).toBeEnabled();
+  // Change persisted state before restore so a no-op cannot satisfy the oracle.
+  await tab(page,"Rising tide · Clock / counter").click();await btn(page,"Advance clock").click();await saved(page);await expect(page.getByRole("img",{name:"2 of 6 segments filled",exact:true})).toBeVisible();await expect(restoreInput).toBeEnabled();
+  await restoreInput.setInputFiles({name:"qa-backup.json",mimeType:"application/json",buffer:backup});await dialog(page,"Restore session");await expect(page.getByRole("dialog")).toHaveCount(0);await expect(page.getByText("Session state saved.",{exact:true})).toBeVisible();await expect(page.getByRole("img",{name:"1 of 6 segments filled",exact:true})).toBeVisible();
+  await page.reload();await openTools(page);await current(page,"Water flow","restored");await tab(page,"Rising tide · Clock / counter").click();await expect(page.getByRole("img",{name:"1 of 6 segments filled",exact:true})).toBeVisible();
   await tab(page,"Station log · Journal").click();await expect(page.getByText(secret,{exact:true})).toBeVisible();await tab(page,"Disclosure preview").click();await expect(view.getByText("Nothing published.",{exact:true})).toBeVisible();
   await page.goto(root+"/reader/repair/resolution");await expect(page.getByRole("heading",{name:"L'acqua ritorna",exact:true})).toBeVisible();assert.deepEqual(errors,[]);
  });
@@ -118,7 +121,7 @@ test("G1 local Party reads canonical persisted HP only from matching character s
  const first={...nativeCharacter("caster"),id:"qa-g1-party",revision:"r1",name:"QA matching actor"},second={...nativeCharacter("martial"),id:"qa-g1-party",revision:"r2",name:"QA unrelated revision"};
  async function make(actor,sessionId,changeHP){
   await page.goto("./#/characters");
-  const input=page.getByLabel("Character JSON",{exact:true});if(!(await input.isVisible()))await btn(page,"Import character").click();
+  const input=page.getByLabel("Character JSON",{exact:true});const openImport=btn(page,"Import character");await expect(openImport).toBeEnabled();await openImport.click();await expect(openImport).toHaveAttribute("aria-expanded","true");
   await expect(input).toBeEnabled();await input.setInputFiles({name:actor.revision+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});
   await expect(page.getByText(actor.name,{exact:true}).first()).toBeVisible({timeout:30000});await btn(page,"Open character sheet").click();
   await page.getByLabel("Session ID",{exact:true}).fill(sessionId);await btn(page,"Open session copy").click();
