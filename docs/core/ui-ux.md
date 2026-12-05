@@ -36,3 +36,6 @@ Preserve the accepted Arcane Minimal palette and contemporary sans-serif base. R
 
 ## 2026-12-05 — Borderless controls / finer drafting
 Maintainer requests no visible button borders in normal themes, less visual weight, and a more intricate background geometry while preserving the approved palette. Use borderless controls with text/glyph affordances, retained selected state and keyboard focus; fields, dialogs and forced-colors mode retain necessary boundaries. Enrich coherent drafting with fine .6px non-scaling strokes, orbit rings, construction lines and intersection geometry within the existing opacity envelope. No domain or storage change. New rendered review remains required.
+
+## Maintainer concept approval, 2026-12-05
+Minimal Polish v2 concept approved; proceed with functionality. This does not claim human review of exact CI PNGs or pixel tolerance. Preserve the accepted design, correct demonstrated defects, no speculative restyling.
