@@ -18,11 +18,14 @@ interface Contact { x:number;y:number }
 function center(points:Contact[]):Contact {return points.length===2?{x:(points[0]!.x+points[1]!.x)/2,y:(points[0]!.y+points[1]!.y)/2}:points[0]!;}
 function span(points:Contact[]):number {return points.length===2?Math.hypot(points[0]!.x-points[1]!.x,points[0]!.y-points[1]!.y):0;}
 export interface MapViewportHandle {zoom(factor:number):void;fit():void;currentView():ViewRect}
-export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewRect;view:ViewRect|null;onView:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>}) {
+export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewRect;view?:ViewRect|null;onView?:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>}) {
   const {ref,size}=useMeasuredSize<HTMLDivElement>();
+  const [localView,setLocalView]=useState<ViewRect|null>(null);
   const fit=fitView(bounds,size);
-  const actual=view?normalizeView(view,fit):fit;
-  const live=useRef({actual,fit,onView});live.current={actual,fit,onView};
+  const requested=view===undefined?localView:view;
+  const actual=requested?normalizeView(requested,fit):fit;
+  const update=onView??setLocalView;
+  const live=useRef({actual,fit,onView:update});live.current={actual,fit,onView:update};
   const points=useRef(new Map<number,Contact>());
   const start=useRef<Contact|null>(null);
   const drag=useRef(false);

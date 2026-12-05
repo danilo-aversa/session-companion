@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useRef,useState} from "react";
-import type {Adventure} from "../../domain/adventure/contracts";
+import {PackageError,type Adventure} from "../../domain/adventure/contracts";
 import {LIVE_LIMITS,type LiveService} from "../../domain/live/contracts";
 import type {ContextRef,RemoteToolsStore,ToolCommand,ToolContext,ToolSession} from "../../domain/session-tools/contracts";
 import {definition} from "../../domain/session-tools/engine";
-import {openRemoteSessionTools,restoreRemoteSessionTools,createRemoteDisclosureConnection,type RemoteDisclosureState} from "../../data/remote-session-tools";
+import {openRemoteSessionTools,restoreRemoteSessionTools,createRemoteDisclosureConnection,RemoteToolRejection,type RemoteDisclosureState} from "../../data/remote-session-tools";
 import {Button,ChoiceField,ConfirmDialog,FileInput,Status,requestDownload} from "../../ui";
 import {DisclosurePreview,ToolsContent} from "./SessionTools";
 import type {PartyMember,SendToolAction} from "./ToolPanels";
@@ -20,28 +20,29 @@ function contextLabel(a:Adventure,c:ContextRef):string{
 export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party}:{service:LiveService;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party}){
  const context=useMemo<ToolContext>(()=>({adventure,sourceDigest,sessionId}),[adventure,sourceDigest,sessionId]);
  const [store,setStore]=useState<RemoteToolsStore|null>(null),[state,setState]=useState<ToolSession|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[unknown,setUnknown]=useState<ToolCommand|null>(null),[file,setFile]=useState<File|null>(null),[selection,setSelection]=useState(""),[fresh,setFresh]=useState(false);
- const current=useRef<RemoteToolsStore|null>(null),active=useRef(false),life=useRef(0),uid=useRef<string|null>(null);
- useEffect(()=>{const generation=++life.current;setStore(null);setState(null);setUnknown(null);setFresh(false);uid.current=null;return()=>{if(life.current===generation)life.current++;current.current?.close();current.current=null;};},[service,context]);
+ const current=useRef<RemoteToolsStore|null>(null),active=useRef(false),life=useRef(0),uid=useRef<string|null>(null),commandEpoch=useRef(0),available=useRef(!disabled);available.current=!disabled;
+ useEffect(()=>{const generation=++life.current;commandEpoch.current++;active.current=false;setBusy(false);setStore(null);setState(null);setUnknown(null);setFresh(false);uid.current=null;return()=>{if(life.current===generation)life.current++;current.current?.close();current.current=null;};},[service,context]);
  const targets=useMemo(()=>Array.from(new Map(definition(adventure).actions.flatMap(a=>a.context?[[JSON.stringify(a.context),a.context] as const]:[])).entries()),[adventure]);
  const locationContext=targets.find(([key])=>key===selection)?.[1];
- async function run(task:(generation:number)=>Promise<void>){if(disabled||active.current||!service.tools)return false;const generation=life.current;active.current=true;setBusy(true);setError(null);setNotice(null);try{const identity=await service.identity();if(!identity||identity.anonymous||(uid.current&&uid.current!==identity.uid))throw Error("Owner authority changed. Reopen this session.");uid.current=identity.uid;if(life.current!==generation)return false;await task(generation);return life.current===generation;}catch(e){if(life.current===generation)setError(e instanceof Error?e.message:"Shared operation could not be confirmed.");return false;}finally{active.current=false;if(life.current===generation)setBusy(false);}}
+ async function run(task:(generation:number)=>Promise<void>){if(!available.current||!navigator.onLine||document.visibilityState==="hidden"||active.current||!service.tools)return false;const generation=life.current;commandEpoch.current++;active.current=true;setBusy(true);setError(null);setNotice(null);try{const identity=await service.identity();if(!identity||identity.anonymous||(uid.current&&uid.current!==identity.uid)){current.current?.close();current.current=null;setStore(null);setState(null);setUnknown(null);setFresh(false);throw Error("Owner authority changed. Reopen this session.");}if(life.current!==generation||!available.current||!navigator.onLine||document.visibilityState==="hidden")return false;uid.current=identity.uid;await task(generation);return life.current===generation;}catch(e){if(life.current===generation)setError(e instanceof Error?e.message:"Shared operation could not be confirmed.");return false;}finally{if(life.current===generation){active.current=false;setBusy(false);}}}
  async function open(restore?:File){await run(async generation=>{if(restore){if(restore.size>1024*1024)throw Error("Shared tools backup exceeds size limit.");await restoreRemoteSessionTools(service,context,new Uint8Array(await restore.arrayBuffer()));}const connection=await openRemoteSessionTools(service,context);try{const next=await connection.get();if(life.current!==generation){connection.close();return;}current.current?.close();current.current=connection;setStore(connection);setState(next);setFresh(true);setUnknown(null);setFile(null);}catch(e){connection.close();throw e;}});}
- async function execute(command:ToolCommand){if(!store)return false;let confirmed=false;const ok=await run(async generation=>{try{const receipt=await store.apply(command);if(life.current!==generation)return;setState(receipt.state);setFresh(true);setUnknown(null);if(receipt.kind==="conflict"){setError("A newer shared state was received. Review it before retrying.");return;}if(receipt.kind==="condition-failed"){setError(receipt.reasons.join("; "));return;}confirmed=true;setNotice(receipt.kind==="duplicate"?"Prior shared command confirmed.":"Shared command confirmed.");}catch(e){if(life.current===generation){setUnknown(command);setFresh(false);}throw e;}});return ok&&confirmed;}
+ async function execute(command:ToolCommand){if(!store)return false;let confirmed=false;const ok=await run(async generation=>{try{const receipt=await store.apply(command);if(life.current!==generation)return;setState(receipt.state);setFresh(true);setUnknown(null);if(receipt.kind==="conflict"){setError("A newer shared state was received. Review it before retrying.");return;}if(receipt.kind==="condition-failed"){setError(receipt.reasons.join("; "));return;}confirmed=true;setNotice(receipt.kind==="duplicate"?"Prior shared command confirmed.":"Shared command confirmed.");}catch(e){if(life.current===generation){if(e instanceof PackageError){setUnknown(null);}else if(e instanceof RemoteToolRejection){setUnknown(null);if(e.kind==="denied"){current.current?.close();current.current=null;setStore(null);setState(null);}}else setUnknown(command);setFresh(false);}throw e;}});return ok&&confirmed;}
  const send:SendToolAction=async action=>state&&fresh&&!unknown?execute({schemaVersion:1,requestId:crypto.randomUUID(),expectedVersion:state.version,action}):false;
  function refresh(){void run(async generation=>{if(!store)return;const next=await store.get();if(life.current===generation){setState(next);setFresh(true);setNotice("Confirmed shared state loaded.");}});}
  // A stale D connection locks writes immediately. Refresh the authoritative F state
  // independently because F commands have their own version, not the D snapshot version.
- useEffect(()=>{setFresh(false);if(!store||disabled)return;let alive=true,pending=false,last=0;
-  const generation=life.current;
-  async function poll(){if(!alive||pending||active.current||navigator.onLine===false||document.visibilityState==="hidden")return;pending=true;try{
+ useEffect(()=>{setFresh(false);if(!store||disabled)return;let alive=true,pending=false,last=0,epoch=0;
+  const generation=life.current,operation=commandEpoch;
+  const canPoll=()=>navigator.onLine!==false&&document.visibilityState!=="hidden";
+  async function poll(){if(!alive||pending||active.current||!canPoll())return;pending=true;const observed=epoch,operationEpoch=operation.current;try{
    const next=await store!.get();
-   if(alive&&life.current===generation&&!active.current){last=Date.now();setState(old=>!old||next.version>old.version?next:old);setFresh(true);}
-  }catch{if(alive&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
-  const clear=()=>{last=0;setFresh(false);};
+   if(alive&&life.current===generation&&observed===epoch&&operationEpoch===operation.current&&!active.current&&canPoll()){last=Date.now();setState(old=>!old||next.version>old.version?next:old);setFresh(true);}
+  }catch{if(alive&&life.current===generation&&observed===epoch&&operationEpoch===operation.current&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
+  const clear=()=>{epoch++;last=0;setFresh(false);};
   const timer=window.setInterval(()=>{if(last&&Date.now()-last>=LIVE_LIMITS.leaseMs)clear();void poll();},LIVE_LIMITS.activePollMs);
-  window.addEventListener("offline",clear);window.addEventListener("pagehide",clear);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
+  window.addEventListener("offline",clear);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
   void poll();
-  return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",clear);window.removeEventListener("pagehide",clear);document.removeEventListener("visibilitychange",visibility);};
+  return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",clear);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",visibility);};
  },[store,disabled]);
  return <section className="sc-f-shell" aria-label="Shared session tools"><div className="sc-f-row"><div><h2>Shared session tools</h2><p className="sc-meta">Server-authoritative · {state?"v"+state.version:"not opened"} · text-only disclosure</p></div>{store&&<Button disabled={busy||disabled} onClick={refresh}>Refresh session tools</Button>}</div>
  {!service.tools?<Status>Shared tools are not supported by this service.</Status>:null}{error&&<Status tone="error">{error}</Status>}{notice&&<p role="status">{notice}</p>}
@@ -58,10 +59,8 @@ export function RemoteGuestDisclosure({service,sessionId}:{service:LiveService;s
  const [state,setState]=useState<RemoteDisclosureState>({status:"connecting",disclosure:null});
  useEffect(()=>{let alive=true;let connection:ReturnType<typeof createRemoteDisclosureConnection>|undefined;let unsub:(()=>void)|undefined;setState({status:"connecting",disclosure:null});
  const clear=()=>{if(alive)setState({status:"unavailable",disclosure:null});};
- const hide=()=>{connection?.close();clear();};
- window.addEventListener("pagehide",hide);
  void service.identity().then(identity=>{if(!alive)return;if(!identity||!identity.anonymous||!service.tools){clear();return;}connection=createRemoteDisclosureConnection(service,sessionId,identity.uid);unsub=connection.subscribe(next=>{if(alive)setState(next);});connection.start();}).catch(clear);
- return()=>{alive=false;unsub?.();connection?.close();window.removeEventListener("pagehide",hide);};
+ return()=>{alive=false;unsub?.();connection?.close();};
  },[service,sessionId]);
  if(state.status!=="confirmed"||!state.disclosure||(!state.disclosure.handouts.length&&!state.disclosure.clocks.length))return null;
  return <section className="sc-f-shared-disclosure" aria-label="Published session tools"><h2>Published session tools</h2><DisclosurePreview data={state.disclosure} remote/></section>;
