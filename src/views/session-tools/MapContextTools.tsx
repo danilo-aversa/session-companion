@@ -1,0 +1,13 @@
+import {useEffect,useState} from "react";
+import type {Adventure,NativeStore,RevisionKey} from "../../domain/adventure/contracts";
+import type {MapFloor} from "../../domain/map/contracts";
+import {Button,Status,ChoiceField} from "../../ui";
+import {NativeToolsLauncher} from "./SessionTools";
+export function MapContextTools({nativeStore,identity,digest,sessionId,mapId,floor,regionId}:{nativeStore:NativeStore;identity:RevisionKey;digest:string;sessionId:string;mapId:string;floor:MapFloor;regionId?:string|undefined}){
+ const [open,setOpen]=useState(false),[adventure,setAdventure]=useState<Adventure|null>(null),[error,setError]=useState(false),[element,setElement]=useState("");
+ useEffect(()=>{setElement("");},[floor.id,regionId]);
+ useEffect(()=>{if(!open)return;let alive=true;setAdventure(null);setError(false);void nativeStore.get(identity).then(a=>{if(alive){if(a)setAdventure(a);else setError(true);}}).catch(()=>{if(alive)setError(true);});return()=>{alive=false;};},[open,nativeStore,identity.id,identity.revision,digest]);
+ const elements=regionId?floor.elements.filter(e=>e.regionId===regionId):floor.elements;
+ const target=elements.find(e=>e.id===element);
+ return <section aria-label="Map contextual tools"><Button aria-expanded={open} onClick={()=>setOpen(x=>!x)}>{open?"Close map tools":"Open map tools"}</Button>{open&&<div className="sc-f-stack">{error?<Status tone="error">Exact adventure unavailable.</Status>:adventure?<><ChoiceField label="Interaction target" value={target?.id??""} options={[{value:"",label:regionId?"Selected region":"Floor context"},...elements.map(e=>({value:e.id,label:e.label}))]} onChange={setElement}/><NativeToolsLauncher adventure={adventure} nativeStore={nativeStore} sourceDigest={digest} sessionId={sessionId} locationContext={target?{kind:"element",mapId,floorId:floor.id,elementId:target.id}:regionId?{kind:"region",ref:{mapId,floorId:floor.id,regionId}}:undefined}/></>:<Status>Opening map context…</Status>}</div>}</section>;
+}

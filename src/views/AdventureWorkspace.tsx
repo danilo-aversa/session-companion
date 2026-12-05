@@ -5,6 +5,7 @@ import { Brand, Button, DraftingField, EmptyState, IconButton, Nav, Status, type
 import { errorText } from "../ui/presentation";
 import { NativeLibrary } from "./NativeLibrary";
 import { ReaderView } from "./ReaderView";
+import { NativeToolsLauncher } from "./session-tools/SessionTools";
 import { ReferenceBrowser } from "./ReferenceBrowser";
 import { readerRoute, referenceRoute } from "./adventure-presentation";
 import { pendingWrites, writeState } from "./reader-state";
@@ -107,7 +108,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
       {failedPosition.current && <Button disabled={saving > 0} onClick={() => { const position = failedPosition.current; if (position) onPosition(position); }}>Retry saving position</Button>}
     </Status>}
     {route.page === "reader" ? <ReaderView store={store} adventure={adventure} readerState={visibleState} route={route} onNavigate={onNavigate}
-      onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0}/>
+      onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0} sessionTools={context=><NativeToolsLauncher adventure={adventure} nativeStore={store} locationContext={context}/>}/>
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
           <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
@@ -117,6 +118,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
           selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}
           onEntity={entity => onNavigate(referenceRoute(key, entity))}
           onSection={position => onNavigate(readerRoute(key, position))}/>
+        <NativeToolsLauncher adventure={adventure} nativeStore={store} locationContext={route.entityType&&route.entityId?{kind:"entity",ref:{type:route.entityType,id:route.entityId}}:undefined}/>
       </div>}
   </>;
 }
