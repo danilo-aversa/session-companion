@@ -3,7 +3,7 @@ import { ABILITIES, SKILLS, type CharacterRecord, type CharacterSource, type Der
 import { validId } from "../../domain/adventure/contracts";
 import { Button, ChoiceField, Field, IconButton } from "../";
 import { SheetPanel } from "./SheetPrimitives";
-import { ABILITY_LABELS } from "./CharacterSheet";
+import { ABILITY_LABELS, SKILL_LABELS } from "./CharacterSheet";
 
 function fields(record:CharacterRecord,derived:DerivedCharacter){
  const c=record.source;
@@ -11,7 +11,7 @@ function fields(record:CharacterRecord,derived:DerivedCharacter){
   {value:"ac",label:"Armor class"},{value:"initiative",label:"Initiative"},{value:"speed",label:"Speed (ft)"},{value:"hpMax",label:"Maximum HP"},{value:"proficiency",label:"Proficiency"},
   {value:"capacityLb",label:"Capacity (lb)"},{value:"weightLb",label:"Weight (lb)"},
   ...ABILITIES.flatMap(k=>[{value:"ability:"+k,label:ABILITY_LABELS[k]+" modifier"},{value:"save:"+k,label:ABILITY_LABELS[k]+" save"}]),
-  ...(Object.keys(SKILLS) as Skill[]).map(k=>({value:"skill:"+k,label:"Skill: "+k.toUpperCase()})),
+  ...(Object.keys(SKILLS) as Skill[]).map(k=>({value:"skill:"+k,label:SKILL_LABELS[k]})),
   ...derived.attacks.map(a=>({value:"attack:"+a.id,label:"Attack: "+a.name})),
   ...derived.spellcasting.flatMap(s=>{const label=c.classes.find(cl=>cl.id===s.classId)?.name??s.classId;return [{value:"spellAttack:"+s.classId,label:label+" spell attack"},{value:"spellDC:"+s.classId,label:label+" save DC"}];})
  ];
@@ -21,8 +21,8 @@ export function OverrideEditor({record,derived,disabled,onSave,onCancel}:{record
  const options=fields(record,derived),c=record.source;
  const [key,setKey]=useState(options[0]!.value);
  const [revision,setRevision]=useState("");
- const [value,setValue]=useState("");
- const [reason,setReason]=useState("");
+ const [value,setValue]=useState(c.overrides[options[0]!.value]?String(c.overrides[options[0]!.value]!.value):"");
+ const [reason,setReason]=useState(c.overrides[options[0]!.value]?.reason??"");
  const [remove,setRemove]=useState(false);
  const existing=c.overrides[key];
  const number=value.trim()!==""&&/^-?\d+(?:\.\d+)?$/.test(value)?Number(value):NaN;

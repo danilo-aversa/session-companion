@@ -77,8 +77,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return false;}
   const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
   try{
-   const fresh=await store.get(key);
-   if(!fresh||fresh.digest!==before.record.digest)throw Error("Archive revision changed. Reload the sheet.");
+   // The DB-wide monotonic token invalidates stale writers after restore/delete/open.
    const next=await store.apply(scope,before.session.version,action);
    if(live.current!==token)return false;
    if(next.digest!==before.record.digest)throw Error("Session source changed. Reload the sheet.");
