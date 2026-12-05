@@ -15,6 +15,9 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [selected,setSelected]=useState<Selection|null>(null);
  const [query,setQuery]=useState("");
  const [mode,setMode]=useState<"native"|"foundry">("native");
+ const [importOpen,setImportOpen]=useState(false);
+ const [downloadCooling,setDownloadCooling]=useState(false);
+ const cooldownTimer=useRef<number|null>(null),detailAnchor=useRef<HTMLDivElement>(null);
  const [foundryId,setFoundryId]=useState("");
  const [revision,setRevision]=useState("r1");
  const [error,setError]=useState<string|null>(null);
@@ -32,6 +35,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   return()=>{live=false;generation.current++;selectionToken.current++;};
  },[store,retry]);
  useEffect(()=>onActivity(busy),[busy,onActivity]);
+ useEffect(()=>()=>{if(cooldownTimer.current!==null)window.clearTimeout(cooldownTimer.current);},[]);
+ useEffect(()=>{if(selected&&window.matchMedia("(max-width: 900px)").matches)detailAnchor.current?.scrollIntoView({block:"start"});},[selected]);
  async function select(item:CharacterSummary){
   const token=++selectionToken.current;setError(null);setSelected(null);
   try{
@@ -60,7 +65,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    const rows=await refresh();
    const row=rows.find(item=>characterKey(item)===characterKey(result.record.source));
    if(row)await select(row);
-   setNotice(result.status==="imported"?"Character imported.":"Identical character revision already exists.");
+   setImportOpen(false);setNotice(result.status==="imported"?"Character imported.":"Identical character revision already exists.");
   });
  }
  function download(kind:"native"|"original"|"backup",record?:CharacterRecord){
@@ -71,7 +76,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    const filename=kind==="backup"?"session-companion-characters-backup.json":record!.source.id+"-"+record!.source.revision+(kind==="original"?".original":"")+".json";
    const copy=Uint8Array.from(bytes);
    requestDownload(new Blob([copy],{type:"application/json"}),filename);
-   lastDownload.current=performance.now();setNotice("Download requested. Check your browser’s downloads.");
+   lastDownload.current=performance.now();setDownloadCooling(true);if(cooldownTimer.current!==null)window.clearTimeout(cooldownTimer.current);cooldownTimer.current=window.setTimeout(()=>{setDownloadCooling(false);cooldownTimer.current=null;},1100);setNotice("Download requested. Check your browser’s downloads.");
   });
  }
  function confirm(){
@@ -86,12 +91,12 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   });
  }
  return <div className="sc-c-shell" aria-busy={busy}>
-  <div className="sc-c-heading"><h1>Characters</h1><Button icon="download" disabled={busy} onClick={()=>download("backup")}>Backup</Button></div>
+  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><Button icon="upload" variant="primary" disabled={busy} aria-expanded={importOpen||items?.length===0} onClick={()=>setImportOpen(v=>!v)}>Import character</Button><Button icon="download" disabled={busy||downloadCooling} onClick={()=>download("backup")}>Backup</Button></div></div>
   {notice&&<Status tone="success">{notice}</Status>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload library</Button></Status>}
   <div className="sc-c-library-layout">
    <div className="sc-c-stack">
-    <SheetPanel title="Import character">
+    {(importOpen||items?.length===0)&&<SheetPanel title="Import character">
      <ChoiceField label="Import format" value={mode} disabled={busy} options={[{value:"native",label:"Native JSON"},{value:"foundry",label:"Foundry actor JSON"}]} onChange={value=>setMode(value==="foundry"?"foundry":"native")}/>
      {mode==="foundry"&&<>
       <p className="sc-meta">Reference: Foundry 14.371 · dnd5e 6.1.2 · D&D 2024. Unsupported fields are reported.</p>
@@ -101,11 +106,11 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
       </div>
      </>}
      <FileInput label="Character JSON" accept=".json,application/json" description="Maximum 2 MiB. Original source retained locally." disabled={busy||mode==="foundry"&&!foundryReady} onFile={importFile}/>
-    </SheetPanel>
+    </SheetPanel>}
     {items?<CharacterList items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:loading?<Status>Loading characters…</Status>:null}
    </div>
-   <div className="sc-c-stack">
-    {selected?<CharacterArchiveSummary record={selected.record} sessions={selected.sessions} disabled={busy}
+   <div className="sc-c-stack" ref={detailAnchor}>
+    {selected?<CharacterArchiveSummary record={selected.record} sessions={selected.sessions} disabled={busy} downloadDisabled={downloadCooling}
      onOpen={()=>onNavigate({page:"character-sheet",id:selected.record.source.id,revision:selected.record.source.revision})}
      onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}

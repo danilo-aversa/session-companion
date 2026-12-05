@@ -89,3 +89,9 @@
 .sc-c-override-anchor input {min-width:0;width:100%}
 .sc-c-correction textarea {min-width:0}
 @media(max-width:600px){.sc-c-nav-anchor{top:4px}.sc-c-hp>.sc-button{font-size:.85rem}.sc-c-temp .sc-c-number-control{width:min(190px,100%)}.sc-c-panel .sc-c-resource .sc-c-number-control{max-width:250px}.sc-c-vitals>.sc-c-stat .sc-c-stat-label{font-size:.8rem;flex-wrap:wrap}}
+
+.sc-c-library-layout>div {scroll-margin-top:16px}
+.sc-c-identity h1 {overflow-wrap:anywhere;max-width:100%}
+.sc-c-panel .sc-c-stat-grid {min-width:0}
+.sc-c-stat .sc-c-stat-status {min-height:0}
+.sc-c-section-anchor {scroll-margin-top:12px}

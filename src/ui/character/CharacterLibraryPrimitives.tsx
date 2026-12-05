@@ -22,15 +22,15 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
  </Button></li>)}</ul>}
  </SheetPanel>;
 }
-export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExport,onOriginal,onDelete,disabled=false}:{
- record:CharacterRecord;sessions:readonly CharacterScope[];onOpen:()=>void;onSession:(scope:CharacterScope)=>void;onExport:()=>void;onOriginal:()=>void;onDelete:()=>void;disabled?:boolean
+export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExport,onOriginal,onDelete,disabled=false,downloadDisabled=false}:{
+ record:CharacterRecord;sessions:readonly CharacterScope[];onOpen:()=>void;onSession:(scope:CharacterScope)=>void;onExport:()=>void;onOriginal:()=>void;onDelete:()=>void;disabled?:boolean;downloadDisabled?:boolean
 }){
  const c=record.source;
  return <div className="sc-c-stack">
  <SheetPanel title={c.name} action={<IconButton label="Delete character revision" icon="trash" disabled={disabled} onClick={onDelete}/>}>
  <div className="sc-c-row-copy"><span className="sc-c-scope">Archive · {c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
  <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character sheet</Button>
- <div className="sc-actions"><Button icon="download" disabled={disabled} onClick={onExport}>Native JSON</Button><Button icon="download" disabled={disabled} onClick={onOriginal}>Original</Button></div>
+ <div className="sc-actions"><Button icon="download" disabled={disabled||downloadDisabled} onClick={onExport}>Native JSON</Button><Button icon="download" disabled={disabled} onClick={onOriginal}>Original</Button></div>
  </SheetPanel>
  <SheetPanel title="Sessions">
  {!sessions.length?<p className="sc-meta">No session copies.</p>:<ul className="sc-c-row-list">{sessions.map(scope=><li className="sc-c-row" key={scope.sessionId}><span>{scope.sessionId}</span><Button disabled={disabled} onClick={()=>onSession(scope)}>Open</Button></li>)}</ul>}

@@ -69,7 +69,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  function changeSection(value:SheetSection){
   setSection(value);
   // Keep the tabs visible and return the newly selected section into view.
-  requestAnimationFrame(()=>sectionAnchor.current?.querySelector(".sc-c-nav-anchor")?.scrollIntoView({block:"start"}));
+  requestAnimationFrame(()=>{const target=value==="overview"?sectionAnchor.current:sectionAnchor.current?.querySelector(".sc-c-nav-anchor");target?.scrollIntoView({block:"start"});});
  }
  async function mutate(action:CharacterAction,expectedVersion?:number){
   const before=current.current;
