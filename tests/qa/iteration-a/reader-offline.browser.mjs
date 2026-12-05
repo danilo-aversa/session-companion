@@ -41,7 +41,7 @@ test("A10 actual origin stopped: offline native Reader, local image, reference s
   await expect(doc.getByRole("heading",{name:"The courtyard",exact:true})).toBeVisible();await imageReady();
   await expect(actions.getByRole("button",{name:"Remove bookmark",exact:true})).toHaveAttribute("aria-pressed","true");
   await actions.getByRole("button",{name:"Search adventure",exact:true}).click();
-  await page.getByLabel("Search adventure",{exact:true}).fill("copper");
+  await page.getByRole("searchbox",{name:"Search adventure",exact:true}).fill("copper");
   await page.getByLabel("Search scope",{exact:true}).selectOption("entity");
   await page.getByLabel("Entity type",{exact:true}).selectOption("clue");
   await expect(page.getByRole("list",{name:"Search results",exact:true})).toContainText("Copper seal");
