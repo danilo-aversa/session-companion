@@ -3,6 +3,7 @@ import {playerSheetV2} from "./player.ts";
 import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
 import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
 import {exact,id,invalid,object,text,num} from "./validate.ts";
+import {readPublicDetailPage} from "./detail-read.ts";
 import {validatePlayAction} from "./play-state.ts";
 
 /** PRIVATE owner-side state only. Persist in the same authority record/transaction as
@@ -95,4 +96,11 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  }
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
  return {binding:{...binding,state},sheet:project(record,state,ids)};
+}
+
+/** The live caller checks current assignment and role before using this read.
+ * Exact canonical state and source digest are verified, without mutating state.
+ */
+export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown){
+ verifyCanonicalSnapshot(record,raw,slotId,sheet);return readPublicDetailPage(record,request);
 }

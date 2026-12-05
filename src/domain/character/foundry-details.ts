@@ -132,3 +132,11 @@ export function extractFoundryDetails(value:unknown,enhanced=false):SheetDetails
  if(entries.some(e=>!e.description&&read(all.get(e.id),"system","description","value")))sections.push({id:"detail-limit",title:"Description availability",visibility:"private",fields:[],description:"Some descriptions are omitted because of the display or metadata limit. Exact original remains available.",publicDescription:""});
  return result;
 }
+
+/** Targeted source view avoids dropping a description merely because the aggregate
+ * normalized archive exceeded its bounded metadata budget. */
+export function extractFoundryEntry(value:unknown,entryId:string):DetailEntry|undefined{
+ const items=obj(value).items;if(!Array.isArray(items))return undefined;
+ const all=new Map<string,Record<string,unknown>>();for(const raw of items.slice(0,DETAIL_LIMITS.entries)){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
+ const raw=all.get(entryId);return raw?itemEntry(raw,all,true)??undefined:undefined;
+}
