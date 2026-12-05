@@ -18,3 +18,6 @@ Mandate #31 amendments, base beeeb7e6, branch iteration-b/qa, draft [PR #33](htt
 
 ## 2026-12-05 — residual B gate during C mandate
 A previous actual CI exposed exact-label ChoiceField filter failure. B QA map.browser.mjs 505651001cafc8d54829c11b71ac6b681ec75b3536c09f5714236a25515df9a3 changes Floor/Map theme to role-based combobox selectors, retaining exact option and result checks; no new B runtime failure claimed. Role commit 026ce268. Latest exact B b85b96de integrated CI 47511611464/probe 47511611481 queued; full B browser and wrapper qualification not complete. A/C propagation communicated. HOLD.
+
+### Actual B integrated result (later readback)
+B exact b85b96def28cd088cdea9b43f3b86ab5f5d994e5e9ed83b3d16bf4943c6cb19c run 47511611464 job 145647934750: A independent Node 123/123 PASS, B independent Node 101/101 PASS, Foundation independent Node 79/79 PASS, Dev unit 14 files PASS, A/B authoring PASS, npm audit 0. Lint/typecheck/build FAIL TS2657/TS1005 AdventureWorkspace.tsx:114, missing conditional `}`; B/C browser tests skipped. #46 filed, exact inherited source verified, owner fix requested. A latest run now in progress; B probe queued. HOLD.
