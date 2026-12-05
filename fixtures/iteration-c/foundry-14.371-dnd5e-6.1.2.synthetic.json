@@ -42,59 +42,59 @@
       },
       "ani": {
         "value": 0,
-        "ability": "dex"
+        "ability": "wis"
       },
       "arc": {
         "value": 0,
-        "ability": "dex"
+        "ability": "int"
       },
       "ath": {
         "value": 2,
-        "ability": "dex"
+        "ability": "str"
       },
       "dec": {
         "value": 0,
-        "ability": "dex"
+        "ability": "cha"
       },
       "his": {
         "value": 0,
-        "ability": "dex"
+        "ability": "int"
       },
       "ins": {
         "value": 0,
-        "ability": "dex"
+        "ability": "wis"
       },
       "itm": {
         "value": 0,
-        "ability": "dex"
+        "ability": "cha"
       },
       "inv": {
         "value": 0,
-        "ability": "dex"
+        "ability": "int"
       },
       "med": {
         "value": 0,
-        "ability": "dex"
+        "ability": "wis"
       },
       "nat": {
         "value": 0,
-        "ability": "dex"
+        "ability": "int"
       },
       "prc": {
         "value": 1,
-        "ability": "dex"
+        "ability": "wis"
       },
       "prf": {
         "value": 0,
-        "ability": "dex"
+        "ability": "cha"
       },
       "per": {
         "value": 0,
-        "ability": "dex"
+        "ability": "cha"
       },
       "rel": {
         "value": 0,
-        "ability": "dex"
+        "ability": "int"
       },
       "slt": {
         "value": 0,
@@ -106,7 +106,7 @@
       },
       "sur": {
         "value": 0,
-        "ability": "dex"
+        "ability": "wis"
       }
     },
     "attributes": {

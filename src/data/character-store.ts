@@ -22,7 +22,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const r=await importCharacterBytes(encoder.encode(o.original),opts);if(r.origin!==o.origin||r.digest!==o.digest||!equal(r.source,o.source)||!equal(r.diagnostics,o.diagnostics))invalid(p,"Original, normalized source or diagnostics differ");const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
+  const r=await importCharacterBytes(encoder.encode(o.original),opts);if(r.origin!==o.origin||r.digest!==o.digest||!equal(r.source,o.source)||!equal(r.diagnostics,o.diagnostics))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
  }
  const sessions:CharacterSession[]=[],seen=new Set<string>();for(const v of arr(raw.sessions,"backup/sessions",CHARACTER_LIMITS.sessions)){const o=object(v,"backup/session"),scope=scopeValue(o.scope),k=characterScopeKey(scope),r=byKey.get(characterKey(scope));if(!r||seen.has(k))invalid("backup/session","Orphan or duplicate session");seen.add(k);sessions.push(validateCharacterSession(r,v,scope));}
  bounds(records,sessions);return {records,sessions};

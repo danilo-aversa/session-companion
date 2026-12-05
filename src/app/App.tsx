@@ -40,7 +40,8 @@ function DMApp(){
   const [characterRequested,setCharacterRequested]=useState(()=>Boolean(characterRoute));
   const [characterStore,setCharacterStore]=useState<CharacterStore|null>(null);
   const [characterError,setCharacterError]=useState<string|null>(null);
-  useEffect(()=>{if(characterRoute)setCharacterRequested(true);},[characterRoute]);
+  const characterPage=Boolean(characterRoute);
+  useEffect(()=>{if(characterPage)setCharacterRequested(true);},[characterPage]);
   useEffect(()=>{if(!characterRequested)return;let disposed=false;let active:CharacterStore|undefined;
    void import("../data/character-store").then(m=>m.openCharacterStore()).then(s=>{if(disposed)s.close();else{active=s;setCharacterStore(s);}},e=>{if(!disposed)setCharacterError(e instanceof Error?e.message:String(e));});
    return()=>{disposed=true;active?.close();};},[characterRequested]);
