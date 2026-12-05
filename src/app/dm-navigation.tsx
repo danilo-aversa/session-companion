@@ -1,11 +1,11 @@
 import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,useLayoutEffect,useRef,type ReactNode} from "react";
 import {Glyph,type Theme,type GlyphName} from "../ui";
-export type DMSection="library"|"characters"|"studio"|"live"|"settings";
+export type DMSection="library"|"characters"|"live"|"settings";
 type Mode="dm"|"guest"|"session";
 type Context={reportLock:(id:string,locked:boolean)=>void;reportOwner:(sessionId:string|null)=>void};
 const Frame=createContext<Context|null>(null);
-const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"studio",label:"Studio",icon:"edit"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings"}] as const satisfies readonly {id:DMSection;label:string;icon:GlyphName}[];
-const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",studio:"#/studio",live:"#/live",settings:"#/settings"};
+const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings"}] as const satisfies readonly {id:DMSection;label:string;icon:GlyphName}[];
+const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",live:"#/live",settings:"#/settings"};
 export function useDMFrameMounted(){return useContext(Frame)!==null}
 export function useDMNavigationLock(locked:boolean){
  const report=useContext(Frame)?.reportLock,id=useId();
