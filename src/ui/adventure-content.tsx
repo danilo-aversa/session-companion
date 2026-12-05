@@ -39,7 +39,7 @@ export function LocalImage({ store, revision, assetId, alt }: {
 export function SafeExternalLink({ href, children }: { href: string; children: ReactNode }) {
   let safe: URL;
   try { safe = new URL(href); } catch { return <span>{children}</span>; }
-  if (safe.protocol !== "https:" || safe.username || safe.password || /[\u0000-\u0020]/.test(href)) return <span>{children}</span>;
+  if (safe.protocol !== "https:" || safe.username || safe.password || Array.from(href).some(character => character.charCodeAt(0) <= 32)) return <span>{children}</span>;
   return <a className="sc-a-link" href={safe.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{children}</a>;
 }
 

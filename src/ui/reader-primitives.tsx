@@ -25,7 +25,7 @@ export function ChoiceField({ label, value, options, onChange, disabled = false 
 /** Native link, only to a URL constructed by the application router. Never pass imported URLs. */
 export function RouteLink({ href, children, current, onOpen }: { href: string; children: ReactNode; current?: "page" | "location"; onOpen?: () => void }) {
   // Reject arbitrary or external destinations at this boundary, even if a caller is incorrect.
-  return href.startsWith("#/") && !/[\u0000-\u0020]/.test(href)
+  return href.startsWith("#/") && !Array.from(href).some(character => character.charCodeAt(0) <= 32)
     ? <a className="sc-a-link" href={href} aria-current={current} onClick={event => { if (onOpen && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpen(); } }}>{children}</a>
     : <span>{children}</span>;
 }

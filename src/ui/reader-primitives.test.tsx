@@ -14,7 +14,9 @@ describe("Iteration A shared presentation primitives",()=>{
     expect(html).toContain("DM only");expect(html).toContain("Secret");expect(html).toContain("&lt;script&gt;");expect(html).not.toContain("<img");
   });
   it("does not interpret an arbitrary imported href",()=>{
-    expect(renderToStaticMarkup(<RouteLink href="javascript:alert(1)">Unsafe</RouteLink>)).not.toContain("<a");
+    for (const href of ["javascript:alert(1)", "#/bad path", "#/bad\npath", "#/bad\u0000path"]) {
+      expect(renderToStaticMarkup(<RouteLink href={href}>Unsafe</RouteLink>)).not.toContain("<a");
+    }
     expect(renderToStaticMarkup(<RouteLink href="#/reader/a/r/c">Chapter</RouteLink>)).toContain('href="#/reader/a/r/c"');
     expect(renderToStaticMarkup(<ReferenceLink onOpen={noop}>NPC</ReferenceLink>)).toContain('type="button"');
   });
