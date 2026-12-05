@@ -227,10 +227,10 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         {selected ? <article className="sc-panel sc-detail" aria-label="Adventure detail">
             <div className="sc-detail-heading">
               <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2>
+              <p className="sc-meta">ID: {selected.id}</p>
               <IconButton label="Delete adventure" variant="danger" icon="trash" disabled={disabled || !!listError}
                 onClick={() => setConfirmation({ kind: "delete", snapshot: selected })}/>
             </div>
-            <p className="sc-meta">ID: {selected.id}</p>
             <hr className="sc-rule"/><h3>Summary</h3>
             <AdventureSummary key={selected.id} summary={selected.summary} />
           </article> : items !== null && !listError && (route.page === "detail" || items.length > 0) && <EmptyState title={route.page === "detail" ? "Adventure not found" : "Select an adventure"}>
