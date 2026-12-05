@@ -1,0 +1,94 @@
+import type { NativeStore } from "../domain/adventure/contracts";
+import type { MapDocument, MapScope, MapSessionState, MapStateStore, ProjectionDTO } from "../domain/map/contracts";
+import { scopeKey } from "../domain/map/contracts";
+import { projectMap } from "../domain/map/projection";
+import { openMapStateStore } from "../data/map-state";
+import { openProjectionPublisher, type ProjectionPublisher } from "../app/projection-channel";
+
+/** Master-window controller. No source model is sent to the receiver. The
+ * actual domain projection is the single authority for every rendered DTO. */
+interface ActiveProjection {
+  scope:string; publisher:ProjectionPublisher; window:Window; map:MapDocument; nativeStore:NativeStore; digest:string;
+  last:MapSessionState|null; black:boolean; timer:number; guard:MapStateStore|null; checking:boolean;
+}
+let current:ActiveProjection|null=null;
+const listeners=new Set<()=>void>();
+function notify(){for(const callback of listeners)callback();}
+export function watchProjection(callback:()=>void){listeners.add(callback);return()=>{listeners.delete(callback);};}
+function forScope(scope:MapScope){return current?.scope===scopeKey(scope)&&!current.window.closed?current:null;}
+export function projectionOpen(scope:MapScope){return forScope(scope)!==null;}
+export function projectionStatus(scope:MapScope){const p=forScope(scope);return {open:!!p,hasView:!!p?.last,blackout:p?.black??true};}
+export function closeLocalProjection(){
+  const old=current;current=null;
+  if(old){window.clearInterval(old.timer);old.guard?.close();try{old.publisher.close();}catch{/* Channel timeout also clears receiver. */}}
+  notify();
+}
+function emit(p:ActiveProjection,dto:ProjectionDTO){
+  try{p.publisher.publish(dto);p.black=dto.blackout||!dto.bounds||dto.shapes.length===0;notify();}
+  catch(error){closeLocalProjection();throw error;}
+}
+const snapshot=(state:MapSessionState):MapSessionState=>({...state,scope:{...state.scope},revealed:[...state.revealed],camera:state.camera?{bounds:{...state.camera.bounds}}:null});
+export function projectedState(scope:MapScope):MapSessionState|null{const last=forScope(scope)?.last;return last?snapshot(last):null;}
+/** Explicit publication replaces the authorized snapshot. Revocation can only reduce it. */
+export function publishLocalProjection(scope:MapScope,state:MapSessionState,remember=true){
+  const p=forScope(scope);if(!p)return false;
+  const dto=projectMap(p.map,state);
+  if(remember)p.last=snapshot(state);
+  emit(p,dto);return true;
+}
+export function suspendLocalProjection(scope:MapScope,state:MapSessionState){
+  return publishLocalProjection(scope,{...state,blackout:true},false);
+}
+export function revokeLocalProjection(scope:MapScope,state:MapSessionState,prior:MapSessionState|null){
+  if(!prior)return suspendLocalProjection(scope,state);
+  const allowed=new Set(state.revealed);
+  return publishLocalProjection(scope,{...prior,version:state.version,revealed:prior.revealed.filter(id=>allowed.has(id)),blackout:state.blackout||prior.blackout});
+}
+async function guardPublication(p:ActiveProjection,scope:MapScope){
+  if(current!==p||p.checking)return;
+  if(p.window.closed){closeLocalProjection();return;}
+  if(!p.last)return;
+  p.checking=true;
+  const prior=p.last;
+  try{
+    if(!p.guard){
+      const service=await openMapStateStore();
+      if(current!==p){service.close();return;}
+      p.guard=service;
+    }
+    const revision=(await p.nativeStore.list()).find(item=>item.id===scope.id&&item.revision===scope.revision);
+    if(current!==p)return;
+    if(!revision||revision.digest!==p.digest){closeLocalProjection();return;}
+    const state=await p.guard.get(scope,p.map);
+    if(current!==p||p.last!==prior)return;
+    const allowed=new Set(state.revealed);
+    const revoked=prior.revealed.some(id=>!allowed.has(id));
+    // Never mirror a different tab's floor/camera or new disclosures implicitly.
+    const changedView=prior.projectedFloorId!==state.projectedFloorId||JSON.stringify(prior.camera)!==JSON.stringify(state.camera);
+    if(state.blackout||changedView||revoked){
+      if(!p.black)suspendLocalProjection(scope,state);
+      // A stale or revoked publication requires explicit send/show; only an
+      // already published subset remains eligible for restoration.
+      p.last={...prior,version:state.version,revealed:prior.revealed.filter(id=>allowed.has(id)),blackout:true};
+      notify();
+    }
+  }catch{if(current===p){try{suspendLocalProjection(scope,prior);}catch{closeLocalProjection();}}}
+  finally{p.checking=false;}
+}
+/** Direct user gesture opens a dedicated route with only a random channel ID. */
+export function launchProjection(scope:MapScope,map:MapDocument,nativeStore:NativeStore,digest:string):void {
+  const existing=forScope(scope);if(existing){existing.window.focus();return;}
+  closeLocalProjection();
+  const channel=crypto.randomUUID();
+  const target=new URL(location.href);target.search="";target.hash="#/projection/"+channel;
+  const publisher=openProjectionPublisher(channel);
+  try{
+    const popup=window.open(target.href,"sc_projection_"+channel,"popup,width=1000,height=740");
+    if(!popup)throw Error("Projection window blocked. Allow pop-ups for this site and retry.");
+    try{popup.opener=null;}catch{/* Dedicated route still has no source rendering input. */}
+    const p:ActiveProjection={scope:scopeKey(scope),publisher,window:popup,map,nativeStore,digest,last:null,black:true,timer:0,guard:null,checking:false};
+    p.timer=window.setInterval(()=>void guardPublication(p,scope),750);
+    current=p;notify();
+  }catch(error){publisher.close();throw error;}
+}
+if(typeof window!=="undefined")window.addEventListener("pagehide",closeLocalProjection);

@@ -1,0 +1,43 @@
+/* Cartographic surface owns only map paint, not application theme. */
+.sc-b-shell {display:grid;gap:14px;min-width:0}
+.sc-b-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sc-b-heading h1 {font-size:clamp(1.45rem,2.4vw,2rem)}
+.sc-b-title {display:grid;gap:2px;min-width:0}
+.sc-b-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,290px);gap:16px;align-items:start;min-width:0}
+.sc-b-map-panel {display:grid;gap:8px;min-width:0}
+.sc-b-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.sc-b-toolgroup {display:flex;gap:3px;align-items:center;flex-wrap:wrap;min-width:0}
+.sc-b-toolgroup .sc-button[aria-pressed=true] {background:var(--sc-selected);color:var(--sc-accent)}
+.sc-b-viewport {position:relative;width:100%;height:clamp(360px,65vh,820px);overflow:hidden;touch-action:none;user-select:none;isolation:isolate;border:1px solid var(--sc-line);border-radius:var(--sc-panel-radius);cursor:grab}
+.sc-b-viewport[data-dragging=true] {cursor:grabbing}
+.sc-map-renderer {position:absolute;inset:0;overflow:hidden}
+.sc-map-renderer>svg {width:100%;height:100%;display:block}
+.sc-map-selectable {cursor:pointer}
+.sc-map-scale {position:absolute;bottom:12px;left:12px;padding:5px 8px;display:grid;gap:2px;justify-items:center;border-radius:4px;font:650 .78rem/1.3 system-ui,sans-serif;pointer-events:none}
+.sc-map-scale>div {height:7px;border:1px solid;border-top:0;max-width:100%}
+.sc-b-inspector {display:grid;gap:16px;min-width:0;padding:16px;border:1px solid var(--sc-line);border-radius:var(--sc-panel-radius);background:var(--sc-surface)}
+.sc-b-inspector section {display:grid;gap:8px;min-width:0}
+.sc-b-inspector section+section {padding-top:12px;border-top:1px solid var(--sc-line)}
+.sc-b-regions {list-style:none;padding:6px;margin:-6px;max-height:34vh;overflow:auto;scroll-padding:6px;display:grid;gap:4px}
+.sc-b-regions .sc-button {width:100%;justify-content:space-between;text-align:left;gap:8px}
+.sc-b-regions .sc-button[aria-current=true] {background:var(--sc-selected);color:var(--sc-accent)}
+.sc-b-region-copy {min-width:0;overflow-wrap:anywhere;display:grid;gap:2px}
+.sc-b-state {font-size:.77rem;font-weight:650;color:var(--sc-muted)}
+.sc-b-action-row {display:flex;gap:6px;flex-wrap:wrap}
+.sc-b-action-row .sc-button {flex:1}
+.sc-b-projection {position:fixed;inset:0;background:#000;color:#e5e9f2;overflow:hidden;font:16px/1.5 system-ui,sans-serif}
+.sc-b-projection-wait {position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#a8afbf;font-size:clamp(1rem,2vw,1.4rem)}
+.sc-b-projection .sc-map-scale {font-size:clamp(1rem,1.5vw,1.4rem);bottom:20px;left:20px}
+@media(max-width:900px){.sc-b-layout {grid-template-columns:minmax(0,1fr)}.sc-b-viewport {height:clamp(340px,56vh,660px)}.sc-b-inspector {grid-template-columns:repeat(2,minmax(0,1fr))}.sc-b-inspector section+section {padding-top:0;border-top:0}.sc-b-regions {max-height:32vh}}
+@media(max-width:600px){.sc-b-inspector {grid-template-columns:minmax(0,1fr);padding:12px}.sc-b-inspector section+section {padding-top:12px;border-top:1px solid var(--sc-line)}.sc-b-viewport {height:clamp(300px,49vh,540px)}.sc-b-toolbar {gap:4px}.sc-b-toolgroup {gap:0}}
+@media(forced-colors:active){.sc-b-viewport,.sc-b-inspector {border:1px solid CanvasText}.sc-b-toolgroup .sc-button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-3px}}
+
+.sc-b-panel-heading,.sc-b-map-footer {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sc-b-layer-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.sc-b-layer-list .sc-button {min-width:0;justify-content:flex-start;font-size:.81rem;padding:6px;gap:5px}
+.sc-b-layer-list .sc-button[aria-pressed=true] {background:var(--sc-selected);color:var(--sc-accent)}
+.sc-b-session {display:grid;gap:6px}
+.sc-b-toolbar>.sc-field {width:min(190px,100%)}
+.sc-b-toolbar .sc-label {font-size:.77rem}
+.sc-b-projection .sc-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sc-b-projection-wait:has(.sc-visually-hidden) {background:#000}

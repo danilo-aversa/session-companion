@@ -12,7 +12,7 @@ export function Sigil({ className = "" }: { className?: string }) {
   </svg>;
 }
 
-export type GlyphName = "library" | "settings" | "download" | "trash" | "info" | "check" | "warning" | "spark" | "file" | "book" | "bookmark" | "search" | "reference" | "back" | "next" | "close" | "chevron" | "upload";
+export type GlyphName = "library" | "settings" | "download" | "trash" | "info" | "check" | "warning" | "spark" | "file" | "book" | "bookmark" | "search" | "reference" | "back" | "next" | "close" | "chevron" | "upload" | "map" | "layers" | "grid" | "zoom-in" | "zoom-out" | "fit" | "project" | "eye" | "eye-off" | "reset" | "pan" | "sun" | "moon";
 const glyphs: Record<GlyphName, ReactNode> = {
   library: <><path d="M4 5h4v14H4zM10 5h4v14h-4zM16 6l3-1 4 13-3 1z"/><path d="M4 15h4m2 0h4"/></>,
   settings: <><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--sc-icon-fill, currentColor)"/><circle cx="16" cy="12" r="2" fill="var(--sc-icon-fill, currentColor)"/><circle cx="10" cy="17" r="2" fill="var(--sc-icon-fill, currentColor)"/></>,
@@ -32,6 +32,19 @@ const glyphs: Record<GlyphName, ReactNode> = {
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   chevron: <path d="m6 9 6 6 6-6"/>,
   upload: <path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>,
+  map: <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>,
+  layers: <path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>,
+  grid: <path d="M3 3h18v18H3zM9 3v18m6-18v18M3 9h18M3 15h18"/>,
+  "zoom-in": <><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></>,
+  "zoom-out": <><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6"/></>,
+  fit: <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M9 9h6v6H9z"/>,
+  project: <><rect x="3" y="4" width="18" height="13" rx="1"/><path d="M8 21h8m-4-4v4"/></>,
+  eye: <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></>,
+  "eye-off": <><path d="m3 3 18 18M10 5h2c6 0 10 7 10 7a21 21 0 0 1-4 4M6 7a23 23 0 0 0-4 5s4 7 10 7h2"/><path d="M9 9a4 4 0 0 0 6 6"/></>,
+  reset: <path d="M3 10a9 9 0 1 1 2 9M3 4v6h6"/>,
+  pan: <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>,
+  moon: <path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/>,
 };
 export function Glyph({ name }: { name: GlyphName }) {
   return <svg className="sc-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"
