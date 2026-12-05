@@ -13,7 +13,7 @@ const opts=(values:readonly string[])=>values.map(value=>({value,label:value}));
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const finite=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
 const point=(v:unknown):v is Point=>object(v)&&finite(v.x)&&finite(v.y);
-const bounds=(v:unknown):v is Bounds=>object(v)&&point(v)&&finite(v.width)&&finite(v.height);
+const bounds=(v:unknown):v is Bounds=>object(v)&&finite(v.width)&&finite(v.height)&&point(v);
 function segmentShape(v:unknown):v is CurveSegment{
  if(!object(v)||!point(v.to))return false;
  return v.kind==="line"||v.kind==="quadratic"&&point(v.control)||v.kind==="cubic"&&point(v.control1)&&point(v.control2)||v.kind==="arc"&&point(v.center)&&typeof v.clockwise==="boolean";
