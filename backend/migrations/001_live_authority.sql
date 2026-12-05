@@ -413,4 +413,11 @@ revoke all on all functions in schema sc_private from public,anon,authenticated;
 grant execute on function sc_private.create_session(jsonb),sc_private.list_sessions(),sc_private.issue_invite(uuid,text),sc_private.request_pair(text,text,text),sc_private.pair_status(uuid),sc_private.read_snapshot(uuid,bigint),sc_private.run_command(jsonb) to authenticated;
 grant execute on function sc_private.can_read_package(text),sc_private.can_upload_package(text) to authenticated;
 -- No public Realtime channels used; prevent accidental authorization policy on this local stack.
-do $ begin if to_regclass('realtime.messages') is not null then execute 'alter table realtime.messages enable row level security'; end if; end $;
+do $realtime_guard$
+begin
+ if to_regclass('realtime.messages') is not null then
+  execute 'alter table realtime.messages enable row level security';
+  execute 'revoke all on realtime.messages from anon, authenticated';
+ end if;
+end
+$realtime_guard$;
