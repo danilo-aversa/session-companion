@@ -42,8 +42,8 @@ function PublicImage({id,loadAsset}:{id:string;loadAsset:(id:string)=>Promise<Bl
  useEffect(()=>{let active=true,objectUrl:string|undefined;setUrl(null);setError(false);void loadAsset(id).then(blob=>{if(!active)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(()=>{if(active)setError(true);});return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[id,loadAsset]);
  return url?<img className="sc-f-disclosure-image" src={url} alt={"Disclosed asset "+id}/>:<p className="sc-meta">{error?"Disclosed image unavailable":"Opening disclosed image…"}</p>;
 }
-export function DisclosurePreview({data,loadAsset}:{data:Disclosure;loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
- return <div className="sc-f-stack" aria-label="Local disclosure preview">{!data.handouts.length&&!data.clocks.length?<p className="sc-meta">Nothing published.</p>:null}{data.clocks.map(c=><p key={c.id}>{c.label}: {c.value} / {c.segments}</p>)}{data.handouts.map(h=><section className="sc-f-entry" key={h.id}><h3>{h.title}</h3><p className="sc-f-note">{h.text}</p>{h.assetIds.map(id=>loadAsset?<PublicImage key={id} id={id} loadAsset={loadAsset}/>:<p key={id}>Disclosed asset · {id}</p>)}</section>)}</div>;
+export function DisclosurePreview({data,loadAsset,remote=false}:{data:Disclosure;remote?:boolean;loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
+ return <div className="sc-f-stack" aria-label={remote?"Shared disclosure":"Local disclosure preview"}>{!data.handouts.length&&!data.clocks.length?<p className="sc-meta">Nothing published.</p>:null}{data.clocks.map(c=><p key={c.id}>{c.label}: {c.value} / {c.segments}</p>)}{data.handouts.map(h=><section className="sc-f-entry" key={h.id}><h3>{h.title}</h3><p className="sc-f-note">{h.text}</p>{h.assetIds.map(id=>loadAsset?<PublicImage key={id} id={id} loadAsset={loadAsset}/>:<p key={id}>Disclosed asset · {id}</p>)}</section>)}</div>;
 }
 function AddTool({state,disabled,send}:{state:ToolSession;disabled:boolean;send:SendToolAction}){
  const [kind,setKind]=useState<ToolConfig["kind"]>("initiative"),[label,setLabel]=useState(""),[segments,setSegments]=useState(6),[seconds,setSeconds]=useState(60);
@@ -51,25 +51,25 @@ function AddTool({state,disabled,send}:{state:ToolSession;disabled:boolean;send:
  async function add(){const base={id:crypto.randomUUID(),label:label.trim()};const config:ToolConfig=kind==="clock"?{...base,kind,segments}:kind==="timer"?{...base,kind,durationMs:seconds*1000}:{...base,kind};if(await send({kind:"add-tool",config}))setLabel("");}
  return <div className="sc-f-form"><ChoiceField label="Utility type" value={kind} options={UTILITY_KINDS.map(value=>({value,label:utilityLabels[value]}))} disabled={disabled} onChange={v=>setKind(v as ToolConfig["kind"])}/><StudioText label="Utility name" maxLength={128} value={label} disabled={disabled} onChange={setLabel}/>{kind==="clock"&&<StudioInteger label="Clock segments" value={segments} disabled={disabled} onChange={setSegments}/>} {kind==="timer"&&<StudioInteger label="Timer duration (seconds)" value={seconds} disabled={disabled} onChange={setSeconds}/>}<Button variant="primary" disabled={disabled||!valid||state.configs.length>=TOOL_LIMITS.instances} onClick={()=>void add()}>Add utility</Button></div>;
 }
-export function ToolsContent({adventure,state,context,disabled,send,party,loadAsset}:{adventure:Adventure;state:ToolSession;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction;party:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void};loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
+export function ToolsContent({adventure,state,context,disabled,send,party,loadAsset,remote=false}:{adventure:Adventure;state:ToolSession;remote?:boolean;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction;party:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void};loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
  const [selected,setSelected]=useState("actions"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
  const selectedId=selected.startsWith("tool:")?selected.slice(5):null;
  const config=state.configs.find(c=>c.id===selectedId),tool=state.tools.find(t=>t.id===selectedId);
  const disclosure=useMemo(()=>disclosureView(adventure,state),[adventure,state]);
- const shared={state,disabled,send};
+ const shared={state,disabled,send,remote};
  const tabs=[...state.configs].sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id)));
  const active=selected==="actions"||selected==="add"||selected==="disclosure"||!!config?selected:"actions";
  let content:ReactNode=null;
  if(active==="actions")content=<InteractionPanel adventure={adventure} context={context} {...shared}/>;
  else if(active==="add")content=<AddTool {...shared}/>;
- else if(active==="disclosure")content=<DisclosurePreview data={disclosure} loadAsset={loadAsset}/>;
+ else if(active==="disclosure")content=<DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>;
  else if(tool&&config){
   switch(tool.kind){
    case "initiative":content=<InitiativePanel key={tool.id} tool={tool} adventure={adventure} characters={party.members} {...shared}/>;break;
    case "clock":if(config.kind==="clock")content=<ClockPanel key={tool.id} tool={tool} config={config} {...shared}/>;break;
    case "timer":if(config.kind==="timer")content=<TimerPanel key={tool.id} tool={tool} config={config} remaining={timerRemaining} {...shared}/>;break;
    case "journal":content=<JournalPanel key={tool.id} tool={tool} context={context} {...shared}/>;break;
-   case "handout":content=<HandoutPanel key={tool.id} adventure={adventure} renderDisclosure={()=><DisclosurePreview data={disclosure} loadAsset={loadAsset}/>} {...shared}/>;break;
+   case "handout":content=<HandoutPanel key={tool.id} adventure={adventure} renderDisclosure={()=><DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>} {...shared}/>;break;
    case "party":content=<PartyOverview {...party}/>;break;
   }
  }

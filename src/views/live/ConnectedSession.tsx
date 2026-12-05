@@ -6,6 +6,7 @@ import { Director } from "./Director";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
+import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
 import { confirmedOnline,visibleSnapshot,sameRenderedSnapshot,confirmedReceipt } from "./session-ui-state";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
@@ -66,7 +67,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
  const snapshot=visibleSnapshot(state);
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=network?connectionLabel(state,conflict):"offline";
  return <LiveShell theme={theme} role={role} state={status} onExit={onExit} exitDisabled={busy}>
@@ -80,6 +81,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
    :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
    :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:<Status>Approved · waiting for the Director to assign a character.</Status>:null}
+   {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
   </div>
  </LiveShell>;
 }
