@@ -121,11 +121,12 @@ test("F actual 50 local utility commands to confirmed painted state, persisted t
   },{label,target});
   await btn(page,label).click();samples.push(await page.evaluate(()=>window.__qaFMeasure));await expect(page.getByRole("img",{name:target,exact:true})).toBeVisible();
  }
+ const phases=await page.evaluate(()=>Object.fromEntries([...new Set(performance.getEntriesByType("measure").filter(e=>e.name.startsWith("sc-ui:")).map(e=>e.name))].map(name=>{const values=performance.getEntriesByName(name,"measure").map(e=>e.duration).sort((a,b)=>a-b);return [name,{n:values.length,p50:values[Math.ceil(values.length*.5)-1],p95:values[Math.ceil(values.length*.95)-1],samples:values}]})));
  const p95=x=>[...x].sort((a,b)=>a-b)[Math.ceil(x.length*.95)-1];
  await tab(page,"Air reserve · Timer").click();await btn(page,"Start timer").click();await saved(page);const started=Date.now();const backup=JSON.parse((await download(page,()=>btn(page,"Export tools backup").click())).toString("utf8"));const timer=backup.state.tools.find(t=>t.id==="breath");assert.ok(timer.deadline>=started);
  await page.reload();await openTools(page);await tab(page,"Air reserve · Timer").click();await expect(page.getByText("Running",{exact:true})).toBeVisible();const recovered=JSON.parse((await download(page,()=>btn(page,"Export tools backup").click())).toString("utf8"));assert.equal(recovered.state.tools.find(t=>t.id==="breath").deadline,timer.deadline);
  assert.equal(recovered.state.values.pressure,0);assert.equal(recovered.state.values.flow,"blocked");
- const metrics={candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],samples,p95:p95(samples),method:"Browser real click capture to confirmed persisted clock SVG state and next frame; no Playwright call overhead; timer exact persisted deadline after reload."};
+ const metrics={candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],samples,p95:p95(samples),phases,method:"Browser real click capture to confirmed persisted clock SVG state and next frame; no Playwright call overhead; timer exact persisted deadline after reload."};
  console.log("QA_F_LOCAL_PERF "+JSON.stringify(metrics));await info.attach("safe-f-local-perf.json",{body:JSON.stringify(metrics),contentType:"application/json"});expect(metrics.p95).toBeLessThanOrEqual(100);
 });
 
