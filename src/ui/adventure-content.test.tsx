@@ -9,7 +9,7 @@ describe("validated AST presentation (SSR only)",()=>{
   expect(html).toContain("&lt;img");expect(html).not.toContain("<img");
  });
  it("only emits explicit HTTPS links without credentials",()=>{
-  for(const href of ["javascript:alert(1)","http://example.org","https://u:p@example.org/","data:text/html,x","//example.org"]){
+  for(const href of ["javascript:alert(1)","http://example.org","https://u:p@example.org/","data:text/html,x","//example.org","https://example.org/a b","https://example.org/a\n","https://example.org/a\u0000"]){
    expect(renderToStaticMarkup(<SafeExternalLink href={href}>Link</SafeExternalLink>)).not.toContain("<a");
   }
   const html=renderToStaticMarkup(<SafeExternalLink href="https://example.org/">Link</SafeExternalLink>);
