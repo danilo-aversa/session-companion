@@ -1,5 +1,7 @@
 import {test,expect} from "@playwright/test";
 import assert from "node:assert/strict";
+import {mkdirSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
 import {config,owner,noLeak,percentile,roleSnapshot} from "./local-env.mjs";
 import {profiles,fixture} from "./live-fixtures.mjs";
 const cfg=config(),creds=owner();
@@ -13,12 +15,16 @@ const confirm=async(p,name)=>button(p.getByRole("dialog"),name).click();
 async function configure(p,base,hash){
  await p.goto(base+hash);await p.getByLabel("Service URL",{exact:true}).fill(cfg.url);await p.getByLabel("Publishable key",{exact:true}).fill(cfg.publishableKey);await button(p,"Connect service").click();
 }
+function evidence(info,name,body){
+ const dir=join(process.cwd(),"test-results","qa-d-safe",info.project.name);mkdirSync(dir,{recursive:true});writeFileSync(join(dir,name),body);
+}
 async function capture(p,info,name){
  await expect(p.getByLabel("Active invitation",{exact:true})).toHaveCount(0);
  await expect(p.locator("input[type=password]")).toHaveCount(0);
  const box=await p.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
  assert.ok(box.scroll<=box.width+2,"Horizontal viewport overflow");
- await info.attach(name,{body:await p.screenshot({animations:"disabled",mask:[p.locator("input[type=password]"),p.getByLabel("Active invitation",{exact:true})]}),contentType:"image/png"});
+ const body=await p.screenshot({animations:"disabled",mask:[p.locator("input[type=password]"),p.getByLabel("Active invitation",{exact:true})]});
+ evidence(info,name+".png",body);await info.attach(name,{body,contentType:"image/png"});
 }
 test("D production six device journey over actual local service",async({browser},info)=>{
  const base=info.project.use.baseURL,f=fixture(),devices=[],checks=[];
@@ -168,7 +174,7 @@ test("D production six device journey over actual local service",async({browser}
   await Promise.all(responseTasks);assert.deepEqual(networkFailures,[],"Unauthorized network data or uninspectable response");
   assert.deepEqual(bad,[],"Uncaught browser runtime errors");
  }finally{
-  await info.attach("safe-production-checks.json",{body:JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2),contentType:"application/json"});
+  const body=JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2);evidence(info,"safe-production-checks.json",body);await info.attach("safe-production-checks.json",{body,contentType:"application/json"});
   for(const d of devices)await d.context.close();
  }
 });
