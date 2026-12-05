@@ -1,0 +1,108 @@
+name: F interactions qualification
+on:
+  pull_request:
+    branches: [iteration-f/base]
+permissions:
+  contents: read
+concurrency:
+  group: f-tools-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.head_ref == 'iteration-f/development' || github.head_ref == 'iteration-f/integration-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact candidate
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          if [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+        id: install
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - name: Generate actual versioned kit, repeat byte-for-byte, CLI scoped patch
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          node scripts/authoring-kit.mjs "$temp/kit.zip"
+          node scripts/authoring-kit.mjs "$temp/kit-second.zip"
+          cmp "$temp/kit.zip" "$temp/kit-second.zip"
+          unzip -q "$temp/kit.zip" -d "$temp/kit"
+          src="$temp/kit/examples/last-sluice"
+          node scripts/studio.mjs validate "$src/adventure.scadventure"
+          node scripts/studio.mjs review "$src/adventure.scadventure" "$src/revision-patch.json" r2
+          node scripts/studio.mjs apply "$src/adventure.scadventure" "$src/revision-patch.json" r2 "$temp/r2.scadventure"
+          node scripts/adventure.mjs validate "$temp/r2.scadventure"
+          if node scripts/studio.mjs apply "$src/adventure.scadventure" "$src/revision-patch.json" r2 "$temp/r2.scadventure"; then echo "Overwrite allowed"; exit 1; fi
+          if node scripts/studio.mjs review "$src/adventure.scadventure" "$temp/kit/negative/stale-patch.json" r2; then echo "Stale patch accepted"; exit 1; fi
+      - name: Independent E and F Node tests
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-e ] && compgen -G 'tests/qa/iteration-e/*.node.mjs' >/dev/null; then node --test tests/qa/iteration-e/*.node.mjs; else echo "::notice::Independent E Node NOT_RUN"; fi
+          if [ -d tests/qa/iteration-f ] && compgen -G 'tests/qa/iteration-f/*.node.mjs' >/dev/null; then node --test tests/qa/iteration-f/*.node.mjs; else echo "::notice::Independent F Node NOT_RUN"; fi
+      - name: Production build
+        id: build
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - name: Install real browsers for Studio persistence
+        id: browsers
+        if: always() && steps.install.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Development real Studio IndexedDB and 5 MiB budgets
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-e-engine.config.ts
+      - name: Development F real browser persistence and timing
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-f-engine.config.ts
+      - name: Independent E real IndexedDB browser qualification
+        if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-e/dev.config.mjs
+      - name: Independent E production Studio browser qualification
+        if: always() && steps.browsers.outcome == 'success' && steps.build.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-e/production.config.mjs
+      - name: Preserve independent E evidence
+        if: always() && github.head_ref == 'iteration-f/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e-independent-evidence-${{ github.run_id }}
+          path: |
+            tests/qa/iteration-e/test-results/qa-e-dev/
+            tests/qa/iteration-e/test-results/qa-e-prod/
+            test-results/qa-e-dev/
+            test-results/qa-e-prod/
+            qa-evidence/studio-reference/
+            test-results/qa-e-safe/
+            tests/qa/iteration-e/test-results/qa-e-safe/
+          if-no-files-found: warn
+      - name: Verify unchanged source
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git diff --exit-code
+      - name: Preserve exact public kit
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e-authoring-kit-${{ github.run_id }}
+          path: dist/authoring-kit.zip
+          if-no-files-found: error
