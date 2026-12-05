@@ -8,13 +8,15 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
+    "build": "tsc --noEmit && node scripts/authoring-kit.mjs && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "predev": "node scripts/authoring-kit.mjs",
+    "kit": "node scripts/authoring-kit.mjs"
   },
   "dependencies": {
     "@flatten-js/core": "1.6.14",
