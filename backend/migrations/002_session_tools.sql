@@ -62,14 +62,14 @@ begin
  end if;
  return jsonb_build_object('ok',passed,'nodes',nodes);
 end $$;
-create function sc_private.f_context(v jsonb) returns boolean language sql immutable set search_path='' as $
+create function sc_private.f_context(v jsonb) returns boolean language sql immutable set search_path='' as $$
  select coalesce(case v->>'kind'
  when 'section' then sc_private.keys(v,array['kind','position']) and sc_private.keys(v->'position',array['chapterId','sectionId']) and sc_private.f_id(v->'position'->'chapterId') and sc_private.f_id(v->'position'->'sectionId')
  when 'entity' then sc_private.keys(v,array['kind','ref']) and sc_private.keys(v->'ref',array['id','type']) and sc_private.f_id(v->'ref'->'id') and v->'ref'->>'type' in ('location','npc','encounter','clue','objective','handout','lore')
  when 'region' then sc_private.keys(v,array['kind','ref']) and sc_private.keys(v->'ref',array['mapId','floorId','regionId']) and sc_private.f_id(v->'ref'->'mapId') and sc_private.f_id(v->'ref'->'floorId') and sc_private.f_id(v->'ref'->'regionId')
  when 'element' then sc_private.keys(v,array['kind','mapId','floorId','elementId']) and sc_private.f_id(v->'mapId') and sc_private.f_id(v->'floorId') and sc_private.f_id(v->'elementId')
  else false end,false)
-$;
+$$;
 revoke all on function sc_private.f_context(jsonb) from public,anon,authenticated;
 -- Validate the owner's immutable declaration; no mutable state is accepted.
 create function sc_private.f_source(s jsonb) returns boolean language plpgsql immutable set search_path='' as $$

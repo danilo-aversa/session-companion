@@ -137,7 +137,7 @@ jobs:
               # Each independent scenario gets a fresh disposable owner; otherwise the real
               # shared per-owner 12/min invitation quota makes the next scenario fail.
               for suite in live-service.browser.mjs raw-api.browser.mjs; do
-                node backend/local/with-owner.mjs npx playwright test -c tests/qa/iteration-d/service.config.mjs --project "$browser" "$suite" || failed=1
+                node backend/local/with-owner.mjs npx playwright test "$suite" -c tests/qa/iteration-d/service.config.mjs --project="$browser" || failed=1
               done
             done
             exit "$failed"
