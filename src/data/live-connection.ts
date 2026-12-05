@@ -5,20 +5,21 @@ export class LiveCommandNotSent extends Error{constructor(message:string){super(
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
+ const canRead=()=>!closed&&(typeof document==="undefined"||document.visibilityState!=="hidden")&&(typeof navigator==="undefined"||navigator.onLine!==false);
  const listeners=new Set<(state:ConnectionState)=>void>();
  function update(next:ConnectionState){if(closed)return;state=next;for(const fn of listeners)fn(state);}
  function stale(){if(closed||state.status==="denied")return;update({...state,status:"stale",snapshot:state.snapshot?.capability==="projection"?null:state.snapshot});}
  function denied(){generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
- if(closed)return;if(typeof document!=="undefined"&&document.visibilityState==="hidden")return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(!uid){denied();return;}
+ if(!canRead())return;if(!uid){denied();return;}
  // A full refresh requested after receipt or resume is not interchangeable
  // with a poll sent before the command or invalidation.
- while(refreshing){await refreshing;if(closed)return;if(!full)return;}
+ while(refreshing){await refreshing;if(!canRead()||!uid)return;if(!full)return;}
  const g=generation,expectedUid=uid;
  const task=(async()=>{try{
  const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version,expectedUid);
- if(closed||g!==generation)return;if(typeof navigator!=="undefined"&&navigator.onLine===false){invalidate();return;}if(result.kind==="denied"){denied();return;}
+ if(closed||g!==generation)return;if(!canRead()){invalidate();return;}if(result.kind==="denied"){denied();return;}
  if(result.kind==="unchanged"){if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed"});return;}
  if(result.snapshot.version<minimumVersion){stale();return;}accept(result.snapshot);
  }catch{if(g===generation)stale();}})();
@@ -36,7 +37,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");busy=true;update({...state,pending:envelope});
- try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}if(receipt.kind==="denied"){denied();return receipt;}
+ try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
