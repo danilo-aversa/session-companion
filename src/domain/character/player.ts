@@ -1,4 +1,5 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {publicSummary} from "./public-summary.ts";
 import {activityResourceId} from "./foundry-details.ts";
 import {characterViewSource} from "./importer.ts";
 import {publicPlayState} from "./public-play.ts";
@@ -24,7 +25,7 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5))));
  const play=s.play?publicPlayState(record,s.play):undefined;
- const head:PlayerSheetDTO={...base,schemaVersion:2,...(play?{play}:{}),
+ const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,deriveCharacter(c,s),hidden),...(play?{play}:{}),
   inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),

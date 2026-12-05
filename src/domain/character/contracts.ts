@@ -1,3 +1,4 @@
+import type {PublicSheetSummary} from "./public-summary.ts";
 import type {CombatProfile} from "./combat-profile.ts";
 import type {PlayState,PlayAction} from "./play-contracts.ts";
 import type {SheetDetails,PublicSheetDetails} from "./detail-contracts.ts";
@@ -49,7 +50,7 @@ export interface CharacterStore {
  exportBackup():Promise<Uint8Array>;restoreBackup(file:CharacterFile):Promise<void>;close():void;
 }
 export interface FoundryOptions {id:string;revision:string;rules:"2024"}
-export interface PlayerSheetDTO {schemaVersion:1|2;details?:PublicSheetDetails;play?:PlayState;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number;sourceId?:string;reset?:RecoveryPolicy;itemId?:string;activityId?:string}[];conditions:string[];inventory:{name:string;quantity:number;id?:string}[];attacks:{name:string;bonus:number|null;id?:string}[];spells:{name:string;level:number;id?:string}[]}
+export interface PlayerSheetDTO {schemaVersion:1|2;details?:PublicSheetDetails;play?:PlayState;summary?:PublicSheetSummary;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number;sourceId?:string;reset?:RecoveryPolicy;itemId?:string;activityId?:string}[];conditions:string[];inventory:{name:string;quantity:number;id?:string}[];attacks:{name:string;bonus:number|null;id?:string}[];spells:{name:string;level:number;id?:string}[]}
 export const CHARACTER_LIMITS={file:2*1024*1024,backup:64*1024*1024,archiveBytes:30*1024*1024,sessionBytes:64*1024,records:128,sessions:512,nodes:100000,array:4096,entries:512,text:65536,quantity:1000000,number:1000000} as const;
 export const characterKey=(k:CharacterKey)=>JSON.stringify([k.id,k.revision]);
 export const characterScopeKey=(k:CharacterScope)=>JSON.stringify([k.id,k.revision,k.sessionId]);
