@@ -47,7 +47,7 @@ for(const [profile,w,h] of [["desktop",1440,900],["tablet",820,1180],["phone",39
    await capture("upper-floor");await btn(toolbar,"Blackout projection").click();await expect(projected).toHaveCount(0);
   }finally{await popup.close();}
   await btn(tabs,"Layers").click();await btn(toolbar,"Collapse map inspector").click();await page.reload();await expect(plan).toBeVisible();await expect(frame).toHaveAttribute("data-sidebar","false");await btn(toolbar,"Open map inspector").click();await expect(btn(tabs,"Layers")).toHaveAttribute("aria-current","page");if(w>600)await expect(separator).toHaveAttribute("aria-valuenow","564");
-  await btn(tabs,"Regions").click();await expect(btn(regions,"Hide region")).toBeEnabled();await capture("reloaded");
+  await btn(tabs,"Regions").click();await page.getByRole("combobox",{name:/^Floor/}).selectOption("loft");await expect(page.getByRole("combobox",{name:/^Floor/})).toHaveValue("loft");await expect(btn(regions,"Hide Sala segnali")).toHaveAttribute("aria-pressed","true");await expect(btn(regions,"Hide Sala segnali")).toBeEnabled();await capture("reloaded");
   assert.deepEqual(errors,[]);await writeFile(join(dir,"geometry.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,profile,samples},null,2));
  });
 }
