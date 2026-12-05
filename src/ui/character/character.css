@@ -95,3 +95,5 @@
 .sc-c-panel .sc-c-stat-grid {min-width:0}
 .sc-c-stat .sc-c-stat-status {min-height:0}
 .sc-c-section-anchor {scroll-margin-top:12px}
+
+.sc-c-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}.sc-c-review-stat{display:grid;gap:3px;min-width:0;padding:10px 0;border-bottom:1px solid var(--sc-line);overflow-wrap:anywhere}.sc-c-review-stat>strong{font-size:1.2rem}.sc-c-review-stat .sc-meta{overflow-wrap:anywhere}@media(max-width:600px){.sc-c-review-grid{grid-template-columns:minmax(0,1fr)}}
