@@ -1,4 +1,4 @@
-import {directorySelectionEpoch,directorySelectionIdentity,subscribeDirectory,reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
+import {directorySelectionEpoch,directorySelectionIdentity,directoryStatus,subscribeDirectory,reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
 import {openLanHostService,requireLanOwner,type LanGuest,type LanHostService} from "./lan-service.ts";
 import type {OwnerSnapshot} from "../domain/live/contracts.ts";
 import {exact} from "../domain/character/validate.ts";
@@ -6,7 +6,8 @@ import {uuid,version} from "../domain/live/validate.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
-let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null;
+let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null,permissionTimer:ReturnType<typeof setTimeout>|null=null;
+ function monitorHostPermission(service:LanHostService){if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=setTimeout(async()=>{if(host!==service)return;const status=await directoryStatus();if(host!==service)return;if(status.state!=="ready"){void stopBrowserHost().catch(()=>undefined);return}monitorHostPermission(service)},5000)}
 let guest:LanGuest|null=null,epoch=directorySelectionEpoch(),intent=0;
 const listeners=new Set<()=>void>();
 const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not own transport */}};
@@ -20,14 +21,14 @@ export function closeBrowserGuest(){guestIntent++;guestAbort?.abort();guestAbort
  /** Explicit exit confirms release of the character on the local authority before forgetting the device. */
  export async function leaveBrowserGuest(sessionId?:string){const target=sessionId??guest?.sessionId;let current=guest;if(target&&(!current||current.sessionId!==target||current.isClosed())){if(!hasTableResume(target))throw Error("Cannot confirm release. Ask the Director to remove this device.");current=await ensureBrowserGuest(target)}if(!current||current.isClosed()||target&&current.sessionId!==target)throw Error("Reconnect before leaving. Character release is not confirmed.");await current.leave();if(guest===current)closeBrowserGuest()}
  export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(guestOpening)return guestOpening;const ticket=++guestIntent,controller=new AbortController();guestAbort=controller;const job=resumeTableAdmission(sessionId,controller.signal).then(value=>{if(ticket!==guestIntent||controller.signal.aborted){value.close();return null}if(guestAbort===controller)guestAbort=null;retainBrowserGuest(value);return value});guestOpening=job;void job.finally(()=>{if(guestOpening===job)guestOpening=null;if(guestAbort===controller)guestAbort=null}).catch(()=>undefined);return job}
-export function stopBrowserHost(){intent++;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
+export function stopBrowserHost(){intent++;if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=null;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
 subscribeDirectory(()=>{const next=directorySelectionEpoch();if(next!==epoch){epoch=next;void stopBrowserHost().catch(()=>undefined)}});
 /** Module lifetime, not route lifetime. Never opens a host from a guest link. */
 export function startBrowserHost():Promise<LanHostService>{
  if(host)return Promise.resolve(host);if(opening)return opening;
  const token=++intent,selectedEpoch=directorySelectionEpoch();
  const job=(async()=>{if(closing)await closing;const repository=await reopenDirectory();let opened:LanHostService|undefined;try{opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}const selection=await readSelection(repository);if(!selection||selection.selectionIdentity!==directorySelectionIdentity())await opened.fenceTableResumes();if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}
- host=opened;detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
+ host=opened;monitorHostPermission(opened);detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
  opening=job;void job.finally(()=>{if(opening===job)opening=null}).catch(()=>undefined);return job;
 }
 
