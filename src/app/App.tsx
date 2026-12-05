@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useState,type ComponentType} from "react";
+import {lazy,Suspense,useEffect,useRef,useState,type ComponentType} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
 import type {CharacterStore} from "../domain/character/contracts";
 import {readCharacterRoute,navigateCharacter,type CharacterRoute} from "./character-router";
@@ -9,7 +9,7 @@ import {readTheme,writeTheme} from "./preferences";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import type {DraftStore,StudioRoute} from "../domain/studio/contracts";
-import {readStudioRoute,navigateStudio} from "./studio-router";
+import {readStudioRoute,navigateStudio,acceptStudioHash} from "./studio-router";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -35,16 +35,16 @@ interface StudioProps {store:DraftStore|null;nativeStore:NativeStore|null;storag
 const studioModule=import.meta.glob<{StudioWorkspace:ComponentType<StudioProps>}>("../views/StudioWorkspace.tsx")["../views/StudioWorkspace.tsx"];
 const StudioWorkspace=studioModule?lazy(()=>studioModule().then(m=>({default:m.StudioWorkspace}))):null;
 export function App(){
- const [hash,setHash]=useState(()=>location.hash);useEffect(()=>{const update=()=>setHash(location.hash);window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
+ const [hash,setHash]=useState(()=>location.hash),accepted=useRef(hash);
+ useEffect(()=>{const update=()=>{const next=location.hash;if(!acceptStudioHash(accepted.current,next)){history.replaceState(history.state,"",location.pathname+location.search+accepted.current);return;}accepted.current=next;setHash(next);};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
  const liveRoute=readLiveRoute(hash);
  if(liveRoute)return LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={readTheme(()=>localStorage).theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
  if(hash.startsWith("#/projection")){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(hash);return m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
- return <DMApp/>;
+ return <DMApp hash={hash}/>;
 }
-function DMApp(){
+function DMApp({hash}:{hash:string}){
   const [store,setStore]=useState<LibraryStore|null>(null);
   const [storageError,setStorageError]=useState<string|null>(null);
-  const [hash,setHash]=useState(()=>location.hash);
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
   const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash),studioRoute=readStudioRoute(hash);
@@ -66,8 +66,7 @@ function DMApp(){
   useEffect(()=>{
     let disposed=false;let active:LibraryStore|undefined;
     void openLibrary().then(s=>{if(disposed)s.close();else{active=s;setStore(s);}},e=>{if(!disposed)setStorageError(e instanceof Error?e.message:String(e));});
-    const update=()=>setHash(location.hash); window.addEventListener("hashchange",update);
-    return()=>{disposed=true;active?.close();window.removeEventListener("hashchange",update);};
+    return()=>{disposed=true;active?.close();};
   },[]);
   useEffect(()=>{if(NativeWorkspace&&nativePage)setNativeRequested(true);},[nativePage]);
   useEffect(()=>{

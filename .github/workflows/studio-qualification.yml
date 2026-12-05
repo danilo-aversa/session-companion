@@ -63,6 +63,13 @@ jobs:
         id: build
         if: always() && steps.install.outcome == 'success'
         run: npm run build
+      - name: Install real browsers for Studio persistence
+        id: browsers
+        if: always() && steps.install.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Development real Studio IndexedDB and 5 MiB budgets
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-e-engine.config.ts
       - name: Verify unchanged source
         if: always()
         run: |
