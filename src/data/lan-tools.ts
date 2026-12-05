@@ -1,10 +1,11 @@
 import type {LanAuthority} from "./lan-authority.ts";
+import type {DirectoryRepository} from "./directory-repository.ts";
 import type {RemoteToolTransport,ToolContext,ToolCommand,RemoteToolSource} from "../domain/session-tools/contracts.ts";
 import {validatePackageArchive} from "../domain/adventure/package.ts";
 import {openSessionTools} from "./session-tools.ts";
 import {remoteToolSource} from "./remote-session-tools.ts";
 import {disclosureView} from "../domain/session-tools/engine.ts";
-export function lanTools(authority:LanAuthority):RemoteToolTransport{
+export function lanTools(authority:LanAuthority,repository?:DirectoryRepository):RemoteToolTransport{
  // Package is validated once per exact session identity, never from untrusted guest input.
  const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>();
  async function access(sid:string,uid:string,owner=false){
@@ -14,7 +15,7 @@ export function lanTools(authority:LanAuthority):RemoteToolTransport{
  let pending=contexts.get(sid);if(!pending){pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();contexts.set(sid,pending);void pending.catch(()=>contexts.delete(sid))}
  return pending;
  }
- async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files}=await access(sid,uid,owner),store=await openSessionTools(context);try{return await fn(store,context,files)}finally{store.close()}}
+ async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files}=await access(sid,uid,owner),store=await openSessionTools(context,undefined,repository);try{return await fn(store,context,files)}finally{store.close()}}
  function same(a:RemoteToolSource,b:RemoteToolSource){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("Tool source mismatch")}
  return {native:true,
  async snapshot(sid,uid){try{return await use(sid,uid,false,async(store,context)=>uid===authority.uid?await store.exists()?{kind:"owner",state:await store.get()}:{kind:"uninitialized"}:{kind:"guest",disclosure:disclosureView(context.adventure,await store.get())})}catch{return {kind:"denied"}}},

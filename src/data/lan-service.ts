@@ -5,6 +5,7 @@ import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority} from "./lan-authority.ts";
 import {lanTools} from "./lan-tools.ts";
+import {reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
 import {channel,decodeOffer,decodeAnswer,encodeToken,gathered,opened,peer,proof,secret,selectedIcePath,type Offer,type Answer} from "./lan-channel.ts";
 type Path=Awaited<ReturnType<typeof selectedIcePath>>;
 export interface LanHostService extends LiveService{
@@ -18,8 +19,9 @@ const unsupported=async():Promise<never>=>{throw Error("Operation not available 
 function scope(expected:string,actual:string){if(expected!==actual)throw Error("LAN scope denied")}
 function snapshotFor(result:SnapshotResult,sid:string,role:GuestCapability){if(result.kind==="snapshot"){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
 function receiptFor(result:CommandResult,sid:string,role:GuestCapability){if(result.kind==="conflict"&&result.snapshot){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
-export async function openLanHostService():Promise<LanHostService>{
- const authority=await openLanAuthority(),uid=authority.uid,tools=lanTools(authority);
+export async function openLanHostService(options:{repository?:DirectoryRepository;diagnosticIndexedDb?:true}={}):Promise<LanHostService>{
+ if(options.repository&&options.diagnosticIndexedDb)throw Error("Choose one authority repository");const repository=options.repository??(options.diagnosticIndexedDb?undefined:await reopenDirectory());
+ const authority=await openLanAuthority(repository),uid=authority.uid,tools=lanTools(authority,repository);
  const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string}>();
  let closed=false,shutdown:Promise<void>|null=null;
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
