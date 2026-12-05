@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
@@ -12,9 +12,9 @@ const display=(value:number|null,unit="")=>value===null?"—":String(value)+unit
 function Breakdown({stat}:{stat:Stat}){
  return <><p>{stat.reason}</p>{!!stat.terms.length&&<dl className="sc-c-terms">{stat.terms.map((term,i)=><div key={i}><dt>{term.label}</dt><dd>{term.value}</dd></div>)}</dl>}</>;
 }
-function RuleStat({label,stat,modifier=false,detail,unit="",icon}:{label:string;stat:Stat;modifier?:boolean;detail?:string;unit?:string;icon?:"shield"|"bolt"|"heart"}){
+const RuleStat=memo(function RuleStat({label,stat,modifier=false,detail,unit="",icon}:{label:string;stat:Stat;modifier?:boolean;detail?:string;unit?:string;icon?:"shield"|"bolt"|"heart"}){
  return <StatValue label={label} value={modifier?signed(stat.value):stat.value===null?null:display(stat.value,unit)} {...(statusLabel(stat)?{status:statusLabel(stat)!}:{})} {...(detail?{detail}:{})} {...(icon?{icon}:{})}><Breakdown stat={stat}/></StatValue>;
-}
+},(a,b)=>a.label===b.label&&a.modifier===b.modifier&&a.detail===b.detail&&a.unit===b.unit&&a.icon===b.icon&&(a.stat===b.stat||JSON.stringify(a.stat)===JSON.stringify(b.stat)));
 function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modifier?:boolean;detail?:string}){
  const [open,setOpen]=useState(false);
  return <li className="sc-c-stat-row">
