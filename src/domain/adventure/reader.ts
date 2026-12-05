@@ -2,7 +2,7 @@ import {type Adventure,type Block,type Inline,type EntityRef,type SearchFilter,t
 import {refKey} from "./package.ts";
 import {visitInlines} from "./markdown.ts";
 const normalize=(s:string)=>s.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-const prefix=(s:string,n=240)=>Array.from(s).slice(0,n).join("");
+function prefix(s:string,n=240){let result="",i=0;for(const c of s){if(i++>=n)break;result+=c;}return result;}
 function textOf(nodes:Inline[]):string{return nodes.map(n=>n.kind==="text"||n.kind==="code"?n.text:n.kind==="emphasis"||n.kind==="strong"?textOf(n.children):n.kind==="image"?n.alt:"label" in n?n.label:"").join("");}
 export function blockText(blocks:Block[]):string{return blocks.map(b=>b.kind==="paragraph"?textOf(b.inlines):b.kind==="code"?b.text:b.kind==="list"?b.items.map(textOf).join(" "):b.kind==="semantic"?blockText(b.blocks):[...b.header,...b.rows.flat()].map(textOf).join(" ")).join("\n");}
 interface Indexed {hit:Omit<SearchHit,"score">;title:string;text:string;order:number}
@@ -29,7 +29,7 @@ export function createReaderIndex(adventure:Adventure):ReaderIndex{
    const score=q?(row.title===q?100:row.title.startsWith(q)?60:row.title.includes(q)?40:0)+tokens.reduce((n,t)=>n+(row.title.includes(t)?10:0)+(row.text.includes(t)?1:0),0):0;
    hits.push({hit:{...row.hit,score},order:row.order});
   }
-  return hits.sort((a,b)=>b.hit.score-a.hit.score||a.order-b.order).slice(0,100).map(x=>x.hit);
+  return hits.sort((a,b)=>b.hit.score-a.hit.score||a.order-b.order).slice(0,100).map(x=>structuredClone(x.hit));
  },backlinks(ref){return structuredClone(reverse.get(refKey(ref))??[]);}};
 }
 export function searchAdventure(adventure:Adventure,query:string,filter?:SearchFilter):SearchHit[]{return createReaderIndex(adventure).search(query,filter);}

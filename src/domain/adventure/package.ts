@@ -34,13 +34,13 @@ export async function validatePackageArchive(input:Uint8Array):Promise<Validated
  const manifest=validatePackageManifest(parseStrictJson(get("manifest.json"),"manifest.json"));
  const declared=new Set(["manifest.json",...manifest.chapters.map(a=>a.path),...manifest.entities.map(a=>a.path),...manifest.assets.map(a=>a.path)]);
  for(const path of files.keys())if(!declared.has(path))reject("UNDECLARED_FILE",path,"Undeclared file rejected");
- const chapters=manifest.chapters.map(a=>parseChapter(decodeText(get(a.path),a.path),a));
+ let packageNodes=0;
+ const chapters=manifest.chapters.map(a=>{const chapter=parseChapter(decodeText(get(a.path),a.path),a);for(const section of chapter.sections)visitInlines(section.blocks,()=>{if(++packageNodes>131072)reject("MARKDOWN_LIMIT",a.path,"Package inline node budget exceeded");});return chapter;});
  const entities=manifest.entities.map(a=>{const e=validateEntity(parseStrictJson(get(a.path),a.path),a.path);if(e.id!==a.id||e.type!==a.type)reject("ENTITY_ID",a.path,"Entity descriptor identity mismatch");return e;});
  for(const a of manifest.assets)await verifyRaster(get(a.path),a.mediaType,a.path);
  const refs=new Set(entities.map(refKey)),sections=new Set(chapters.flatMap(c=>c.sections.map(s=>c.id+"/"+s.id))),assets=new Set(manifest.assets.map(a=>a.id));
  for(const e of entities)for(const ref of e.relationships)if(!refs.has(refKey(ref)))reject("REFERENCE",manifest.entities.find(a=>a.id===e.id)!.path,"Unknown entity "+refKey(ref));
- let nodes=0;for(const chapter of chapters){const path=manifest.chapters.find(a=>a.id===chapter.id)!.path;for(const section of chapter.sections)visitInlines(section.blocks,n=>{
-  if(++nodes>131072)reject("MARKDOWN_LIMIT",path,"Package inline node budget exceeded");
+ for(const chapter of chapters){const path=manifest.chapters.find(a=>a.id===chapter.id)!.path;for(const section of chapter.sections)visitInlines(section.blocks,n=>{
   if(n.kind==="entity"&&!refs.has(refKey(n.ref)))reject("REFERENCE",path,"Unknown entity "+refKey(n.ref),n.line);
   if(n.kind==="section"&&!sections.has(n.chapterId+"/"+n.sectionId))reject("REFERENCE",path,"Unknown section "+n.chapterId+"/"+n.sectionId,n.line);
   if(n.kind==="image"&&!assets.has(n.assetId))reject("REFERENCE",path,"Unknown asset "+n.assetId,n.line);
