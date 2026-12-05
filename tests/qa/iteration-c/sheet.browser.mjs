@@ -86,7 +86,7 @@ test("C actual Foundry upload: explicit identity, original byte fidelity and ine
  const actor=foundryActor("caster");actor.img="https://qa.invalid/avatar.png";actor.system.details.biography.value="<img src='https://qa.invalid/pixel' onerror='globalThis.__qaExecuted=true'>";
  const remote=[];page.on("request",r=>{if(r.url().includes("qa.invalid"))remote.push(r.url())});
  await page.goto("./#/characters");
- await page.getByLabel("Import format",{exact:true}).selectOption("foundry");
+ await page.getByRole("combobox",{name:/^Import format/}).selectOption("foundry");
  await page.getByLabel("Archive ID",{exact:true}).fill("qa-foundry");
  await page.getByLabel("Revision ID",{exact:true}).fill("r1");
  await page.getByLabel("Character JSON",{exact:true}).setInputFiles(fixture(actor));
