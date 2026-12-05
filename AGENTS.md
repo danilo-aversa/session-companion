@@ -14,3 +14,5 @@ Read and follow [autonomous execution](docs/core/workflow.md#autonomous-executio
 
 ## CI policy (maintainer override, 2026-12-05)
 Follow docs/core/ci-policy.md: no automatic test triggers, only targeted tests on explicit need; do not restore automatic workflows. Pages publication is build and delivery, not cumulative qualification.
+
+Maintainer binding [Play-first product directive](docs/core/play-first.md): minimize every normal interaction, automatic Play and reusable table QR, device-side role choice, no per-device DM approval, no duplicate/technical UI, preserve privacy and real authority. No automatic tests; targeted only when needed. Inherit Direction's exact integrated UI changes.
