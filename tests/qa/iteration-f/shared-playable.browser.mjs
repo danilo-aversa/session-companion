@@ -76,7 +76,16 @@ test("F actual approved original adventure through Director, trusted Reader, pro
   await btn(dm,"Undo latest private transition").click();await confirmed(dm);await current(dm,"Service gate open",false);
   // Definitive semantic rejection must not poison the next valid command or apply partial effects.
   await action(dm,"Unsafe overpressure test");await expect(ownerPanel(dm).getByRole("alert")).toBeVisible();await current(dm,"Service gate open",false);await current(dm,"Pump pressure",0);await expect(btn(ownerPanel(dm),"Apply Prime pump")).toBeEnabled({timeout:20000});await expect(btn(ownerPanel(dm),"Retry exact command")).toHaveCount(0);
-  await action(dm,"Prime pump");await confirmed(dm);await current(dm,"Pump pressure",1);await action(dm,"Prime pump");await confirmed(dm);await current(dm,"Pump pressure",2);await action(dm,"Unlock service gate");await confirmed(dm);await current(dm,"Service gate open",true);await black(projection);
+  // One real committed mutation with its reply deliberately lost; retry the identical request, not a second mutation.
+  const endpoint=cfg.url+"/rest/v1/rpc/sc_f_command";let lostBody=null,lostKind=null;
+  const drop=async route=>{if(route.request().method()!=="POST")return route.continue();lostBody=route.request().postData();const reply=await route.fetch({maxRetries:0});lostKind=(await reply.json()).kind;await reply.dispose();await route.abort("failed");};
+  await dm.route(endpoint,drop);
+  try{await action(dm,"Prime pump");await expect(btn(ownerPanel(dm),"Retry exact command")).toBeVisible({timeout:20000});assert.equal(lostKind,"applied");assert.ok(lostBody);await expect(btn(ownerPanel(dm),"Apply Prime pump")).toBeDisabled();}
+  finally{await dm.unroute(endpoint,drop);}
+  const retryResponse=dm.waitForResponse(r=>r.url()===endpoint&&r.request().method()==="POST",{timeout:20000});await btn(ownerPanel(dm),"Retry exact command").click();
+  const recovered=await retryResponse;assert.equal(recovered.request().postData(),lostBody,"Retry must reuse the exact command body");assert.equal((await recovered.json()).kind,"duplicate");await expect(dm.getByText("Prior shared command confirmed.",{exact:true})).toBeVisible({timeout:20000});await current(dm,"Pump pressure",1);
+  checks.push("real committed F command lost reply; exact idempotent retry confirmed once");
+  await action(dm,"Prime pump");await confirmed(dm);await current(dm,"Pump pressure",2);await action(dm,"Unlock service gate");await confirmed(dm);await current(dm,"Service gate open",true);await black(projection);
   for(const g of guests)await expectGuestEmpty(g);
   await btn(nav(dm),"Projection").click();await btn(dm,"Sala pompe").click();await black(projection);await btn(dm,"Send to projection").click();await dialog(dm,"Send projection");await expect(dm.getByText(/^Published map · \d+ shapes$/)).toBeVisible({timeout:20000});await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible({timeout:20000});noPrivate(await projection.locator("body").innerText());
   await btn(reader,"Go to next section").click();await expect(heading(reader,"Camera filtri")).toBeVisible();await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible();
