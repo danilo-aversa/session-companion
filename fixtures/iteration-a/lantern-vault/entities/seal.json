@@ -1,0 +1,8 @@
+{
+  "id": "seal",
+  "type": "clue",
+  "title": "The Copper Seal",
+  "description": "A copper seal marked with three waves opens the gate.",
+  "visibility": "public",
+  "relationships": []
+}
