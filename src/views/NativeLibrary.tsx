@@ -4,7 +4,6 @@ import type { NativeRoute } from "../app/native-router";
 import { Button, ChoiceField, ConfirmDialog, EmptyState, FileInput, IconButton, SearchField, Status, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
 import { useMasterRepository } from "../app/master-storage";
-import { configuredSignaling } from "../data/lan-signaling";
 import { startBrowserSessionFromRevision } from "../data/browser-host";
 import { navigateLive } from "../app/live-router";
 import {readPartyRoster} from "./session-tools/party-roster";
@@ -44,7 +43,6 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const downloadTimer = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  let endpoint=false;try{endpoint=!!configuredSignaling();}catch{/* invalid build configuration */}
   const liveReady=!!repository;
   useEffect(()=>{
     if(!partyOpen||!repository)return;
@@ -177,14 +175,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         <h2>Native backup</h2>
         <FileInput label="Native backup (.scbackup)" accept=".scbackup,application/zip" description="Up to 72 MiB · Replaces native revisions and reading history."
           disabled={disabled || !!loadError} onFile={file => setConfirmation({ kind: "restore", file })}/>
-        <p className="sc-meta">Legacy JSON manifests are backed up separately.</p>
+        
       </section>
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
         <div className="sc-panel-heading"><h2>Adventure revisions</h2>{items && <span className="sc-count">{items.length} {items.length === 1 ? "revision" : "revisions"}</span>}</div>
         {items&&items.length>0&&<div className="sc-library-live">
-          <div className="sc-panel-heading"><h3>Live session</h3><span className="sc-meta">{!repository?"Writable data directory required":!endpoint?"Local start available · guest invitations not configured":"Local start available · pairing checked on invitation"}</span></div>
-          <div className="sc-actions"><Button icon="person" disabled={!liveReady||disabled||launchUncertain} aria-expanded={partyOpen} onClick={()=>setPartyOpen(v=>!v)}>{partyOpen?"Close character selection":"Choose characters"} · {party.length}</Button><Button disabled={pending} onClick={()=>navigateLive({page:"live-entry"})}>{launchUncertain?"Inspect saved sessions before retrying":"Open live sessions"}</Button></div>
-          <p className="sc-meta">{launchUncertain?"Launch result not confirmed. Inspect saved sessions before starting another.":party.length?"Only the "+party.length+" selected character revisions will be shared.":"No characters selected. Start with an empty party or choose exact revisions."}</p>
+          
+          <div className="sc-actions"><IconButton label={"Choose characters · "+party.length} icon="person" disabled={!liveReady||disabled||launchUncertain} aria-expanded={partyOpen} onClick={()=>setPartyOpen(v=>!v)}/>{launchUncertain&&<Button disabled={pending} onClick={()=>navigateLive({page:"live-entry"})}>Check saved sessions</Button>}</div>
+          
           {partyOpen&&<section aria-label="Live character selection"><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map(value=>({value,label:"Saved session · "+value}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id&&row.revision===c.revision)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old,c])}>{c.name} · {c.revision}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
         </div>}
         {items && items.length > 4 && <SearchField value={query} onChange={setQuery} label="Filter library"/>}
@@ -198,8 +196,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
               {item.summary && <p>{shortText(item.summary)}</p>}
             </div>
             <div className="sc-actions sc-a-package-actions">
-              <Button variant="primary" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}>Open reader</Button>
-              <Button icon="project" disabled={!liveReady||disabled||!!loadError||launchUncertain||partyOpen&&!partyRows} onClick={()=>startLive(item)}>Start live session</Button>
+              <IconButton label="Open reader" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
+              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError||launchUncertain||partyOpen&&!partyRows} onClick={()=>startLive(item)}>Play</Button>
               <IconButton label="Reference" icon="reference" disabled={disabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={disabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>

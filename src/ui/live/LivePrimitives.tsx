@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Button, DraftingField, Status, type Theme } from "..";
+import { Button, IconButton, DraftingField, Status, type Theme } from "..";
 import {useDMFrameMounted} from "../../app/dm-navigation";
 
 export type ConnectionState="local-required"|"local-ready"|"local-host"|"online"|"connecting"|"pending"|"denied"|"expired"|"offline"|"conflict"|"revoked"|"ended"|"unconfigured";
@@ -12,7 +12,7 @@ export function LivePanel({title,action,children}:{title:string;action?:ReactNod
 }
 export function LiveShell({theme,role,state,children,onExit,exitDisabled=false,dm=false}:{theme:Theme;role:string;state:ConnectionState;children:ReactNode;onExit?:()=>void;exitDisabled?:boolean;dm?:boolean}){
  const framed=useDMFrameMounted()&&dm;
- const actions=<div className="sc-d-inline-actions"><ConnectionIndicator state={state}/>{onExit&&<Button icon="back" onClick={onExit} disabled={exitDisabled}>Exit</Button>}</div>;
+ const actions=<div className="sc-d-inline-actions"><ConnectionIndicator state={state}/>{onExit&&<IconButton label="Back" icon="back" onClick={onExit} disabled={exitDisabled}/>}</div>;
  return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-live-workspace"} data-theme={theme}><DraftingField/>{!framed&&<header className="sc-header"><div className="sc-header-inner"><span className="sc-brand-copy">{role}</span>{actions}</div></header>}<main className="sc-main sc-a-main" aria-label={role+" workspace"}>{framed&&<div className="sc-dm-context"><h1>{role}</h1>{actions}</div>}{children}</main></div>;
 }
 export function PairingStatus({state,onRetry,onExit}:{state:Exclude<ConnectionState,"online">;onRetry?:()=>void;onExit?:()=>void}){

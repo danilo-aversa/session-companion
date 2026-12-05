@@ -431,3 +431,17 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 
 /* Native Chrome-like routes and forced-colour controls are explicit exceptions to Etched Glass paint. */
 @media (forced-colors:active) {.sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}}
+
+/* Actual cutout, not a second painted background: the header mask exposes
+   the underlying application atmosphere (or full-screen map) continuously. */
+.sc-theme.sc-dm-shell>.sc-dm-chrome {background:transparent}
+.sc-browser-tab-background {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sc-browser-tabs {z-index:1}
+.sc-browser-tab,.sc-browser-tab[data-active=true] {height:100%;margin-block-end:0;background:transparent}
+.sc-browser-tab[data-active=true]::before,.sc-browser-tab[data-active=true]::after {display:none}
+.sc-theme .sc-browser-tab-label {display:flex;align-items:center;justify-content:center;gap:7px;text-align:center;padding:0 2px}
+.sc-browser-tab-label .sc-glyph {width:17px;height:17px;flex:none}
+.sc-browser-tab-label>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sc-browser-tab:not([data-active=true]):hover {background:var(--sc-surface-hover);border-radius:8px 8px 0 0}
+@media(max-width:600px){.sc-browser-tab {min-inline-size:116px}.sc-browser-tab-label .sc-glyph {width:16px;height:16px}}
+@media(forced-colors:active){.sc-browser-tab-background {display:none}.sc-theme.sc-dm-shell>.sc-dm-chrome {background:Canvas}.sc-browser-tab[data-active=true] {outline:1px solid Highlight;outline-offset:-1px}}

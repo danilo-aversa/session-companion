@@ -1,5 +1,6 @@
 import { useCallback,useEffect,useState,type ReactNode } from "react";
-import {Button,type Theme,type GlyphName} from "../ui";
+import {Button,IconButton,ChoiceField,type Theme,type GlyphName} from "../ui";
+import {readMapAppearance,writeMapAppearance,type MapAppearanceTheme} from "../app/preferences";
 import {DirectoryPreferences} from "./DirectoryPreferences";
 import {configuredSignaling} from "../data/lan-signaling";
 function signalingConfigured(){try{return !!configuredSignaling()}catch{return false}}
@@ -12,6 +13,7 @@ const categories=[
 type Category=typeof categories[number]["id"];
 export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,legacyBackup}:{theme:Theme;onThemeChange:(theme:Theme)=>void;offlineReady:boolean|undefined;busy:boolean;onActivity:(busy:boolean)=>void;legacyBackup:ReactNode}){
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
+ const [mapTheme,setMapTheme]=useState(readMapAppearance);
  const active=categories.find(c=>c.id===category)!;
  const locked=busy||storageBusy;
  const storageActivity=useCallback((value:boolean)=>{setStorageBusy(value);onActivity(value);},[onActivity]);
@@ -19,12 +21,13 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
  return <div className="sc-preferences">
   <nav className="sc-preferences-nav" aria-label="Preference categories">{categories.map(c=><Button key={c.id} icon={c.icon} variant={category===c.id?"primary":"secondary"} aria-current={category===c.id?"page":undefined} disabled={locked} onClick={()=>setCategory(c.id)}>{c.label}</Button>)}</nav>
   <section className="sc-preferences-content" aria-labelledby="sc-preference-heading" aria-busy={locked}>
-   <header className="sc-preferences-title"><h2 id="sc-preference-heading">{active.label}</h2><p className="sc-meta">{active.description}</p></header>
+   <header className="sc-preferences-title"><h2 id="sc-preference-heading">{active.label}</h2></header>
    {category==="appearance"?<div className="sc-preferences-group">
-    <div className="sc-preferences-row"><div><h3>Color theme</h3><p className="sc-meta">Changes apply across the application after the selected directory confirms the save. Browser diagnostics use a separate browser-only preference.</p></div>
+    <div className="sc-preferences-row"><div><h3>Color theme</h3></div>
      <div className="sc-preferences-theme">{(["light","dark"] as const).map(value=><Button key={value} className={"sc-theme-choice sc-theme-choice--"+value} aria-pressed={theme===value} variant={theme===value?"primary":"secondary"} onClick={()=>onThemeChange(value)}><span className="sc-pref-preview" data-preview={value} aria-hidden="true"><span/><span/><span/></span>{value==="light"?"Paper · Light":"Slate · Dark"}</Button>)}</div>
     </div>
-    <div className="sc-preferences-row"><div><h3>Shared materials</h3><p className="sc-meta">Frosted Glass surfaces and Satin Metal controls follow both palettes. Reduced motion and high-contrast settings follow your browser.</p></div><div className="sc-actions"><Button icon="check" variant="primary" onClick={()=>onThemeChange("light")} disabled={theme==="light"}>Reset appearance</Button></div></div>
+    <div className="sc-preferences-row"><h3>Map theme</h3><ChoiceField label="Map theme" value={mapTheme} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]} onChange={value=>{const next:MapAppearanceTheme=value==="obsidian"?"obsidian":"blueprint";writeMapAppearance(next);setMapTheme(next)}}/></div>
+    <div className="sc-actions"><IconButton label="Reset appearance" icon="reset" disabled={theme==="light"&&mapTheme==="blueprint"} onClick={()=>{onThemeChange("light");writeMapAppearance("blueprint");setMapTheme("blueprint")}}/></div>
    </div>:category==="storage"?<>
     <DirectoryPreferences onActivity={storageActivity}/>
     <section className="sc-preferences-group" aria-label="Backup and restore"><h3>Legacy browser library</h3><p className="sc-meta">These controls apply only to the original JSON manifest library, not the native adventure directory, characters or shared sessions.</p><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</section>

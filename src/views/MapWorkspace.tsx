@@ -8,7 +8,8 @@ import { Button, ChoiceField, ConfirmDialog, IconButton, SearchField, Status, ty
 import {useMasterRepository} from "../app/master-storage";
 import {useDMFrameMounted,useDMNavigationLock} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
-import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
+import { MapRenderer } from "../ui/map/MapRenderer";
+import {readMapAppearance} from "../app/preferences";
 import { cameraInsideFloor } from "../ui/map/camera";
 import { MapContextTools } from "./session-tools/MapContextTools";
 import { MapFrame } from "../ui/map/MapFrame";
@@ -45,7 +46,7 @@ function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,dig
   const [selected,setSelected]=useState<string|null>(null);
   const [cameraReset,resetCamera]=useState(0);
   const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
-  const [mapTheme,setMapTheme]=useState<MapTheme>("blueprint");
+  const mapTheme=readMapAppearance();
   const [visibleLayers,setVisibleLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(layer=>layer.id)));
   const [confirmReset,setConfirmReset]=useState(false);
   const [projection,setProjection]=useState(()=>projectionStatus(scope));
@@ -179,11 +180,10 @@ function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,dig
    {projectionActive&&<IconButton label="Disconnect projection" icon="close" onClick={closeLocalProjection}/>}
   </div>;
   return <div aria-busy={busy}>
-   <MapFrame scope="local" title={map.title} locked={locked} toolbar={<>
+   <MapFrame scope="local" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:value=>onNavigate(viewRoute(route,value))}} locked={locked} toolbar={<>
      <IconButton label="Reader" icon="book" disabled={locked} onClick={()=>onNavigate({page:"reader",id:route.id,revision:route.revision})}/>
      <IconButton label="Reference" icon="reference" disabled={locked} onClick={()=>onNavigate({page:"reference",id:route.id,revision:route.revision})}/>
-     <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} theme={mapTheme} onTheme={setMapTheme} onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed}/>
-     {maps.length>1&&<ChoiceField label="Map" value={map.id} disabled={locked} onChange={value=>onNavigate(viewRoute(route,value))} options={maps.map(m=>({value:m.id,label:m.title}))}/>}
+     <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed}/>
      <ChoiceField label="Floor" value={floor.id} onChange={selectFloor} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label+" · "+elevationText(f.elevation)}))}/>
      {projectionControls}
    </>} status={error?<Status tone="error"><p>{error}</p><IconButton label="Reload map state" icon="reset" disabled={busy} onClick={()=>setRetry(v=>v+1)}/></Status>:sessionWarning||notice?<Status>{sessionWarning??notice}</Status>:null} tabs={[

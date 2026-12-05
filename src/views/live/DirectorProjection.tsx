@@ -6,7 +6,8 @@ import { initialMapState,reduceMapState } from "../../domain/map/state";
 import { projectMap } from "../../domain/map/projection";
 import type { OwnerSnapshot } from "../../domain/live/contracts";
 import { IconButton,ChoiceField,ConfirmDialog,SearchField,Status } from "../../ui";
-import { MapRenderer,type MapTheme } from "../../ui/map/MapRenderer";
+import { MapRenderer } from "../../ui/map/MapRenderer";
+import {readMapAppearance} from "../../app/preferences";
 import { MapViewport,type MapViewportHandle } from "../../ui/map/MapViewport";
 import { cameraInsideFloor } from "../../ui/map/camera";
 import { MapFrame } from "../../ui/map/MapFrame";
@@ -20,7 +21,8 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled}:{m
  const [error,setError]=useState<string|null>(null);
  const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number}|null>(null),[publishing,setPublishing]=useState(false);
  const viewport=useRef<MapViewportHandle>(null);
- const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[theme,setTheme]=useState<MapTheme>("blueprint"),[query,setQuery]=useState(""),[selected,setSelected]=useState("");
+ const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState(""),[selected,setSelected]=useState("");
+ const theme=readMapAppearance();
  const [layers,setLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(x=>x.id)));
  const floor=map.floors.find(f=>f.id===draft.selectedFloorId)!;
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
@@ -53,10 +55,9 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled}:{m
  function fitRevealed(){if(!disclosed.length){viewport.current?.fit();return;}const x=Math.min(...disclosed.map(b=>b.x)),y=Math.min(...disclosed.map(b=>b.y));viewport.current?.fitBounds({x,y,width:Math.max(...disclosed.map(b=>b.x+b.width))-x,height:Math.max(...disclosed.map(b=>b.y+b.height))-y});}
  const locked=disabled||publishing;
  return <div>
-  <MapFrame scope="director" title={map.title} locked={publishing} toolbar={<>
+  <MapFrame scope="director" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:onMap}} locked={locked} toolbar={<>
    <IconButton label="Back to Director" icon="back" disabled={backDisabled||publishing} onClick={onBack}/>
-   <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} theme={theme} onTheme={setTheme} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>
-   <ChoiceField label="Map" value={map.id} disabled={locked} options={maps.map(m=>({value:m.id,label:m.title}))} onChange={onMap}/>
+   <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>
    <ChoiceField label="Floor" value={floor.id} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>{setSelected("");change({kind:"select-floor",floorId});}}/>
    <IconButton label="Send to projection" icon="upload" variant="primary" disabled={locked||!draft.revealed.length} onClick={reviewPublication}/>
    <IconButton label="Blackout" icon="eye-off" disabled={locked||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}/>

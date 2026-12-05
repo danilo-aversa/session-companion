@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Field, IconButton } from "../primitives";
-import { ChoiceField } from "../reader-primitives";
 import type { Layer } from "../../domain/map/contracts";
-import type { MapTheme } from "./MapRenderer";
 
 export const MAP_LAYERS:readonly {id:Layer;label:string}[]=[
   {id:"architecture",label:"Architecture"},{id:"openings",label:"Openings"},{id:"infrastructure",label:"Infrastructure"},{id:"furnishing",label:"Furnishing"}
@@ -21,7 +19,7 @@ export function MapSessionPicker({session,onOpen,disabled}:{session:string;onOpe
     <IconButton label="Open session" icon="next" disabled={disabled||!valid||value===session} onClick={()=>onOpen(value)}/>
   </div>;
 }
-export function MapTools({grid,onGrid,theme,onTheme,onZoom,onFit,onFitRevealed,labels,onLabels}:{grid:boolean;onGrid:()=>void;theme:MapTheme;onTheme:(value:MapTheme)=>void;onZoom:(factor:number)=>void;onFit:()=>void;onFitRevealed?:()=>void;labels?:boolean;onLabels?:()=>void}){
+export function MapTools({grid,onGrid,onZoom,onFit,onFitRevealed,labels,onLabels}:{grid:boolean;onGrid:()=>void;onZoom:(factor:number)=>void;onFit:()=>void;onFitRevealed?:()=>void;labels?:boolean;onLabels?:()=>void}){
   return <div className="sc-b-toolbar" role="group" aria-label="Map view controls">
     <div className="sc-b-toolgroup">
       <IconButton label="Zoom in" icon="zoom-in" onClick={()=>onZoom(1.25)}/>
@@ -31,6 +29,5 @@ export function MapTools({grid,onGrid,theme,onTheme,onZoom,onFit,onFitRevealed,l
       {onLabels&&<IconButton label="Toggle region labels" icon="notes" aria-pressed={!!labels} onClick={onLabels}/>}
       <IconButton label="Toggle grid" icon="grid" aria-pressed={grid} onClick={onGrid}/>
     </div>
-    <ChoiceField label="Map theme" value={theme} onChange={value=>onTheme(value==="blueprint"?"blueprint":"obsidian")} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]}/>
   </div>;
 }

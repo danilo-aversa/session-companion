@@ -73,8 +73,8 @@ export function CreateLiveSession({service,onCreated,onActivity}:{service:LiveSe
    {adventure&&<p className="sc-meta">{(adventure.bytes/1048576).toFixed(2)} MiB · exact revision {adventure.revision}</p>}
    <h3>Character revisions ({characters.length}/{LIVE_LIMITS.characters})</h3>
    {!catalog.characters.length?<p className="sc-meta">No local characters.</p>:<div className="sc-d-character-picker">{catalog.characters.map(c=><Button key={key(c)} aria-pressed={characters.includes(key(c))} disabled={busy||!characters.includes(key(c))&&characters.length>=LIVE_LIMITS.characters} onClick={()=>setCharacters(old=>old.includes(key(c))?old.filter(x=>x!==key(c)):[...old,key(c)])}>{c.name} · {c.revision}</Button>)}</div>}
-   <p className="sc-meta">Limits: {LIVE_LIMITS.packageBytes/1048576} MiB package · {LIVE_LIMITS.characters} shared characters · {LIVE_LIMITS.sessionHours} h session lifetime.</p>
-   <p className="sc-d-private-warning">The selected adventure includes private DM content for approved Reader devices. Only filtered character sheets are shared. Original actor files, private notes and local archive records stay local.</p>
+   
+   
    <Button variant="primary" icon="upload" disabled={busy||(!title.trim()&&service.transport!=="lan")||!adventure} onClick={()=>service.transport==="lan"?void create():setConfirmation(true)}>{service.transport==="lan"?"Start session":"Create and upload"}</Button>
   </div>}
   {confirmation&&<ConfirmDialog title="Create shared session?" confirmLabel="Create and upload" pending={busy} onCancel={()=>setConfirmation(false)} onConfirm={()=>void create()}><p>{adventure?.title} · {adventure?.revision}</p><p>{characters.length} filtered character sheet(s). Uploads the exact selected adventure, including its private Reader content, to the configured service.</p></ConfirmDialog>}
