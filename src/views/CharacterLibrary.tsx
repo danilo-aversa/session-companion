@@ -8,6 +8,7 @@ import { CharacterArchiveSummary, CharacterList } from "../ui/character/Characte
 import { SheetPanel } from "../ui/character/SheetPrimitives";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
+const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
 type Selection={record:CharacterRecord;sessions:CharacterScope[]};
 export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryProps){
  const [items,setItems]=useState<CharacterSummary[]|null>(null);
@@ -19,21 +20,22 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [error,setError]=useState<string|null>(null);
  const [notice,setNotice]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
+ const [loading,setLoading]=useState(true);
  const [retry,setRetry]=useState(0);
  const [confirmation,setConfirmation]=useState<{kind:"delete";record:CharacterRecord}|{kind:"restore";file:File}|null>(null);
  const active=useRef(false),generation=useRef(0),lastDownload=useRef(-Infinity);
  const selectionToken=useRef(0);
  useEffect(()=>{
   let live=true;const token=++generation.current;
-  setError(null);
-  void store.list().then(rows=>{if(live&&generation.current===token)setItems(rows);}).catch(e=>{if(live)setError(errorText(e));});
+  setError(null);setLoading(true);setSelected(null);
+  void store.list().then(rows=>{if(live&&generation.current===token)setItems(rows);}).catch(e=>{if(live){setError(errorText(e));setItems(null);}}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;generation.current++;selectionToken.current++;};
  },[store,retry]);
  useEffect(()=>onActivity(busy),[busy,onActivity]);
  async function select(item:CharacterSummary){
   const token=++selectionToken.current;setError(null);setSelected(null);
   try{
-   const record=await store.get(item),sessions=await store.listSessions(item);
+   const record=await store.get(keyOf(item)),sessions=await store.listSessions(keyOf(item));
    if(token!==selectionToken.current)return;
    if(!record||record.digest!==item.digest)throw Error("Character revision changed. Reload the library.");
    setSelected({record,sessions});
@@ -64,7 +66,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  function download(kind:"native"|"original"|"backup",record?:CharacterRecord){
   if(performance.now()-lastDownload.current<1100)return;
   void operate(async()=>{
-   const bytes=kind==="backup"?await store.exportBackup():record?kind==="original"?await store.exportOriginal(record.source):await store.exportCharacter(record.source):null;
+   const bytes=kind==="backup"?await store.exportBackup():record?kind==="original"?await store.exportOriginal(keyOf(record.source)):await store.exportCharacter(keyOf(record.source)):null;
    if(!bytes)throw Error("No character selected.");
    const filename=kind==="backup"?"session-companion-characters-backup.json":record!.source.id+"-"+record!.source.revision+(kind==="original"?".original":"")+".json";
    const copy=Uint8Array.from(bytes);
@@ -76,7 +78,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   const target=confirmation;if(!target)return;
   void operate(async()=>{
    if(target.kind==="delete"){
-    await store.remove(target.record.source,target.record.digest);await refresh();setNotice("Character revision deleted.");
+    await store.remove(keyOf(target.record.source),target.record.digest);await refresh();setNotice("Character revision deleted.");
    }else{
     if(target.file.size===0||target.file.size>CHARACTER_LIMITS.backup)throw Error("Backup is empty or exceeds the size limit.");
     await store.restoreBackup(target.file);await refresh();setNotice("Character backup restored.");
@@ -100,7 +102,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      </>}
      <FileInput label="Character JSON" accept=".json,application/json" description="Maximum 2 MiB. Original source retained locally." disabled={busy||mode==="foundry"&&!foundryReady} onFile={importFile}/>
     </SheetPanel>
-    {items?<CharacterList items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:<Status>Loading characters…</Status>}
+    {items?<CharacterList items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:loading?<Status>Loading characters…</Status>:null}
    </div>
    <div className="sc-c-stack">
     {selected?<CharacterArchiveSummary record={selected.record} sessions={selected.sessions} disabled={busy}

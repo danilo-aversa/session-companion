@@ -70,7 +70,7 @@ function Conditions({record,session,disabled,onAction}:Pick<CharacterSheetProps,
 export function CharacterSheet({record,derived,session,disabled,section,onSection,onAction,onRest,onOverride}:CharacterSheetProps){
  const c=record.source;const pools=session?.resources??[...c.resources,...derived.slots];
  const abilities=ABILITIES.map(key=><RuleStat key={key} label={ABILITY_LABELS[key]} stat={derived.abilities[key]} modifier detail={"Score: "+display(c.abilities[key])}/>);
- const skills=(Object.keys(SKILLS) as Skill[]).map(key=><StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} detail={c.skills[key]===2?"Expertise":c.skills[key]===1?"Proficient":c.skills[key]===0.5?"Half proficiency":undefined}/>);
+ const skills=(Object.keys(SKILLS) as Skill[]).map(key=><StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} {...(c.skills[key]===2?{detail:"Expertise"}:c.skills[key]===1?{detail:"Proficient"}:c.skills[key]===0.5?{detail:"Half proficiency"}:{})}/>);
  return <div className="sc-c-shell">
  <div className="sc-c-vitals"><Health record={record} derived={derived} session={session} disabled={disabled} onAction={onAction}/>
  <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/><RuleStat label="Speed" stat={derived.speed} unit=" ft"/></div>
