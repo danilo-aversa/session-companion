@@ -19,7 +19,7 @@ async function installPicker(page){
  await page.evaluate(async()=>{
   const mod=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);
   window.__qaPicker={state:"unselected"};window.__qaDirectoryModule=mod;
-  const button=document.createElement("button");button.id="qa-real-directory-picker";button.textContent="QA select real data folder";
+  document.getElementById("qa-real-directory-picker")?.remove();const button=document.createElement("button");button.id="qa-real-directory-picker";button.textContent="QA select real data folder";
   Object.assign(button.style,{position:"fixed",zIndex:"999999",top:"8px",left:"8px",padding:"12px"});
   button.addEventListener("click",async()=>{window.__qaPicker={state:"pending"};try{window.repo=await mod.chooseDirectory();window.__qaPicker={state:"ready",name:repo.name};}catch(e){window.__qaPicker={state:"error",type:e instanceof DOMException?e.name:"RepositoryError"};}});
   document.body.append(button);
