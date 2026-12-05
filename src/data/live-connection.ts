@@ -7,7 +7,7 @@ export class LiveCommandNotSent extends Error{constructor(message:string){super(
  * Never rebase changed data, owner actions or an already dispatched request. */
 export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnapshot|null,action:LiveAction):boolean{
  if(!rendered||!current||rendered.id!==current.id||rendered.capability!==current.capability||rendered.status!==current.status)return false;
- if(rendered.version===current.version)return JSON.stringify(rendered)===JSON.stringify(current);
+ if(rendered.version===current.version)return true;
  if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
  return JSON.stringify(rendered.character)===JSON.stringify(current.character);
 }
@@ -15,16 +15,17 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
  const canRead=()=>!closed&&!suspended&&(typeof document==="undefined"||document.visibilityState!=="hidden")&&(typeof navigator==="undefined"||navigator.onLine!==false);
+ const eligible=()=>canRead()&&(uid!==null||state.status!=="denied");
  const listeners=new Set<(state:ConnectionState)=>void>();
  function update(next:ConnectionState){if(closed)return;state=next;for(const fn of listeners)fn(state);}
  function stale(){if(closed||state.status==="denied")return;update({...state,status:"stale",snapshot:state.snapshot?.capability==="projection"?null:state.snapshot});}
  function denied(){generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
- if(!canRead()||state.status==="denied")return;
+ if(!eligible())return;
  // A full refresh requested after receipt or resume is not interchangeable
  // with a poll sent before the command or invalidation.
- while(refreshing){await refreshing;if(!canRead()||state.status==="denied")return;if(!full)return;}
+ while(refreshing){await refreshing;if(!eligible())return;if(!full)return;}
  const g=generation;
  const task=(async()=>{try{
  if(!uid){const identity=await service.identity();if(!canRead()||g!==generation)return;if(!identity){denied();return;}uid=identity.uid;}
