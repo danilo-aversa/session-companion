@@ -10,7 +10,7 @@ import "./root.css";
 
 // Compile-time guard removes gallery code and dynamic import from production.
 const Gallery=import.meta.env.DEV?lazy(()=>import("../ui/gallery").then(m=>({default:m.ComponentGallery}))):null;
-interface NativeProps {store:NativeStore|null;storageError:string|null;route:NativeRoute;onNavigate:(r:NativeRoute)=>void;onBack:()=>void;theme:"light"|"dark";offlineReady:boolean}
+interface NativeProps {store:NativeStore|null;storageError:string|null;route:Exclude<NativeRoute,MapRoute>;onNavigate:(r:NativeRoute)=>void;onBack:()=>void;theme:"light"|"dark";offlineReady:boolean}
 // Exact optional mount lets the Development-only branch compile before the
 // independently owned UI files are composed. No placeholder production UI.
 const nativeModule=import.meta.glob<{AdventureWorkspace:ComponentType<NativeProps>}>("../views/AdventureWorkspace.tsx")["../views/AdventureWorkspace.tsx"];
@@ -50,7 +50,7 @@ function DMApp(){
     return()=>{disposed=true;active?.close();};
   },[nativeRequested]);
   if(Gallery&&hash==="#/gallery")return <Suspense fallback={<p role="status">Loading component gallery…</p>}><Gallery/></Suspense>;
-  if(nativeRoute?.page==="map")return MapWorkspace?<Suspense fallback={<p role="status">Opening map…</p>}><MapWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main><p role="status">Map workspace not yet composed.</p><button onClick={()=>navigateNative({page:"reader",id:nativeRoute.id,revision:nativeRoute.revision})}>Return to reader</button></main>;
+  if(nativeRoute?.page==="map")return MapWorkspace?<Suspense fallback={<p role="status">Opening map…</p>}><MapWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Map workspace not yet composed. Return through browser history.</main>;
   if(NativeWorkspace&&nativeRoute)return <Suspense fallback={<p role="status">Opening adventure workspace…</p>}><NativeWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} onBack={()=>navigate({page:"library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>;
   const optionalNative=NativeWorkspace?{onOpenNative:()=>navigateNative({page:"native-library"})}:{};
   return <Workspace store={store} storageError={storageError} route={readRoute(hash)} onNavigate={navigate}

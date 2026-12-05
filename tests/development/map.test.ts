@@ -65,6 +65,8 @@ describe("B Map Engine actual kernels and package v2",()=>{
   s=reduceMapState(s,map,{kind:"reveal",floorId:"upper",regionId:"observatory"});s=reduceMapState(s,map,{kind:"send",floorId:"upper",camera:null});expect(projectMap(map,s).bounds?.width).toBe(9000);
   s=reduceMapState(s,map,{kind:"reset"});expect(projectMap(map,s)).toMatchObject({blackout:true,shapes:[],bounds:null});
   expect(()=>validateProjectionDTO({...first,title:"PRIVATE"})).toThrow();
+  expect(()=>validateProjectionDTO({...first,bounds:{x:-1000,y:-1000,width:30000,height:20000}})).toThrow();
+  const room=first.shapes.find(s=>s.kind==="room")!;const bowtie=[{x:0,y:0},{x:8000,y:6000},{x:0,y:6000},{x:8000,y:0}];expect(()=>validateProjectionDTO({...first,shapes:[{...room,shape:{...room.shape,outer:bowtie}}]})).toThrow();
   expect(()=>validateProjectionDTO({...first,shapes:[{...first.shapes[0],label:"PRIVATE"}]})).toThrow();
   expect(()=>validateProjectionDTO({...first,blackout:true})).toThrow();
  });
