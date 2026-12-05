@@ -112,7 +112,7 @@
 .sc-nav {padding:3px;background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:10px;flex:0 0 auto;width:max-content;max-width:100%;align-items:stretch;gap:4px}
 .sc-nav .sc-button {white-space:nowrap;overflow-wrap:normal;flex:none}
 .sc-nav .sc-button:not([aria-current="page"]) {border-color:transparent;background:transparent}
-.sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:transparent;background:var(--sc-surface-hover)}
+.sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:var(--sc-control-line);background:var(--sc-surface-hover)}
 .sc-nav .sc-button[aria-current="page"] {font-weight:700}
 .sc-dialog {
   color:var(--sc-text);background:var(--sc-elevated);border:1px solid var(--sc-control-line);
