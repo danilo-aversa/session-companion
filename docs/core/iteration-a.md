@@ -1,6 +1,6 @@
 # Iteration A — Adventure & Reader (A-01)
 
-Status: **Prepared by Direction; execution after Foundation release qualification.**
+Status: **ACTIVE — parallel development authorized; release gated by Foundation and A qualification.**
 Date: 2026-12-05. Implements accepted PD-01, PD-01C, PD-06 and playable-first roadmap. Detailed technical defaults below are Direction decisions, not separately approved product features. Refine compatible contract details with tests, not speculative expansion.
 
 ## Outcome
@@ -26,3 +26,6 @@ Development: src/domain, src/data, src/app, package parsing/validation/storage/s
 
 ## Exclusions
 No map renderer, character sheets or builder, cloud/auth, live sync, authoring GUI, behavior execution, digital dice/automated rules or generalized ontology. No new paid service. A is a readable, portable adventure, not a fully playable multi-device session. Any detailed contract ambiguity is resolved in-scope by Direction/Development with published schema and fixtures before dependent work.
+
+## Parallel start authorization (2026-12-05)
+Maintainer explicitly instructs continuation without waiting for Foundation tests. Start from isolated integrated Foundation candidate b43dbddf50d4f5d4932ef06e7ad103a3d46df23c8a71283ddbdfc083101d44cc. Shared base branch iteration-a/base; role branches iteration-a/development, iteration-a/ui-ux and iteration-a/qa. Do not write to Foundation branches or main for A runtime work. Direction owns Foundation residual qualification and propagation of any corrections. Begin implementation immediately and publish executable shared contracts early; QA independently develops fixtures and tests during implementation. Do not wait for the other roles where work is independent. A release must include all accepted Foundation corrections and fresh exact-composition evidence.
