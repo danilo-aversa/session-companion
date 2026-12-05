@@ -29,7 +29,7 @@ async function showAll(p){await tab(p,"Interactions").click();const all=btn(p,"S
 async function action(p,name){await btn(ownerPanel(p),"Apply "+name).click();await dialog(p,"Confirm action");}
 async function capture(p,info,name){await expect(p.locator("input[type=password]")).toHaveCount(0);await expect(p.getByLabel("Active invitation",{exact:true})).toHaveCount(0);const dir=join("test-results","qa-f-live-safe",info.project.name);await mkdir(dir,{recursive:true});await writeFile(join(dir,name+".png"),await p.screenshot({animations:"disabled",mask:[p.locator("input[type=password]"),p.getByLabel("Active invitation",{exact:true})]}));}
 test("F actual approved original adventure through Director, trusted Reader, projection and three players; shared consequences, privacy, reload and fresh restore",async({browser},info)=>{
- const base=info.project.use.baseURL,devices=[],checks=[],errors=[],network=[],traffic={responses:0,bytes:0},commands=[],convergence=[],dReceipts=[];
+ const base=info.project.use.baseURL+"?storage=browser-diagnostic&transport=supabase-diagnostic",devices=[],checks=[],errors=[],network=[],traffic={responses:0,bytes:0},commands=[],convergence=[],dReceipts=[];
  const sources=dFixture().sources;const noPrivate=v=>noLeak(v,forbidden);
  let approved;
  try{
