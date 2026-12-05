@@ -48,3 +48,5 @@ Etched Glass #11 from the 30-alternative HTML catalog is mandatory for all actio
 
 ## Maintainer override — Play-first (2026-12-05)
 [Play-first mandate](play-first.md) supersedes previous manual per-device approval, individual role-specific QR generation, manual host start, and descriptive UX text requirements. Fixed centered icon+text tabs with true cutout, simplified game-first interface, one reusable QR and device-side role selection, automatic eligible admission and retained session. Privileged Reader proof and real authorization remain; no unapproved hosted provisioning. No automatic testing. Apply this directive over contradictory historical text.
+
+Maintainer override: exactly FOUR fixed global tabs (Library, Characters, Live Session, Preferences). Adventure Studio removed; no Studio navigation or manual editor. Preserve current icon-centered cutout chrome.

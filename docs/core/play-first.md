@@ -22,3 +22,6 @@ All 5 fixed Chrome tabs include centered icon + text. Active is a literal subtra
 
 ## Work and acceptance
 Direction immediate source implementation #68 778d4499e743df16dd72739febc5bbaeaa360a23f0491b2bcfd11da3ae55c70e; actual browser visual/functional review not yet performed. Do not undo it on stale owner branch. Development owns reusable admission, persisted active session and correct auto-resume, exact character claim, deployment adapter; UI owns comprehensive actual screen-by-screen reduction and automatic Play/QR/device role/character selection using real services, not mock state. QA only targeted checks for reported defects when actual fix available (real mouse region selection, retained map/session peer and QR across routes, new lobby 5 devices, private Reader rejection and ordinary claim). Use existing tests where useful; no automatic workflows, no suites merely for new commit, no documentation-only delivery, no certification cycles. User explicitly wants a usable game, not a settings dashboard.
+
+## Studio removed
+The maintainer explicitly removes manual Adventure Studio. Only four fixed tabs: Library, Characters, Live Session, Preferences. Any previous reference to Studio as a normal route is superseded. AI prepares and revises packages externally; import validation automatic; retain kit and compatibility/data recovery without reviving an editor.
