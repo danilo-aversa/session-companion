@@ -20,10 +20,11 @@ test("G1 Library selected revision starts real browser-host and selected party, 
   const input=dm.getByLabel("Character JSON",{exact:true});
   await expect(input).toBeEnabled();await input.setInputFiles({name:"selected.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});await expect(dm.getByText(actor.name,{exact:true}).first()).toBeVisible();
   await btn(dm,"Import character").click();await expect(input).toBeEnabled();await input.setInputFiles({name:"unselected.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(other))});await expect(dm.getByText(other.name,{exact:true}).first()).toBeVisible();
+  await dm.getByRole("listitem").filter({hasText:actor.name}).getByRole("button",{name:"Open character sheet",exact:true}).click();await dm.getByLabel("Session ID",{exact:true}).fill("local");await btn(dm,"Open session copy").click();await expect(dm.getByLabel("HP",{exact:true})).toHaveValue("23");await btn(dm,"Decrease HP").click();await expect(dm.getByLabel("HP",{exact:true})).toHaveValue("22");
   await btn(dm.getByRole("navigation",{name:"Main navigation"}),"Library").click();
-  await expect(dm.getByText("Pairing configured · checked at start",{exact:true})).toBeVisible();
+  await expect(dm.getByText("Local start available · pairing checked on invitation",{exact:true})).toBeVisible();
   await btn(dm,"Choose characters · 0").click();const choices=dm.getByRole("region",{name:"Live character selection"});
-  await btn(choices,actor.name+" · r1").click();await expect(btn(choices,actor.name+" · r1")).toHaveAttribute("aria-pressed","true");await expect(btn(choices,other.name+" · r1")).toHaveAttribute("aria-pressed","false");
+  await choices.getByLabel("Character source").selectOption("local");await btn(choices,actor.name+" · r1 · HP 22").click();await expect(btn(choices,actor.name+" · r1 · HP 22")).toHaveAttribute("aria-pressed","true");await expect(btn(choices,other.name+" · r1")).toHaveCount(0);
   await btn(dm,"Start live session").click();await expect(dm).toHaveURL(/#\/live\/session\//,{timeout:30000});
   const sessionUrl=dm.url();await expect(dm.getByRole("heading",{name:title,exact:true})).toBeVisible();
   await expect(dm.getByLabel("Service URL",{exact:true})).toHaveCount(0);await expect(dm.getByLabel("Publishable key",{exact:true})).toHaveCount(0);
@@ -35,10 +36,10 @@ test("G1 Library selected revision starts real browser-host and selected party, 
   const member=dm.locator(".sc-d-member").filter({hasText:"Synthetic player"});await btn(member,"Approve").click();await btn(dm,"Approve device").click();
   await expect(guest).toHaveURL(/#\/live\/session\//);await expect(guest.getByText("Approved · waiting for the Director to assign a character.")).toBeVisible();
   const assignment=member.getByLabel("Character for Synthetic player");await expect(assignment.locator("option")).toHaveCount(2);await assignment.selectOption({label:actor.name});await btn(member,"Apply assignment").click();
-  await expect(guest.getByRole("heading",{name:actor.name,exact:true})).toBeVisible();await btn(guest,"Decrease HP").click();await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("22");
+  await expect(guest.getByRole("heading",{name:actor.name,exact:true})).toBeVisible();await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("22");await btn(guest,"Decrease HP").click();await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("21");
   await expect(guest.getByRole("navigation",{name:"Main navigation"})).toHaveCount(0);
   await btn(dm.getByRole("navigation",{name:"Main navigation"}),"Library").click();await expect(dm.getByRole("heading",{name:title,exact:true})).toBeVisible();
-  await dm.evaluate(url=>{location.hash=new URL(url).hash},sessionUrl);await expect(btn(member,"Revoke")).toBeVisible();await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("22");
+  await dm.evaluate(url=>{location.hash=new URL(url).hash},sessionUrl);await expect(btn(member,"Revoke")).toBeVisible();await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("21");
   await btn(member,"Revoke").click();await btn(dm,"Revoke access").click();await expect(guest.getByRole("heading",{name:"Access revoked"})).toBeVisible({timeout:15000});
  }finally{await gc.close();await dc.close();}
 });

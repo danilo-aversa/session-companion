@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 22
     env:
       BASE_SHA: a825a9efba19a89cf2531f0dea9040ea400e985c5837dcd444df5ba7a4805cbe
+      DEV_FIX_SHA: 65bdc794766fc898b1796d831e35f96ad458f78caeb078712825cf75328aae87
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
       VITE_SC_DIAGNOSTIC_STORAGE: browser
       VITE_SC_UI_PHASES: '1'
@@ -25,16 +26,17 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          for sha in "$BASE_SHA" "$OWNER_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
+          for sha in "$BASE_SHA" "$DEV_FIX_SHA" "$OWNER_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$OWNER_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$BASE_SHA" "$DEV_FIX_SHA" "$OWNER_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
-          git restore --source "$OWNER_SHA" --staged --worktree -- src/ui/styles.css src/ui/theme.test.ts src/views/Workspace.test.tsx src/views/NativeLibrary.tsx src/views/MapWorkspace.tsx src/views/live/DirectorProjection.tsx src/ui/map/map.css src/app/master-storage.tsx src/views/CharacterWorkspace.tsx src/views/session-tools/SessionTools.tsx src/ui/performance-phases.ts tests/ui-ux/g1-library-live.browser.mjs tests/ui-ux/g1-library-live.config.mjs
+          git restore --source "$DEV_FIX_SHA" --staged --worktree -- src/data/browser-host.ts src/data/directory-repository.ts src/data/lan-service.ts src/views/DirectoryBackupControls.tsx
+          git restore --source "$OWNER_SHA" --staged --worktree -- src/ui/styles.css src/ui/theme.test.ts src/views/Workspace.test.tsx src/views/NativeLibrary.tsx src/views/MapWorkspace.tsx src/views/live/DirectorProjection.tsx src/ui/map/map.css src/app/master-storage.tsx src/views/CharacterWorkspace.tsx src/views/session-tools/SessionTools.tsx src/ui/performance-phases.ts src/views/live/BrowserHostWorkspace.tsx src/views/live/Director.tsx src/views/DirectoryPreferences.tsx src/views/Preferences.tsx tests/ui-ux/g1-library-live.browser.mjs tests/ui-ux/g1-library-live.config.mjs
           git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Exact #68 plus UI correction $OWNER_SHA"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","ui":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$OWNER_SHA" "$sha" > g1-source.json
+          printf '{"base":"%s","devFix":"%s","ui":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_FIX_SHA" "$OWNER_SHA" "$sha" > g1-source.json
           cat g1-source.json
           git diff --exit-code
       - uses: actions/setup-node@v4

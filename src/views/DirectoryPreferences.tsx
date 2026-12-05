@@ -1,6 +1,7 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {Button,ConfirmDialog,FileInput,Status,requestDownload} from "../ui";
 import {chooseDirectory,directoryStatus,reopenDirectory,requestDirectoryAccess,subscribeDirectory,sameDiskPreimage,directorySelectionEpoch,type DiskPreimage,type DirectoryRepository,type DirectoryStatus} from "../data/directory-repository";
+import {DirectoryBackupControls} from "./DirectoryBackupControls";
 import {openNativeLibrary} from "../data/native-library";
 import {migrateNativeLibraryToDirectory} from "../data/directory-native-library";
 import type {NativeStore} from "../domain/adventure/contracts";
@@ -18,7 +19,7 @@ async function withArchive<T>(work:(repo:DirectoryRepository,store:NativeStore)=
  }finally{store?.close();repo.close();}
 }
 export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>void}){
- const [status,setStatus]=useState<DirectoryStatus|null>(null),[archive,setArchive]=useState<ArchiveStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<Confirmation|null>(null);
+ const [status,setStatus]=useState<DirectoryStatus|null>(null),[archive,setArchive]=useState<ArchiveStatus|null>(null),[busy,setBusy]=useState(false),[backupBusy,setBackupBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const active=useRef(false),mounted=useRef(false),generation=useRef(0);
  async function refresh(){
   const token=++generation.current;setArchive(null);
@@ -32,7 +33,7 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
  }
  useEffect(()=>{mounted.current=true;void refresh();const update=()=>{if(!active.current&&document.visibilityState!=="hidden")void refresh();};const unsubscribe=subscribeDirectory(update);window.addEventListener("focus",update);document.addEventListener("visibilitychange",update);return()=>{mounted.current=false;generation.current++;unsubscribe();window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};},[]);
  async function perform(task:()=>Promise<string|void>){
-  if(active.current)return;active.current=true;setBusy(true);onActivity(true);setError(null);setNotice(null);generation.current++;
+  if(active.current||backupBusy)return;active.current=true;setBusy(true);onActivity(true);setError(null);setNotice(null);generation.current++;
   try{const message=await task();if(mounted.current&&message)setNotice(message);}
   catch(e){if(mounted.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory operation not confirmed.");}
   finally{if(mounted.current){await refresh();setBusy(false);setConfirmation(null);onActivity(false);}active.current=false;}
@@ -48,8 +49,9 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
   else if(target.kind==="recover")void perform(()=>withArchive(async(repo)=>{const recovered=await repo.recover(namespace,expected);return "Verified previous adventure generation recovered as generation "+recovered.generation+".";},expected));
   else if(target.kind==="restore")void perform(()=>withArchive(async(_repo,store)=>{await store.restoreBackup(target.file);return "Native adventure backup restored to the selected directory.";},expected));
  }
+ const reportBackup=useCallback((value:boolean)=>{setBackupBusy(value);onActivity(value);},[onActivity]);
  const permitted=status?.state==="ready"&&!!archive;
- const writable=!!archive&&permitted&&!archive.recovered&&!busy;
+ const writable=!!archive&&permitted&&!archive.recovered&&!busy&&!backupBusy;
  return <section className="sc-preferences-group" aria-label="Data directory">
   <h3>Data directory</h3>
   <p className="sc-meta">Select a dedicated folder on a drive of your choice. The selected directory is the Master repository. The archive controls below apply only to native adventures. Legacy browser data is not migrated automatically.</p>
@@ -58,18 +60,19 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
     <div><dt>Adventure archive</dt><dd>{archive?archive.recovered?"Recovery required":archive.count+" verified revision(s)":status.state==="ready"?"Disk readback not confirmed":"Unavailable"}</dd></div>
     <div><dt>Last confirmed adventure save</dt><dd>{formatDate(archive?.lastSave??null)}</dd></div></dl>
    {status.state==="unsupported"?<Status>Use a compatible desktop browser such as Chrome or Edge for the Master directory. Guests do not need filesystem permission. No folder write was attempted.</Status>:<div className="sc-actions">
-    <Button variant="primary" icon="library" disabled={busy} onClick={()=>status.name?setConfirmation({kind:"switch"}):select()}>{status.name?"Change data folder":"Choose data folder"}</Button>
-    {status.state==="permission"&&<Button disabled={busy} onClick={reconnect}>Grant folder access</Button>}
-    <Button icon="reset" disabled={busy} onClick={()=>{setError(null);void refresh();}}>Refresh directory status</Button>
+    <Button variant="primary" icon="library" disabled={busy||backupBusy} onClick={()=>status.name?setConfirmation({kind:"switch"}):select()}>{status.name?"Change data folder":"Choose data folder"}</Button>
+    {status.state==="permission"&&<Button disabled={busy||backupBusy} onClick={reconnect}>Grant folder access</Button>}
+    <Button icon="reset" disabled={busy||backupBusy} onClick={()=>{setError(null);void refresh();}}>Refresh directory status</Button>
    </div>}
    {status.message&&<Status tone="error">{status.message}</Status>}
   </>}
   {busy&&<Status>Working with the selected directory…</Status>}
   {error&&<Status tone="error">{error}</Status>}{notice&&<Status>{notice}</Status>}
+  {status?.state==="ready"&&<DirectoryBackupControls disabled={busy||!!confirmation||!!archive?.recovered} onActivity={reportBackup}/>}
   {archive&&<div className="sc-preferences-group"><h3>Native adventure archive</h3><p className="sc-meta">These actions affect only the verified native adventure namespace. They do not merge unrelated folders, delete legacy data or claim to back up characters or shared sessions.</p>
    <div className="sc-actions"><Button icon="upload" disabled={!writable||archive.generation!==0} onClick={()=>setConfirmation({kind:"migrate",expected:archive})}>Migrate native browser archive</Button>
-    <Button icon="download" disabled={!permitted||busy} onClick={()=>void perform(()=>withArchive(async(_repo,store)=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/zip"}),"adventures.scbackup");return "Native adventure backup download requested.";},archive))}>Export native archive backup</Button>
-    {archive.recovered&&<Button disabled={busy} onClick={()=>setConfirmation({kind:"recover",expected:archive})}>Recover verified generation</Button>}</div>
+    <Button icon="download" disabled={!permitted||busy||backupBusy} onClick={()=>void perform(()=>withArchive(async(_repo,store)=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/zip"}),"adventures.scbackup");return "Native adventure backup download requested.";},archive))}>Export native archive backup</Button>
+    {archive.recovered&&<Button disabled={busy||backupBusy} onClick={()=>setConfirmation({kind:"recover",expected:archive})}>Recover verified generation</Button>}</div>
    <FileInput label="Restore native archive backup" accept=".scbackup,application/zip" description="Replaces the selected native adventure archive after validation. Existing conflicting revisions are rejected." disabled={!writable} onFile={file=>{if(writable&&!active.current)setConfirmation({kind:"restore",expected:archive,file});}}/>
   </div>}
   {confirmation&&<ConfirmDialog title={confirmation.kind==="switch"?"Change data folder?":confirmation.kind==="migrate"?"Migrate native adventure archive?":confirmation.kind==="recover"?"Recover verified generation?":"Restore native archive backup?"} confirmLabel={confirmation.kind==="switch"?"Choose folder":confirmation.kind==="migrate"?"Migrate native archive":confirmation.kind==="recover"?"Recover generation":"Restore native archive"} pending={busy} confirmDisabled={confirmation.kind!=="switch"&&!sameArchive(archive,confirmation.expected)} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
