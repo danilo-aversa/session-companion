@@ -56,13 +56,18 @@ test("evicted shell cache is detected and repaired without touching library",asy
 
 
 test("confirmed stale delete cannot erase a replacement in another tab",async({page,context})=>{
-  await page.goto("./");await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(item));
+  await page.goto("./");
+  const input=page.getByLabel("Adventure manifest (JSON)");
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(file(item));
   await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
   await detail(page).getByRole("button",{name:"Delete adventure",exact:true}).click();
   const other=await context.newPage();
   try{
     await other.goto("./#/settings");const replacement={...item,title:"Replacement record",summary:"Replacement must survive"};
-    await other.getByLabel("Restore backup (JSON)").setInputFiles(file({schemaVersion:1,kind:"session-companion-backup",adventures:[replacement]}));
+    const restoreInput=other.getByLabel("Restore backup (JSON)");
+    await expect(restoreInput).toBeEnabled();
+    await restoreInput.setInputFiles(file({schemaVersion:1,kind:"session-companion-backup",adventures:[replacement]}));
     await other.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
     await expect(other.getByRole("dialog")).toHaveCount(0);await other.getByRole("button",{name:"Library",exact:true}).click();
     await expect(other.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(replacement.title)})).toBeVisible();
