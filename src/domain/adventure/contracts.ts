@@ -14,13 +14,13 @@ export interface AssetDescriptor {id:string;path:string;mediaType:AssetMedia;vis
 export interface PackageManifest extends RevisionKey {format:"session-companion-adventure";schemaVersion:1;title:string;summary:string;chapters:ChapterDescriptor[];entities:EntityDescriptor[];assets:AssetDescriptor[]}
 export interface EntityRef {type:EntityType;id:string}
 export interface Entity {id:string;type:EntityType;title:string;description:string;visibility:Visibility;relationships:EntityRef[]}
-export type Inline={kind:"text"|"code";text:string}|{kind:"emphasis"|"strong";children:Inline[]}|{kind:"entity";ref:EntityRef;label:string}|{kind:"section";chapterId:string;sectionId:string;label:string}|{kind:"image";assetId:string;alt:string}|{kind:"link";href:string;label:string};
+export type Inline={kind:"text"|"code";text:string}|{kind:"emphasis"|"strong";children:Inline[]}|{kind:"entity";ref:EntityRef;label:string;line?:number}|{kind:"section";chapterId:string;sectionId:string;label:string;line?:number}|{kind:"image";assetId:string;alt:string;line?:number}|{kind:"link";href:string;label:string};
 export type Block={kind:"paragraph";inlines:Inline[]}|{kind:"list";ordered:boolean;items:Inline[][]}|{kind:"code";text:string;language:string}|{kind:"table";header:Inline[][];rows:Inline[][][]}|{kind:"semantic";semantic:SemanticKind;visibility:Visibility;blocks:Block[]};
 export interface Section {id:string;title:string;level:number;visibility:Visibility;blocks:Block[]}
 export interface Chapter {id:string;title:string;sections:Section[]}
 export interface Adventure {manifest:PackageManifest;chapters:Chapter[];entities:Entity[];assets:AssetDescriptor[]}
 export interface Diagnostic {code:string;path:string;message:string;line?:number}
-export class PackageError extends Error {override name="PackageError";constructor(public readonly diagnostic:Diagnostic){super(diagnostic.path+(diagnostic.line===undefined?"":":"+diagnostic.line)+": "+diagnostic.message);}}
+export class PackageError extends Error {override name="PackageError";readonly diagnostic:Diagnostic;constructor(diagnostic:Diagnostic){super(diagnostic.path+(diagnostic.line===undefined?"":":"+diagnostic.line)+": "+diagnostic.message);this.diagnostic=diagnostic;}}
 export function reject(code:string,path:string,message:string,line?:number):never{throw new PackageError({code,path,message,...(line===undefined?{}:{line})});}
 export interface RevisionSummary extends RevisionKey {title:string;summary:string;digest:string;bytes:number}
 export interface Position {chapterId:string;sectionId:string}

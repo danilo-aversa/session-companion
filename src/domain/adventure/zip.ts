@@ -32,7 +32,7 @@ export async function unzip(bytes:Uint8Array,limits:ZipLimits=packageZipLimits):
   assert(p+46<=e&&u32(p)===0x02014b50,"ZIP_DIRECTORY","archive","Invalid central directory entry");
   const flags=u16(p+8),method=u16(p+10),crc=u32(p+16),compressed=u32(p+20),size=u32(p+24),nameLen=u16(p+28),extraLen=u16(p+30),commentLen=u16(p+32),disk=u16(p+34),external=u32(p+38),offset=u32(p+42),next=p+46+nameLen+extraLen+commentLen;
   assert(next<=e&&nameLen>0&&commentLen===0&&disk===0,"ZIP_DIRECTORY","archive","Unsupported or truncated entry");
-  const path=decodeText(bytes.subarray(p+46,p+46+nameLen),"archive");
+  const rawName=bytes.subarray(p+46,p+46+nameLen);assert(rawName.every(v=>v>=32&&v<127),"ZIP_PATH","archive","ZIP paths must be ASCII");const path=decodeText(rawName,"archive");
   assert(canonicalPath(path),"ZIP_PATH",path,"Invalid canonical path");
   assert(!names.has(path.toLowerCase()),"ZIP_DUPLICATE",path,"Duplicate canonical path");names.add(path.toLowerCase());
   assert((flags&~0x080e)===0&&(method===0||method===8),"ZIP_METHOD",path,"Encryption or unsupported ZIP flags/method");
@@ -43,7 +43,7 @@ export async function unzip(bytes:Uint8Array,limits:ZipLimits=packageZipLimits):
   total+=size;assert(size<=limits.entry(path)&&total<=limits.total&&compressed<=limits.archive,"ZIP_LIMIT",path,"Declared uncompressed size exceeds limits");
   assert(offset+30<=cdOffset&&u32(offset)===0x04034b50,"ZIP_LOCAL",path,"Invalid local header");
   const ln=u16(offset+26),le=u16(offset+28),start=offset+30+ln+le;
-  assert(start<=cdOffset&&start+compressed<=cdOffset&&ln===nameLen&&decodeText(bytes.subarray(offset+30,offset+30+ln),path)===path,"ZIP_LOCAL",path,"Local name or bounds differ");
+  assert(start<=cdOffset&&start+compressed<=cdOffset&&ln===nameLen&&bytes.subarray(offset+30,offset+30+ln).every((v,j)=>v===rawName[j]),"ZIP_LOCAL",path,"Local name or bounds differ");
   assert(u16(offset+6)===flags&&u16(offset+8)===method,"ZIP_LOCAL",path,"Local flags or method differ");
   checkExtra(bytes.subarray(offset+30+ln,start),path);
   let end=start+compressed;

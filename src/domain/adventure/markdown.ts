@@ -1,6 +1,7 @@
 import {SEMANTICS,ENTITY_TYPES,reject,validId,type Inline,type Block,type Section,type Chapter,type ChapterDescriptor,type SemanticKind,type Visibility,type EntityType} from "./contracts.ts";
 const id="[A-Za-z0-9_-]{1,128}";
 function inline(text:string,path:string,line:number,depth=0):Inline[]{
+ if(text.length>16384)reject("MARKDOWN_LIMIT",path,"Inline group exceeds 16 KiB",line);
  if(depth>4)reject("MARKDOWN",path,"Inline nesting too deep",line);
  const result:Inline[]=[];let plain="",i=0;
  const flush=()=>{if(plain){result.push({kind:"text",text:plain});plain="";}};
@@ -13,9 +14,9 @@ function inline(text:string,path:string,line:number,depth=0):Inline[]{
    if(close>=start){const end=text.indexOf(")",close+2);if(end<0)reject("MARKDOWN",path,"Unclosed link",line);
     const label=text.slice(start,close),url=text.slice(close+2,end);flush();
     if(!label||/[\r\n\[\]<>]/.test(label))reject("MARKDOWN",path,"Invalid link label",line);
-    if(image){const asset=url.startsWith("asset:")?url.slice(6):null;if(!validId(asset))reject("ASSET_URL",path,"Images must use local asset:ID",line);result.push({kind:"image",assetId:asset,alt:label});}
-    else if(url.startsWith("entity:")){const m=new RegExp("^entity:([a-z]+)/("+id+")$").exec(url);if(!m||!ENTITY_TYPES.includes(m[1] as EntityType))reject("REFERENCE",path,"Invalid typed entity reference",line);result.push({kind:"entity",ref:{type:m[1] as EntityType,id:m[2]!},label});}
-    else if(url.startsWith("section:")){const m=new RegExp("^section:("+id+")/("+id+")$").exec(url);if(!m)reject("REFERENCE",path,"Invalid section reference",line);result.push({kind:"section",chapterId:m[1]!,sectionId:m[2]!,label});}
+    if(image){const asset=url.startsWith("asset:")?url.slice(6):null;if(!validId(asset))reject("ASSET_URL",path,"Images must use local asset:ID",line);result.push({kind:"image",assetId:asset,alt:label,line});}
+    else if(url.startsWith("entity:")){const m=new RegExp("^entity:([a-z]+)/("+id+")$").exec(url);if(!m||!ENTITY_TYPES.includes(m[1] as EntityType))reject("REFERENCE",path,"Invalid typed entity reference",line);result.push({kind:"entity",ref:{type:m[1] as EntityType,id:m[2]!},label,line});}
+    else if(url.startsWith("section:")){const m=new RegExp("^section:("+id+")/("+id+")$").exec(url);if(!m)reject("REFERENCE",path,"Invalid section reference",line);result.push({kind:"section",chapterId:m[1]!,sectionId:m[2]!,label,line});}
     else {let safe=false;try{const u=new URL(url);safe=u.protocol==="https:"&&!u.username&&!u.password&&!/[\s<>\\]/.test(url)&&url.length<=2048;}catch{}if(!safe)reject("LINK_URL",path,"Only HTTPS or typed local references allowed",line);result.push({kind:"link",href:url,label});}
     i=end+1;continue;
    }
@@ -26,7 +27,7 @@ function inline(text:string,path:string,line:number,depth=0):Inline[]{
   if(c==="<"&&/[A-Za-z/!?]/.test(text[i+1]??""))reject("HTML",path,"Raw HTML and angle autolinks are unsupported",line);
   plain+=c;i++;
  }
- flush();return result;
+ flush();if(result.length>4096)reject("MARKDOWN_LIMIT",path,"Too many inline nodes",line);return result;
 }
 const heading=new RegExp("^(#{1,6}) (.+) \\{#("+id+")( public)?\\}$");
 const list=/^\s*(?:(\d+)\. |[-+*] )(.*)$/;
