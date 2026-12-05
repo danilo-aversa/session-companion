@@ -23,7 +23,7 @@ function inline(text:string,path:string,line:number,depth=0):Inline[]{
    }
    if(image||hasReferenceStyle)reject("MARKDOWN",path,"Unsupported image or reference-style link",line);
   }
-  if(c==="*"||c==="_"){const marker=text[i+1]===c?c+c:c;const end=text.indexOf(marker,i+marker.length);if(end>i+marker.length&&text.slice(i+marker.length,end).trim()){flush();result.push({kind:marker.length===2?"strong":"emphasis",children:inline(text.slice(i+marker.length,end),path,line,depth+1)});i=end+marker.length;continue;}}
+  if(c==="*"||c==="_"){const marker=text[i+1]===c?c+c:c;const word=(s:string)=>/[\p{L}\p{N}\p{M}]/u.test(s);const left=text[i-1]??"",right=text[i+marker.length]??"";if(right&&!/\s/.test(right)&&!(c==="_"&&word(left))){let end=text.indexOf(marker,i+marker.length);while(end>=0&&(end===i+marker.length||/\s/.test(text[end-1]??"")||(c==="_"&&word(text[end+marker.length]??""))))end=text.indexOf(marker,end+marker.length);if(end>i+marker.length&&text.slice(i+marker.length,end).trim()){flush();result.push({kind:marker.length===2?"strong":"emphasis",children:inline(text.slice(i+marker.length,end),path,line,depth+1)});i=end+marker.length;continue;}}if(c==="_"&&marker.length===2){plain+=marker;i+=2;continue;}}
   // No raw HTML, autolink or executable extensions. Code spans are inert.
   if(c==="<"&&/[A-Za-z/!?]/.test(text[i+1]??""))reject("HTML",path,"Raw HTML and angle autolinks are unsupported",line);
   plain+=c;i++;
