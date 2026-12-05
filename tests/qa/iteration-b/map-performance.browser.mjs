@@ -17,10 +17,14 @@ async function arm(page,label,target){
     const start=performance.now(),before=document.querySelector('[aria-label="Map plan"]')?.getAttribute("viewBox");
     window.__qaMapClickEpoch=performance.timeOrigin+start;
     if(target==="send"){resolve(window.__qaMapClickEpoch);return;}
+    let mutationMs=null,observedMs=null;
+    const svg=document.querySelector('[aria-label="Map plan"]');
+    const observer=new MutationObserver(()=>{if(mutationMs===null&&svg?.getAttribute("viewBox")!==before)mutationMs=performance.now()-start;});
+    if(svg)observer.observe(svg,{attributes:true,attributeFilter:["viewBox"]});
     const observe=()=>{
      const now=document.querySelector('[aria-label="Map plan"]')?.getAttribute("viewBox");
-     if(now&&now!==before)requestAnimationFrame(()=>resolve(performance.now()-start));
-     else if(performance.now()-start>15000)reject(Error("Camera did not change"));
+     if(now&&now!==before){observedMs=performance.now()-start;requestAnimationFrame(()=>{const total=performance.now()-start;observer.disconnect();window.__qaCameraPhase={mutationMs,observedMs,total};resolve(total);});}
+     else if(performance.now()-start>15000){observer.disconnect();reject(Error("Camera did not change"));}
      else requestAnimationFrame(observe);
     };requestAnimationFrame(observe);
    }
@@ -33,7 +37,7 @@ test("B production 1000-element first usable render and 50 pan/zoom/projection a
  const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(input).toBeEnabled();
  const raw=mappedPerformancePackage();await input.setInputFiles({name:"qa-map-perf.scadventure",mimeType:"application/zip",buffer:raw});
  await expect(button(page,"Open reader")).toBeEnabled();
- const route="./#/adventures/"+key.id+"/perf/map/qa-perf/floor/hall",loads=[],interactions=[],projectionSamples=[];
+ const route="./#/adventures/"+key.id+"/perf/map/qa-perf/floor/hall",loads=[],interactions=[],projectionSamples=[],cameraPhases=[];
  for(let i=0;i<5;i++){
   await page.goto(route);await page.reload();await expect(plan(page)).toBeVisible();
   await page.waitForFunction(()=>document.querySelector('[aria-label="Map plan"]')?.querySelectorAll("path").length>=1000);
@@ -42,7 +46,7 @@ test("B production 1000-element first usable render and 50 pan/zoom/projection a
  // Measure actual click to render frame. Alternating zoom avoids hitting clamp.
  for(let i=0;i<50;i++){
   const name=i%2?"Zoom out":"Zoom in";await arm(page,name,"camera");await button(page,name).click();
-  interactions.push(await page.evaluate(()=>window.__qaMapMeasure));
+  interactions.push(await page.evaluate(()=>window.__qaMapMeasure));cameraPhases.push({direction:name,...await page.evaluate(()=>window.__qaCameraPhase)});
  }
  const regions=page.getByRole("region",{name:"Reveal regions"});
  await regions.getByRole("button",{name:/^Hall/}).click();await button(regions,"Reveal region").click();await expect(button(regions,"Hide region")).toBeEnabled();
@@ -67,7 +71,7 @@ test("B production 1000-element first usable render and 50 pan/zoom/projection a
    expect(ended-started).toBeGreaterThanOrEqual(0);projectionSamples.push(ended-started);
   }
  }finally{await popup.close();}
- const result={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",host:{platform:platform(),arch:arch(),cpu:cpus()[0]?.model,ramBytes:totalmem(),node:process.version},browser:info.project.name,browserVersion:browser.version(),fixtureElements:1000,viewport:[1440,900],loads,interactions,projectionSamples,medianFirstRender:median(loads),p95Interaction:p95(interactions),p95Projection:p95(projectionSamples),method:"Browser monotonic navigation start to SVG 1000+ paths and next frame; actual click to changed map viewBox + next frame; same-browser timeOrigin+now across actual sender and popup render frame. No Playwright call overhead in action timings."};
+ const result={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",host:{platform:platform(),arch:arch(),cpu:cpus()[0]?.model,ramBytes:totalmem(),node:process.version},browser:info.project.name,browserVersion:browser.version(),fixtureElements:1000,viewport:[1440,900],loads,interactions,projectionSamples,cameraPhases,medianFirstRender:median(loads),p95Interaction:p95(interactions),p95Projection:p95(projectionSamples),method:"Browser monotonic navigation start to SVG 1000+ paths and next frame; actual click to changed map viewBox + next frame; same-browser timeOrigin+now across actual sender and popup render frame. No Playwright call overhead in action timings."};
  await info.attach("b-map-performance.json",{body:JSON.stringify(result,null,2),contentType:"application/json"});console.log("QA_B_MAP_PERF "+JSON.stringify(result));
  expect(result.medianFirstRender).toBeLessThanOrEqual(1000);expect(result.p95Interaction).toBeLessThanOrEqual(100);expect(result.p95Projection).toBeLessThanOrEqual(200);
 });
