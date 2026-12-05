@@ -18,6 +18,23 @@ const action=async(p,name)=>{await btn(p,"Apply "+name).click();await dialog(p,"
 async function download(page,fn){const wait=page.waitForEvent("download",{timeout:20000});await fn();return readFile(await (await wait).path());}
 async function capture(p,info,name){const size=await p.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));assert.ok(size.s<=size.w+2,"Horizontal page overflow");const dir=join("test-results","qa-f-safe",info.project.name,info.title.replace(/[^A-Za-z0-9_-]+/g,"-"));await mkdir(dir,{recursive:true});await writeFile(join(dir,name+".png"),await p.screenshot({animations:"disabled",fullPage:false}));}
 const noLeak=async p=>{const s=await p.locator("body").innerText();for(const x of forbidden)assert.ok(!s.includes(x),"Unauthorized private marker");};
+async function importFreshAdventure(page,bytes,name,expectedTitle){
+ await page.goto("./#/adventures");const library=page.getByRole("region",{name:"Native adventures",exact:true});
+ await expect(library.getByRole("heading",{name:"No adventure packages",exact:true})).toBeVisible({timeout:30000});
+ const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(input).toBeEnabled();
+ // Observe actual browser change dispatch; only fixed safe metadata, no file content.
+ await page.evaluate(()=>{window.__qaAdventureInput=null;const handler=e=>{const target=e.target;if(target instanceof HTMLInputElement&&target.type==="file"){window.__qaAdventureInput={count:target.files?.length??0,bytes:target.files?.[0]?.size??0,disabled:target.disabled};document.removeEventListener("change",handler,true);}};document.addEventListener("change",handler,true);});
+ try{
+  await input.setInputFiles({name,mimeType:"application/zip",buffer:bytes});
+  await expect(page.getByText("Adventure package imported.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(library.getByRole("heading",{name:expectedTitle,exact:true})).toBeVisible({timeout:30000});
+  await expect(btn(library,"Open reader")).toBeEnabled();await expect(page.getByRole("alert")).toHaveCount(0);
+ }finally{
+  const result=await page.evaluate(()=>({event:window.__qaAdventureInput,opening:[...document.querySelectorAll('[role="status"]')].some(e=>e.textContent.includes("Opening native library")),working:[...document.querySelectorAll('[role="status"]')].some(e=>e.textContent.includes("Working with local storage")),alerts:document.querySelectorAll('[role="alert"]').length,diagnostic:document.querySelector('.sc-a-diagnostic strong')?.textContent??null,revisionRows:document.querySelectorAll('.sc-a-package-row').length}));
+  console.log("QA_F_IMPORT "+JSON.stringify(result));
+ }
+}
+
 for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",width:820,height:1180},{name:"phone",width:390,height:844}]){
  test("F original adventure from Studio to Reader, projection, character, tools and recovery "+profile.name,async({page},info)=>{
   await page.setViewportSize({width:profile.width,height:profile.height});await page.emulateMedia({reducedMotion:"reduce"});const errors=[];page.on("pageerror",()=>errors.push("uncaught"));
@@ -89,9 +106,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
 }
 
 test("F actual 50 local utility commands to confirmed painted state, persisted timer and reload",async({page,browser},info)=>{
- await page.setViewportSize({width:1440,height:900});await page.goto("./#/adventures");
- const importInput=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(importInput).toBeEnabled();await importInput.setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});
- await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});await expect(btn(page,"Open reader")).toBeEnabled();await page.goto(root+"/reader/arrival/pump");await openTools(page);
+ await page.setViewportSize({width:1440,height:900});await importFreshAdventure(page,raw,"qa-f.scadventure",title);await page.goto(root+"/reader/arrival/pump");await openTools(page);
  await tab(page,"Rising tide · Clock / counter").click();const samples=[];
  for(let i=0;i<50;i++){
   const label=i%2?"Reduce clock":"Advance clock",target=i%2?"0 of 6 segments filled":"1 of 6 segments filled";
@@ -116,8 +131,7 @@ test("F actual 50 local utility commands to confirmed painted state, persisted t
 
 // Focused local roster regression: strict key, exact revision and scope, actual UI/IDB, no fixture-injected state.
 test("G1 local Party reads canonical persisted HP only from matching character sessions",async({page})=>{
- await page.setViewportSize({width:1280,height:900});await page.goto("./#/adventures");
- const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(pkg).toBeEnabled();await pkg.setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});
+ await page.setViewportSize({width:1280,height:900});await importFreshAdventure(page,raw,"qa-f.scadventure",title);
  const first={...nativeCharacter("caster"),id:"qa-g1-party",revision:"r1",name:"QA matching actor"},second={...nativeCharacter("martial"),id:"qa-g1-party",revision:"r2",name:"QA unrelated revision"};
  async function make(actor,sessionId,changeHP){
   await page.goto("./#/characters");
