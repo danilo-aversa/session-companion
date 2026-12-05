@@ -222,7 +222,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       // state inspect its rendered DOM; outside the modal assert accessible names.
       const article=modalOpen?page.locator('article[aria-label="Adventure detail"]'):detail(page);
       const heading=modalOpen?article.locator("h2"):article.getByRole("heading",{name:longTitle.title,exact:true});
-      const deleteButton=modalOpen?article.locator("button").filter({hasText:"Delete adventure"}):article.getByRole("button",{name:"Delete adventure",exact:true});
+      const deleteButton=modalOpen?article.locator('button[aria-label="Delete adventure"]'):article.getByRole("button",{name:"Delete adventure",exact:true});
       const row=modalOpen?page.locator(".sc-list-item[aria-current=true]"):list(page).getByRole("button",{name:new RegExp(longTitle.title)});
       await expect(heading).toBeVisible();await expect(heading).toHaveText(longTitle.title);
       await expect(article.getByText(longTitle.summary,{exact:true})).toBeVisible();
@@ -247,13 +247,14 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
         await expect(page).toHaveURL(/#\/settings$/);
         await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();
         await expect(restoreControl(page)).toBeEnabled();
-        await expect(page.getByText("Application assets are ready for offline use.",{exact:true})).toBeVisible();
+        // The single footer readiness signal remains authoritative in Minimal Polish.
+        await expect(page.getByText("Offline assets ready",{exact:true})).toHaveCount(1);
         await expect(page.getByRole("button",{name:dark?"Slate · Dark":"Paper · Light",exact:true})).toHaveAttribute("aria-pressed","true");
         await expect(detail(page)).toHaveCount(0);
       }else if(state==="light-empty"){
         await expect(page).toHaveURL(/#\/library$/);
         await expect(list(page)).toContainText("Your library is empty.");
-        await expect(page.getByRole("heading",{name:"Start your library"})).toBeVisible();
+        await expect(page.getByText("Your library is empty.",{exact:true})).toHaveCount(1);
         await expect(detail(page)).toHaveCount(0);
       }else{
         await selected(state==="light-confirm");
