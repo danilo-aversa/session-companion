@@ -92,13 +92,14 @@ test("A04 deterministic search filters and typed backlinks, including DM-only re
 test("A05 fail-closed public projection: private sections, nested semantic blocks, entity links/labels, asset alt and backlinks",async()=>{
  const {adventure}=await validated(),projected=publicContent(adventure),raw=JSON.stringify(projected);
  assert.ok(raw.includes(publicMarker),"No public content projected");
- // Manifest summary policy is separately negotiated: authored summaries are
- // not player handouts. All other private canaries must never escape.
- for(const marker of privateMarkers.filter(x=>x!=="QA_PRIVATE_SUMMARY_749"))assert.ok(!raw.includes(marker),"private canary leaked: "+marker);
+ // Latest contract explicitly excludes raw manifest metadata.
+ for(const marker of privateMarkers)assert.ok(!raw.includes(marker),"private canary leaked: "+marker);
  for(const forbidden of ["hidden-warden","private-image"])assert.ok(!raw.includes(forbidden),"private destination leaked: "+forbidden);
  // Public eligibility cannot mutate the canonical DM model.
  assert.ok(JSON.stringify(adventure).includes("QA_PRIVATE_ENTITY_744"));
  assert.ok(JSON.stringify(adventure).includes("QA_PRIVATE_NOTE_742"));
+ assert.ok(!raw.includes("chapters/arrival.md")&&!raw.includes("assets/private.png"));
+ assert.ok(projected.assets.some(a=>a.id==="seal-image"));
 });
 test("A05 secret explicitly marked public must be rejected or remain private",async()=>{
  const bytes=packageCases().find(x=>x.id==="private-secret-public").bytes;
