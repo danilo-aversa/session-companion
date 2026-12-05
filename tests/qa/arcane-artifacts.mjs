@@ -9,7 +9,7 @@ const themes=["light","dark"];
 export const requiredArcane=browsers.flatMap(b=>Object.keys(viewports).flatMap(v=>themes.map(t=>b+"/"+v+"/"+t)));
 const normal=["empty","detail","keyboard-focus","delete-hover","confirm","error","settings","primary-hover"];
 const reduced=["settings","primary-hover","detail","confirm","error"];
-export function verifyArcaneEvidence(records,candidate,{requireRegressions=false}={}){
+export function verifyArcaneEvidence(records,candidate,{requireRegressions=false,minimal=false}={}){
   if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact candidate SHA required");
   const results={},issues=[];
   for(const record of records){
@@ -37,7 +37,7 @@ export function verifyArcaneEvidence(records,candidate,{requireRegressions=false
       const expected=record.theme==="dark"?["theme light→dark","Preferences→Library","Library→Preferences","theme dark→light","theme light→dark"]:["Library→Preferences","theme light→dark","theme dark→light"];
       if(!Array.isArray(transitions)||JSON.stringify(transitions.map(t=>t.label))!==JSON.stringify(expected))issues.push({key,reason:"semantic transition sequence incomplete"});
       else for(const t of transitions){
-        if(!Array.isArray(t.samples)||t.samples.length!==t.frames||t.frames<5||!Array.isArray(t.failures)||t.failures.length||!Array.isArray(t.unsafe)||t.unsafe.length||t.samples.some(f=>!Number.isFinite(f.time)||!Array.isArray(f.controls)||!f.controls.length||!Array.isArray(f.transitions)||f.transitions.some(p=>["color","background-color","all"].includes(p))))issues.push({key,transition:t.label,reason:"unsafe or incomplete transition evidence"});
+        if(!Array.isArray(t.samples)||t.samples.length!==t.frames||t.frames<5||!Array.isArray(t.failures)||t.failures.length||!Array.isArray(t.unsafe)||t.unsafe.length||t.samples.some(f=>!Number.isFinite(f.time)||!Array.isArray(f.controls)||!f.controls.length||!Array.isArray(f.transitions)||f.transitions.some(p=>["color","background-color","border-color","border-top-color","border-right-color","border-bottom-color","border-left-color","all"].includes(p))))issues.push({key,transition:t.label,reason:"unsafe or incomplete transition evidence"});
         else{
           if(t.samples.at(-1).time-t.samples[0].time<200)issues.push({key,transition:t.label,reason:"insufficient sampled transition interval"});
           for(const frame of t.samples){
@@ -51,7 +51,7 @@ export function verifyArcaneEvidence(records,candidate,{requireRegressions=false
       for(const state of entries){
         if(!Array.isArray(state.controls))continue;
         const nav=state.controls.filter(c=>c.navLabelLines!==null&&c.navLabelLines!==undefined);
-        if(nav.some(c=>c.navLabelLines!==1)||(!state.state.includes("confirm")&&nav.length!==2))issues.push({key,state:state.state,reason:"navigation label geometry incomplete or fragmented"});
+        if(nav.some(c=>minimal&&c.ariaLabel==="Preferences"?c.navLabelLines!==0||c.title!=="Preferences":c.navLabelLines!==1)||(!state.state.includes("confirm")&&nav.length!==2))issues.push({key,state:state.state,reason:"navigation label geometry incomplete or fragmented"});
       }
     }
     results[key]={semanticTransitions:transitions?.length??0,browserVersion:record.browserVersion,normal:n.length,reduced:r.length,reviewCases:record.review?.length??null,motionEvents:record.motionEvents};
@@ -73,7 +73,7 @@ export async function collectArcaneEvidence(root,candidate,options){
   return verifyArcaneEvidence(records,candidate,options);
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [root,candidate,flag]=process.argv.slice(2);
-  if(!root||!candidate)throw Error("Usage: node tests/qa/arcane-artifacts.mjs <extracted artifact> <exact SHA> [--require-regressions]");
-  const result=await collectArcaneEvidence(resolve(root),candidate,{requireRegressions:flag==="--require-regressions"});console.log(JSON.stringify(result,null,2));process.exitCode=result.automatedPass?0:1;
+  const [root,candidate,...flags]=process.argv.slice(2);
+  if(!root||!candidate)throw Error("Usage: node tests/qa/arcane-artifacts.mjs <extracted artifact> <exact SHA> [--require-regressions] [--minimal]");
+  const result=await collectArcaneEvidence(resolve(root),candidate,{requireRegressions:flags.includes("--require-regressions")||flags.includes("--minimal"),minimal:flags.includes("--minimal")});console.log(JSON.stringify(result,null,2));process.exitCode=result.automatedPass?0:1;
 }
