@@ -97,3 +97,8 @@ body:has(.sc-map-frame){overflow:hidden}
  .sc-map-frame[data-sidebar=true] .sc-map-scale {bottom:calc(min(46dvh,385px) + 18px)}
 }
 @media(forced-colors:active){.sc-map-toolbar,.sc-map-inspector {background:Canvas;color:CanvasText;border:1px solid CanvasText;box-shadow:none}.sc-map-resize:before{background:ButtonText}.sc-map-inspector .sc-button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
+
+.sc-map-tooltip {justify-self:start;max-width:100%;padding:4px 9px;border-radius:5px;font-size:.8rem;font-weight:650;background:var(--sc-text);color:var(--sc-canvas);pointer-events:none}
+.sc-map-tooltip:empty {display:none}
+.sc-map-inspector .sc-b-region-copy {flex:1}
+.sc-map-inspector .sc-b-regions li>.sc-icon-button {min-width:44px}

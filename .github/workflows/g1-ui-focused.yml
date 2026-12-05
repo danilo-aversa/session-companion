@@ -56,6 +56,11 @@ jobs:
             src/views/session-tools/party-roster.ts \
             src/views/session-tools/party-roster.test.ts \
             src/views/session-tools/ToolPanels.tsx \
+            src/ui/map/MapFrame.tsx \
+            src/ui/map/MapControls.tsx \
+            src/ui/map/MapViewport.tsx \
+            src/ui/map/map.css \
+            src/views/session-tools/MapContextTools.tsx \
             src/ui/map/MapRenderer.tsx \
             src/ui/map/MapRenderer.test.tsx \
             src/ui/primitives.tsx \
@@ -72,6 +77,7 @@ jobs:
             tests/ui-ux/g1-character.browser.mjs \
             tests/ui-ux/g1.config.mjs \
             tests/ui-ux/g1-preferences.browser.mjs \
+            tests/ui-ux/g1-map-frame.browser.mjs \
             src/ui/confirm-dialog.test.tsx
           git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
           git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
@@ -90,7 +96,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+          npx eslint src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/{MapFrame,MapControls,MapViewport,MapRenderer,MapRenderer.test}.tsx src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
       - name: Focused canonical roster, import review, map batching, confirmation
         if: always() && steps.install.outcome == 'success'
         run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx

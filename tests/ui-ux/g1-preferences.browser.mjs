@@ -17,6 +17,7 @@ test("G1 actual visual materials, categorized Preferences, legacy backup and nat
  await input.setInputFiles({name:"synthetic.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(manifest))});
  await expect(page.getByRole("heading",{name:manifest.title,exact:true})).toBeVisible();
  const active=page.getByRole("navigation",{name:"Main navigation"}).locator('[aria-current="page"]');
+ await expect(active).toBeEnabled();
  expect(await active.evaluate(e=>getComputedStyle(e,"::before").content)).toBe("none");
  expect(await active.evaluate(e=>getComputedStyle(e).backgroundImage)).toContain("linear-gradient");
  expect(await active.evaluate(e=>getComputedStyle(e).boxShadow)).not.toBe("none");
