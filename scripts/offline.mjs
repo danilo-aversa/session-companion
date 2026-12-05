@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {join} from "node:path";
 const dir="dist";
 async function walk(path){const result=[];for(const entry of await readdir(join(dir,path),{withFileTypes:true})){const relative=path?path+"/"+entry.name:entry.name;if(entry.isDirectory())result.push(...await walk(relative));else result.push(relative);}return result;}
-const files=(await walk("")).filter(f=>f==="index.html"||f.startsWith("assets/")).sort();
+const files=(await walk("")).filter(f=>f==="index.html"||f==="authoring-kit.zip"||f.startsWith("assets/")).sort();
 if(!files.includes("index.html")||!files.some(f=>f.endsWith(".js")))throw new Error("Missing app shell");
 const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));
 const manifest=[];

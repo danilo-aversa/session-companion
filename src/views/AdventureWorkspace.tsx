@@ -129,10 +129,11 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, onB
   const childBusy = activity?.key === viewKey ? activity.busy : true;
   const mutating = activity?.key === viewKey && activity.mutating;
   const navItems = selected
-    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const
-    : [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const;
+    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }, { id: "studio", label: "Studio", icon: "edit" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const
+    : [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "studio", label: "Studio", icon: "edit" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const;
   function navigate(id: string) {
-    if (id === "live") location.hash="#/live";
+    if (id === "studio") location.hash="#/studio";
+    else if (id === "live") location.hash="#/live";
     else if (id === "characters") location.hash="#/characters";
     else if (id === "native-library") onNavigate({ page: "native-library" });
     else if (route.page !== "native-library") {
