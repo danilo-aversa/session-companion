@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import type {Adventure,NativeStore,RevisionKey} from "../../domain/adventure/contracts";
 import {PackageError,validId} from "../../domain/adventure/contracts";
-import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Interaction,type SessionToolsStore,type ToolAction,type ToolCommand,type ToolConfig,type ToolContext,type ToolSession,type Disclosure} from "../../domain/session-tools/contracts";
+import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Interaction,type SessionToolsStore,type ToolCommand,type ToolConfig,type ToolContext,type ToolSession,type Disclosure} from "../../domain/session-tools/contracts";
 import {definition,evaluateInteraction,timerRemaining,disclosureView,canUndo} from "../../domain/session-tools/engine";
 import {openSessionTools} from "../../data/session-tools";
 import {Button,ChoiceField,ConfirmDialog,Disclosure as Fold,FileInput,Status,requestDownload} from "../../ui";
