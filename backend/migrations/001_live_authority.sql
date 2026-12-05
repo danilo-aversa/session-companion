@@ -126,41 +126,52 @@ create function sc_private.bounds(v jsonb) returns boolean language sql immutabl
  select sc_private.keys(v,array['x','y','width','height']) and sc_private.integer(v->'x',-1000000,1000000)
  and sc_private.integer(v->'y',-1000000,1000000) and sc_private.integer(v->'width',0,2000000) and sc_private.integer(v->'height',0,2000000)
 $$;
-create function sc_private.ring(v jsonb,closed boolean) returns boolean language plpgsql immutable set search_path='' as $$
- declare p jsonb; n int; a numeric:=0; x numeric;y numeric;px numeric;py numeric;fx numeric;fy numeric;
+create function sc_private.ring_area(v jsonb) returns numeric language sql immutable set search_path='' as $$
+ select sum(x*coalesce(ny,fy)-y*coalesce(nx,fx)) from (
+ select (value->>'x')::numeric x,(value->>'y')::numeric y,
+ lead((value->>'x')::numeric) over(order by ordinality) nx,lead((value->>'y')::numeric) over(order by ordinality) ny,
+ first_value((value->>'x')::numeric) over(order by ordinality) fx,first_value((value->>'y')::numeric) over(order by ordinality) fy
+ from jsonb_array_elements(v) with ordinality) t
+$$;
+create function sc_private.ring(v jsonb,closed boolean,positive boolean default true) returns boolean language plpgsql immutable set search_path='' as $$
+ declare p jsonb; n int; a numeric;prior jsonb;
  begin
- if jsonb_typeof(v)<>'array' then return false;end if;n:=jsonb_array_length(v);if n<(case when closed then 3 else 2 end) or n>512 then return false;end if;
+ if jsonb_typeof(v) is distinct from 'array' then return false;end if;n:=jsonb_array_length(v);if n<(case when closed then 3 else 2 end) or n>4096 then return false;end if;
  for p in select value from jsonb_array_elements(v) loop
- if not sc_private.keys(p,array['x','y']) or not sc_private.integer(p->'x',-1000000,1000000) or not sc_private.integer(p->'y',-1000000,1000000) then return false;end if;
- x:=(p->>'x')::numeric;y:=(p->>'y')::numeric;
- if px is null then fx:=x;fy:=y;else if px=x and py=y then return false;end if;a:=a+px*y-py*x;end if;px:=x;py:=y;
+ if not sc_private.keys(p,array['x','y']) or not sc_private.integer(p->'x',-1000000,1000000) or not sc_private.integer(p->'y',-1000000,1000000) or p=prior then return false;end if;prior:=p;
  end loop;
- return not closed or (not(px=fx and py=fy) and a+px*fy-py*fx<>0);
+ if v->0=v->(n-1) then return false;end if;
+ if not closed then return true;end if;
+ if (select count(distinct value) from jsonb_array_elements(v))<>n then return false;end if;
+ a:=sc_private.ring_area(v);return case when positive then a>0 else a<0 end;
  end $$;
 create function sc_private.projection(v jsonb) returns boolean language plpgsql immutable set search_path='' as $$
- declare r jsonb;g jsonb;h jsonb;p jsonb; b jsonb; allpoints int:=0; minx numeric;miny numeric;maxx numeric;maxy numeric;gx numeric;gy numeric;gw numeric;gh numeric;
+ declare r jsonb;g jsonb;h jsonb;p jsonb; b jsonb; allpoints int:=0; minx numeric;miny numeric;maxx numeric;maxy numeric;gx numeric;gy numeric;gw numeric;gh numeric;room_minx numeric;room_miny numeric;room_maxx numeric;room_maxy numeric;filled numeric;
  begin
- if octet_length(v::text)>524288 or not sc_private.keys(v,array['schemaVersion','version','blackout','bounds','gridMm','shapes']) or v->'schemaVersion'<>'1'::jsonb or not sc_private.integer(v->'version',0,9007199254740991) or not sc_private.integer(v->'gridMm',1,1000000) or jsonb_typeof(v->'blackout')<>'boolean' or jsonb_typeof(v->'shapes')<>'array' then return false;end if;
- if v->'blackout'='true'::jsonb then return v->'bounds'='null'::jsonb and jsonb_array_length(v->'shapes')=0;end if;
- b:=v->'bounds';if not sc_private.bounds(b) or (b->>'width')::numeric<=0 or (b->>'height')::numeric<=0 or jsonb_array_length(v->'shapes') not between 1 and 4096 then return false;end if;
+ if octet_length(v::text)>524288 or not sc_private.keys(v,array['schemaVersion','version','blackout','bounds','gridMm','shapes']) or v->'schemaVersion'<>'1'::jsonb or not sc_private.integer(v->'version',0,9007199254740990) or not sc_private.integer(v->'gridMm',100,100000) or jsonb_typeof(v->'blackout')<>'boolean' or jsonb_typeof(v->'shapes')<>'array' then return false;end if;
+ if v->'blackout'='true'::jsonb then return v->'bounds'='null'::jsonb and jsonb_array_length(v->'shapes')=0 and v->'gridMm'='1000'::jsonb;end if;
+ b:=v->'bounds';if not sc_private.bounds(b) or (b->>'width')::numeric<=0 or (b->>'height')::numeric<=0 or jsonb_array_length(v->'shapes') not between 1 and 8192 then return false;end if;
  for r in select value from jsonb_array_elements(v->'shapes') loop
  if not sc_private.keys(r,array['kind','layer','shape','material']) or jsonb_typeof(r->'material')<>'string' or r->>'material' not in ('stone','wood','metal','glass','neutral') then return false;end if;
  if r->>'layer' is distinct from (case when r->>'kind' in ('room','wall','column') then 'architecture' when r->>'kind' in ('door','window') then 'openings' when r->>'kind' in ('table','crate','bed') then 'furnishing' when r->>'kind' in ('stairs','ramp','bridge','shaft','lift','vertical-opening') then 'infrastructure' else null end) or r->>'layer' is null then return false;end if;
  g:=r->'shape';if not sc_private.keys(g,array['closed','outer','holes','bounds']) or jsonb_typeof(g->'closed')<>'boolean' or not sc_private.ring(g->'outer',(g->>'closed')::boolean) or not sc_private.bounds(g->'bounds') or jsonb_typeof(g->'holes')<>'array' or jsonb_array_length(g->'holes')>16 then return false;end if;
+ if (g->>'closed')::boolean is distinct from (r->>'kind' not in ('wall','door','window')) then return false;end if;
  gx:=(g->'bounds'->>'x')::numeric;gy:=(g->'bounds'->>'y')::numeric;gw:=(g->'bounds'->>'width')::numeric;gh:=(g->'bounds'->>'height')::numeric;
  for p in select value from jsonb_array_elements(g->'outer') loop
  if (p->>'x')::numeric not between gx and gx+gw or (p->>'y')::numeric not between gy and gy+gh then return false;end if;
  end loop;
  if (select min((value->>'x')::numeric) from jsonb_array_elements(g->'outer'))<>gx or (select max((value->>'x')::numeric) from jsonb_array_elements(g->'outer'))<>gx+gw or (select min((value->>'y')::numeric) from jsonb_array_elements(g->'outer'))<>gy or (select max((value->>'y')::numeric) from jsonb_array_elements(g->'outer'))<>gy+gh then return false;end if;
+ filled:=case when (g->>'closed')::boolean then sc_private.ring_area(g->'outer') else 0 end;
  allpoints:=allpoints+jsonb_array_length(g->'outer');
  for h in select value from jsonb_array_elements(g->'holes') loop
- if g->'closed'='false'::jsonb or not sc_private.ring(h,true) then return false;end if;allpoints:=allpoints+jsonb_array_length(h);
+ if g->'closed'='false'::jsonb or not sc_private.ring(h,true,false) then return false;end if;filled:=filled+sc_private.ring_area(h);allpoints:=allpoints+jsonb_array_length(h);
  for p in select value from jsonb_array_elements(h) loop if (p->>'x')::numeric not between gx and gx+gw or (p->>'y')::numeric not between gy and gy+gh then return false;end if;end loop;
  end loop;
- if allpoints>65536 then return false;end if;
+ if allpoints>65536 or ((g->>'closed')::boolean and (filled<=0 or gw<=0 or gh<=0)) then return false;end if;
+ if r->>'kind'='room' then room_minx:=least(room_minx,gx);room_miny:=least(room_miny,gy);room_maxx:=greatest(room_maxx,gx+gw);room_maxy:=greatest(room_maxy,gy+gh);end if;
  minx:=least(minx,gx);miny:=least(miny,gy);maxx:=greatest(maxx,gx+gw);maxy:=greatest(maxy,gy+gh);
  end loop;
- return (b->>'x')::numeric>=minx and (b->>'y')::numeric>=miny and (b->>'x')::numeric+(b->>'width')::numeric<=maxx and (b->>'y')::numeric+(b->>'height')::numeric<=maxy;
+ return coalesce(room_minx is not null and minx>=room_minx and miny>=room_miny and maxx<=room_maxx and maxy<=room_maxy and (b->>'x')::numeric>=room_minx and (b->>'y')::numeric>=room_miny and (b->>'x')::numeric+(b->>'width')::numeric<=room_maxx and (b->>'y')::numeric+(b->>'height')::numeric<=room_maxy,false);
  exception when others then return false;
  end $$;
 -- Roles are retrieved from the authoritative row on every RPC. No JWT metadata roles.
@@ -173,7 +184,7 @@ create function sc_private.read_snapshot(p_session uuid,p_since bigint default n
  if s.owner_uid=u and sc_private.permanent() then cap:='owner';
  else select * into m from sc_private.members where session_id=s.id and uid=u and status='approved';
  if not found or not sc_private.active(s) then return '{"kind":"denied"}';end if;cap:=m.capability;end if;
- if p_since=s.version and sc_private.active(s) then return jsonb_build_object('kind','unchanged','version',s.version);end if;
+ if p_since=s.version and sc_private.active(s) and not (cap='owner' and exists(select 1 from sc_private.members m0 join sc_private.invites i0 on i0.id=m0.invite_id where m0.session_id=s.id and m0.status='pending' and (i0.expires_at<=now() or i0.consumed))) then return jsonb_build_object('kind','unchanged','version',s.version);end if;
  if cap='owner' then
  result:=sc_private.summary(s)||jsonb_build_object('capability','owner','adventure',s.adventure,'packageReady',s.package_ready,'projection',case when sc_private.active(s) then s.projection else '{"schemaVersion":1,"version":0,"blackout":true,"bounds":null,"gridMm":1000,"shapes":[]}'::jsonb end,
  'members',coalesce((select jsonb_agg(jsonb_build_object('id',m2.id,'name',m2.name,'capability',m2.capability,'status',case when m2.status='pending' and (i.expires_at<=now() or i.consumed) then 'expired' else m2.status end) order by m2.created_at) from sc_private.members m2 join sc_private.invites i on i.id=m2.invite_id where m2.session_id=s.id),'[]'::jsonb),
@@ -397,7 +408,8 @@ revoke all on function public.sc_command(jsonb) from public,anon,authenticated;
 grant execute on function public.sc_command(jsonb) to authenticated;
 revoke all on function sc_private.run_command(jsonb) from public,anon,authenticated;
 grant execute on function sc_private.run_command(jsonb) to authenticated;
-revoke all on all functions in schema sc_private from public,anon;
+revoke all on all functions in schema sc_private from public,anon,authenticated;
+grant execute on function sc_private.create_session(jsonb),sc_private.list_sessions(),sc_private.issue_invite(uuid,text),sc_private.request_pair(text,text,text),sc_private.pair_status(uuid),sc_private.read_snapshot(uuid,bigint),sc_private.run_command(jsonb) to authenticated;
 grant execute on function sc_private.can_read_package(text),sc_private.can_upload_package(text) to authenticated;
 -- No public Realtime channels used; prevent accidental authorization policy on this local stack.
-alter table realtime.messages enable row level security;
+do $ begin if to_regclass('realtime.messages') is not null then execute 'alter table realtime.messages enable row level security'; end if; end $;
