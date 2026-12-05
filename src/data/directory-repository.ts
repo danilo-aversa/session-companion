@@ -13,6 +13,9 @@ export type DiskPreimage={readonly generation:number;readonly token:string|null;
 export type DiskSnapshot=DiskPreimage&{bytes:Uint8Array|null;lastSave:string|null};
 export const sameDiskPreimage=(a:DiskPreimage,b:DiskPreimage)=>a.generation===b.generation&&a.token===b.token&&a.recovered===b.recovered;
 export interface DirectoryCopyResult{folder:string;namespaces:number;bytes:number;completedAt:string}
+export type DirectoryRecoveryEntry={key:string;state:"recoverable";preimage:DiskPreimage;lastSave:string|null}|{key:string;state:"unavailable"};
+export interface DirectoryRecoveryReview{folder:string;epoch:number;entries:DirectoryRecoveryEntry[]}
+const recoveryScans=new WeakMap<DirectoryRepository,()=>Promise<DirectoryRecoveryEntry[]>>();
 const copies=new WeakMap<DirectoryRepository,(destination:FileSystemDirectoryHandle)=>Promise<DirectoryCopyResult>>();
 const canonicalNamespace=(key:string)=>["adventures","characters","drafts","settings","live-authority"].includes(key)||/^(map|tools|package)-[a-f0-9]{64}$/.test(key);
 export interface DirectoryRepository{
@@ -54,6 +57,17 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  });
  }
  const repository:DirectoryRepository={name:handle.name,async read(key){return lock(async()=>{const value=snapshot(await readInternal(key));active();return value})},commit:(key,expected,bytes)=>commitInternal(key,expected,bytes,false),async recover(key,expected){const preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};const current=await lock(async()=>snapshot(await readInternal(key)));if(!current.bytes||!current.recovered||!sameDiskPreimage(current,preimage))throw Error("Recovery precondition failed");return commitInternal(key,preimage,current.bytes,true)},close(){closed=true}};
+ recoveryScans.set(repository,()=>lock(async()=>{
+  const keys:string[]=[];const entries=root as FileSystemDirectoryHandle&{entries():AsyncIterableIterator<[string,FileSystemHandle]>};
+  for await(const [key,handle] of entries.entries()){if(handle.kind==="directory"&&canonicalNamespace(key)){keys.push(key);if(keys.length>2048)throw Error("Recovery inventory limit")}}
+  const result:DirectoryRecoveryEntry[]=[];let total=0;
+  for(const key of keys.sort()){
+   active();let value:DiskSnapshot;try{value=snapshot(await readInternal(key))}catch{result.push({key,state:"unavailable"});continue}
+   total+=value.bytes?.length??0;if(total>512*1024*1024)throw Error("Recovery inventory exceeds 512 MiB");
+   if(value.recovered&&value.bytes)result.push({key,state:"recoverable",preimage:{generation:value.generation,token:value.token,recovered:true},lastSave:value.lastSave});
+  }
+  active();return result;
+ }));
  copies.set(repository,async destination=>lock(async()=>{
   active();await readRoot(root);
   if(await root.resolve(destination)!==null||await destination.isSameEntry(handle))throw Error("Choose a separate backup folder, outside the application data directory");
@@ -193,4 +207,21 @@ export async function publishFreshDirectorySnapshot(destination:FileSystemDirect
 export async function chooseMigrationDestination():Promise<FileSystemDirectoryHandle>{
  const picker=(window as Picker).showDirectoryPicker;if(!picker||!supportsDirectory())throw Error("Directory picker unavailable");
  return picker.call(window,{mode:"readwrite",id:"session-companion-migration"});
+}
+
+/** Explicit review of damaged namespaces; a scan does not change any disk data. */
+export async function inspectSelectedDirectoryRecovery():Promise<DirectoryRecoveryReview>{
+ const repo=await reopenDirectory(),epoch=directorySelectionEpoch();
+ try{const scan=recoveryScans.get(repo);if(!scan)throw Error("Recovery scan unavailable");const entries=await scan();if(epoch!==directorySelectionEpoch())throw Error("Data directory changed; inspect it again");return {folder:repo.name,epoch,entries}}finally{repo.close()}
+}
+/** Restore the exact reviewed valid generation. Require the host lock so recovery
+ * cannot reintroduce a revoked peer into a still-running authority. Restart fences old peers. */
+export async function recoverSelectedDirectoryEntry(review:DirectoryRecoveryReview,entry:DirectoryRecoveryEntry){
+ if(entry.state!=="recoverable"||!canonicalNamespace(entry.key)||!review.entries.some(e=>e.state==="recoverable"&&e.key===entry.key&&sameDiskPreimage(e.preimage,entry.preimage)))throw Error("Review a recoverable generation first");
+ if(!navigator.locks)throw Error("Exclusive recovery unavailable");
+ return navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async lock=>{
+  if(!lock)throw Error("Stop the browser host in every tab before recovering data");
+  if(review.epoch!==directorySelectionEpoch())throw Error("Directory selection changed; inspect it again");
+  const repo=await reopenDirectory();try{if(review.epoch!==directorySelectionEpoch()||repo.name!==review.folder)throw Error("Directory selection changed; inspect it again");return await repo.recover(entry.key,entry.preimage)}finally{repo.close()}
+ });
 }
