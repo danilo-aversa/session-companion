@@ -42,21 +42,23 @@ test("D real service six isolated browser contexts: pairing, scoped reads, CAS, 
    await denied(p,"pair",invite.nonce,role,"Replay");
   }add("approved least privilege and one-use pairing");
   const ownerState=await snap(dm,id,"owner");
-  for(let i=0;i<3;i++)await applied(dm,id,{kind:"assign",memberId:members[i+2],characterId:ownerState.characters[i].id});
+  for(let i=0;i<3;i++)await applied(dm,id,{kind:"assign",memberId:members[i+2],characterId:ownerState.characters.find(x=>x.sheet.name===seed.characters[i].name).id});
   const rs=await snap(reader,id,"reader"),ps=await snap(projection,id,"projection");assert.equal(ps.projection.blackout,true);
   assert.deepEqual(await call(reader,"downloadPackage",id,rs.adventure),f.bytes);
   for(const p of [projection,...players])await denied(p,"downloadPackage",id,f.adventure);
-  const playerStates=[];for(let i=0;i<3;i++){const st=await snap(players[i],id,"player");assert.equal(st.character.id,ownerState.characters[i].id);noLeak(st,seed.characters.filter((_,j)=>i!==j).map(x=>x.name));playerStates.push(st);}
+  const playerStates=[];for(let i=0;i<3;i++){const st=await snap(players[i],id,"player");assert.equal(st.character.id,ownerState.characters.find(x=>x.sheet.name===seed.characters[i].name).id);noLeak(st,seed.characters.filter((_,j)=>i!==j).map(x=>x.name));playerStates.push(st);}
   const charId=playerStates[0].character.id,otherId=playerStates[1].character.id;
   for(const p of [reader,projection,b,c]){const r=await command(p,envelope(id,(await snap(dm,id,"owner")).version,{kind:"hp",characterId:charId,current:20,temp:0}));assert.equal(r.kind,"denied");}
   assert.equal((await command(a,envelope(id,(await snap(dm,id,"owner")).version,{kind:"assign",memberId:members[2],characterId:otherId}))).kind,"denied");
   add("scope / IDOR / role mutation denial");
   let v=(await snap(dm,id,"owner")).version;
   const e=envelope(id,v,{kind:"hp",characterId:charId,current:20,temp:3});
-  const race=await Promise.all([command(a,e),command(dm,envelope(id,v,{kind:"hp",characterId:charId,current:21,temp:2}))]);
+  const ownerRace=envelope(id,v,{kind:"hp",characterId:charId,current:21,temp:2});
+  const race=await Promise.all([command(a,e),command(dm,ownerRace)]);
   assert.equal(race.filter(x=>x.kind==="applied").length,1);assert.equal(race.filter(x=>x.kind==="conflict").length,1);
-  const winning=race[0].kind==="applied"?e:null;
-  if(winning){assert.equal((await command(a,winning)).kind,"duplicate");assert.notEqual((await command(a,{...winning,action:{...winning.action,current:19}})).kind,"applied");}
+  const winningActor=race[0].kind==="applied"?a:dm;
+  const winning=race[0].kind==="applied"?e:ownerRace;
+  assert.equal((await command(winningActor,winning)).kind,"duplicate");assert.notEqual((await command(winningActor,{...winning,action:{...winning.action,current:19}})).kind,"applied");
   const bad=await command(a,envelope(id,(await snap(dm,id,"owner")).version,{kind:"hp",characterId:charId,current:999999,temp:0}));assert.equal(bad.kind,"invalid");
   add("atomic CAS conflict and invalid HP");
   // 50 real server commits. Respect server rate limits through normal connection pacing.
@@ -69,7 +71,7 @@ test("D real service six isolated browser contexts: pairing, scoped reads, CAS, 
   }
   assert.ok(percentile(confirm,.95)<=300,"Local confirmation budget");assert.ok(percentile(converge,.95)<=1000,"Local fetch convergence budget");
   // Reconnect through actual service after browser reload, never replay stale commands.
-  for(let i=0;i<5;i++){await devices[3].context.setOffline(true);await denied(a,"snapshot",id);await devices[3].context.setOffline(false);const t=performance.now();await a.reload();await a.evaluate(async cfg=>{const m=await import(new URL("src/data/live-service.ts",document.baseURI).href);window.__qaLive=m.openLiveService(cfg);},cfg);assert.equal((await call(a,"identity")).uid,identities[3].uid);await snap(a,id,"player");reconnect.push(performance.now()-t);}
+  for(let i=0;i<5;i++){const block=route=>route.abort("internetdisconnected");await a.route(cfg.url+"/**",block);await denied(a,"snapshot",id);await a.unroute(cfg.url+"/**",block);const t=performance.now();await a.reload();await a.evaluate(async cfg=>{const m=await import(new URL("src/data/live-service.ts",document.baseURI).href);window.__qaLive=m.openLiveService(cfg);},cfg);assert.equal((await call(a,"identity")).uid,identities[3].uid);await snap(a,id,"player");reconnect.push(performance.now()-t);}
   assert.ok(percentile(reconnect,.5)<=3000,"Local reconnect budget");add("retained identity reconnect x5");
   await applied(dm,id,{kind:"revoke",memberId:members[2]});await denied(a,"snapshot",id);await denied(a,"command",envelope(id,(await snap(dm,id,"owner")).version,{kind:"hp",characterId:charId,current:1,temp:0}));
   await applied(dm,id,{kind:"revoke",memberId:members[1]});await denied(projection,"snapshot",id);
