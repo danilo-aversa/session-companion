@@ -7,6 +7,10 @@ test("G1 actual visual materials, categorized Preferences, legacy backup and nat
  await page.setViewportSize(info.project.name==="webkit"?{width:390,height:844}:info.project.name==="tablet"?{width:820,height:1180}:{width:1440,height:900});
  const safe=join("test-results","g1-ui-safe",info.project.name);await mkdir(safe,{recursive:true});
  async function capture(name){const size=await page.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));expect(size.s).toBeLessThanOrEqual(size.w+2);await writeFile(join(safe,"visual-"+name+".png"),await page.screenshot({animations:"disabled",fullPage:false}));}
+ await page.goto("./");
+ await expect(page.getByLabel("Adventure package (.scadventure)",{exact:true})).toBeEnabled();
+ await expect(page.getByRole("navigation",{name:"Main navigation"})).toHaveCount(1);
+ await capture("native-library-default");
  await page.goto("./#/library");
  const input=page.getByLabel("Adventure manifest (JSON)",{exact:true});await expect(input).toBeEnabled();
  const manifest={schemaVersion:1,id:"ui-synthetic",title:"Synthetic visual review",summary:"Public synthetic fixture for interface review."};
@@ -35,7 +39,7 @@ test("G1 actual visual materials, categorized Preferences, legacy backup and nat
  await btn(categories,"Appearance").click();await btn(page,"Reset appearance").click();await expect(btn(page,"Paper · Light")).toHaveAttribute("aria-pressed","true");
  await page.goto("./#/adventures");const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(pkg).toBeEnabled();await pkg.setInputFiles({name:"synthetic-review.scadventure",mimeType:"application/zip",buffer:packageBytes()});
  await expect(page.getByRole("heading",{name:title,exact:true})).toBeVisible({timeout:30000});await capture("native-library-light");
- const panel=page.getByRole("region",{name:"Import adventure package",exact:true});const material=await panel.evaluate(e=>({background:getComputedStyle(e).backgroundColor,shadow:getComputedStyle(e).boxShadow,filter:getComputedStyle(e).backdropFilter}));
+ const panel=page.getByRole("region",{name:"Import adventure package",exact:true});const material=await panel.evaluate(e=>({background:getComputedStyle(e).backgroundColor,shadow:getComputedStyle(e).boxShadow,filter:getComputedStyle(e).backdropFilter??getComputedStyle(e).webkitBackdropFilter??"none"}));
  expect(material.background).toMatch(/rgba\(/);expect(material.shadow).not.toBe("none");expect(material.filter).toBe("none");
  await page.goto("./#/adventures/"+key.id+"/r1/reader/arrival/pump");await expect(page.getByRole("button",{name:/^Session tools/}).first()).toBeVisible({timeout:30000});await capture("reader-light");
  await page.getByRole("button",{name:"Preferences",exact:true}).click();await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();
