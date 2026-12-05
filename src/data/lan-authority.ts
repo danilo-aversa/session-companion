@@ -1,0 +1,91 @@
+import type {AdventureIdentity,CommandResult,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
+import {LIVE_LIMITS} from "../domain/live/contracts.ts";
+import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedSheet,validateSnapshot,validateSummary,uuid,version,hash} from "../domain/live/validate.ts";
+import {text,exact} from "../domain/character/validate.ts";
+import {digestBytes} from "../domain/adventure/zip.ts";
+import {makeLiveBackup,parseLiveBackup,verifyLivePackage} from "./live-service.ts";
+import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage} from "./directory-repository.ts";
+import {parseStrictJson} from "../domain/adventure/json.ts";
+type Receipt={uid:string;id:string;digest:string;version:number};
+type Row={id:string;snapshot:OwnerSnapshot;receipts:Receipt[];pending:Record<string,number>};
+const OWNER="00000000-0000-4000-8000-000000000001";
+const blank=(v:number)=>({schemaVersion:1 as const,version:v,blackout:true,bounds:null,gridMm:1000,shapes:[]});
+const enc=new TextEncoder();
+const active=(s:OwnerSnapshot)=>s.status==="active"&&Date.parse(s.expiresAt)>Date.now();
+function projected(s:OwnerSnapshot,actor:string):LiveSnapshot|null{
+ if(actor===OWNER)return s;
+ if(!active(s))return null;
+ const m=s.members.find(x=>x.id===actor&&x.status==="approved");if(!m)return null;
+ const base={id:s.id,version:s.version,status:"active" as const};
+ if(m.capability==="reader")return {...base,capability:"reader",title:s.title,expiresAt:s.expiresAt,adventure:s.adventure,packageReady:s.packageReady};
+ if(m.capability==="projection")return {...base,capability:"projection",projection:s.projection};
+ const c=s.characters.find(x=>x.assignedMemberId===actor);
+ return {...base,capability:"player",character:c?{id:c.id,sheet:c.sheet}:null};
+}
+function request<T>(db:IDBDatabase,store:string,fn:(s:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
+ return new Promise((resolve,reject)=>{const tx=db.transaction(store,"readonly");let value:T;const req=fn(tx.objectStore(store));req.onsuccess=()=>{value=req.result};tx.oncomplete=()=>resolve(value);tx.onabort=()=>reject(tx.error??Error("LAN storage aborted"));tx.onerror=()=>reject(tx.error??Error("LAN storage failed"));});
+}
+function put(db:IDBDatabase,row:Row,bytes?:Uint8Array):Promise<void>{
+ return new Promise((resolve,reject)=>{const tx=db.transaction(bytes?["sessions","packages"]:["sessions"],"readwrite");tx.objectStore("sessions").put(row);if(bytes)tx.objectStore("packages").put(bytes,row.id);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error("LAN commit aborted"));tx.onerror=()=>reject(tx.error??Error("LAN commit failed"));});
+}
+function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open("session-companion-lan",1);req.onupgradeneeded=()=>{req.result.createObjectStore("sessions",{keyPath:"id"});req.result.createObjectStore("packages")};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("LAN database blocked"));});}
+function checked(raw:unknown):Row{const row=exact(raw,["id","snapshot","receipts","pending"],"LAN record");const s=validateSnapshot(row.snapshot);if(s.capability!=="owner"||s.id!==row.id||!Array.isArray(row.receipts)||row.receipts.length>20000||!row.pending||typeof row.pending!=="object"||Array.isArray(row.pending))throw Error("Invalid LAN authority");
+ const receipts=row.receipts.map(value=>{const r=exact(value,["uid","id","digest","version"],"receipt"),v=version(r.version);if(v>s.version)throw Error("Receipt version");return {uid:uuid(r.uid),id:uuid(r.id),digest:hash(r.digest),version:v}});if(new Set(receipts.map(r=>r.uid+":"+r.id)).size!==receipts.length)throw Error("Duplicate receipt");
+ const pending:Record<string,number>={};for(const [mid,expiry] of Object.entries(row.pending)){if(!s.members.some(m=>m.id===uuid(mid)&&m.status==="pending")||typeof expiry!=="number"||!Number.isSafeInteger(expiry))throw Error("Invalid pending invitation");pending[mid]=expiry}
+ for(const c of s.characters)if(c.assignedMemberId!==null&&!s.members.some(m=>m.id===c.assignedMemberId&&m.capability==="player"&&m.status==="approved"))throw Error("Invalid assignment");const assigned=s.characters.flatMap(c=>c.assignedMemberId?[c.assignedMemberId]:[]);if(new Set(assigned).size!==assigned.length)throw Error("Duplicate assignment");return {id:s.id,snapshot:s,receipts,pending};
+}
+export async function openLanAuthority(repository?:DirectoryRepository){
+ if(!navigator.locks)throw Error("Exclusive browser host lock unavailable");
+ let release!:()=>void;const hold=new Promise<void>(r=>{release=r});let acquired!:()=>void,failed!:(e:unknown)=>void;
+ const ready=new Promise<void>((r,j)=>{acquired=r;failed=j});
+ const lock=navigator.locks.request("session-companion-lan-host-v1",{ifAvailable:true,mode:"exclusive"},async l=>{if(!l){failed(Error("Another host is active"));return;}acquired();await hold;});void lock.catch(failed);
+ await ready;let db:IDBDatabase|undefined;
+ const diskKey="live-authority",preimages=new WeakMap<Row,DiskPreimage>();
+ async function diskRows(){if(!repository)throw Error("Directory unavailable");const snapshot=await repository.read(diskKey);if(snapshot.recovered)throw Error("Explicit live authority recovery required");const raw=snapshot.bytes?parseStrictJson(snapshot.bytes,"live authority"):[];if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority index");const rows=raw.map(checked);if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");return {snapshot,rows}}
+ async function all(){return repository?(await diskRows()).rows:await request<Row[]>(db!,"sessions",s=>s.getAll())}
+ async function save(row:Row,bytes?:Uint8Array){if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const {snapshot,rows}=await diskRows(),expected=preimages.get(row);if(!expected||!sameDiskPreimage(snapshot,expected))throw Error("Live authority preimage changed on disk");const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}await repository.commit(diskKey,snapshot,enc.encode(JSON.stringify(rows)))}
+ try{if(!repository)db=await openDb();const rows=await all();for(const raw of rows){const row=repository?await read(raw.id):checked(raw);if(!row)throw Error("Live session disappeared on disk");const s=row.snapshot;if(s.members.some(m=>m.status==="approved"||m.status==="pending")||!s.projection.blackout){s.version=version(s.version+1);for(const m of s.members){if(m.status==="approved")m.status="revoked";if(m.status==="pending")m.status="expired"}for(const c of s.characters)c.assignedMemberId=null;s.projection=blank(s.version);row.pending={};await save(row)}}}catch(e){db?.close();release();throw e}
+ let closed=false,tail:Promise<unknown>=Promise.resolve();const rates=new Map<string,{time:number;count:number}>();
+ function serial<T>(fn:()=>Promise<T>):Promise<T>{if(closed)return Promise.reject(Error("LAN host closed"));const p=tail.then(fn);tail=p.catch(()=>undefined);return p}
+ async function read(id:string){if(repository){const {snapshot,rows}=await diskRows(),row=rows.find(r=>r.id===uuid(id));if(row)preimages.set(row,snapshot);return row??null}const row=await request<Row|undefined>(db!,"sessions",s=>s.get(uuid(id)));return row?checked(row):null}
+ async function need(id:string){const r=await read(id);if(!r)throw Error("Session not found");return r}
+ function newRow(raw:LiveSeed):Row{const seed=validateSeed(raw),id=crypto.randomUUID();return {id,snapshot:{id,version:1,title:seed.title,status:"active",expiresAt:new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString(),capability:"owner",adventure:seed.adventure,packageReady:false,members:[],characters:seed.characters.map(sheet=>({id:crypto.randomUUID(),assignedMemberId:null,sheet:{...sheet,resources:sheet.resources.map(r=>({...r,id:crypto.randomUUID()}))}})),projection:blank(0)},receipts:[],pending:{}}}
+ async function create(seed:LiveSeed,bytes?:Uint8Array){const row=newRow(seed);if(repository){const {snapshot,rows}=await diskRows();if(rows.length>=12)throw Error("LAN session capacity");preimages.set(row,snapshot)}else if((await all()).length>=12)throw Error("LAN session capacity");if(bytes){await verifyLivePackage(bytes,row.snapshot.adventure);row.snapshot.packageReady=true}await save(row,bytes);return structuredClone(row.snapshot)}
+ return {uid:OWNER,
+ list:()=>serial(async()=> (await all()).map(raw=>{const {id,title,version,status,expiresAt}=checked(raw).snapshot;return validateSummary({id,title,version,status,expiresAt})})),
+ create:(seed:LiveSeed)=>serial(()=>create(seed)),createWithPackage:(seed:LiveSeed,bytes:Uint8Array)=>serial(()=>create(seed,bytes)),
+ pending:(sid:string,mid:string,name:string,capability:GuestCapability,expiresAt:number)=>serial(async():Promise<PairRequest>=>{const row=await need(sid),s=row.snapshot;uuid(mid);if(!active(s)||expiresAt<=Date.now()||!["reader","projection","player"].includes(capability)||s.members.length>=48||s.members.filter(m=>m.status==="approved"||m.status==="pending").length>=LIVE_LIMITS.members||s.members.some(m=>m.id===mid))throw Error("Pairing unavailable");s.members.push({id:mid,name:text(name,"name",80),capability,status:"pending"});row.pending[mid]=expiresAt;s.version=version(s.version+1);await save(row);return {sessionId:sid,memberId:mid,status:"pending"}}),
+ pairing:(sid:string,mid:string)=>serial(async():Promise<PairRequest|null>=>{const row=await read(sid),m=row?.snapshot.members.find(m=>m.id===mid);if(!m||!row)return null;return {sessionId:sid,memberId:mid,status:!active(row.snapshot)||m.status==="pending"&&(row.pending[mid]??0)<=Date.now()?"expired":m.status}}),
+ snapshot:(actor:string,sid:string,since?:number)=>serial(async():Promise<SnapshotResult>=>{const row=await read(sid),s=row&&projected(row.snapshot,actor);if(!s)return {kind:"denied"};return since===s.version?{kind:"unchanged",version:s.version}:{kind:"snapshot",snapshot:s}}),
+ command:(actor:string,raw:LiveCommand)=>serial(async():Promise<CommandResult>=>{
+ let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
+ const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view||!active(s))return {kind:"denied"};
+ const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
+ if(!owner&&(!["hp","resource","condition"].includes(a.kind)||view.capability!=="player"||!target||target.assignedMemberId!==actor))return {kind:"denied"};
+ const fingerprint=await digestBytes(enc.encode(JSON.stringify(command)));const old=row.receipts.find(r=>r.uid===actor&&r.id===command.requestId);if(old)return old.digest===fingerprint?{kind:"duplicate",version:old.version}:{kind:"invalid"};
+ if(command.expectedVersion!==s.version)return {kind:"conflict",version:s.version,snapshot:view};
+ const now=Date.now(),rate=rates.get(actor);if(rate&&now-rate.time<60000&&rate.count>=120||row.receipts.length>=20000)return {kind:"rate-limited"};if(!rate||now-rate.time>=60000)rates.set(actor,{time:now,count:1});else rate.count++;
+ const next=version(s.version+1);
+ try{switch(a.kind){
+ case "approve":case "deny":case "revoke":{const m=s.members.find(m=>m.id===a.memberId);if(!m||a.kind==="revoke"&&m.status!=="approved"||a.kind!=="revoke"&&m.status!=="pending"||a.kind==="approve"&&(row.pending[m.id]??0)<=now)return {kind:"invalid"};m.status=a.kind==="approve"?"approved":a.kind==="deny"?"denied":"revoked";delete row.pending[m.id];if(a.kind!=="approve")for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;break}
+ case "assign":{const m=s.members.find(m=>m.id===a.memberId&&m.capability==="player"&&m.status==="approved");if(!m||a.characterId!==null&&!target)return {kind:"invalid"};for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;if(target)target.assignedMemberId=m.id;break}
+ case "rotate-invites":for(const m of s.members)if(m.status==="pending")m.status="expired";row.pending={};break;
+ case "end":s.status="ended";for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="revoked";for(const c of s.characters)c.assignedMemberId=null;row.pending={};s.projection=blank(next);break;
+ case "package-ready":return {kind:"invalid"};
+ case "publish":s.projection={...a.projection,version:next};break;
+ case "blackout":s.projection=blank(next);break;
+ case "hp":if(!target||target.sheet.hp.max===null||a.current>target.sheet.hp.max)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,hp:{...target.sheet.hp,current:a.current,temp:a.temp}});break;
+ case "resource":{const res=target?.sheet.resources.find(r=>r.id===a.resourceId);if(!target||!res||a.current>res.max)return {kind:"invalid"};res.current=a.current;target.sheet=validateSharedSheet(target.sheet);break}
+ case "condition":if(!target)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,conditions:a.active?[...new Set([...target.sheet.conditions,a.name])]:target.sheet.conditions.filter(c=>c!==a.name)});break;
+ }}catch{return {kind:"invalid"}}
+ s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row);return {kind:"applied",version:next}
+ }),
+ upload:(sid:string,bytes:Uint8Array)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(!active(s))throw Error("Session ended");await verifyLivePackage(bytes,s.adventure);if(s.packageReady)return;s.packageReady=true;s.version=version(s.version+1);await save(row,bytes)}),
+ download:(actor:string,sid:string,identity:AdventureIdentity)=>serial(async()=>{const row=await need(sid),s=projected(row.snapshot,actor);if(!s||!(s.capability==="reader"||s.capability==="owner")||!s.packageReady||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.adventure))throw Error("Package denied");const disk=repository?await repository.read("package-"+s.adventure.digest):null;if(disk?.recovered)throw Error("Package recovery required");const bytes=repository?disk?.bytes:await request<Uint8Array|undefined>(db!,"packages",os=>os.get(sid));if(!bytes||bytes.length!==s.adventure.bytes||await digestBytes(bytes)!==s.adventure.digest)throw Error("Package unavailable or altered");return bytes}),
+ export:(sid:string)=>serial(async()=>makeLiveBackup((await need(sid)).snapshot)),
+ restore:(bytes:Uint8Array,pkg:Uint8Array)=>serial(async()=>{const b=await parseLiveBackup(bytes);return create(b.seed,pkg)}),
+ async shutdown(){if(closed)return;closed=true;await tail;db?.close();release();await lock}
+ };
+}
+export type LanAuthority=Awaited<ReturnType<typeof openLanAuthority>>;
+export type {SessionSummary};

@@ -3,7 +3,7 @@ import type { LiveConfig,LiveService,Identity } from "../domain/live/contracts";
 import { validateLiveConfig } from "../domain/live/validate";
 import { type LiveRoute,takeInviteFragment,inviteLink } from "../app/live-router";
 import { openLiveService,loadLiveConfig,saveLiveConfig } from "../data/live-service";
-import { inviteQrMatrix } from "../domain/live/qr";
+import { diagnosticInviteQrMatrix } from "../domain/live/qr";
 import { createLiveConnection } from "../data/live-connection";
 import { TextInput, Button,Field,Status,type Theme } from "../ui";
 import { LiveShell,LivePanel } from "../ui/live/LivePrimitives";
@@ -15,6 +15,7 @@ import "../ui/reader.css";
 import "../ui/character/character.css";
 import "../ui/live/live.css";
 import { RemoteProjection } from "./live/RemoteProjection";
+import { BrowserHostWorkspace } from "./live/BrowserHostWorkspace";
 
 export interface LiveWorkspaceProps{route:LiveRoute;onNavigate:(r:LiveRoute)=>void;onBack:()=>void;theme:Theme}
 
@@ -27,7 +28,9 @@ function ConfigForm({initial,onSave,onBack}:{initial:LiveConfig|null;onSave:(con
   <div className="sc-d-form"><Field label="Service URL"><TextInput type="url" autoComplete="off" spellCheck={false} value={url} maxLength={2048} onChange={e=>setUrl(e.currentTarget.value)}/></Field><Field label="Publishable key"><TextInput type="password" autoComplete="off" spellCheck={false} value={key} maxLength={4096} onChange={e=>setKey(e.currentTarget.value)}/></Field><Button variant="primary" disabled={!url.trim()||!key.trim()} onClick={save}>Connect service</Button><Button onClick={onBack}>Return to local preparation</Button></div>
  </LivePanel></div>;
 }
-export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
+const diagnosticInviteLink:typeof inviteLink=invite=>{const url=new URL(inviteLink(invite));url.search="?transport=supabase-diagnostic";return url.href};
+export function LiveWorkspace(props:LiveWorkspaceProps){return new URLSearchParams(location.search).get("transport")==="supabase-diagnostic"?<LegacyLiveWorkspace {...props}/>:<BrowserHostWorkspace {...props}/>}
+function LegacyLiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
  const [config,setConfig]=useState<LiveConfig|null>(loadLiveConfig);
  const [configured,setConfigured]=useState(()=>!!loadLiveConfig());
  const [service,setService]=useState<LiveService|null>(null),[identity,setIdentity]=useState<Identity|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(false),[retry,setRetry]=useState(0);
@@ -37,7 +40,7 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
  const routeRef=useRef(route);routeRef.current=route;
  useEffect(()=>{
   if(route.page==="live-join"){
-   const invite=takeInviteFragment();if(invite){setPrefill(invite);setJoinGeneration(v=>v+1);}
+   const invite=takeInviteFragment();if(invite){history.replaceState(null,"",location.pathname+"?transport=supabase-diagnostic#/live/join");setPrefill(invite);setJoinGeneration(v=>v+1);}
   }else setPrefill(null);
  },[route]);
  useEffect(()=>{
@@ -57,7 +60,7 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
  if(route.page==="live-session"&&projectionHint(route.sessionId)&&(!configured||!config||loading||!service))return <RemoteProjection dto={null} confirmed={false}/>;
  if(!configured||!config)return <LiveShell theme={theme} role="Live setup" state="unconfigured"><ConfigForm initial={config} onSave={save} onBack={onBack}/></LiveShell>;
  if(loading||!service)return <LiveShell theme={theme} role="Live session" state={error?"offline":"connecting"} onExit={onBack}>{error?<Status tone="error"><p>Unable to connect to the configured service.</p><div className="sc-actions"><Button onClick={()=>setRetry(v=>v+1)}>Retry connection</Button><Button onClick={()=>setConfigured(false)}>Service settings</Button></div></Status>:<Status>Connecting…</Status>}</LiveShell>;
- if(route.page==="live-session")return <ConnectedSession key={route.sessionId} service={service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exit} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
+ if(route.page==="live-session")return <ConnectedSession key={route.sessionId} service={service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exit} inviteLink={diagnosticInviteLink} qrMatrix={diagnosticInviteQrMatrix}/>;
  return <LiveShell theme={theme} role={route.page==="live-join"?"Pair device":"Live sessions"} state="online" onExit={exit}>
   {route.page==="live-join"?<JoinSession key={joinGeneration} service={service} identity={identity} prefill={prefill} onIdentity={setIdentity} onPaired={(sessionId,capability)=>{rememberRoleHint(sessionId,capability);onSession(sessionId);}}/>:
   <DirectorEntry service={service} identity={identity} onIdentity={setIdentity} onSession={onSession} onJoin={()=>onNavigate({page:"live-join"})}/>}

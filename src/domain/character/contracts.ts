@@ -34,10 +34,12 @@ export interface CharacterSession {scope:CharacterScope;digest:string;version:nu
 export type CharacterAction={kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true};
 export interface RestPreview {next:CharacterSession;changes:string[];warnings:string[]}
 export interface CharacterFile {size:number;arrayBuffer():Promise<ArrayBuffer>}
+export interface CharacterPartyMember {summary:CharacterSummary;state:CharacterSession}
 export interface CharacterStore {
  list():Promise<CharacterSummary[]>;importCharacter(file:CharacterFile,options?:FoundryOptions):Promise<{status:"imported"|"unchanged";record:CharacterRecord}>;
  get(key:CharacterKey):Promise<CharacterRecord|undefined>;exportCharacter(key:CharacterKey):Promise<Uint8Array>;exportOriginal(key:CharacterKey):Promise<Uint8Array>;
  remove(key:CharacterKey,expectedDigest:string):Promise<void>;
+ readParty?(sessionId:string):Promise<CharacterPartyMember[]>;
  listSessions(key:CharacterKey):Promise<CharacterScope[]>;openSession(scope:CharacterScope):Promise<CharacterSession>;getSession(scope:CharacterScope):Promise<CharacterSession>;
  apply(scope:CharacterScope,expectedVersion:number,action:CharacterAction):Promise<CharacterSession>;
  exportBackup():Promise<Uint8Array>;restoreBackup(file:CharacterFile):Promise<void>;close():void;

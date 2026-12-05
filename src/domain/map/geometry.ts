@@ -11,13 +11,27 @@ function optionalLocation(o:Record<string,unknown>,p:string,locations?:ReadonlyS
 function endpoint(v:unknown,p:string):Endpoint{const o=obj(v,["floorId","regionId","point"],p);return {floorId:id(o.floorId,p+"/floorId"),regionId:id(o.regionId,p+"/regionId"),point:point(o.point,p+"/point")};}
 function element(v:unknown,p:string,locations?:ReadonlySet<string>):MapElement{const o=obj(v,["id","kind","label","regionId","geometry","z","height","material"],p,["host","locationId"]),kind=choice(o.kind,KINDS,p+"/kind");let host:MapElement["host"];if(Object.hasOwn(o,"host")){const h=obj(o.host,["wallId","start","end"],p+"/host");host={wallId:id(h.wallId,p+"/host/wallId"),start:integer(h.start,p+"/host/start",0,3000000),end:integer(h.end,p+"/host/end",1,3000000)};}if((kind==="door"||kind==="window")!==Boolean(host))fail(p+"/host","Host required only for door/window");return {id:id(o.id,p+"/id"),kind,label:label(o.label,p+"/label"),regionId:id(o.regionId,p+"/regionId"),geometry:geometryValue(o.geometry,p+"/geometry"),z:integer(o.z,p+"/z"),height:integer(o.height,p+"/height",1,MAP_LIMITS.coordinate),material:choice(o.material,MATERIALS,p+"/material"),...(host?{host}:{}),...optionalLocation(o,p,locations)};}
 function region(v:unknown,p:string,locations?:ReadonlySet<string>):Region{const o=obj(v,["id","label","geometry","isolated"],p,["locationId"]);return {id:id(o.id,p+"/id"),label:label(o.label,p+"/label"),geometry:geometryValue(o.geometry,p+"/geometry"),isolated:bool(o.isolated,p+"/isolated"),...optionalLocation(o,p,locations)};}
+// Only canonical compiled, simple, closed four-corner rectangles with no holes qualify.
+function axisRectangle(s:CompiledShape){const b=s.bounds;return s.closed&&s.holes.length===0&&s.outer.length===4&&b.width>0&&b.height>0&&s.outer.every(p=>(p.x===b.x||p.x===b.x+b.width)&&(p.y===b.y||p.y===b.y+b.height));}
 function contains(container:CompiledShape,shape:CompiledShape,budget:WorkBudget):boolean{
  if(!insideBounds(container.bounds,shape.bounds))return false;
+ // Convex axis-aligned rectangle: envelope inclusion proves every point/edge/interior.
+ // General polygons, holes and curves still use exact original kernel checks.
+ if(axisRectangle(container)){consume(budget,derivedPoints(shape));return true;}
  // Exact boundary and containment checks complement integer clipping's rounded intersections.
  for(const ring of [shape.outer,...shape.holes])for(let i=0;i<ring.length-(shape.closed?0:1);i++){consume(budget,container.outer.length+container.holes.reduce((n,h)=>n+h.length,0));if(!containsLine(container,ring[i]!,ring[(i+1)%ring.length]!))return false;}
  return !shape.closed||outsideArea2(shape,container,budget)===0;
 }
-function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:WorkBudget){const sorted=[...items].sort((a,b)=>a.shape.bounds.x-b.shape.bounds.x);for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;consume(budget);if(b.shape.bounds.x>=a.shape.bounds.x+a.shape.bounds.width)break;if(boxesOverlap(a.shape.bounds,b.shape.bounds)&&overlapArea2(a.shape,b.shape,budget)>0)fail(p,"Unintended positive-area overlap");}}}
+function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:WorkBudget){
+ if(items.length<2)return;
+ // Choose the sweep with the lower total active interval density. This avoids
+ // quadratic scans of tall corridors or aligned rows while retaining bounded work.
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,sumX=0,sumY=0;
+ for(const {shape:{bounds:b}} of items){minX=Math.min(minX,b.x);minY=Math.min(minY,b.y);maxX=Math.max(maxX,b.x+b.width);maxY=Math.max(maxY,b.y+b.height);sumX+=b.width;sumY+=b.height;}
+ const axis=sumX/Math.max(1,maxX-minX)<=sumY/Math.max(1,maxY-minY)?"x":"y",extent=axis==="x"?"width":"height";
+ const sorted=[...items].sort((a,b)=>a.shape.bounds[axis]-b.shape.bounds[axis]);
+ for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;consume(budget);if(b.shape.bounds[axis]>=a.shape.bounds[axis]+a.shape.bounds[extent])break;if(boxesOverlap(a.shape.bounds,b.shape.bounds)&&(axisRectangle(a.shape)&&axisRectangle(b.shape)||overlapArea2(a.shape,b.shape,budget)>0))fail(p,"Unintended positive-area overlap");}}
+}
 function hostLine(e:MapElement,wall:MapElement,shapes:Map<string,CompiledShape>,p:string){const w=shapes.get(wall.id)!,d=shapes.get(e.id)!;if(w.outer.length!==2||d.outer.length!==2||wall.geometry.kind!=="path"||wall.geometry.segments.length!==1||wall.geometry.segments[0]?.kind!=="line")fail(p,"Opening requires a single straight host wall and straight opening");const a=w.outer[0]!,b=w.outer[1]!,length=Math.hypot(b.x-a.x,b.y-a.y),h=e.host!;if(h.start>=h.end||h.end>length||e.z<wall.z||e.z+e.height>wall.z+wall.height||e.regionId!==wall.regionId)fail(p,"Opening outside host span, vertical extent or region");const at=(n:number)=>({x:Math.round(a.x+(b.x-a.x)*n/length),y:Math.round(a.y+(b.y-a.y)*n/length)});const p1=at(h.start),p2=at(h.end);if(!(equal(d.outer[0]!,p1)&&equal(d.outer[1]!,p2)||equal(d.outer[1]!,p1)&&equal(d.outer[0]!,p2)))fail(p,"Opening geometry differs from host interval");}
 const sourcePointCount=(g:Geometry)=>authoredPoints(g);
 export function validateMap(value:unknown,path="map",locations?:ReadonlySet<string>):MapDocument{
@@ -61,7 +75,8 @@ function getPrepared(map:MapDocument):Prepared{const validated=validateMap(map);
 export function compileFloor(map:MapDocument,floorId:string,disclosed?:ReadonlySet<string>):CompiledFloor{
  const p=getPrepared(map),data=p.floors.get(floorId);if(!data)fail("map/floor","Unknown floor");const f=data.floor;
  const allowed=(regionId:string)=>!disclosed||disclosed.has(regionKey(f.id,regionId));
- const canRender=(e:MapElement)=>{if(!allowed(e.regionId))return false;if(!disclosed)return true;const c=p.map.connections.find(c=>c.elementId===e.id);return !c||disclosed.has(regionKey(c.from.floorId,c.from.regionId))&&disclosed.has(regionKey(c.to.floorId,c.to.regionId));};
+ const byConnection=disclosed?new Map(p.map.connections.map(c=>[c.elementId,c])):null;
+ const canRender=(e:MapElement)=>{if(!allowed(e.regionId))return false;if(!disclosed)return true;const c=byConnection?.get(e.id);return !c||disclosed.has(regionKey(c.from.floorId,c.from.regionId))&&disclosed.has(regionKey(c.to.floorId,c.to.regionId));};
  const visible=f.elements.filter(canRender),out:CompiledElement[]=[],byHost=new Map<string,MapElement[]>();for(const e of visible){if(e.host){const a=byHost.get(e.host.wallId)??[];a.push(e);byHost.set(e.host.wallId,a);}}
  const emit=(e:MapElement,shape:CompiledShape,derivedId=e.id)=>out.push({id:derivedId,kind:e.kind,layer:LAYERS[e.kind],label:e.label,regionId:e.regionId,shape,material:e.material});
  for(const e of visible){const shape=data.elements.get(e.id)!;const openings=e.kind==="wall"?(byHost.get(e.id)??[]).sort((a,b)=>a.host!.start-b.host!.start):[];if(!openings.length){emit(e,shape);continue;}const a=shape.outer[0]!,b=shape.outer[1]!,length=Math.hypot(b.x-a.x,b.y-a.y);let start=0,part=0;const at=(n:number)=>({x:Math.round(a.x+(b.x-a.x)*n/length),y:Math.round(a.y+(b.y-a.y)*n/length)});const cut=(end:number)=>{const points=[at(start),at(end)];if(!equal(points[0]!,points[1]!))emit(e,{closed:false,outer:points,holes:[],bounds:envelope(points)},e.id+":"+part++);};for(const o of openings){cut(o.host!.start);start=o.host!.end;}cut(length);}

@@ -12,7 +12,7 @@ export function shape(v:unknown,required:readonly string[],optional:readonly str
  if(!v||typeof v!=="object"||Array.isArray(v))reject("STUDIO_SCHEMA",p,"Expected object");
  const o=v as Record<string,unknown>;if(required.some(k=>!Object.hasOwn(o,k))||Object.keys(o).some(k=>!required.includes(k)&&!optional.includes(k)))reject("STUDIO_SCHEMA",p,"Missing or unknown field");return o;
 }
-export function draftPath(path:string):boolean{return typeof path==="string"&&canonicalPath(path)&&(path==="manifest.json"||/^(?:chapters\/.+\.md|entities\/.+\.json|maps\/.+\.json|assets\/.+\.(?:png|jpe?g|webp))$/.test(path));}
+export function draftPath(path:string):boolean{return typeof path==="string"&&canonicalPath(path)&&(path==="manifest.json"||path==="interactions/session.json"||/^(?:chapters\/.+\.md|entities\/.+\.json|maps\/.+\.json|assets\/.+\.(?:png|jpe?g|webp))$/.test(path));}
 export function checkFiles(files:ReadonlyMap<string,Uint8Array>):number{
  if(!(files instanceof Map)||files.size<1||files.size>LIMITS.entries||!files.has("manifest.json"))reject("STUDIO_LIMIT","draft","Invalid file count or missing manifest");
  let total=0,text=0;const names=new Set<string>();
@@ -74,4 +74,4 @@ export async function forkDraft(bytes:Uint8Array,targetRevision:string):Promise<
 }
 
 /** Explicit external source import, never an approved library revision. */
-export async function importDraftSource(bytes:Uint8Array):Promise<DraftSource>{const files=await unzip(bytes);checkFiles(files);const o=parseStrictJson(files.get("manifest.json")!,"manifest.json");if(!o||typeof o!=="object"||Array.isArray(o))reject("STUDIO_SCHEMA","manifest.json","Expected manifest object");const m=o as Record<string,unknown>;if(m.format!=="session-companion-adventure"||(m.schemaVersion!==1&&m.schemaVersion!==2))reject("STUDIO_SCHEMA","manifest.json","Unsupported source format");return makeDraft(stableId(m.id,"manifest.json"),null,stableId(m.revision,"manifest.json"),files);}
+export async function importDraftSource(bytes:Uint8Array):Promise<DraftSource>{const files=await unzip(bytes);checkFiles(files);const o=parseStrictJson(files.get("manifest.json")!,"manifest.json");if(!o||typeof o!=="object"||Array.isArray(o))reject("STUDIO_SCHEMA","manifest.json","Expected manifest object");const m=o as Record<string,unknown>;if(m.format!=="session-companion-adventure"||(m.schemaVersion!==1&&m.schemaVersion!==2&&m.schemaVersion!==3))reject("STUDIO_SCHEMA","manifest.json","Unsupported source format");return makeDraft(stableId(m.id,"manifest.json"),null,stableId(m.revision,"manifest.json"),files);}
