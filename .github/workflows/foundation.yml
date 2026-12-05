@@ -76,6 +76,10 @@ jobs:
           node scripts/adventure.mjs pack fixtures/iteration-b/meridian-observatory "$temp/meridian-observatory.scadventure"
           cmp fixtures/iteration-b/meridian-observatory.scadventure "$temp/meridian-observatory.scadventure"
           sha256sum fixtures/iteration-b/meridian-observatory.scadventure
+      - name: B independent geometry, registry, package and projection Node
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-b ]; then node --test tests/qa/iteration-b/*.node.mjs; else echo "::notice::Independent B Node NOT_RUN on standalone branch."; fi
       - name: Production build
         id: build
         if: always() && steps.install.outcome == 'success'
@@ -121,6 +125,31 @@ jobs:
       - name: B actual browser engine, state and local projection
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-b-engine.config.ts --output test-results/iteration-b-engine
+      - name: B independent browser engine, performance and channel
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-b/dev.config.mjs ]; then npx playwright test -c tests/qa/iteration-b/dev.config.mjs; else echo "::notice::Independent B browser engine NOT_RUN."; fi
+      - name: B actual production Map workspace and projection
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f src/views/MapWorkspace.tsx ]; then npx playwright test -c playwright.iteration-b-ui.config.ts --output test-results/iteration-b-ui; else echo "::notice::B production Map NOT_RUN on standalone branch."; fi
+      - name: B independent production Map and projection
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-b/production.config.mjs ] && [ -f src/views/MapWorkspace.tsx ]; then npx playwright test -c tests/qa/iteration-b/production.config.mjs; else echo "::notice::Independent B production NOT_RUN; suite or UI missing."; fi
+      - name: Preserve B qualification evidence
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-b-evidence-${{ github.run_id }}
+          path: |
+            test-results/iteration-b-engine
+            test-results/iteration-b-ui
+            tests/qa/iteration-b/test-results
+            tests/qa/iteration-b/playwright-report
+            playwright-report/iteration-b
+            dist
+          if-no-files-found: error
       - name: Independent QA domain, schema, offline and UI checks
         if: always() && steps.install.outcome == 'success'
         run: node --test tests/qa/*.node.mjs
