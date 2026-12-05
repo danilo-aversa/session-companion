@@ -45,10 +45,12 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  },[service,sessionId,createConnection]);
  const online=confirmedOnline(state,network,fresh);
  const locked=!online||busy||!!state.pending||conflict;
- async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setError(null);setConflict(false);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
+ async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
   const c=connection.current;
-  if(!c||!online||!foreground.current||!navigator.onLine||active.current||conflict||action&&c.getState().pending)return false;
+  if(active.current)return false;
+  if(!c||!online||!foreground.current||!navigator.onLine){setError("Command not sent. Reconnect and refresh the confirmed session.");return false;}
+  if(action&&(conflict||c.getState().pending)){setError(c.getState().pending?"Resolve the outstanding request before changing the session.":"Refresh and review the confirmed state before trying again.");return false;}
   if(action&&!sameRenderedSnapshot(state.snapshot,c.getState())){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
   active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
   try{
@@ -64,7 +66,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
    setError(resultMessage(result));
    if(result.kind==="conflict")setConflict(true);
    return false;
-  }catch(e){if(life.current===token){const latest=c.getState();if(e instanceof LiveCommandNotSent){setConflict(true);setError("Command not sent. Refresh and review the current state before trying again.");}else if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
+  }catch(e){if(life.current===token){const latest=c.getState();if(e instanceof LiveCommandNotSent){setConflict(true);setError(e.message+". Refresh and review the current state before trying again.");}else if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
   finally{if(life.current===token){active.current=false;setBusy(false);}}
  }
  const snapshot=visibleSnapshot(state);
@@ -77,7 +79,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
    {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}
    {busy&&<p role="status" className="sc-c-save-status">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
-   {!online&&snapshot&&<Status>Last confirmed snapshot · read only. Reconnect before changing session data.</Status>}
+   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. Reconnect before changing session data.</p><Button disabled={!network||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":network&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={onExit}/>
    :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
