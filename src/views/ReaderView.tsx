@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { Adventure, EntityRef, NativeStore, Position, ReaderState } from "../domain/adventure/contracts";
+import type { Adventure, EntityRef, Position, ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
 import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel, Status } from "../ui";
-import { BlockContent, type RenderContext } from "../ui/adventure-content";
+import { BlockContent, type RenderContext, type ReaderQueryStore } from "../ui/adventure-content";
 import { orderedPositions, readerRoute, referenceRoute, resolvePosition, samePosition, sectionAt } from "./adventure-presentation";
 import { ReferenceBrowser } from "./ReferenceBrowser";
 
 type Panel = { mode: "entities" | "search" | "entity"; entity?: EntityRef };
 export interface ReaderProps {
-  store: NativeStore;
+  store: ReaderQueryStore;
+  remote?:boolean;
   adventure: Adventure;
   readerState: ReaderState;
   route: Extract<NativeRoute, { page: "reader" }>;
@@ -18,7 +19,7 @@ export interface ReaderProps {
   saving: boolean;
 }
 
-export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving }: ReaderProps) {
+export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving, remote=false }: ReaderProps) {
   const [tocOpen, setTocOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches);
   const [panel, setPanel] = useState<Panel | null>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
@@ -78,12 +79,12 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
     store, revision,
     onEntity: ref => openPanel({ mode: "entity", entity: ref }),
     onSection: go,
-    onMap: ref => onNavigate({page:"map",...revision,...ref})
+    ...(remote?{remote:true}:{onMap: (ref: import("../domain/map/contracts").MapLink) => onNavigate({page:"map",...revision,...ref})})
   };
   return <div className="sc-a-shell">
     <div className="sc-a-heading">
       <div className="sc-a-title"><h1>{adventure.manifest.title}</h1><p className="sc-meta">{revision.id} / {revision.revision}</p></div>
-      <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...revision,mapId:map.id});}}/>}
+      <div className="sc-a-toolbar">{!remote && !!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...revision,mapId:map.id});}}/>}
       <ReadingToolbar bookmarked={bookmarked} bookmarkPending={saving} onBookmark={() => onBookmark(position)}
         onPrevious={previous ? () => go(previous) : undefined} onNext={next ? () => go(next) : undefined}
         onReference={() => openPanel({ mode: "entities" })} onSearch={() => openPanel({ mode: "search" })}/></div>
@@ -141,7 +142,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
           compact initialSearch={panel.mode === "search"} selected={panel.entity}
           onEntity={entity => setPanel(currentPanel => ({ mode: currentPanel?.mode ?? "entity", entity }))}
           onSection={go}/>
-        <Button onClick={() => onNavigate(referenceRoute(revision, panel.entity))}>Open reference view</Button>
+        {!remote&&<Button onClick={() => onNavigate(referenceRoute(revision, panel.entity))}>Open reference view</Button>}
       </ReferencePanel>}
     </div>
     {saving && <Status>Saving reading state…</Status>}

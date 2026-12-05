@@ -40,3 +40,25 @@ Local exact UI helper blob 9e7f28c845f54e70892695d00eea06624fe7388ae9e1e6ee6930b
 Latest observed standalone Development CI 47513457531 queued; no C integrated candidate/actual browser artifacts observed. Local standard npm metadata request returned EAI_AGAIN registry.npmjs.org; pinned React dependencies not available locally. No workaround or fabricated screenshot. Actual fixture React SSR reference test committed: four validated character files × five sheet sections × two themes (40 HTML), two Library views, index and exact source/fixture hashes in qa-evidence/character-reference. Not yet executed. Coordinate early artifact upload and actual production dist/browser screenshots on one official composition; independent Chromium/Firefox/WebKit, responsive interaction, recovery/offline/performance, physical device, real Foundry export and visual reference review NOT_RUN. FND/A/B qualifications remain independent. No main merge or deployment.
 
 [Design](../ui-ux/iteration-c-design.md) · [Evidence](../ui-ux/evidence/2026-12-05-iteration-c-isolated.md)
+
+
+# Iteration D — UI implementation published / HOLD
+# D-02 — UI/UX implementation evidence
+
+2026-12-05 · mandate #49 · draft PR #52 · exact base 4f018bf56e7a24d6dd6559c51f08e691275a4ff25007b4adbf00efc4c218efed.
+Runtime owner head: e476596a221508a769de12c2a7423a6f5b7777dcde5e924e927a9655786feaad. Development observed head 81b8adedcfa3dd87cea54b858234e6d30b32dc1c50e325001abac2685f82f117; QA observed head af60de88bde9ef09743c6ba1551b303380bd020ed80f41ea34d534f4d465fbfc. Not an integrated composition.
+
+## Implementation
+- Actual service entry/config/auth, explicit new session, local revision and character selections, verified package upload; export and restore as new session. Director participant approval/denial/revoke, character assignment, rotating invitations, role-aware disclosure confirmation, generated link/code/QR, map draft with explicit publish/blackout and end confirmation. No hosted resources created.
+- Guest pairing and retained member identity, fragment removal and pending polling. Invitation secrets not persisted by UI. Ended sessions clear invitation display. Role hint is presentation only, never authorization.
+- Reader uses actual package validation and existing Reader/Reference index/asset controls; memory-only authorized revision, independent navigation. Projection uses actual B renderer and sanitized projection DTO, black when disconnected/denied/stale/invalid. Player receives assigned SharedSheet only, manual HP/temp HP/resource/condition edits, responsive tabs, no private source. Shared UI components/tokens preserve Minimal Polish v2.
+- Connection displays pending/unknown receipt, conflict, stale read-only status; guards rendered versus current snapshot version, requires confirmed receipt, same session and refreshed version; explicit retry of unknown result, never optimistic save. Final mobile navigation and session-list error improvements included.
+
+## Executed locally (limited)
+Exact source blob src/views/live/session-ui-state.ts 3b4978eb0015b26ffa5026c788df37b6af8375c7395ce5d9d98f606287c20e31 verified as SHA256 Git object. Node 22.16.0 with experimental-strip-types executed 69/69 assertions on real exported presentation guards (confirmedOnline, visibleSnapshot, sameRenderedSnapshot, confirmedReceipt). Companion Vitest test committed. Not a full React build, network test or service qualification. Dev reports synthetic QR 49x49 independently decoded with zbar and OpenCV, local MIT encoder; not independently rerun by UI.
+
+## HOLD — actual preview and qualification
+Local registry request failed EAI_AGAIN registry.npmjs.org; pinned React dependencies not available. No Docker/Podman/Supabase CLI/psql in isolated UI environment. No mock service, substitute screenshot, deploy or manual duplicate CI. Dev standalone run 47518611456 observed lint/typecheck/unit/build PASS, C production sheet still in progress at last inspection; this does not contain D UI and cannot qualify it. No D integrated candidate observed. Actual D production browser screenshots, six authenticated contexts with three players, server authority/RLS and privacy checks, latency/revoke/lease timing, all device layouts and real physical devices NOT_RUN by UI. Direction must compose current owner refs and QA must capture real isolated service using synthetic fixtures, no tokens or live invitations in artifacts. Dist and screenshots should be preserved by exact candidate SHA; no D preview artifact claimed.
+
+## Residual B
+Observed run 47516003665 Firefox/WebKit 1000-element median 1132/1277ms >1000ms plus ambiguous Floor locator in three DEV cases. UI B owner fix d78313ea176ee91269d83c25c44fd4cfd94a9935043f3a690ba3cc122f96c714; forwarded in D UI 8ba12c8ebc5245f5380794bad807f1d04efb822ac160c66427c1ce085807974e. Uses Dev optional getMapWorkspace to reuse prepared validated maps rather than clone/revalidate, retains compatibility fallback. Retest required, no performance PASS claimed. Direction to forward B correction to C composition as appropriate.

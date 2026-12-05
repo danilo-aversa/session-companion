@@ -1,0 +1,85 @@
+import { useEffect,useRef,useState } from "react";
+import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConnection,LiveService,Invite } from "../../domain/live/contracts";
+import { Button,Status,type Theme } from "../../ui";
+import { LiveShell,PairingStatus,type ConnectionState } from "../../ui/live/LivePrimitives";
+import { Director } from "./Director";
+import { SharedCharacterSheet } from "./SharedCharacterSheet";
+import { RemoteReader } from "./RemoteReader";
+import { RemoteProjection } from "./RemoteProjection";
+import { confirmedOnline,visibleSnapshot,sameRenderedSnapshot,confirmedReceipt } from "./session-ui-state";
+
+const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
+const hintKey=(id:string)=>"sc-live-role-hint:"+id;
+export function rememberRoleHint(id:string,role:string){try{localStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
+export function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
+const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
+export interface ConnectedSessionProps{
+ service:LiveService;sessionId:string;createConnection:(service:LiveService,sessionId:string)=>LiveConnection;
+ theme:Theme;onExit:()=>void;inviteLink:(invite:Invite)=>string;
+ qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;
+}
+export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
+ const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
+ const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
+ const [fresh,setFresh]=useState(false);
+ const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0);
+ useEffect(()=>{
+  let live=true;const token=++life.current;setState(initialState);setFresh(false);
+  const c=createConnection(service,sessionId);connection.current=c;
+  const unsubscribe=c.subscribe(next=>{
+   if(!live||life.current!==token)return;
+   setState(next);
+   if(next.status==="confirmed"&&next.snapshot){rememberRoleHint(sessionId,next.snapshot.capability);setProjection(next.snapshot.capability==="projection");setFresh(true);}
+   else setFresh(false);
+  });
+  setState(c.getState());c.start();
+  const off=()=>{setNetwork(false);setFresh(false);};
+  const on=()=>{setNetwork(navigator.onLine);setFresh(false);void c.refresh().catch(()=>{});};
+  const pagehide=()=>{setFresh(false);};
+  const visibility=()=>{if(document.visibilityState==="hidden")setFresh(false);else on();};
+  window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
+  return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
+ },[service,sessionId,createConnection]);
+ const online=confirmedOnline(state,network,fresh);
+ const locked=!online||busy||!!state.pending||conflict;
+ async function refresh(){const c=connection.current;if(!c)return;setNotice(null);try{await c.refresh();if(c.getState().status==="confirmed"){setError(null);setConflict(false);}else setError("Unable to refresh the confirmed session.");}catch{setError("Unable to refresh the confirmed session.");}}
+ async function command(action?:LiveAction):Promise<boolean>{
+  const c=connection.current;
+  if(!c||!online||active.current||conflict||action&&c.getState().pending)return false;
+  if(action&&!sameRenderedSnapshot(state.snapshot,c.getState())){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
+  active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
+  try{
+   const result=action?await c.send(action):await c.retry();
+   if(life.current!==token)return false;
+   if(result.kind==="applied"||result.kind==="duplicate"){
+    await c.refresh();
+    if(life.current!==token)return false;
+    const confirmed=c.getState();
+    if(confirmedReceipt(result,confirmed,sessionId)){setNotice("Change confirmed.");return true;}
+    setError("Receipt received; waiting for a confirmed snapshot.");return false;
+   }
+   setError(resultMessage(result));
+   if(result.kind==="conflict")setConflict(true);
+   return false;
+  }catch{if(life.current===token)setError("Result unknown. Reconnect and verify before retrying the same request.");return false;}
+  finally{active.current=false;if(life.current===token)setBusy(false);}
+ }
+ const snapshot=visibleSnapshot(state);
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online}/>;
+ const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
+ const status=network?connectionLabel(state,conflict):"offline";
+ return <LiveShell theme={theme} role={role} state={status} onExit={onExit} exitDisabled={busy}>
+  <div className="sc-d-shell">
+   {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
+   {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}
+   {busy&&<p role="status" className="sc-c-save-status">Confirming change…</p>}
+   {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
+   {!online&&snapshot&&<Status>Last confirmed snapshot · read only. Reconnect before changing session data.</Status>}
+   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":network&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={onExit}/>
+   :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh}/>
+   :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
+   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:<Status>Approved · waiting for the Director to assign a character.</Status>:null}
+  </div>
+ </LiveShell>;
+}

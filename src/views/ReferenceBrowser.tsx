@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ENTITY_TYPES, type Adventure, type Backlink, type EntityRef, type EntityType, type NativeStore, type Position, type RevisionKey, type SearchFilter, type SearchHit } from "../domain/adventure/contracts";
+import { ENTITY_TYPES, type Adventure, type Backlink, type EntityRef, type EntityType, type Position, type RevisionKey, type SearchFilter, type SearchHit } from "../domain/adventure/contracts";
 import { Button, ChoiceField, EmptyState, SearchField, Status } from "../ui";
+import type { ReaderQueryStore } from "../ui/adventure-content";
 import { errorText } from "../ui/presentation";
 import { entityAt, entityLabel, shortText } from "./adventure-presentation";
 
 export interface ReferenceProps {
-  store: NativeStore;
+  store: ReaderQueryStore;
   adventure: Adventure;
   selected: EntityRef | undefined;
   onEntity: (ref: EntityRef) => void;
