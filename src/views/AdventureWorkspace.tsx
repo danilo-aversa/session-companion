@@ -111,7 +111,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
           <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
-          <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...key,mapId:map.id});}}/><Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button></div>
+          <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...key,mapId:map.id});}}/>}<Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button></div>
         </div>
         <ReferenceBrowser store={store} adventure={adventure}
           selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}
