@@ -45,9 +45,9 @@
 /* Full canvas workspace, no generic page layout. Fixed overlays never resize SVG.
    Glass uses a high-opacity tint and a bounded highlight rather than sampling the
    changing canvas; this avoids a full-map blur pass on every camera frame. */
-body:has(.sc-map-frame){overflow:hidden}
-.sc-dm-shell:has(.sc-map-frame)>.sc-dm-chrome {position:absolute;inset:0 0 auto;z-index:20}
-.sc-dm-shell:has(.sc-map-frame[data-immersive=true])>.sc-dm-chrome {display:none}
+body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
+.sc-dm-shell:has(.sc-map-frame:not(.sc-retained-live[hidden] *))>.sc-dm-chrome {position:absolute;inset:0 0 auto;z-index:20}
+.sc-dm-shell:has(.sc-map-frame[data-immersive=true]:not(.sc-retained-live[hidden] *))>.sc-dm-chrome {display:none}
 .sc-map-frame {--sc-map-top:var(--sc-dm-chrome-height,44px);--sc-map-inset:12px;--sc-map-toolbar-height:56px;position:fixed;inset:0;z-index:12;overflow:hidden;isolation:isolate;background:var(--sc-canvas);color:var(--sc-text)}
 .sc-map-frame[data-immersive=true]{--sc-map-top:0px}
 .sc-map-canvas,.sc-map-canvas>.sc-b-viewport {position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0}

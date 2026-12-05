@@ -26,7 +26,7 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
     <div className="sc-preferences-row"><div><h3>Color theme</h3></div>
      <div className="sc-preferences-theme">{(["light","dark"] as const).map(value=><Button key={value} className={"sc-theme-choice sc-theme-choice--"+value} aria-pressed={theme===value} variant={theme===value?"primary":"secondary"} onClick={()=>onThemeChange(value)}><span className="sc-pref-preview" data-preview={value} aria-hidden="true"><span/><span/><span/></span>{value==="light"?"Paper · Light":"Slate · Dark"}</Button>)}</div>
     </div>
-    <div className="sc-preferences-row"><h3>Map theme</h3><ChoiceField label="Map theme" value={mapTheme} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]} onChange={value=>{const next:MapAppearanceTheme=value==="obsidian"?"obsidian":"blueprint";writeMapAppearance(next);setMapTheme(next)}}/></div>
+    <div className="sc-preferences-row"><div/><ChoiceField label="Map theme" value={mapTheme} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]} onChange={value=>{const next:MapAppearanceTheme=value==="obsidian"?"obsidian":"blueprint";writeMapAppearance(next);setMapTheme(next)}}/></div>
     <div className="sc-actions"><IconButton label="Reset appearance" icon="reset" disabled={theme==="light"&&mapTheme==="blueprint"} onClick={()=>{onThemeChange("light");writeMapAppearance("blueprint");setMapTheme("blueprint")}}/></div>
    </div>:category==="storage"?<>
     <DirectoryPreferences onActivity={storageActivity}/>

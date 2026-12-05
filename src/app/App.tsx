@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useRef,useState,type ComponentType,type ReactNode} from "react";
+import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ComponentType,type ReactNode} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
 import type {CharacterStore} from "../domain/character/contracts";
 import {readCharacterRoute,navigateCharacter,type CharacterRoute} from "./character-router";
@@ -39,6 +39,8 @@ const StudioWorkspace=studioModule?lazy(()=>studioModule().then(m=>({default:m.S
 export function App(){
  const [hash,setHash]=useState(()=>location.hash),accepted=useRef(hash);
  const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
+ const [ownerSession,setOwnerSession]=useState<string|null>(null);
+ const rememberOwner=useCallback((id:string)=>setOwnerSession(id),[]);
 
  useEffect(()=>{const update=()=>{const next=location.hash;if(!acceptStudioHash(accepted.current,next)){history.replaceState(history.state,"",location.pathname+location.search+accepted.current);return;}accepted.current=next;setHash(next);};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
  // Only an explicit legacy path opens the old JSON archive. An invalid
@@ -51,11 +53,26 @@ export function App(){
  const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readStudioRoute(effectiveHash)?"studio":readRoute(effectiveHash).page==="settings"?"settings":"library";
  const mode=projection||gallery||liveRoute?.page==="live-join"?"guest":liveRoute?.page==="live-session"?"session":"dm";
  const sessionId=liveRoute?.page==="live-session"?liveRoute.sessionId:undefined;
+ const browserTransport=new URLSearchParams(location.search).get("transport")!=="supabase-diagnostic";
+ // Only a confirmed owner route may remain mounted behind other DM workspaces.
+ // Guest/Projection routes never retain private owner DOM or subscriptions.
+ const slotId=browserTransport?(sessionId??(mode==="dm"?ownerSession:null)):null;
+ const slotRoute=useMemo<LiveRoute|null>(()=>slotId?{page:"live-session",sessionId:slotId}:null,[slotId]);
+ const slotVisible=!!sessionId&&slotId===sessionId;
+ useEffect(()=>{if(mode==="guest"||!browserTransport||(sessionId&&ownerSession&&sessionId!==ownerSession))setOwnerSession(null)},[mode,browserTransport,sessionId,ownerSession]);
+ useEffect(()=>{if(!ownerSession||!browserTransport)return;let disposed=false,stop:(()=>void)|undefined;
+  void import("../data/browser-host").then(m=>{if(disposed)return;const update=()=>{if(!m.currentBrowserHost())setOwnerSession(null)};stop=m.subscribeBrowserHost(update);update()});
+  return()=>{disposed=true;stop?.()};
+ },[ownerSession,browserTransport]);
  let page:ReactNode;
- if(liveRoute)page=LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
+ if(slotVisible)page=null;
+ else if(liveRoute)page=LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
  else if(projection){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(effectiveHash);page=m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
  else page=<DMApp hash={effectiveHash} preference={preference} onPreference={setPreference}/>;
- return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId}>{page}</DMNavigationFrame>;
+ return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId} onOwnerSession={rememberOwner}>
+  {page}
+  {slotRoute&&LiveWorkspace&&<div key={slotId} className="sc-retained-live" hidden={!slotVisible} inert={!slotVisible}><Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={slotRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense></div>}
+ </DMNavigationFrame>;
 }
 function DMApp({hash,preference,onPreference}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void}){
  const access=useMasterAccess();

@@ -15,11 +15,11 @@ export function useDMOwnerVisibility(sessionId:string,confirmedOwner:boolean){
  const report=useContext(Frame)?.reportOwner;
  useEffect(()=>{if(!report)return;report(confirmedOwner?sessionId:null);return()=>report(null);},[report,sessionId,confirmedOwner]);
 }
-export function DMNavigationFrame({theme,active,mode,sessionId,children}:{theme:Theme;active:DMSection;mode:Mode;sessionId:string|undefined;children:ReactNode}){
+export function DMNavigationFrame({theme,active,mode,sessionId,children,onOwnerSession}:{theme:Theme;active:DMSection;mode:Mode;sessionId:string|undefined;children:ReactNode;onOwnerSession?:(id:string)=>void}){
  const [locks,setLocks]=useState<ReadonlySet<string>>(()=>new Set()),[owner,setOwner]=useState<string|null>(null);
  const reportLock=useCallback((id:string,locked:boolean)=>setLocks(old=>{if(old.has(id)===locked)return old;const next=new Set(old);if(locked)next.add(id);else next.delete(id);return next;}),[]);
  const lastSession=useRef<string|null>(null);
- const reportOwner=useCallback((id:string|null)=>{if(id)lastSession.current=id;setOwner(id);},[]);
+ const reportOwner=useCallback((id:string|null)=>{if(id){lastSession.current=id;onOwnerSession?.(id)}setOwner(id);},[onOwnerSession]);
  const context=useMemo(()=>({reportLock,reportOwner}),[reportLock,reportOwner]);
  const visible=mode==="dm"||mode==="session"&&sessionId!==undefined&&owner===sessionId;
  const header=useRef<HTMLElement>(null),strip=useRef<HTMLElement>(null);
@@ -35,7 +35,8 @@ export function DMNavigationFrame({theme,active,mode,sessionId,children}:{theme:
    }
    measure();const ro=new ResizeObserver(measure);ro.observe(bar);ro.observe(nav);nav.addEventListener("scroll",measure,{passive:true});return()=>{ro.disconnect();nav.removeEventListener("scroll",measure)};
  },[visible,active]);
- function navigate(id:DMSection){if(locks.size)return;if(id==="live"&&lastSession.current){void import("../data/browser-host").then(m=>{location.hash=m.currentBrowserHost()?"#/live/session/"+lastSession.current:hashes.live;});return}location.hash=hashes[id];}
+ const navigationTicket=useRef(0);
+ function navigate(id:DMSection){if(locks.size)return;const ticket=++navigationTicket.current;const session=lastSession.current;if(id==="live"&&session){void import("../data/browser-host").then(m=>{if(navigationTicket.current===ticket)location.hash=m.currentBrowserHost()?"#/live/session/"+session:hashes.live;});return}location.hash=hashes[id];}
  return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible}>
   {visible&&<header ref={header} className="sc-header sc-dm-chrome"><svg className="sc-browser-tab-background" aria-hidden="true" focusable="false" viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none"><defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={mask.w} height={mask.h}><rect width={mask.w} height={mask.h} fill="white"/><path d={mask.path} fill="black"/></mask></defs><rect width={mask.w} height={mask.h} fill="var(--sc-tab-sunken)" mask={`url(#${maskId})`}/></svg><nav ref={strip} className="sc-browser-tabs" aria-label="Main navigation">
     {items.map(item=><div key={item.id} className="sc-browser-tab" data-active={active===item.id}>

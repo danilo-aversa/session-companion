@@ -2,3 +2,5 @@ html,body,#root { min-height:100%; }
 body { margin:0; }
 [data-app-theme] { min-height:100vh; color-scheme:light; }
 [data-app-theme="dark"] { color-scheme:dark; background:#181a1f; color:#eee; }
+
+.sc-retained-live[hidden] {display:none!important}

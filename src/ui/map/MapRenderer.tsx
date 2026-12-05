@@ -95,7 +95,7 @@ const ElementLayer=memo(function ElementLayer({items,palette,symbols,gap}:{items
  return <>{batches.map((batch,index)=>batch.hatch!==null?<g key={index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={index} item={batch.items[0]!} palette={palette} symbols={symbols}/>)}</>;
 });
 const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
- return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} pointerEvents="none"/>)}</>;
 });
 /* Hit geometry is painted last and remains transparent. Furnishings and
  walls can never intercept a room selection. This layer is private DM only. */
