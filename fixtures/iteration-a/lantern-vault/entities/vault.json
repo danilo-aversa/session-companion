@@ -1,0 +1,13 @@
+{
+  "id": "vault",
+  "type": "location",
+  "title": "The Tide Vault",
+  "description": "A sealed chamber beneath the stairs. A tide gate controls entry.",
+  "visibility": "public",
+  "relationships": [
+    {
+      "type": "clue",
+      "id": "seal"
+    }
+  ]
+}

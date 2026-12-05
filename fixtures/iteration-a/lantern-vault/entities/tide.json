@@ -1,0 +1,8 @@
+{
+  "id": "tide",
+  "type": "lore",
+  "title": "The Third Bell",
+  "description": "The third bell signals an incoming tide.",
+  "visibility": "public",
+  "relationships": []
+}
