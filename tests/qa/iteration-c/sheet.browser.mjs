@@ -35,8 +35,31 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
  await expect(page.getByRole("button",{name:"Calculation: Armor class",exact:true})).toHaveAttribute("aria-expanded","true");
  async function capture(name){
   const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,undersized:[...document.querySelectorAll("button,input:not([type=file]),select,textarea")].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.width<44||r.height<44)}).map(el=>({label:el.getAttribute("aria-label")||el.textContent||el.name,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}))}));
+  const accessibility=await page.evaluate(()=>{
+   const luminance=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+   const color=s=>s.startsWith("rgb")?s.match(/[0-9.]+/g)?.map(Number):null;
+   const ratios=[],motion=[],unresolved=[];
+   for(const el of document.querySelectorAll(".sc-c-stat-label,.sc-c-stat-number,.sc-c-stat-status,.sc-c-breakdown p,.sc-c-breakdown dt,.sc-c-breakdown dd,.sc-c-panel h2,.sc-c-row-copy strong,.sc-c-resource-label strong")){
+    const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;
+    const style=getComputedStyle(el),fg=color(style.color);let bg=null,layer=el,gradient=false;
+    while(layer){const s=getComputedStyle(layer);if(s.backgroundImage!=="none"){gradient=true;break}const a=color(s.backgroundColor);if(a&&(!a[3]||a[3]===1)&&a[3]!==0){bg=a;break}layer=layer.parentElement;}
+    const name=el.textContent?.slice(0,80);
+    if(!fg||!bg||gradient){unresolved.push(name);continue}
+    const l1=luminance(fg),l2=luminance(bg),ratio=(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05);
+    const size=parseFloat(style.fontSize),minimum=size>=24||size>=18.67&&Number(style.fontWeight)>=700?3:4.5;
+    ratios.push({name,ratio,minimum});
+   }
+   for(const el of document.querySelectorAll(".sc-character-workspace button,.sc-character-workspace input,.sc-character-workspace select,.sc-character-workspace textarea")){
+    const s=getComputedStyle(el);
+    if(s.animationName!=="none"&&s.animationDuration.split(",").some(v=>parseFloat(v)>0)||s.transitionDuration.split(",").some(v=>parseFloat(v)>0))motion.push(el.getAttribute("aria-label")||el.textContent);
+   }
+   return {ratios,unresolved,motion,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches};
+  });
+  expect(accessibility.reduced).toBeTruthy();expect(accessibility.motion).toEqual([]);
+  expect(accessibility.ratios.length).toBeGreaterThan(0);
+  expect(accessibility.ratios.filter(x=>x.ratio<x.minimum)).toEqual([]);
   const image=await page.screenshot({fullPage:true,animations:"disabled",path:info.outputPath(name+".png")});
-  await info.attach(name+".json",{body:JSON.stringify({theme,width,height,layout,sha256:createHash("sha256").update(image).digest("hex")}),contentType:"application/json"});
+  await info.attach(name+".json",{body:JSON.stringify({theme,width,height,layout,accessibility,sha256:createHash("sha256").update(image).digest("hex")}),contentType:"application/json"});
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width+1);
   expect(layout.undersized).toEqual([]);
  }
