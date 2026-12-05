@@ -99,6 +99,15 @@ jobs:
           if [ -f tests/qa/iteration-a/production.config.mjs ] && [ -f src/views/AdventureWorkspace.tsx ]; then
             npx playwright test -c tests/qa/iteration-a/production.config.mjs
           else echo "::notice::Independent A production qualification NOT_RUN on standalone branch."; fi
+      - name: Preserve independent Iteration A evidence immediately
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request' && hashFiles('tests/qa/iteration-a/production.config.mjs') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-a-independent-${{ github.run_id }}
+          path: |
+            tests/qa/iteration-a/test-results
+            tests/qa/iteration-a/playwright-report
+          if-no-files-found: error
       - name: Independent QA domain, schema, offline and UI checks
         if: always() && steps.install.outcome == 'success'
         run: node --test tests/qa/*.node.mjs
