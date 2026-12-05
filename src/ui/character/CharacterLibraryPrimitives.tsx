@@ -34,9 +34,9 @@ export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExpo
  <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character</Button>
  <div className="sc-actions"><IconButton label="Export native character" icon="download" disabled={disabled||downloadDisabled} onClick={onExport}/><IconButton label="Export original character" icon="file" disabled={disabled||downloadDisabled} onClick={onOriginal}/></div>
  </SheetPanel>
- <details><summary>Import review</summary><CharacterImportReview key={c.id+":"+c.revision+":"+record.digest} record={record} disabled={disabled} onSave={onCorrect}/><CharacterDiagnostics diagnostics={record.diagnostics}/></details>
+ <details><summary>{record.diagnostics.length?"Review import · "+record.diagnostics.length+" warnings":"Import review"}</summary><CharacterImportReview key={c.id+":"+c.revision+":"+record.digest} record={record} disabled={disabled} onSave={onCorrect}/><CharacterDiagnostics diagnostics={record.diagnostics}/></details>
  {sessions.length>0&&<SheetPanel title="Saved play copies">
- {!sessions.length?<p className="sc-meta">No session copies.</p>:<ul className="sc-c-row-list">{sessions.map((scope,index)=><li className="sc-c-row" key={scope.sessionId}><span>Saved character {index+1}</span><IconButton label={"Open saved character "+(index+1)} icon="play" disabled={disabled} onClick={()=>onSession(scope)}/></li>)}</ul>}
+ <ul className="sc-c-row-list">{sessions.map((scope,index)=><li className="sc-c-row" key={scope.sessionId}><span>Saved character {index+1}</span><IconButton label={"Open saved character "+(index+1)} icon="play" disabled={disabled} onClick={()=>onSession(scope)}/></li>)}</ul>
  </SheetPanel>}
  </div>;
 }

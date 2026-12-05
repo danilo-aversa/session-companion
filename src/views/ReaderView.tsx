@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ContextRef } from "../domain/session-tools/contracts";
 import type { Adventure, EntityRef, Position, ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
-import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel, Status } from "../ui";
+import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel } from "../ui";
 import { BlockContent, type RenderContext, type ReaderQueryStore } from "../ui/adventure-content";
 import { orderedPositions, readerRoute, referenceRoute, resolvePosition, samePosition, sectionAt } from "./adventure-presentation";
 import { ReferenceBrowser } from "./ReferenceBrowser";

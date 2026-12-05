@@ -227,7 +227,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
             {route.page === "detail" && <p>This adventure is no longer in the local library.</p>}
           </EmptyState>}
       </div>}
-      <footer className="sc-footer"><span>Browser data may be cleared · Keep a backup.</span>{offlineReady !== undefined && <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span>}</footer>
+      {!settings&&<footer className="sc-footer"><span>Legacy browser storage</span></footer>}
     </main>
     {confirmation && <ConfirmDialog title={confirmation.kind === "delete" ? "Delete adventure?" : "Replace local library?"}
       confirmLabel={confirmation.kind === "delete" ? "Delete adventure" : "Restore backup"}
