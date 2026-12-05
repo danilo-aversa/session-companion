@@ -68,6 +68,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       soft(m.documentWidth<=width+1,state+": horizontal overflow");
       for(const c of m.controls)soft(c.w>=44&&c.h>=44,state+": undersized control "+c.name);
       for(const a of m.ornaments)soft(a.hidden==="true"&&a.focusable==="false"&&a.pointer==="none"&&!a.external,state+": decoration is accessible, interactive, or external "+a.className);
+      soft(m.ornaments.some(a=>a.className==="sc-drafting-field"&&Number(a.opacity)>0&&Number(a.opacity)<=.15),state+": missing or overpowering geometric background");
       if(m.navButtons.length===2)soft(Math.abs(m.navButtons[0].y-m.navButtons[1].y)<=2,state+": nav buttons not aligned on same row");
       evidence.states.push({state,...m});
       const path=info.outputPath(state+".png");
@@ -96,17 +97,36 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       soft(focused.focusVisible&&focused.outline!=="none"&&focused.outlineWidth>=2,name+": keyboard focus indicator missing");
       // A visible custom tooltip is specified, not merely a title fallback.
       // Test its actual accessibility-independent text and geometry while focused.
+      // The published primitive uses a CSS generated keyboard tooltip and
+      // native title for mouse hover. Verify actual generated paint, not a
+      // fictitious DOM tooltip or the title attribute alone.
       const tip=await button.evaluate(e=>{
-        const local=e.parentElement;
-        const candidates=[...local.querySelectorAll('[role=tooltip],.sc-tooltip')];
-        return candidates.map(t=>{const s=getComputedStyle(t),r=t.getBoundingClientRect();return {text:t.textContent.trim(),visible:r.width>0&&r.height>0&&s.visibility==="visible"&&s.display!=="none"&&Number(s.opacity)>0,rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}};});
+        const s=getComputedStyle(e,"::after"),r=e.getBoundingClientRect();
+        const text=s.content.replace(/^["']|["']$/g,"");
+        const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+        ctx.font=s.fontWeight+" "+s.fontSize+" "+s.fontFamily;
+        const w=ctx.measureText(text).width+parseFloat(s.paddingLeft)+parseFloat(s.paddingRight);
+        const h=parseFloat(s.lineHeight)+parseFloat(s.paddingTop)+parseFloat(s.paddingBottom);
+        // Current contract: position absolute, right-aligned, below the button.
+        const right=r.right-parseFloat(getComputedStyle(e).borderRightWidth)-parseFloat(s.right);
+        const top=r.top+parseFloat(getComputedStyle(e).borderTopWidth)+parseFloat(s.top);
+        const rect={left:right-w,right,top,bottom:top+h};
+        const clipped=[];
+        for(let p=e.parentElement;p;p=p.parentElement){
+          const cs=getComputedStyle(p),b=p.getBoundingClientRect();
+          if(/hidden|clip|auto|scroll/.test(cs.overflowX)&&(rect.left<b.left-1||rect.right>b.right+1))clipped.push(p.className+":x");
+          if(/hidden|clip|auto|scroll/.test(cs.overflowY)&&(rect.top<b.top-1||rect.bottom>b.bottom+1))clipped.push(p.className+":y");
+        }
+        return {text,display:s.display,visibility:s.visibility,opacity:s.opacity,position:s.position,rect,clipped,color:s.color,background:s.backgroundColor,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),pointer:s.pointerEvents};
       });
       evidence.icons.push({name,before,focused,tip});
-      // Exact tooltip presentation is independently inspected; an ARIA/title
-      // name alone does not count as a visible focus tooltip.
-      await expect.poll(async()=>button.evaluate(e=>{
-        return [...e.parentElement.querySelectorAll('[role=tooltip],.sc-tooltip')].some(t=>{const s=getComputedStyle(t),r=t.getBoundingClientRect();return t.textContent.trim()===e.getAttribute("aria-label")&&r.width>0&&r.height>0&&s.visibility==="visible"&&s.display!=="none"&&Number(s.opacity)>.5;});
-      }),{message:name+": focus tooltip",timeout:2500}).toBe(true);
+      soft(tip.text===name&&tip.display!=="none"&&tip.visibility==="visible"&&Number(tip.opacity)>.5&&tip.position==="absolute",name+": missing visible keyboard tooltip");
+      soft(tip.rect.left>=-1&&tip.rect.right<=width+1&&tip.clipped.length===0,name+": keyboard tooltip clipped or outside viewport "+JSON.stringify(tip));
+      const contrast=textContrast({color:tip.color,layers:[{background:tip.background,complex:false,group:false}],fontSize:tip.fontSize,fontWeight:tip.fontWeight});
+      if(contrast.status!=="PASS")evidence.failures.push({name,reason:"keyboard tooltip text contrast",...contrast});
+      const path=info.outputPath("focus-"+name.toLowerCase().replace(/ /g,"-")+".png");
+      await page.screenshot({path,fullPage:false,animations:"disabled",scale:"css"});
+      await info.attach("focus-"+name+".png",{path,contentType:"image/png"});
     }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
@@ -127,6 +147,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       await expect(restore(page)).toBeEnabled();
       await expect(page.getByText("Offline assets ready",{exact:true})).toHaveCount(1);
       await expect(page.getByText("Application assets are ready for offline use.",{exact:true})).toHaveCount(0);
+      await expect(page.getByText(/browser storage.*(?:clear|evict)|browser may clear|browser can clear|browser data.*clear/i)).toBeVisible();
       await record("settings");
       await library(page).click();await expect(file(page)).toBeEnabled();
       await upload(file(page),longTitle);await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
