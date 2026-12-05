@@ -113,3 +113,7 @@
 .sc-a-reference-panel>.sc-button {justify-content:flex-start}
 @media (max-width:900px) {.sc-a-toc-nav {max-height:42vh}.sc-a-header-actions {justify-content:flex-start}}
 @media (max-width:600px) {.sc-native-workspace .sc-header-inner {align-items:stretch}.sc-native-workspace .sc-a-header-actions {width:100%;justify-content:space-between}.sc-native-workspace .sc-nav {margin-inline-start:0;flex-wrap:wrap}.sc-native-workspace .sc-nav .sc-button {padding-inline:7px}.sc-a-reader-pagination .sc-button {padding-inline:8px}.sc-a-reader-pagination>span {order:3;flex-basis:100%;text-align:center}}
+
+.sc-a-document-header h2:focus {outline:none}
+.sc-a-document-header h2:focus-visible {outline:3px solid var(--sc-focus);outline-offset:3px}
+.sc-a-toc-nav .sc-button[aria-current=location] {box-shadow:inset 2px 0 var(--sc-accent)}

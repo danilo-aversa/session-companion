@@ -53,7 +53,7 @@ export function ReadingToolbar({ bookmarked, onBookmark, onPrevious, onNext, onR
 }) {
   return <div className="sc-a-toolbar" role="group" aria-label="Reader actions">
     <IconButton label="Search adventure" icon="search" onClick={onSearch}/>
-    <IconButton label="Reference" icon="reference" onClick={onReference}/>
+    <IconButton label="Open reference panel" icon="reference" onClick={onReference}/>
     <IconButton label={bookmarked ? "Remove bookmark" : "Add bookmark"} icon="bookmark" aria-pressed={bookmarked} disabled={bookmarkPending} onClick={onBookmark}/>
     <span className="sc-a-toolbar-divider" aria-hidden="true"/>
     <IconButton label="Previous section" icon="back" disabled={!onPrevious} onClick={onPrevious}/>

@@ -38,12 +38,16 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
   // Persist the selected stable target, never a transient scroll coordinate.
   // Request once per navigation, including an explicit deep link or restored position.
   useEffect(() => {
-    if (!chapterId || !sectionId) return;
+    if (!chapterId || !sectionId) { lastPositionRequest.current = null; return; }
     const target = { chapterId, sectionId };
     const request = JSON.stringify([chapterId, sectionId]);
     if (lastPositionRequest.current !== request) {
+      const wasNavigating = lastPositionRequest.current !== null;
       lastPositionRequest.current = request;
-      if (!samePosition(readerState.position, target)) onPosition(target);
+      // The persisted response can lag behind a more recent user action (A→B→A).
+      // Every subsequent explicit navigation must be queued, even if the old
+      // confirmed state already equals the new target.
+      if (wasNavigating || !samePosition(readerState.position, target)) onPosition(target);
       heading.current?.focus();
     }
   }, [chapterId, sectionId, readerState.position, onPosition]);
@@ -125,9 +129,9 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
           <div className="sc-a-prose"><BlockContent blocks={current.section.blocks} context={context} visibility={current.section.visibility}/></div>
         </section>
         <div className="sc-a-reader-pagination">
-          {previous && <Button icon="back" onClick={() => go(previous)}>Previous section</Button>}
-          <span className="sc-meta">{index + 1} of {positions.length}</span>
-          {next && <Button icon="next" onClick={() => go(next)}>Next section</Button>}
+          {previous && <Button icon="back" aria-label="Go to previous section" onClick={() => go(previous)}>Previous</Button>}
+          <span className="sc-meta">{index + 1} / {positions.length}</span>
+          {next && <Button icon="next" aria-label="Go to next section" onClick={() => go(next)}>Next</Button>}
         </div>
       </article>
       {panel && <ReferencePanel title={panel.mode === "search" ? "Search" : "Reference"} onClose={closePanel}>

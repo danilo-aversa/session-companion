@@ -175,7 +175,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     <main className="sc-main" aria-busy={busy}>
       <div className="sc-page-heading">
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
-        {!settings && <div className="sc-actions">{onOpenNative && <Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button>}<IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div>}
+        {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
       </div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}

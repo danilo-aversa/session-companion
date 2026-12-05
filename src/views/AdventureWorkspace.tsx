@@ -46,13 +46,16 @@ function RevisionWorkspace({ store, route, onNavigate }: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stateError, setStateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(0);
+  const [pendingPosition, setPendingPosition] = useState<{ token: number; position: Position } | null>(null);
+  const positionToken = useRef(0);
   const [retry, setRetry] = useState(0);
   const lifecycle = useRef(0);
   const failedPosition = useRef<Position | null>(null);
   const referenceHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const generation = ++lifecycle.current;
-    setLoading(true); setLoadError(null); setAdventure(undefined); setReaderState(null); setStateError(null); setSaving(0);
+    setLoading(true); setLoadError(null); setAdventure(undefined); setReaderState(null); setStateError(null); setSaving(0); setPendingPosition(null);
+    failedPosition.current = null; positionToken.current++;
     const key = { id, revision };
     void (async () => {
       try {
@@ -75,12 +78,28 @@ function RevisionWorkspace({ store, route, onNavigate }: {
     setSaving(count => count + 1);
     setStateError(null);
     const snapshot = { ...position };
-    if (kind === "position") failedPosition.current = null;
+    const token = kind === "position" ? ++positionToken.current : 0;
+    if (kind === "position") {
+      failedPosition.current = null;
+      setPendingPosition({ token, position: snapshot });
+    }
     void writeState(store, key, () => kind === "position" ? store.setPosition(key, snapshot) : store.toggleBookmark(key, snapshot))
-      .then(result => { if (lifecycle.current === generation) setReaderState(result); })
+      .then(result => {
+        if (lifecycle.current !== generation) return;
+        setReaderState(result);
+        if (kind === "position" && token === positionToken.current) {
+          failedPosition.current = null;
+          setPendingPosition(null);
+        }
+      })
       .catch(error => {
         if (lifecycle.current !== generation) return;
-        if (kind === "position") failedPosition.current = snapshot;
+        // A superseded position failure must not replace the retry target for a newer navigation.
+        if (kind === "position") {
+          if (token !== positionToken.current) return;
+          failedPosition.current = snapshot;
+          setPendingPosition(null);
+        }
         setStateError("Reading state could not be saved: " + errorText(error));
       }).finally(() => { if (lifecycle.current === generation) setSaving(count => Math.max(0, count - 1)); });
   }, [store, id, revision]);
@@ -93,12 +112,13 @@ function RevisionWorkspace({ store, route, onNavigate }: {
   if (!adventure || !readerState) return <EmptyState title="Adventure revision not found"><Button onClick={() => onNavigate({ page: "native-library" })}>Back to adventures</Button></EmptyState>;
 
   const key = { id, revision };
+  const visibleState = pendingPosition ? { ...readerState, position: pendingPosition.position } : readerState;
   return <>
     {stateError && <Status tone="error">
       <p>{stateError}</p>
       {failedPosition.current && <Button disabled={saving > 0} onClick={() => { const position = failedPosition.current; if (position) onPosition(position); }}>Retry saving position</Button>}
     </Status>}
-    {route.page === "reader" ? <ReaderView store={store} adventure={adventure} readerState={readerState} route={route} onNavigate={onNavigate}
+    {route.page === "reader" ? <ReaderView store={store} adventure={adventure} readerState={visibleState} route={route} onNavigate={onNavigate}
       onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0}/>
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>

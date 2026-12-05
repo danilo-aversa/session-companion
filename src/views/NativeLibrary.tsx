@@ -50,7 +50,7 @@ export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNav
   }
   useEffect(() => {
     const generation = ++life.current;
-    setItems(null); setLoadError(null); setNotice(null); setPending(false); active.current = false;
+    setItems(null); setLoadError(null); setNotice(null); setPending(false); setCooldown(false); active.current = false;
     void refresh(generation);
     heading.current?.focus();
     return () => {
