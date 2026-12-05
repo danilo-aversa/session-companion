@@ -1,85 +1,136 @@
-name: QA focused LAN preflight
+name: QA G1 focused browser-host, directory and shell
 on:
   pull_request:
     branches: [iteration-f/base]
     paths:
-      - 'tests/qa/iteration-f/lan-preflight.*'
-      - 'tests/qa/iteration-f/multifloor*.mjs'
+      - 'tests/qa/iteration-f/**'
       - '.github/workflows/qa-lan-preflight.yml'
+      - 'tests/qa/*.browser.mjs'
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: qa-lan-preflight-${{ github.event.pull_request.number }}
   cancel-in-progress: true
+env:
+  BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
+  DEV_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
+  UI_ENGINE_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
+  UI_SHA: 32732172a966a3abe813924589a766018fd50bbcca9e8d7b480603c5a1f37bfe
+  QA_HEAD: ${{ github.event.pull_request.head.sha }}
 jobs:
-  preflight:
+  authority:
     if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    env:
-      QA_CANDIDATE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
-      QA_HEAD: ${{ github.event.pull_request.head.sha }}
+    timeout-minutes: 22
     steps:
-      - name: Exact baseline source and independent QA overlay (no runtime changes)
+      - name: Exact Development runtime and QA-only overlay
         env:
           SOURCE_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          git init --object-format=sha256 source
-          git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
-          git -C source fetch --no-tags --depth=1 origin "$QA_CANDIDATE_SHA"
-          git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = "$QA_CANDIDATE_SHA"
-          git -C source fetch --no-tags --depth=1 origin "$QA_HEAD"
-          test "$(git -C source rev-parse FETCH_HEAD)" = "$QA_HEAD"
-          for file in lan-preflight.config.mjs lan-preflight.browser.mjs multifloor-fixture.mjs multifloor.node.mjs; do
-            git -C source show "$QA_HEAD:tests/qa/iteration-f/$file" > "source/tests/qa/iteration-f/$file"
-          done
-          echo "Runtime source $QA_CANDIDATE_SHA; QA overlay $QA_HEAD"
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          for sha in "$DEV_SHA" "$QA_HEAD"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          git checkout --detach "$DEV_SHA"
+          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
+          git diff --cached --name-only
+          echo "QA_CANDIDATE_SHA=$DEV_SHA" >> "$GITHUB_ENV"
+          printf '{"runtime":"%s","qa":"%s"}\n' "$DEV_SHA" "$QA_HEAD" > qa-authority-source.json
       - uses: actions/setup-node@v4
         with:
-          node-version-file: source/.nvmrc
+          node-version-file: .nvmrc
       - run: npm ci
-        working-directory: source
         id: install
-      - name: Actual independent multi-floor domain exercise
+      - name: Install three real browser engines
         if: always() && steps.install.outcome == 'success'
-        working-directory: source
-        run: node --test tests/qa/iteration-f/multifloor.node.mjs
-      - name: Download exact previous diagnostic build (no rebuild)
-        if: always() && steps.install.outcome == 'success'
-        id: preview
-        uses: actions/download-artifact@v4
-        with:
-          name: sc-local-preview-47550085972
-          run-id: 47550085972
-          github-token: ${{ github.token }}
-          path: exact-preview
-      - name: Verify actual downloaded preview
-        if: always() && steps.preview.outcome == 'success'
-        id: verify
-        working-directory: exact-preview
-        run: |
-          node preview.mjs --verify
-          node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; assert.equal(JSON.parse(readFileSync("candidate.json")).commit,process.env.QA_CANDIDATE_SHA)'
-      - name: Install actual browser engines
-        if: always() && steps.verify.outcome == 'success'
         id: browsers
-        working-directory: source
         run: npx playwright install --with-deps chromium firefox webkit
-      - name: Actual direct ICE star capability (not application authority)
+      - name: Independent actual online browser-host authority with synthetic tower
         if: always() && steps.browsers.outcome == 'success'
-        working-directory: source
+        run: npx playwright test -c tests/qa/iteration-f/host-authority.config.mjs
+      - name: Install native chooser automation on isolated runner
+        if: always() && steps.browsers.outcome == 'success'
+        id: x11
         run: |
-          export QA_LAN_PREVIEW_DIR="$GITHUB_WORKSPACE/exact-preview"
-          npx playwright test -c tests/qa/iteration-f/lan-preflight.config.mjs
-      - name: Preserve sanitized transport evidence
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xdotool openbox xvfb xauth
+      - name: Actual selected OS directory, no mock or OPFS fallback
+        if: always() && steps.x11.outcome == 'success'
+        run: |
+          xvfb-run -a bash -c 'openbox >/dev/null 2>&1 & exec npx playwright test -c tests/qa/iteration-f/selected-directory.config.mjs'
+      - name: Preserve only safe actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-lan-preflight-${{ github.run_id }}
-          path: source/test-results/qa-lan-preflight/
+          name: qa-g1-host-directory-${{ github.run_id }}
+          path: |
+            qa-authority-source.json
+            test-results/qa-host-safe/
+            tests/qa/iteration-f/test-results/qa-host-safe/
+            test-results/qa-directory-safe/
+            tests/qa/iteration-f/test-results/qa-directory-safe/
+          if-no-files-found: warn
+  shell:
+    if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Reproduce known exact UI composition plus independent QA tests
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          for sha in "$BASE_SHA" "$DEV_SHA" "$UI_ENGINE_SHA" "$UI_SHA" "$QA_HEAD"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          git checkout --detach "$BASE_SHA"
+          git restore --source "$UI_ENGINE_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
+          git restore --source "$DEV_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
+          git restore --source "$UI_SHA" --staged --worktree -- \
+            src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/styles.css src/views/Workspace.tsx src/views/Preferences.tsx src/views/DirectoryPreferences.tsx src/views/AdventureWorkspace.tsx src/ui/character/CharacterImportReview.tsx src/ui/character/CharacterImportReview.test.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/ui/character/character.css src/views/CharacterLibrary.tsx src/views/NativeLibrary.tsx src/views/CharacterWorkspace.tsx src/views/MapWorkspace.tsx src/ui/character/CharacterSheet.tsx src/ui/reader-primitives.tsx src/ui/character/SheetPrimitives.tsx src/views/session-tools/party-roster.ts src/views/session-tools/party-roster.test.ts src/views/session-tools/ToolPanels.tsx src/ui/map/MapRenderer.tsx src/ui/map/MapRenderer.test.tsx src/ui/primitives.tsx src/views/session-tools/SessionTools.tsx src/ui/session-tools/session-tools.css src/views/session-tools/RemoteTools.tsx src/views/LiveWorkspace.tsx src/views/live/DirectorEntry.tsx src/views/live/SessionSetup.tsx src/views/live/JoinSession.tsx src/views/live/Director.tsx src/views/live/DirectorProjection.tsx src/views/live/ConnectedSession.tsx src/ui/confirm-dialog.test.tsx
+          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/multifloor.node.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/appearance.browser.mjs tests/qa/minimal.browser.mjs tests/qa/origin.browser.mjs tests/qa/performance.browser.mjs
+          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact focused shell composition"
+          sha="$(git rev-parse HEAD)"
+          echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
+          printf '{"base":"%s","engine":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$UI_ENGINE_SHA" "$DEV_SHA" "$UI_SHA" "$QA_HEAD" "$sha" > qa-shell-source.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+        id: install
+      - name: Build exact isolated production shell
+        if: always() && steps.install.outcome == 'success'
+        id: build
+        run: npm run build
+      - name: Install three real browser engines
+        if: always() && steps.build.outcome == 'success'
+        id: browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Independent real fixed-shell, Preferences, dirty route and entry checks
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
+      - name: Actual independent tower local user journey
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --grep 'G1 practical two-floor'
+      - name: Actual changed-state restore and local roster on Chromium
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'F original adventure.*desktop|G1 local Party'
+      - name: Explicit legacy recovery and malformed backup compatibility
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/production.config.mjs --project=chromium --grep 'F01 UI round trip|FND-QA-03 malformed'
+      - name: Preserve safe exact provenance and focused captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-g1-shell-${{ github.run_id }}
+          path: |
+            qa-shell-source.json
+            test-results/qa-shell-safe/
+            tests/qa/iteration-f/test-results/qa-shell-safe/
+            test-results/qa-f-safe/
+            tests/qa/iteration-f/test-results/qa-f-safe/
           if-no-files-found: warn
