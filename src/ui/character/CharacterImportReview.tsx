@@ -34,7 +34,7 @@ export function reviewedSource(record:CharacterRecord,revision:string,values:Sta
  initialCharacterSession({...record,source:next},{id:next.id,revision:next.revision,sessionId:"review"});
  return next;
 }
-function StatRow({label,stat}:{label:string;stat:Stat}){return <div className="sc-c-review-stat"><span>{label}</span><strong>{stat.value===null?"Unavailable":String(stat.value)}</strong><span className="sc-meta">{stat.status} · {stat.reason}</span></div>;}
+function StatRow({label,stat}:{label:string;stat:Stat}){return <div className="sc-c-review-stat"><span>{label}</span><strong>{stat.value===null?"Unavailable":String(stat.value)}</strong><span className="sc-meta">{stat.status==="override"?"Reviewed override":stat.status==="derived"?"Derived baseline":stat.status==="imported"?"Stored input":stat.status==="missing"?"Missing input":"Unsupported"} · {stat.reason}</span></div>;}
 export function CharacterImportReview({record,disabled,onSave}:{record:CharacterRecord;disabled:boolean;onSave?:((source:CharacterSource)=>void)|undefined}){
  const derived=useMemo(()=>deriveCharacter(record.source),[record]);
  const unresolved=critical.filter(({key})=>derived[key].value===null),formulas=formulaDiagnostics(record);
@@ -43,7 +43,7 @@ export function CharacterImportReview({record,disabled,onSave}:{record:Character
  function stage(){try{setConfirmation(reviewedSource(record,revision.trim(),values,reason,manual));setError(null);}catch(e){setError(e instanceof Error?e.message:"Correction is not valid.");}}
  function resource(path:string,patch:Partial<ManualResource>){setManual(old=>({...old,[path]:{...(old[path]??emptyResource()),...patch}}));}
  return <SheetPanel title="Import review">
-  <p className="sc-meta">{record.origin==="foundry"?"Foundry source-field import. Values are not prepared Foundry totals.":"Native archive revision."} Review unresolved fields before play. Original bytes and existing sessions are immutable.</p>
+  <p className="sc-meta">{record.origin==="foundry"?"Foundry source-field import. Values are not prepared Foundry totals.":"Native archive revision."} Review both resolved baselines and unresolved fields before play. Effects and conditional modifiers are not inferred. Original bytes and existing sessions are immutable.</p>
   <div className="sc-c-review-grid">{critical.map(({key,label})=><StatRow key={key} label={label} stat={derived[key]}/>)}</div>
   <p className="sc-meta">Current HP: {hp.current??"Unavailable"} · Temporary HP: {hp.temp} · {record.source.resources.length} imported resource pools</p>
   {unresolved.length>0&&<Status>{unresolved.length} critical {unresolved.length===1?"value requires":"values require"} manual review.</Status>}

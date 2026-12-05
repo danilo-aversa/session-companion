@@ -97,3 +97,5 @@
 .sc-c-section-anchor {scroll-margin-top:12px}
 
 .sc-c-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}.sc-c-review-stat{display:grid;gap:3px;min-width:0;padding:10px 0;border-bottom:1px solid var(--sc-line);overflow-wrap:anywhere}.sc-c-review-stat>strong{font-size:1.2rem}.sc-c-review-stat .sc-meta{overflow-wrap:anywhere}@media(max-width:600px){.sc-c-review-grid{grid-template-columns:minmax(0,1fr)}}
+
+.sc-c-diagnostic-group{display:grid;gap:8px;min-width:0;border-bottom:1px solid var(--sc-line);padding:8px 0}.sc-c-diagnostic-group>summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}.sc-c-diagnostic-group>summary:focus-visible{outline:2px solid var(--sc-accent);outline-offset:3px}.sc-c-diagnostic-group>p,.sc-c-diagnostic-group>.sc-c-diagnostic{margin:8px 0}

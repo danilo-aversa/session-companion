@@ -3,10 +3,11 @@ import { Button, IconButton, EmptyState } from "../primitives";
 import { SearchField } from "../reader-primitives";
 import { SheetPanel } from "./SheetPrimitives";
 import {CharacterImportReview} from "./CharacterImportReview";
+import {groupCharacterDiagnostics} from "../../domain/character/importer";
 
 export function CharacterDiagnostics({ diagnostics }: { diagnostics: readonly CharacterDiagnostic[] }) {
  return diagnostics.length ? <div className="sc-c-diagnostics" aria-label="Import diagnostics">
- {diagnostics.map((d,i)=><div className="sc-c-diagnostic" key={i}><strong>{d.code} · {d.severity}</strong><code>{d.path}</code><span>{d.message}</span></div>)}
+ {groupCharacterDiagnostics(diagnostics).map(group=><details key={group.id} className="sc-c-diagnostic-group" open={group.id==="vitals"||group.id==="resources"}><summary>{group.label} · {group.warnings.length}</summary><p className="sc-meta">{group.action}</p>{group.warnings.map((d,i)=><div className="sc-c-diagnostic" key={i}><strong>{d.code} · {d.severity}</strong><code>{d.path}</code><span>{d.message}</span></div>)}</details>)}
  </div> : <p className="sc-meta">No import warnings.</p>;
 }
 export function CharacterList({items,query,onQuery,selected,onSelect,disabled=false}:{

@@ -11,6 +11,14 @@ describe("canonical local party roster",()=>{
   const result=await readPartyRoster({list:async()=>rows,listSessions:async raw=>{const key=keyValue(raw);return key.revision==="r1"?[scope]:[{id:key.id,revision:key.revision,sessionId:"other"}];},getSession:async raw=>{calls.push(JSON.stringify(scopeValue(raw)));return state;}},"local");
   expect(result).toEqual([{key:{id:"caster",revision:"r1"},name:"Synthetic caster",state}]);expect(calls).toEqual([JSON.stringify(scope)]);
  });
+ it("prefers the atomic canonical party API without reopening copies",async()=>{
+  const scope={id:"caster",revision:"r1",sessionId:"local"};
+  const summary:CharacterSummary={id:scope.id,revision:scope.revision,name:"Synthetic",digest:"one",origin:"native",warnings:0};
+  const state:CharacterSession={scope,digest:"one",version:2,hp:{max:35,current:22,temp:0},resources:[],inventory:{},conditions:[],notes:""};
+  const unexpected=async()=>{throw Error("Unexpected fallback");};
+  const result=await readPartyRoster({list:unexpected,listSessions:unexpected,getSession:unexpected,readParty:async id=>{expect(id).toBe("local");return [{summary,state}];}},"local");
+  expect(result).toEqual([{key:{id:"caster",revision:"r1"},name:"Synthetic",state}]);
+ });
  it("rejects mismatched revisions rather than showing the wrong actor",async()=>{
   const scope={id:"caster",revision:"r1",sessionId:"local"};
   const row:CharacterSummary={id:scope.id,revision:scope.revision,name:"Synthetic",digest:"one",origin:"native",warnings:0};
