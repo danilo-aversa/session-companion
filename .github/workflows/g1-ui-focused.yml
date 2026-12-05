@@ -49,6 +49,7 @@ jobs:
             src/ui/map/MapRenderer.test.tsx \
             src/ui/primitives.tsx \
             src/views/session-tools/SessionTools.tsx \
+            src/ui/session-tools/session-tools.css \
             src/views/session-tools/RemoteTools.tsx \
             src/views/LiveWorkspace.tsx \
             src/views/live/DirectorEntry.tsx \
@@ -111,6 +112,7 @@ jobs:
           name: g1-ui-focused-${{ github.run_id }}
           path: |
             g1-source.json
+            dist/
             test-results/g1-ui-safe/
             tests/ui-ux/test-results/g1-ui-safe/
             tests/qa/iteration-f/test-results/qa-f-safe/
