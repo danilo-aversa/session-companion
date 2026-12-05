@@ -1,5 +1,7 @@
 # Iteration F — Interactions & Utilities (F-01)
 
+> **2026-12-05 superseding maintainer decision:** [LAN-first mandate](lan-first.md) now governs the shared transport, pairing/authority and release requirements. Provider-specific Supabase/cloud work and hosted release gates are superseded; preserve prior exact evidence and functional/security contracts, continue independent fixes. No cloud provisioning. The remaining provider-specific detail below is historical where inconsistent.
+
 Status: ACTIVE parallel functional increment, 2026-12-05. Implements PD-02C and PD-06. Begin from the corrected E candidate; do not wait for unrelated qualifications. The goal is a DM actually running an encounter/puzzle and a session, not a generic rules language or certification dossier.
 
 ## Deliverable

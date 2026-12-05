@@ -1,5 +1,7 @@
 # Iteration D — Live Session (D-01)
 
+> **2026-12-05 superseding maintainer decision:** [LAN-first mandate](lan-first.md) now governs the shared transport, pairing/authority and release requirements. Provider-specific Supabase/cloud work and hosted release gates are superseded; preserve prior exact evidence and functional/security contracts, continue independent fixes. No cloud provisioning. The remaining provider-specific detail below is historical where inconsistent.
+
 Status: ACTIVE parallel increment, 2026-12-05. Implements accepted PD-03, PD-02C, PD-04, PD-07 and playable-first roadmap. Detailed defaults below are Direction engineering decisions, not separately approved product features. C/FND/A/B qualification continues independently. D is the first intended playable multi-device MVP; no release or hosted-service claim until all cumulative gates pass.
 
 ## Exit capability
