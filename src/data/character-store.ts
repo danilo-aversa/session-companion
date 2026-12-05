@@ -30,7 +30,8 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
  const sessions:CharacterSession[]=[],seen=new Set<string>();for(const v of arr(raw.sessions,"backup/sessions",CHARACTER_LIMITS.sessions)){const o=object(v,"backup/session"),scope=scopeValue(o.scope),k=characterScopeKey(scope),r=byKey.get(characterKey(scope));if(!r||seen.has(k))invalid("backup/session","Orphan or duplicate session");seen.add(k);sessions.push(validateCharacterSession(r,v,scope));}
  bounds(records,sessions);return {records,sessions};
 }
-export async function openCharacterStore():Promise<CharacterStore>{
+export async function openCharacterStore(repository?:import('./directory-repository.ts').DirectoryRepository):Promise<CharacterStore>{
+ if(repository){const {openDirectoryCharacterStore}=await import('./directory-character-store.ts');return openDirectoryCharacterStore(repository)}
  const opening=indexedDB.open(DB,1);opening.onupgradeneeded=()=>{opening.result.createObjectStore(ARCHIVE,{keyPath:"key"});const s=opening.result.createObjectStore(SESSIONS,{keyPath:"key"});s.createIndex("archiveKey","archiveKey");opening.result.createObjectStore(META);};
  const db=await new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;opening.onerror=()=>fail(opening.error);opening.onblocked=()=>{blocked=true;fail(Error("Character database blocked"));};opening.onsuccess=()=>{if(blocked)opening.result.close();else ok(opening.result);};});db.onversionchange=()=>db.close();
  // Schedule dependent IDB requests synchronously inside request success handlers.

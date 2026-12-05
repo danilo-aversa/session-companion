@@ -13,3 +13,7 @@ export function writeTheme(theme:AppTheme,getStorage:()=>Pick<Storage,"setItem">
   try { getStorage().setItem(THEME_KEY,theme);return {theme,warning:null}; }
   catch { return {theme,warning:"Theme preference could not be saved. Changes apply only to this page."}; }
 }
+
+/** Canonical DM setting. Browser preference remains a disposable guest/UI bootstrap cache. */
+export async function readDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository):Promise<{theme:AppTheme;generation:number}>{const disk=await repo.read("settings");if(disk.recovered)throw Error("Explicit settings recovery required");if(!disk.bytes)return {theme:"light",generation:disk.generation};const value=new TextDecoder("utf-8",{fatal:true}).decode(disk.bytes);if(value!=="light"&&value!=="dark")throw Error("Invalid theme setting");return {theme:value,generation:disk.generation}}
+export async function writeDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository,theme:AppTheme,expectedGeneration:number){if(theme!=="light"&&theme!=="dark")throw Error("Invalid theme");const saved=await repo.commit("settings",expectedGeneration,new TextEncoder().encode(theme));return {theme,generation:saved.generation}}
