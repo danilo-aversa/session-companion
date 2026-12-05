@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import assert from "node:assert/strict";
-import {config,owner,noLeak} from "./local-env.mjs";
+import {config,owner,noLeak,percentile,roleSnapshot} from "./local-env.mjs";
 import {profiles,fixture} from "./live-fixtures.mjs";
 const cfg=config(),creds=owner();
 const privateMap=["QA_B_HIDDEN_ROOM_801","QA_B_PRIVATE_LABEL_802","QA_B_PRIVATE_ENTITY_803","QA_B_HIDDEN_DOOR_804","QA_B_HIDDEN_FLOOR_805","QA_B_PRIVATE_METADATA_806"];
@@ -22,11 +22,31 @@ async function capture(p,info,name){
 }
 test("D production six device journey over actual local service",async({browser},info)=>{
  const base=info.project.use.baseURL,f=fixture(),devices=[],checks=[];
- const bad=[];
+ const bad=[],networkFailures=[],responseTasks=[],traffic={requests:0,requestBytes:0,responses:0,responseBytes:0},confirmMs=[],convergeMs=[];const trafficStarted=performance.now();
  try{
   for(const profile of profiles){
    const context=await browser.newContext({viewport:profile.viewport,acceptDownloads:true});
    const page=await context.newPage();page.on("pageerror",()=>bad.push(profile.name));devices.push({page,context});
+   // No bodies/URLs/credentials persisted. Inspect real role RPC responses in memory, retain only counts.
+   page.on("request",request=>{if(request.url().startsWith(cfg.url+"/rest/v1/")||request.url().startsWith(cfg.url+"/storage/v1/")){traffic.requests++;traffic.requestBytes+=request.postDataBuffer()?.length??0;}});
+   page.on("response",response=>{
+    if(!response.url().startsWith(cfg.url+"/rest/v1/")&&!response.url().startsWith(cfg.url+"/storage/v1/"))return;
+    if(response.request().method()==="OPTIONS")return;
+    responseTasks.push((async()=>{
+     try{
+      const data=await response.body();traffic.responses++;traffic.responseBytes+=data.length;
+      if(profile.capability==="player"||profile.capability==="projection"){
+       const other=f.sources.filter(s=>profile.capability==="projection"||s.name!=="QA "+profile.name).map(s=>s.name);
+       noLeak(data.toString("utf8"),other);
+       if(response.headers()["content-type"]?.includes("json")){
+        const value=JSON.parse(data.toString("utf8"));
+        if(value?.snapshot)roleSnapshot(value.snapshot,profile.capability);
+       }
+       if(response.url().includes("/storage/v1/object/")&&response.ok())throw Error("Unauthorized package response");
+      }
+     }catch{networkFailures.push(profile.capability);}
+    })());
+   });
   }
   const [dm,reader,projection,a,b,c]=devices.map(x=>x.page);
   const guests=[reader,projection,a,b,c];
@@ -82,6 +102,7 @@ test("D production six device journey over actual local service",async({browser}
   await button(dm,"Projection").click();
   await button(dm,"Public Hall").click();
   await black(projection);
+  await button(reader,"Go to next section").click();await expect(heading(reader,"Second section")).toBeVisible();await expect(reader.getByText("QA_D_PRIVATE_READER_SECOND",{exact:true})).toBeVisible();await black(projection);
   await button(dm,"Send to projection").click();await confirm(dm,"Send projection");
   await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible({timeout:20000});
   noLeak(await projection.locator("body").innerText(),privateMap);
@@ -89,6 +110,7 @@ test("D production six device journey over actual local service",async({browser}
   await devices[2].context.setOffline(true);await black(projection);
   await devices[2].context.setOffline(false);
   await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible({timeout:20000});
+  await button(reader,"Go to previous section").click();await expect(heading(reader,"Entry")).toBeVisible();await expect(projection.getByRole("img",{name:"Projected map"})).toBeVisible();
   await button(dm,"Blackout").click();await black(projection);
   await capture(projection,info,"projection-blackout");
   checks.push("explicit disclosure, fail-closed projection and reconnect");
@@ -97,6 +119,24 @@ test("D production six device journey over actual local service",async({browser}
   await button(a,"Decrease HP").click();await expect(hp).toHaveValue(String(old-1),{timeout:20000});
   await button(dm,"Characters").click();await dm.getByLabel("Shared character",{exact:true}).selectOption({label:f.sources[0].name});
   await expect(dm.getByLabel("HP",{exact:true})).toHaveValue(String(old-1),{timeout:20000});
+  // Measure from real request dispatch to confirmed player UI and passive Director UI convergence.
+  for(let i=0;i<50;i++){
+   const target=i%2?old-1:old,action=i%2?"Decrease HP":"Increase HP";
+   await expect(button(a,action)).toBeEnabled({timeout:20000});
+   let started=0;
+   const start=req=>{if(req.method()==="POST"&&req.url()===cfg.url+"/rest/v1/rpc/sc_command")started=performance.now();};
+   a.on("request",start);
+   try{
+    const visible=(page,value)=>page.waitForFunction(v=>document.querySelector(".sc-c-hp input")?.value===v,value,{timeout:15000});
+    const p=visible(a,String(target)).then(()=>performance.now());
+    const d=visible(dm,String(target)).then(()=>performance.now());
+    await button(a,action).click();
+    const [playerAt,dmAt]=await Promise.all([p,d]);assert.ok(started>0&&playerAt>=started&&dmAt>=started,"Missing actual command dispatch");
+    confirmMs.push(playerAt-started);convergeMs.push(dmAt-started);
+   }finally{a.off("request",start);}
+  }
+  assert.ok(percentile(confirmMs,.95)<=300,"Production confirmation p95 exceeds 300ms");
+  assert.ok(percentile(convergeMs,.95)<=1000,"Production passive convergence p95 exceeds 1s");
   await devices[3].context.setOffline(true);await expect(button(a,"Decrease HP")).toBeDisabled({timeout:15000});
   await devices[3].context.setOffline(false);await connected(a);await a.reload();await expect(heading(a,f.sources[0].name)).toBeVisible({timeout:20000});await expect(hp).toHaveValue(String(old-1));
   await dm.reload();await expect(heading(dm,"QA Live Production")).toBeVisible({timeout:20000});assert.equal(dm.url(),sessionUrl);
@@ -111,10 +151,24 @@ test("D production six device journey over actual local service",async({browser}
   noLeak(backup.toString("utf8"),privateMap);
   await button(dm,"End session").click();await confirm(dm,"End session");
   await expect(heading(b,"Access revoked")).toBeVisible({timeout:15000});await black(projection);
-  checks.push("export and end");
+
+  // Restore through real production upload controls and prove old guest identity stays denied.
+  await button(dm,"Exit").click();await button(dm,"Restore").click();
+  await dm.getByLabel("Live backup",{exact:true}).setInputFiles({name:"qa-live.json",mimeType:"application/json",buffer:backup});
+  await dm.getByLabel("Exact adventure package",{exact:true}).setInputFiles({name:"qa.scadventure",mimeType:"application/zip",buffer:Buffer.from(f.bytes)});
+  await button(dm,"Restore as new session").click();await confirm(dm,"Restore new session");
+  await expect(heading(dm,"QA Live Production")).toBeVisible({timeout:30000});
+  assert.notEqual(dm.url(),sessionUrl,"Restore reactivated original session identity");
+  await expect(dm.getByText("No pairing requests.",{exact:true})).toBeVisible();
+  await b.goto(dm.url());await expect(heading(b,"Access revoked")).toBeVisible({timeout:15000});
+  await button(dm,"Characters").click();await dm.getByLabel("Shared character",{exact:true}).selectOption({label:f.sources[0].name});
+  await expect(dm.getByLabel("HP",{exact:true})).toHaveValue(String(old-1));
+  await button(dm,"End session").click();await confirm(dm,"End session");
+  checks.push("export, end, restore fresh identity and preserved confirmed HP");
+  await Promise.all(responseTasks);assert.deepEqual(networkFailures,[],"Unauthorized network data or uninspectable response");
   assert.deepEqual(bad,[],"Uncaught browser runtime errors");
  }finally{
-  await info.attach("safe-production-checks.json",{body:JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks},null,2),contentType:"application/json"});
+  await info.attach("safe-production-checks.json",{body:JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2),contentType:"application/json"});
   for(const d of devices)await d.context.close();
  }
 });
