@@ -35,7 +35,9 @@ describe("Workspace semantic rendering (SSR; no storage or browser simulation)",
     expect(html).toContain('class="sc-theme" data-theme="dark"');
     expect(html).toContain("Theme preference storage is unavailable");
     expect(html).toContain("Offline readiness not confirmed");
-    expect(html).toContain("Restore backup (JSON)");
+    expect(html).toContain('aria-label="Preference categories"');
+    expect(html).toContain("Storage");
+    expect(html).not.toContain("Restore backup (JSON)"); // Storage category is verified by actual browser journeys.
     expect(html).toContain("Slate · Dark");
     expect(html).toContain('aria-pressed="true"');
   });

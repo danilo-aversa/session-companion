@@ -3,6 +3,12 @@ import { LIMITS, PackageError, revisionKey, type Diagnostic, type NativeStore, t
 import type { NativeRoute } from "../app/native-router";
 import { Button, ConfirmDialog, EmptyState, FileInput, IconButton, SearchField, Status, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
+import { useMasterRepository } from "../app/master-storage";
+import { configuredSignaling } from "../data/lan-signaling";
+import { startBrowserSessionFromRevision } from "../data/browser-host";
+import { navigateLive } from "../app/live-router";
+import type {CharacterSummary} from "../domain/character/contracts";
+import {LIVE_LIMITS} from "../domain/live/contracts";
 import { downloadBlob, readerRoute, referenceRoute, shortText } from "./adventure-presentation";
 
 type Notice = { tone: "info" | "success" | "error"; message: string; diagnostic?: Diagnostic };
@@ -20,6 +26,8 @@ function bytesLabel(bytes: number) {
 }
 
 export function NativeLibrary({ store, onNavigate, onActivity }: { store: NativeStore; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void }) {
+  const repository=useMasterRepository();
+  const [partyOpen,setPartyOpen]=useState(false),[partyRows,setPartyRows]=useState<CharacterSummary[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CharacterSummary[]>([]),[launchUncertain,setLaunchUncertain]=useState(false);
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -34,6 +42,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const downloadTimer = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  let endpoint=false;try{endpoint=!!configuredSignaling();}catch{/* invalid build configuration */}
+  const liveReady=!!repository&&endpoint;
+  useEffect(()=>{
+    if(!partyOpen||!repository)return;
+    let alive=true;setPartyRows(null);setPartyError(null);
+    void (async()=>{const {openCharacterStore}=await import("../data/character-store");const archive=await openCharacterStore(repository);try{const rows=await archive.list();if(alive){setPartyRows(rows);setParty(old=>old.filter(c=>rows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)));}}finally{archive.close();}})().catch(()=>{if(alive)setPartyError("Character archive could not be read. Close and reopen the selection.");});
+    return()=>{alive=false;};
+  },[partyOpen,repository]);
   async function refresh(generation = life.current) {
     const sequence = ++request.current;
     setReading(true);
@@ -74,6 +90,15 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         active.current = false; setPending(false); setConfirmation(null);
       }
     }
+  }
+  function startLive(item:RevisionSummary){
+    if(!liveReady||launchUncertain||active.current||partyOpen&&!partyRows)return;
+    void perform("Live session launch could not be confirmed.",async generation=>{
+      try{
+        const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest},characters:party.map(c=>({id:c.id,revision:c.revision,digest:c.digest}))});
+        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id});
+      }catch(e){if(life.current===generation)setLaunchUncertain(true);throw e;}
+    });
   }
   function importPackage(file: File) {
     void perform("Adventure import rejected.", async generation => {
@@ -154,6 +179,12 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       </section>
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
         <div className="sc-panel-heading"><h2>Adventure revisions</h2>{items && <span className="sc-count">{items.length} {items.length === 1 ? "revision" : "revisions"}</span>}</div>
+        {items&&items.length>0&&<div className="sc-library-live">
+          <div className="sc-panel-heading"><h3>Live session</h3><span className="sc-meta">{!repository?"Writable data directory required":!endpoint?"Online pairing not configured":"Pairing configured · checked at start"}</span></div>
+          <div className="sc-actions"><Button icon="person" disabled={!liveReady||disabled||launchUncertain} aria-expanded={partyOpen} onClick={()=>setPartyOpen(v=>!v)}>{partyOpen?"Close character selection":"Choose characters"} · {party.length}</Button><Button disabled={pending} onClick={()=>navigateLive({page:"live-entry"})}>{launchUncertain?"Inspect saved sessions before retrying":"Open live sessions"}</Button></div>
+          <p className="sc-meta">{launchUncertain?"Launch result not confirmed. Inspect saved sessions before starting another.":party.length?"Only the "+party.length+" selected character revisions will be shared.":"No characters selected. Start with an empty party or choose exact revisions."}</p>
+          {partyOpen&&<section aria-label="Live character selection">{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id&&row.revision===c.revision)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old,c])}>{c.name} · {c.revision}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
+        </div>}
         {items && items.length > 4 && <SearchField value={query} onChange={setQuery} label="Filter library"/>}
         {items?.length === 0 && !loadError && <EmptyState title="No adventure packages"/>}
         {items && items.length > 0 && !filtered.length && <p className="sc-meta">No matching revisions.</p>}
@@ -166,6 +197,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
             </div>
             <div className="sc-actions sc-a-package-actions">
               <Button variant="primary" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}>Open reader</Button>
+              <Button icon="project" disabled={!liveReady||disabled||!!loadError||launchUncertain||partyOpen&&!partyRows} onClick={()=>startLive(item)}>Start live session</Button>
               <IconButton label="Reference" icon="reference" disabled={disabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={disabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>

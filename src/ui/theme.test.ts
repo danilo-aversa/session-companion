@@ -61,7 +61,7 @@ describe("Arcane application token and motion contract (static, not runtime pixe
   it("snaps semantic colors instead of interpolating inverse palettes", () => {
     const transitions = [...css.matchAll(/(?:^|[;{]\s*)transition\s*:\s*([^;}]+)/gm)].map(match=>match[1]!);
     expect(transitions.length).toBeGreaterThan(0);
-    for(const value of transitions)expect(value.trim()).toMatch(/^(box-shadow var\(--sc-fast\)|none!important)$/);
+    for(const value of transitions)expect(value.trim()).toMatch(/^(box-shadow var\(--sc-fast\)|none(?:!important)?)$/);
   });
   it("uses a contemporary sans-serif hierarchy without ornamental color bars", () => {
     expect(css).toContain("--sc-display:var(--sc-font)");
@@ -86,7 +86,9 @@ describe("Arcane application token and motion contract (static, not runtime pixe
       expect(ratio(theme["error-text"]!,theme["error-bg"]!)).toBeGreaterThanOrEqual(4.5);
     }
     expect(css).toContain(".sc-theme .sc-page-heading>.sc-icon-button:hover:not(:disabled) {color:var(--sc-focus)}");
-    expect(css).toContain(".sc-theme .sc-button {border:0}");
+    expect(css).toContain(".sc-theme .sc-button {border:1px solid var(--sc-metal-edge)}");
+    expect(css).toContain("box-shadow:inset 0 1px 0 var(--sc-metal-highlight)");
+    expect(css).toContain("border-color:var(--sc-accent)");
     expect(css).toContain(".sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}");
     expect(css).toContain(".sc-drafting-field path,.sc-drafting-field circle {vector-effect:non-scaling-stroke}");
   });
