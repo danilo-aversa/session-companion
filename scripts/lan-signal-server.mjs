@@ -17,10 +17,11 @@ function fields(value,names){return value&&typeof value==="object"&&!Array.isArr
 const server=createServer(async(req,res)=>{
  res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");res.setHeader("X-Content-Type-Options","nosniff");
  const send=(status,value)=>{res.statusCode=status;res.end(JSON.stringify(value))};
- if(req.url==="/health"&&req.method==="GET")return send(200,{ok:true});
+ if(req.url==="/health"&&req.method==="GET"&&!req.headers.origin)return send(200,{ok:true});
  if(req.headers.origin!==allowed)return send(403,{ok:false});
  res.setHeader("Access-Control-Allow-Origin",allowed);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,DELETE,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Authorization,Content-Type");
  if(req.method==="OPTIONS"){res.statusCode=204;return res.end()}
+ if(req.url==="/health"&&req.method==="GET")return send(200,{ok:true});
  sweep();const addr=req.socket.remoteAddress??"unknown";if(limited(addr+":request",1500))return send(429,{ok:false});
  const auth=typeof req.headers.authorization==="string"&&/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization)?req.headers.authorization.slice(7):null;if(!auth)return send(403,{ok:false});const fingerprint=hash(auth);
  try{

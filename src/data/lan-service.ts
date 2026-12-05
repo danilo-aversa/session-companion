@@ -1,4 +1,4 @@
-import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult} from "../domain/live/contracts.ts";
+import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult,LiveSeed} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,version} from "../domain/live/validate.ts";
 import {exact,text} from "../domain/character/validate.ts";
@@ -9,6 +9,8 @@ import {reopenDirectory,type DirectoryRepository} from "./directory-repository.t
 import {channel,decodeOffer,decodeAnswer,encodeToken,gathered,opened,peer,proof,secret,selectedIcePath,type Offer,type Answer} from "./lan-channel.ts";
 type Path=Awaited<ReturnType<typeof selectedIcePath>>;
 export interface LanHostService extends LiveService{
+ readonly repository?:DirectoryRepository;
+ createWithPackage(seed:LiveSeed,bytes:Uint8Array):Promise<OwnerSnapshot>;
  createOffer(sessionId:string,capability:GuestCapability):Promise<{offer:string;inviteId:string;expiresAt:string;capability:GuestCapability}>;
  acceptAnswer(answer:string):Promise<PairRequest>;
  icePath(memberId:string):Promise<Path>;
@@ -23,7 +25,8 @@ function snapshotFor(result:SnapshotResult,sid:string,role:GuestCapability){if(r
 function receiptFor(result:CommandResult,sid:string,role:GuestCapability){if(result.kind==="conflict"&&result.snapshot){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
 export async function openLanHostService(options:{repository?:DirectoryRepository;diagnosticIndexedDb?:true}={}):Promise<LanHostService>{
  if(options.repository&&options.diagnosticIndexedDb)throw Error("Choose one authority repository");const repository=options.repository??(options.diagnosticIndexedDb?undefined:await reopenDirectory());
- const authority=await openLanAuthority(repository),uid=authority.uid,rawTools=lanTools(authority,repository);
+ const ownsRepository=!options.repository&&!options.diagnosticIndexedDb;
+ const authority=await openLanAuthority(repository).catch(e=>{if(ownsRepository)repository?.close();throw e}),uid=authority.uid,rawTools=lanTools(authority,repository);
  const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string}>();
  let closed=false,shutdown:Promise<void>|null=null,tail:Promise<unknown>=Promise.resolve();const cancellation=new Map<string,()=>void>();
  const queue=<T>(fn:()=>Promise<T>):Promise<T>=>{if(closed)return Promise.reject(Error("LAN host closed"));const job=tail.then(fn);tail=job.catch(()=>undefined);return job};
@@ -31,10 +34,10 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
  const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
  const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid)cancelOffer(id)};
- const service:LanHostService={transport:"lan",tools,
+ const service:LanHostService={transport:"lan",tools,...(repository?{repository}:{}),
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
- list:()=>queue(()=>authority.list()),create:seed=>queue(()=>authority.create(seed)),invite:unsupported,pair:unsupported,
+ list:()=>queue(()=>authority.list()),create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite}=await import("./lan-signaling.ts");const invite=await createOnlineLanInvite(service,sid,role);return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},pair:unsupported,
  async pairing(mid){requireHost();for(const s of await authority.list()){const p=await authority.pairing(s.id,mid);if(p)return p}return null},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
  async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"&&(cmd.action.kind==="rotate-invites"||cmd.action.kind==="end"))clearInvites(cmd.sessionId);return result},
@@ -76,7 +79,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  }catch(e){wire?.close();pc.close();throw e}
  },
  async icePath(mid){const p=peers.get(mid);if(!p)throw Error("Peer unavailable");return selectedIcePath(p.pc)},
- shutdown(){if(shutdown)return shutdown;closed=true;clearInvites();for(const p of peers.values())p.close();peers.clear();shutdown=tail.then(()=>authority.shutdown());return shutdown},
+ shutdown(){if(shutdown)return shutdown;closed=true;clearInvites();for(const p of peers.values())p.close();peers.clear();shutdown=tail.then(()=>authority.shutdown()).finally(()=>{if(ownsRepository)repository?.close()});return shutdown},
  close(){void service.shutdown().catch(()=>undefined)}
  };
  return service
@@ -112,3 +115,6 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  }catch(e){close();throw e}
 }
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}
+
+/** The live host and local catalog must use the same selected physical directory. */
+export function hostDirectory(service:LiveService):DirectoryRepository|undefined{if(service.transport!=="lan")return undefined;const repo=(service as LanHostService).repository;if(!repo)throw Error("Authorize the host data directory first");return repo}
