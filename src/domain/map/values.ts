@@ -1,10 +1,10 @@
 import {reject,validId} from "../adventure/contracts.ts";
 import {MAP_LIMITS,type Point,type Bounds} from "./contracts.ts";
-export const fail=(p:string,m:string):never=>reject("MAP_VALIDATION",p,m);
+export function fail(p:string,m:string):never{return reject("MAP_VALIDATION",p,m);}
 export function obj(v:unknown,required:string[],p:string,optional:string[]=[]):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))fail(p,"Expected object");const o=v as Record<string,unknown>;if(required.some(k=>!Object.hasOwn(o,k))||Object.keys(o).some(k=>!required.includes(k)&&!optional.includes(k)))fail(p,"Unknown or missing field");return o;}
 export function array(v:unknown,p:string,max:number,min=0):unknown[]{if(!Array.isArray(v)||v.length<min||v.length>max)fail(p,"Collection size outside limits");return v;}
 export function id(v:unknown,p:string):string{if(!validId(v)||/[^A-Za-z0-9_-]/.test(v))fail(p,"Invalid stable ID");return v;}
-export function integer(v:unknown,p:string,min=-MAP_LIMITS.coordinate,max=MAP_LIMITS.coordinate):number{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<min||v>max)fail(p,"Integer outside bounds");return v;}
+export function integer(v:unknown,p:string,min:number=-MAP_LIMITS.coordinate,max:number=MAP_LIMITS.coordinate):number{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<min||v>max)fail(p,"Integer outside bounds");return v;}
 export function bool(v:unknown,p:string):boolean{if(typeof v!=="boolean")fail(p,"Expected boolean");return v;}
 export function label(v:unknown,p:string):string{if(typeof v!=="string"||!v.trim()||Array.from(v).length>256||/[\u0000-\u001f<>]/.test(v))fail(p,"Invalid plain-text label");return v;}
 export function choice<T extends string>(v:unknown,values:readonly T[],p:string):T{if(!values.includes(v as T))fail(p,"Unsupported enum value");return v as T;}
