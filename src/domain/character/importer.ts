@@ -1,3 +1,4 @@
+import {extractFoundryDetails,foundryItemVisibility} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {digestBytes} from "../adventure/zip.ts";
 import {ABILITIES,SKILLS,CHARACTER_LIMITS,type CharacterRecord,type CharacterSource,type CharacterDiagnostic,type FoundryOptions,type Ability,type Proficiency,type Skill,type Progression,type Size,type ResourceInput,type ItemInput,type AttackInput,type SpellInput,type ClassInput,type Override} from "./contracts.ts";
@@ -109,11 +110,18 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
  for(const [key,value] of Object.entries(obj(system.spells)))if(!recognizedPools.has(key)&&(read(value,"value")!==undefined&&read(value,"value")!==null&&read(value,"value")!==0||read(value,"override")!==undefined&&read(value,"override")!==null))warn("foundry/system/spells/"+key,"Stored pool not supported by derived progression; original retained.");
  return {source:validateCharacter(native),diagnostics};
 }
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"current"|"legacy"="current"):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"extended"|"current"|"legacy"="extended"):Promise<CharacterRecord>{
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
- const {source,diagnostics}=foundry(value,options,normalization==="legacy");deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
+ const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
+ let source=base;
+ if(normalization==="extended"){
+  const details=extractFoundryDetails(value);
+  const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
+  source=validateCharacter({...base,schemaVersion:2,details,items:base.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:base.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:base.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:base.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
+ }
+ deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
 }
 /** Present actionable categories while retaining exact per-field warnings and original bytes. */
 export function groupCharacterDiagnostics(diagnostics:readonly CharacterDiagnostic[]):{id:string;label:string;action:string;warnings:CharacterDiagnostic[]}[]{
@@ -137,3 +145,10 @@ export function resourceReviewDiagnostics(record:CharacterRecord):CharacterDiagn
 }
 export const nativeBytes=(source:CharacterSource)=>encoder.encode(JSON.stringify(validateCharacter(source),null,2)+"\n");
 export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.original);
+
+/** Same original on an older immutable revision is a reimport, not an implicit migration. */
+export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
+ if(old.digest!==next.digest||old.origin!==next.origin)return false;
+ if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
+ return old.origin==="foundry"&&old.source.schemaVersion===1&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+}

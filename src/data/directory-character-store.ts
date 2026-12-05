@@ -1,6 +1,6 @@
 import type {DirectoryRepository} from "./directory-repository.ts";
 import {type CharacterStore,type CharacterRecord,type CharacterKey,type CharacterScope,type CharacterAction,type CharacterSession,type CharacterSummary,CHARACTER_LIMITS,characterKey,characterScopeKey} from "../domain/character/contracts.ts";
-import {importCharacterBytes,nativeBytes,originalBytes,parseCharacterJson} from "../domain/character/importer.ts";
+import {importCharacterBytes,nativeBytes,originalBytes,parseCharacterJson,sameCharacterImport} from "../domain/character/importer.ts";
 import {initialCharacterSession,reduceCharacterSession,validateCharacterSession} from "../domain/character/session.ts";
 import {keyValue,scopeValue,exact,invalid,id} from "../domain/character/validate.ts";
 import {makeCharacterBackup,parseCharacterBackup} from "./character-store.ts";
@@ -8,7 +8,6 @@ import {reject} from "../domain/adventure/contracts.ts";
 import {readBounded} from "../domain/adventure/zip.ts";
 const KEY="characters",enc=new TextEncoder();
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
-const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 type Data={clock:number;records:CharacterRecord[];sessions:CharacterSession[]};
 async function decode(bytes:Uint8Array|null):Promise<Data>{if(!bytes)return {clock:0,records:[],sessions:[]};const o=exact(parseCharacterJson(bytes,CHARACTER_LIMITS.backup+1024),["clock","backup"],"directory characters");if(typeof o.clock!=="number"||!Number.isSafeInteger(o.clock)||o.clock<0)invalid("clock","Invalid directory clock");const clock=o.clock,parsed=await parseCharacterBackup(enc.encode(JSON.stringify(o.backup)));if(parsed.sessions.some(s=>s.version>clock))invalid("clock","Session version exceeds directory clock");return {clock,...parsed}}
 async function encode(data:Data){const backup=JSON.parse(new TextDecoder().decode(await makeCharacterBackup(data.records,data.sessions)));return enc.encode(JSON.stringify({clock:data.clock,backup}))}
@@ -24,7 +23,7 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  await read();
  return {
  async list(){return (await read()).data.records.map(summary).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)||a.revision.localeCompare(b.revision))},
- async importCharacter(file,options){const record=await importCharacterBytes(await readBounded(file,CHARACTER_LIMITS.file),options);initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"validation"});return mutate<{status:"imported"|"unchanged";record:CharacterRecord}>(async data=>{const old=data.records.find(r=>characterKey(r.source)===characterKey(record.source));if(old){if(old.digest!==record.digest||!equal(old.source,record.source))reject("CHARACTER_CONFLICT","archive","Immutable revision differs");return {value:{status:"unchanged",record:old},changed:false}}data.records.push(record);return {value:{status:"imported",record},changed:true}})},
+ async importCharacter(file,options){const record=await importCharacterBytes(await readBounded(file,CHARACTER_LIMITS.file),options);initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"validation"});return mutate<{status:"imported"|"unchanged";record:CharacterRecord}>(async data=>{const old=data.records.find(r=>characterKey(r.source)===characterKey(record.source));if(old){if(!sameCharacterImport(old,record))reject("CHARACTER_CONFLICT","archive","Immutable revision differs");return {value:{status:"unchanged",record:old},changed:false}}data.records.push(record);return {value:{status:"imported",record},changed:true}})},
  async get(key){const k=characterKey(keyValue(key));return (await read()).data.records.find(r=>characterKey(r.source)===k)},
  async exportCharacter(key){return nativeBytes(required((await read()).data,key).source)},
  async exportOriginal(key){return originalBytes(required((await read()).data,key))},
