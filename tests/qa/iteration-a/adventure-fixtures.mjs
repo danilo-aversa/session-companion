@@ -38,7 +38,7 @@ const arrival=[
 "- Inspect the seal.","- Ask the warden.","",
 "1. Open the ledger.","2. Check the date.","",
 "| Item | Count |","| --- | --- |","| Lantern | 2 |","",
-"~~~text","literal <script> and entity:npc/hidden-warden","~~~","",
+"~~~text","literal <script> and entity:npc/warden","~~~","",
 ":::dm-note","QA_PRIVATE_NOTE_742. Ask about the [Copper seal](entity:clue/seal).",":::","",
 "## Hidden ledger {#hidden}","",
 "QA_PRIVATE_SECTION_741. The [Archive Warden](entity:npc/warden) knows the truth.","",
@@ -67,6 +67,8 @@ export function packageCases(){
  const manifest=(id,change)=>put(id,alter(base,"manifest.json",s=>{const x=JSON.parse(s);change(x);return json(x);}));
  const markdown=(id,append)=>put(id,alter(base,"chapters/arrival.md",s=>s+"\n\n"+append));
  manifest("unknown-version",m=>m.schemaVersion=2);
+ manifest("oversized-summary",m=>m.summary="a".repeat(4097));
+ put("duplicate-json-key",alter(base,"manifest.json",s=>s.replace('"schemaVersion": 1,','"schemaVersion": 1, "schemaVersion": 1,')));
  manifest("unknown-manifest-property",m=>m.javascript="alert(1)");
  manifest("invalid-id",m=>m.id="qa/id");
  manifest("duplicate-chapter-id",m=>m.chapters[1].id=m.chapters[0].id);
@@ -91,6 +93,7 @@ export function packageCases(){
  markdown("unclosed-semantic",":::read-aloud\nNever closed");
  markdown("unsafe-javascript-link","[click](javascript:alert%281%29)");
  markdown("unsafe-data-link","[click](data:text/html;base64,PHNjcmlwdD4=)");
+ markdown("raw-html","<img src=\"https://qa.invalid/trace.png\" onerror=\"alert(1)\">");
  markdown("remote-image","![remote](https://qa.invalid/trace.png)");
  markdown("private-secret-public",":::secret public\nNever public\n:::");
  return cases;
