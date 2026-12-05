@@ -10,7 +10,7 @@ function payload(v:unknown,path:string):PatchPayload{
 }
 export function decodePayload(p:PatchPayload,path:string):Uint8Array{
  const limit=packageZipLimits.entry(path);if(p.encoding==="utf8"){if(p.data.length>limit)reject("PATCH_LIMIT",path,"Payload too large");const bytes=utf8(p.data);if(bytes.length>limit||!/\.(?:json|md)$/.test(path))reject("PATCH_PAYLOAD",path,"Invalid text payload");return bytes;}
- if(p.data.length>4*Math.ceil(limit/3)||p.data.length%4!==0||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(p.data))reject("PATCH_PAYLOAD",path,"Invalid or oversized base64");
+ if(p.data.length>4*Math.ceil(limit/3)||p.data.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(p.data))reject("PATCH_PAYLOAD",path,"Invalid or oversized base64");
  const raw=atob(p.data);if(raw.length>limit||btoa(raw)!==p.data)reject("PATCH_PAYLOAD",path,"Noncanonical base64");return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 export function parsePatch(bytes:Uint8Array):RevisionPatch{
