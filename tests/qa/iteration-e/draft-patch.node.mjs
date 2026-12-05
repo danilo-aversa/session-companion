@@ -71,3 +71,11 @@ test("E source multi-edit abort, safe paths and no alias mutation",async()=>{
  for(const path of ["../manifest.json","assets/a.svg","chapters/a/../b.md","chapters/./x.md","/manifest.json","C:/manifest.json"]){assert.throws(()=>editFiles(d.files,[{kind:"add",path,bytes:Buffer.from("x")}]),error());}
  const data=Buffer.from("x"),next=editFiles(d.files,[{kind:"replace",path:fpath,bytes:data}]);data[0]=121;assert.equal(decode(next.get(fpath)),"x");
 });
+
+test("E optional draft digest accepted only for pristine fork, never modified draft",async()=>{
+ const d=await base(),p=patchFor(d);delete p.expectedDraftDigest;
+ assert.equal(d.baseSnapshotDigest,d.digest);assert.equal((await stagePatch(d,bytes(p))).review.targetRevision,"r3");
+ const changed={...d,metadata:{...d.metadata,review:"Local edit since fork"},version:d.version+1};changed.digest=await snapshotDigest(changed);
+ await assert.rejects(stagePatch(changed,bytes(p)),error("PATCH_STALE"));
+ p.expectedDraftDigest=changed.digest;assert.equal((await stagePatch(changed,bytes(p))).review.targetRevision,"r3");
+});
