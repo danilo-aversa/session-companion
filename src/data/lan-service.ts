@@ -45,9 +45,9 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  watchInvitation(id,listener){const row=inviteStatus.get(id);if(!row){listener("failed");return ()=>{}}row.listeners.add(listener);listener(row.status);return ()=>{row.listeners.delete(listener);pruneInvites()}},pair:unsupported,
  async pairing(mid){requireHost();for(const s of await authority.list()){const p=await authority.pairing(s.id,mid);if(p)return p}return null},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
- async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"){
+ async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"||result.kind==="duplicate"){
  const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny")retirePeer(action.memberId);
- if(action.kind==="rotate-invites"||action.kind==="end"){clearInvites(cmd.sessionId);
+ if(action.kind==="rotate-invites"||action.kind==="end"){if(result.kind==="applied"||action.kind==="end")clearInvites(cmd.sessionId);
   if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id)}
   else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied")retirePeer(m.id)}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
  }

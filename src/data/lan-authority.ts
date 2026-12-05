@@ -59,10 +59,13 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  snapshot:(actor:string,sid:string,since?:number)=>serial(async():Promise<SnapshotResult>=>{const row=await read(sid),s=row&&projected(row.snapshot,actor);if(!s)return {kind:"denied"};return since===s.version?{kind:"unchanged",version:s.version}:{kind:"snapshot",snapshot:s}}),
  command:(actor:string,raw:LiveCommand)=>serial(async():Promise<CommandResult>=>{
  let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
- const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view||!active(s))return {kind:"denied"};
+ const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
  const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
- if(!owner&&(!["hp","resource","condition"].includes(a.kind)||view.capability!=="player"||!target||target.assignedMemberId!==actor))return {kind:"denied"};
+ if(!owner&&(!active(s)||!["hp","resource","condition"].includes(a.kind)||view.capability!=="player"||!target||target.assignedMemberId!==actor))return {kind:"denied"};
  const fingerprint=await digestBytes(enc.encode(JSON.stringify(command)));const old=row.receipts.find(r=>r.uid===actor&&r.id===command.requestId);if(old)return old.digest===fingerprint?{kind:"duplicate",version:old.version}:{kind:"invalid"};
+ // A closed/expired session cannot accept a new write. The local owner may
+ // still recover an exact already-durable receipt (including its end command).
+ if(!active(s))return {kind:"denied"};
  if(command.expectedVersion!==s.version)return {kind:"conflict",version:s.version,snapshot:view};
  const now=Date.now(),rate=rates.get(actor);if(rate&&now-rate.time<60000&&rate.count>=120||row.receipts.length>=20000)return {kind:"rate-limited"};if(!rate||now-rate.time>=60000)rates.set(actor,{time:now,count:1});else rate.count++;
  const next=version(s.version+1);
