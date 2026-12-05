@@ -24,7 +24,7 @@ test("mapped Reader, local reveal, isolated projection, persistent offline sessi
   expect(actual.some(d=>d?.includes("8000"))).toBe(true);
   expect(actual.some(d=>/16000|19500/.test(d??""))).toBe(false);expect(await popup.locator("body").innerText()).not.toContain("PRIVATE");
   expect(await popup.locator("html").getAttribute("data-projection-opened-idb")).toBeNull();
-  await button("Zoom in").click();await page.getByLabel("Floor",{exact:true}).selectOption("upper");await expect(page.getByLabel("Floor",{exact:true})).toHaveValue("upper");
+  await button("Zoom in").click();await page.getByRole("region",{name:"Floor and layers"}).getByRole("combobox",{name:/^Floor/}).selectOption("upper");await expect(page.getByRole("region",{name:"Floor and layers"}).getByRole("combobox",{name:/^Floor/})).toHaveValue("upper");
   await expect.poll(()=>projection.locator("path[d]").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("d")))).toEqual(actual);
   await button("Reader").click();await page.getByRole("link",{name:"the hall map",exact:true}).click();await expect(hall()).toContainText("Revealed");
   await expect(projection).toBeVisible();await hall().click();await button("Hide region").click();await expect(hall()).toContainText("Hidden");await expect(projection).toHaveCount(0);

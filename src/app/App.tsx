@@ -7,6 +7,7 @@ import {navigate,readRoute} from "./router";
 import {readNativeRoute,navigateNative,type NativeRoute,type MapRoute} from "./native-router";
 import {readTheme,writeTheme} from "./preferences";
 import {Workspace} from "../views/Workspace";
+import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -25,8 +26,13 @@ const ProjectionWorkspace=projectionModule?lazy(()=>projectionModule().then(m=>(
 interface CharacterProps {store:CharacterStore|null;storageError:string|null;route:CharacterRoute;onNavigate:(r:CharacterRoute)=>void;onBack:()=>void;theme:"light"|"dark";offlineReady:boolean}
 const characterModule=import.meta.glob<{CharacterWorkspace:ComponentType<CharacterProps>}>("../views/CharacterWorkspace.tsx")["../views/CharacterWorkspace.tsx"];
 const CharacterWorkspace=characterModule?lazy(()=>characterModule().then(m=>({default:m.CharacterWorkspace}))):null;
+interface LiveProps {route:LiveRoute;onNavigate:(r:LiveRoute)=>void;onBack:()=>void;theme:"light"|"dark"}
+const liveModule=import.meta.glob<{LiveWorkspace:ComponentType<LiveProps>}>("../views/LiveWorkspace.tsx")["../views/LiveWorkspace.tsx"];
+const LiveWorkspace=liveModule?lazy(()=>liveModule().then(m=>({default:m.LiveWorkspace}))):null;
 export function App(){
  const [hash,setHash]=useState(()=>location.hash);useEffect(()=>{const update=()=>setHash(location.hash);window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
+ const liveRoute=readLiveRoute(hash);
+ if(liveRoute)return LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={readTheme(()=>localStorage).theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
  if(hash.startsWith("#/projection")){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(hash);return m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
  return <DMApp/>;
 }
