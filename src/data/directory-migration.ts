@@ -56,8 +56,9 @@ export async function migrateLegacyBrowserDataToFolder(destination:FileSystemDir
   const c=await capture(()=>characters.exportBackup(),bytes=>migrateCharactersToDirectory(characters,staged.repo,bytes));
   const d=await capture(()=>drafts.exportBackup(),bytes=>migrateDraftsToDirectory(drafts,staged.repo,bytes));
   const before=[n.digest,c.digest,d.digest],nativeResult=n.result,characterResult=c.result,draftResult=d.result;
-  const list=await native.list();
-  async function source(id:string,revision:string){const entry=list.find(row=>row.id===id&&row.revision===revision),adventure=entry&&await native.get({id,revision});if(!entry||!adventure)throw Error("Legacy session refers to a missing native adventure; preserve the browser archive and resolve the reference first");return {entry,adventure}}
+  const stagedNative=await openNativeLibrary(staged.repo);
+  try{const list=await stagedNative.list();
+  async function source(id:string,revision:string){const entry=list.find(row=>row.id===id&&row.revision===revision),adventure=entry&&await stagedNative.get({id,revision});if(!entry||!adventure)throw Error("Legacy session refers to a missing native adventure; preserve the browser archive and resolve the reference first");return {entry,adventure}}
   for(const raw of mapRows){
    const row=exact(raw,["key","fingerprint","state"],"legacy map"),state=row.state as {scope?:unknown},scope=validateScope(state.scope);
    if(row.key!==scopeKey(scope))throw Error("Legacy map key differs from its stored scope");
@@ -71,6 +72,8 @@ export async function migrateLegacyBrowserDataToFolder(destination:FileSystemDir
    if(entry.digest!==state.sourceDigest)throw Error("Legacy tools source digest differs");
    await migrateSessionToolsToDirectory({adventure,sourceDigest:entry.digest,sessionId:state.scope.sessionId},staged.repo,raw);
   }
+  }finally{stagedNative.close()}
+  if(theme!==null&&theme!=="light"&&theme!=="dark")throw Error("Invalid legacy theme; review browser settings before migrating");
   if(theme==="light"||theme==="dark"){const current=await staged.repo.read("settings");await staged.repo.commit("settings",current,new TextEncoder().encode(theme))}
   const after=await Promise.all([native.exportBackup(),characters.exportBackup(),drafts.exportBackup()].map(async p=>fingerprint(await p)));
   if(before.some((v,i)=>v!==after[i])||JSON.stringify(mapRows)!==JSON.stringify(await readLegacyRows("session-companion-map-state",1024))||JSON.stringify(toolRows)!==JSON.stringify(await readLegacyRows("session-companion-tools",32))||theme!==localStorage.getItem(THEME_KEY))throw Error("Browser archives changed during migration. Close other editing tabs and retry.");
