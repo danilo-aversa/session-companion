@@ -14,7 +14,15 @@ function decodeToken(value:string){if(typeof value!=="string"||value.length>9000
 export function decodeOffer(token:string):Offer{const o=exact(decodeToken(token),["schemaVersion","sessionId","inviteId","secret","capability","expiresAt","description"],"offer");if(o.schemaVersion!==1||typeof o.secret!=="string"||!/^[0-9a-f]{64}$/.test(o.secret)||typeof o.expiresAt!=="string"||!Number.isFinite(Date.parse(o.expiresAt))||Date.parse(o.expiresAt)<=Date.now()||Date.parse(o.expiresAt)>Date.now()+660000||!(o.capability==="reader"||o.capability==="projection"||o.capability==="player"))throw Error("Expired or invalid offer");return {schemaVersion:1,sessionId:uuid(o.sessionId),inviteId:uuid(o.inviteId),secret:o.secret,capability:o.capability,expiresAt:o.expiresAt,description:description(o.description,"offer")}}
 export function decodeAnswer(token:string):Answer{const a=exact(decodeToken(token),["schemaVersion","sessionId","inviteId","name","description","proof"],"answer");if(a.schemaVersion!==1||typeof a.proof!=="string"||!/^[0-9a-f]{64}$/.test(a.proof))throw Error("Invalid answer");return {schemaVersion:1,sessionId:uuid(a.sessionId),inviteId:uuid(a.inviteId),name:text(a.name,"name",80),description:description(a.description,"answer"),proof:a.proof}}
 export async function proof(offer:Offer,answer:Omit<Answer,"proof">){const key=await crypto.subtle.importKey("raw",encoder.encode(offer.secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(JSON.stringify([offer.sessionId,offer.inviteId,offer.capability,offer.expiresAt,offer.description.sdp,answer.name,answer.description.sdp])))))}
-export function peer(){if(!isSecureContext||typeof RTCPeerConnection==="undefined")throw Error("Secure context and WebRTC required");return new RTCPeerConnection({iceServers:[],iceTransportPolicy:"all"})}
+/** No third-party service by default. An approved STUN endpoint may be pinned at build time.
+ * No TURN credentials or relay candidates are accepted before separate approval. */
+export function configuredIceServers():RTCIceServer[]{
+ const raw=import.meta.env.VITE_SC_STUN_URL as string|undefined;if(!raw)return [];
+ const m=/^stun:([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?):([0-9]{1,5})$/i.exec(raw);
+ if(!m||Number(m[2])<1||Number(m[2])>65535||m[1]!.split(".").some(part=>!part||part.length>63||part.startsWith("-")||part.endsWith("-")))throw Error("Invalid approved STUN endpoint");
+ return [{urls:raw}];
+}
+export function peer(){if(!isSecureContext||typeof RTCPeerConnection==="undefined")throw Error("Secure context and WebRTC required");return new RTCPeerConnection({iceServers:configuredIceServers(),iceTransportPolicy:"all"})}
 export async function gathered(pc:RTCPeerConnection,d:RTCSessionDescriptionInit):Promise<Description>{
  await pc.setLocalDescription(d);if(pc.iceGatheringState!=="complete")await new Promise<void>((resolve,reject)=>{const timeout=setTimeout(()=>finish(Error("Direct ICE gathering timed out")),15000);const change=()=>{if(pc.iceGatheringState==="complete")finish()};function finish(e?:Error){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",change);if(e)reject(e);else resolve()}pc.addEventListener("icegatheringstatechange",change);change()});
  return description(pc.localDescription?.toJSON(),d.type==="offer"?"offer":"answer")
