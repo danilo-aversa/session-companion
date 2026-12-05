@@ -50,8 +50,9 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const prefix="sc-map-"+uid;
   const symbols={steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"};
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
-  const gridVisible=grid && gridMm>0 && gridMm/view.width*width>=8;
-  const scale=scaleBar(view.width,width);
+  const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
+  const drawnWidth=Math.min(width,height*view.width/view.height);
+  const scale=scaleBar(view.width,drawnWidth);
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -63,9 +64,9 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
-      {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none"/>}
-      {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} onClick={region.onSelect} className="sc-map-selectable"/>)}
+      {!projection && regions?.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={p.neutral} fillRule="evenodd" opacity={region.revealed ? .28 : .12} onClick={region.onSelect} className="sc-map-selectable"/>)}
       {items.map((item,index)=><Shape key={index} item={item} palette={p} symbols={symbols}/>)}
+      {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
       {!projection && regions?.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={p.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
