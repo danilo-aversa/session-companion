@@ -7,6 +7,7 @@ import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
+import { LiveCommandNotSent } from "../../data/live-connection";
 import { confirmedOnline,visibleSnapshot,sameRenderedSnapshot,confirmedReceipt } from "./session-ui-state";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
@@ -63,7 +64,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
    setError(resultMessage(result));
    if(result.kind==="conflict")setConflict(true);
    return false;
-  }catch{if(life.current===token){const latest=c.getState();if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
+  }catch(e){if(life.current===token){const latest=c.getState();if(e instanceof LiveCommandNotSent){setConflict(true);setError("Command not sent. Refresh and review the current state before trying again.");}else if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
   finally{if(life.current===token){active.current=false;setBusy(false);}}
  }
  const snapshot=visibleSnapshot(state);

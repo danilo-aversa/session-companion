@@ -147,7 +147,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   function toggleLayer(layer:Layer){setVisibleLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;});}
   function openProjection(){
     if(!currentState.current)return;
-    try{launchProjection(scope,map,nativeStore,digest);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
+    try{const wasOpen=projectionStatus(scope).open;launchProjection(scope,map,nativeStore,digest);if(!wasOpen)suspendLocalProjection(scope,currentState.current);setProjection(projectionStatus(scope));setNotice(wasOpen?"Projection window focused.":"Projection window opened blacked out. Send a view explicitly.");}
     catch(reason){setError(errorText(reason));}
   }
   function send(){

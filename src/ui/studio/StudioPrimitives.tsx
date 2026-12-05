@@ -14,7 +14,7 @@ export function SourceArea({label,className="",focusLine,focusRequest,...props}:
   node.focus();node.setSelectionRange(start,start+lines[index]!.length);
   const height=parseFloat(getComputedStyle(node).lineHeight);if(Number.isFinite(height))node.scrollTop=Math.max(0,index*height-height*2);
  },[focusLine,focusRequest]);
- return <Field label={label}><textarea {...props} ref={ref} className={("sc-e-textarea "+className).trim()}/></Field>;
+ return <Field label={label}><textarea {...props} ref={ref} aria-label={label} className={("sc-e-textarea "+className).trim()}/></Field>;
 }
 export function StudioText({label,value,onChange,disabled=false,maxLength=256}:{label:string;value:string;onChange:(value:string)=>void;disabled?:boolean;maxLength?:number}){
  return <Field label={label}><TextInput value={value} maxLength={maxLength} disabled={disabled} onChange={event=>onChange(event.currentTarget.value)}/></Field>;
