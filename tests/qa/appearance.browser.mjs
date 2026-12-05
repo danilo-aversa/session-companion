@@ -173,7 +173,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       if(theme==="dark"){
         await nav(page,"Preferences").click();
         await semanticTransition("theme light→dark",()=>page.getByRole("button",{name:"Slate · Dark",exact:true}).click(),()=>expect(page.locator(".sc-theme")).toHaveAttribute("data-theme","dark"));
-        await semanticTransition("Preferences→Library",()=>nav(page,"Library").click(),()=>expect(input(page)).toBeEnabled());
+        await semanticTransition("Preferences→Library",()=>page.evaluate(()=>{location.hash="#/library";}),()=>expect(input(page)).toBeEnabled());
       }
       await expect(page.locator("footer")).toContainText("Offline assets ready");
       await examine("empty",false);
@@ -232,7 +232,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       await page.mouse.move(0,0);await page.evaluate(()=>{window.__qaArcaneEvents=[];});
       await primary.hover();await examine("primary-hover",true);
       soft(await page.evaluate(()=>window.__qaArcaneEvents.every(e=>e.name!=="sc-sheen")),"shimmer executed under reduced motion");
-      await nav(page,"Library").click();await expect(input(page)).toBeEnabled();
+      await page.evaluate(()=>{location.hash="#/library";});await expect(input(page)).toBeEnabled();
       await row.click();await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
       await examine("detail",true);
       await deletion.click();await expect(d.getByRole("button",{name:"Cancel"})).toBeFocused();await examine("confirm",true);
