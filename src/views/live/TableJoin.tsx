@@ -38,9 +38,9 @@ export function ChooseTableCharacter({guest,disabled,refresh}:{guest:LanGuest;di
  const [rows,setRows]=useState<readonly {id:string;name:string}[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0);
  const mounted=useRef(true),active=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
- useEffect(()=>{let alive=true;setRows(null);setError(null);if(disabled)return;void guest.listAvailableCharacters().then(value=>{if(alive)setRows(value)},()=>{if(alive)setError("Could not load characters")});return()=>{alive=false}},[guest,disabled,retry]);
+ useEffect(()=>{let alive=true;setRows(null);if(disabled)return;void guest.listAvailableCharacters().then(value=>{if(alive)setRows(value)},()=>{if(alive)setError("Could not load characters")});return()=>{alive=false}},[guest,disabled,retry]);
  async function claim(id:string){if(active.current||disabled)return;active.current=true;setBusy(true);setError(null);try{await guest.claimCharacter(id);await refresh()}catch{if(mounted.current){setError("Character unavailable. Choose another.");setRetry(n=>n+1)}}finally{active.current=false;if(mounted.current)setBusy(false)}}
- return <section className="sc-d-join" aria-label="Choose character"><div className="sc-panel-heading"><h1>Choose character</h1><IconButton label="Refresh characters" icon="reset" disabled={disabled||busy} onClick={()=>setRetry(n=>n+1)}/></div>
+ return <section className="sc-d-join" aria-label="Choose character"><div className="sc-panel-heading"><h1>Choose character</h1><IconButton label="Refresh characters" icon="reset" disabled={disabled||busy} onClick={()=>{setError(null);setRetry(n=>n+1)}}/></div>
  {error&&<Status tone="error">{error}</Status>}
  {disabled?<Status>Reconnecting…</Status>:rows===null?<Status>Loading characters…</Status>:rows.length?<div className="sc-play-character-choices">{rows.map(row=><Button key={row.id} icon="person" disabled={busy} onClick={()=>void claim(row.id)}>{row.name}</Button>)}</div>:<Status>No available characters</Status>}
  </section>;

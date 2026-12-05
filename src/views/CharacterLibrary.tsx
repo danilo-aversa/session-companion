@@ -66,7 +66,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   void operate(async()=>{
    if(file.size===0||file.size>CHARACTER_LIMITS.file)throw Error("Character file is empty or exceeds the size limit.");
    if(mode==="foundry"&&!foundryReady)throw Error("Enter valid archive and revision IDs.");
-   const options:FoundryOptions|undefined=mode!=="native"?{id:mode==="foundry"&&foundryId?foundryId:crypto.randomUUID(),revision:mode==="foundry"?revision:"r1",rules:"2024"}:undefined;
+   const options:FoundryOptions|undefined=mode!=="native"?{id:mode==="foundry"&&foundryId?foundryId:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""),revision:mode==="foundry"?revision:"r1",rules:"2024"}:undefined;
    const result=await store.importCharacter(file,options);
    setNotice(result.status==="imported"?"Character imported.":"Identical character revision already exists.");
    const rows=await refresh();
