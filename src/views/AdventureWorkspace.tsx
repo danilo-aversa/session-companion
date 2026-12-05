@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { revisionKey, type Adventure, type NativeStore, type Position, type ReaderState, type RevisionKey } from "../domain/adventure/contracts";
+import { revisionKey, type Adventure, type NativeStore, type Position, type ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
 import { Brand, Button, DraftingField, EmptyState, Nav, Status, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
@@ -7,6 +7,7 @@ import { NativeLibrary } from "./NativeLibrary";
 import { ReaderView } from "./ReaderView";
 import { ReferenceBrowser } from "./ReferenceBrowser";
 import { readerRoute, referenceRoute } from "./adventure-presentation";
+import { pendingWrites, writeState } from "./reader-state";
 import "../ui/styles.css";
 import "../ui/reader.css";
 
@@ -20,24 +21,9 @@ export interface AdventureWorkspaceProps {
   offlineReady: boolean;
 }
 
-/** Serialize user-initiated writes across navigation/unmount; the store is the only durable authority. */
-const queues = new WeakMap<NativeStore, Map<string, Promise<void>>>();
-function pendingWrites(store: NativeStore, key: RevisionKey): Promise<void> {
-  return queues.get(store)?.get(revisionKey(key)) ?? Promise.resolve();
-}
-function writeState(store: NativeStore, key: RevisionKey, operation: () => Promise<ReaderState>): Promise<ReaderState> {
-  let map = queues.get(store);
-  if (!map) { map = new Map(); queues.set(store, map); }
-  const id = revisionKey(key);
-  const result = pendingWrites(store, key).then(operation);
-  const settled = result.then(() => undefined, () => undefined);
-  map.set(id, settled);
-  void settled.then(() => { if (map.get(id) === settled) map.delete(id); });
-  return result;
-}
 
-function RevisionWorkspace({ store, route, onNavigate }: {
-  store: NativeStore; route: Exclude<NativeRoute, { page: "native-library" }>; onNavigate: (route: NativeRoute) => void;
+function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
+  store: NativeStore; route: Exclude<NativeRoute, { page: "native-library" }>; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void;
 }) {
   const { id, revision } = route;
   const [adventure, setAdventure] = useState<Adventure | undefined>();
@@ -106,7 +92,9 @@ function RevisionWorkspace({ store, route, onNavigate }: {
   const onPosition = useCallback((position: Position) => persist("position", position), [persist]);
   const onBookmark = useCallback((position: Position) => persist("bookmark", position), [persist]);
 
-  useEffect(() => { if (route.page === "reference") referenceHeading.current?.focus(); }, [route.page, loading]);
+  useEffect(() => { onActivity(loading || saving > 0, false); }, [loading, saving, onActivity]);
+  const selectedReference = route.page === "reference" ? route.entityId : undefined;
+  useEffect(() => { if (route.page === "reference" && !selectedReference) referenceHeading.current?.focus(); }, [route.page, loading, selectedReference]);
   if (loading) return <Status>Opening adventure…</Status>;
   if (loadError) return <Status tone="error"><p>{loadError}</p><Button onClick={() => setRetry(value => value + 1)}>Retry adventure load</Button></Status>;
   if (!adventure || !readerState) return <EmptyState title="Adventure revision not found"><Button onClick={() => onNavigate({ page: "native-library" })}>Back to adventures</Button></EmptyState>;
@@ -135,6 +123,11 @@ function RevisionWorkspace({ store, route, onNavigate }: {
 
 export function AdventureWorkspace({ store, storageError, route, onNavigate, onBack, theme, offlineReady }: AdventureWorkspaceProps) {
   const selected = route.page !== "native-library";
+  const viewKey = route.page === "native-library" ? "library" : revisionKey(route);
+  const [activity, setActivity] = useState<{ key: string; busy: boolean; mutating: boolean } | null>(null);
+  const reportActivity = useCallback((busy: boolean, mutating: boolean) => setActivity({ key: viewKey, busy, mutating }), [viewKey]);
+  const childBusy = activity?.key === viewKey ? activity.busy : true;
+  const mutating = activity?.key === viewKey && activity.mutating;
   const navItems = selected
     ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }] as const
     : [{ id: "native-library", label: "Adventures", icon: "library" }] as const;
@@ -151,15 +144,15 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, onB
     <header className="sc-header"><div className="sc-header-inner">
       <Brand title="Session Companion"/>
       <div className="sc-a-header-actions">
-        <Nav items={navItems} current={route.page} onNavigate={navigate}/>
-        <Button icon="back" onClick={onBack}>Legacy library</Button>
+        <Nav items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/>
+        <Button icon="back" onClick={onBack} disabled={mutating}>Legacy library</Button>
       </div>
     </div></header>
-    <main className="sc-main sc-a-main" aria-busy={!storageError && !store}>
+    <main className="sc-main sc-a-main" aria-busy={!storageError && (!store || childBusy)}>
       {storageError ? <Status tone="error"><p>{storageError}</p><Button onClick={() => window.location.reload()}>Retry storage connection</Button></Status>
         : !store ? <Status>Opening native library…</Status>
-        : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate}/>
-        : <RevisionWorkspace key={revisionKey(route)} store={store} route={route} onNavigate={onNavigate}/>}
+        : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate} onActivity={reportActivity}/>
+        : <RevisionWorkspace key={revisionKey(route)} store={store} route={route} onNavigate={onNavigate} onActivity={reportActivity}/>}
       <footer className="sc-footer"><span>Browser data may be cleared · Keep a backup.</span>
         <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span></footer>
     </main>

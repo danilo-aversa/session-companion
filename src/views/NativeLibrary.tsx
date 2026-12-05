@@ -10,16 +10,16 @@ type Confirmation = { kind: "remove"; revision: RevisionSummary } | { kind: "res
 const fileLimit = (file: File, max: number) => {
   if (file.size > max) throw new Error("File exceeds the " + Math.floor(max / (1024 * 1024)) + " MiB limit.");
 };
-function errorNotice(error: unknown): Notice {
+function errorNotice(error: unknown, message: string): Notice {
   return error instanceof PackageError
-    ? { tone: "error", message: "Package validation failed.", diagnostic: error.diagnostic }
+    ? { tone: "error", message, diagnostic: error.diagnostic }
     : { tone: "error", message: errorText(error) };
 }
 function bytesLabel(bytes: number) {
   return bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + " MiB" : Math.max(1, Math.ceil(bytes / 1024)) + " KiB";
 }
 
-export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNavigate: (route: NativeRoute) => void }) {
+export function NativeLibrary({ store, onNavigate, onActivity }: { store: NativeStore; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void }) {
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -61,12 +61,14 @@ export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNav
     // Refresh follows the actual store lifecycle, not each render.
   }, [store]);
 
-  async function perform(action: (generation: number) => Promise<void>) {
+  useEffect(() => { onActivity(pending || reading || (items === null && !loadError), pending); }, [pending, reading, items, loadError, onActivity]);
+
+  async function perform(message: string, action: (generation: number) => Promise<void>) {
     if (active.current || reading) return;
     const generation = life.current;
     active.current = true; setPending(true); setNotice(null);
     try { await action(generation); }
-    catch (error) { if (life.current === generation) setNotice(errorNotice(error)); }
+    catch (error) { if (life.current === generation) setNotice(errorNotice(error, message)); }
     finally {
       if (life.current === generation) {
         active.current = false; setPending(false); setConfirmation(null);
@@ -74,7 +76,7 @@ export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNav
     }
   }
   function importPackage(file: File) {
-    void perform(async generation => {
+    void perform("Adventure import rejected.", async generation => {
       fileLimit(file, LIMITS.archive);
       const result = await store.importPackage(file);
       if (life.current !== generation) return;
@@ -93,21 +95,21 @@ export function NativeLibrary({ store, onNavigate }: { store: NativeStore; onNav
   }
   function exportRevision(item: RevisionSummary) {
     if (downloadTimer.current !== null) return;
-    void perform(async generation => {
+    void perform("Adventure export failed.", async generation => {
       const bytes = await store.exportPackage(item);
       download(bytes, item.id + "-" + item.revision + ".scadventure", generation);
     });
   }
   function exportBackup() {
     if (downloadTimer.current !== null) return;
-    void perform(async generation => {
+    void perform("Native backup export failed.", async generation => {
       download(await store.exportBackup(), "session-companion-native.scbackup", generation);
     });
   }
   function confirm() {
     if (!confirmation) return;
     const choice = confirmation;
-    void perform(async generation => {
+    void perform(choice.kind === "remove" ? "Revision deletion failed." : "Native backup restore rejected.", async generation => {
       try {
         if (choice.kind === "remove") {
           await store.remove(choice.revision, choice.revision.digest);
