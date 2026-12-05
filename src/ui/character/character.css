@@ -109,3 +109,20 @@
 
 /* Manual shared HP adjustment; existing theme tokens and button primitives. */
 .sc-c-health-adjustment,.sc-c-hp-adjust-form{display:grid;gap:8px;min-width:0}.sc-c-hp-adjust-input{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:end}.sc-c-hp-adjust-input button,.sc-c-health-adjustment button{min-height:44px}.sc-c-hp-adjust-input input{min-width:0;width:100%}.sc-c-hp-adjust-form .sc-actions{flex-wrap:wrap}
+
+/* Shared reference detail presentation; no raw HTML or remote assets. */
+.sc-c-detail-fold{min-width:0;border-bottom:1px solid var(--sc-line)}
+.sc-c-detail-fold>summary{cursor:pointer;min-height:44px;padding:10px 0;overflow-wrap:anywhere;box-sizing:border-box}
+.sc-c-detail-summary{display:inline-flex;flex-direction:column;vertical-align:middle;max-width:calc(100% - 24px);gap:3px}
+.sc-c-detail-body{display:grid;gap:12px;padding:0 0 12px;min-width:0}
+.sc-c-detail-fields{display:grid;margin:0;gap:0;min-width:0}
+.sc-c-detail-fields>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--sc-line);overflow-wrap:anywhere}
+.sc-c-detail-fields dd{margin:0;min-width:0}
+.sc-c-detail-fields dt{color:var(--sc-muted)}
+.sc-c-detail-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;min-width:0;max-width:100%}
+.sc-c-detail-group{display:grid;min-width:0;gap:3px}
+.sc-c-detail-group h3{margin:8px 0 0;min-width:0}
+.sc-c-detail-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;min-width:0}
+.sc-c-detail-filters input,.sc-c-detail-filters select{min-width:0;width:100%;min-height:44px}
+.sc-c-inventory-detail{min-width:0;border-bottom:1px solid var(--sc-line)}
+@media(max-width:600px){.sc-c-detail-filters{grid-template-columns:minmax(0,1fr)}.sc-c-detail-fold>summary{padding:10px 0}.sc-c-detail-fields>div{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

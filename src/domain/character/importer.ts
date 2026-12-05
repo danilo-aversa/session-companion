@@ -152,3 +152,13 @@ export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):bo
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
  return old.origin==="foundry"&&old.source.schemaVersion===1&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
+
+/** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
+const detailCache=new WeakMap<CharacterRecord,import("./detail-contracts.ts").SheetDetails|null>();
+export function characterDetails(record:CharacterRecord):import("./detail-contracts.ts").SheetDetails|undefined{
+ if(record.source.details)return record.source.details;
+ if(record.origin!=="foundry")return undefined;
+ const cached=detailCache.get(record);if(cached!==undefined)return cached??undefined;
+ try{const details=extractFoundryDetails(parseCharacterJson(encoder.encode(record.original)));detailCache.set(record,details);return details;}
+ catch{detailCache.set(record,null);return undefined;}
+}

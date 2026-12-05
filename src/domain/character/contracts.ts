@@ -1,4 +1,4 @@
-import type {SheetDetails} from "./detail-contracts.ts";
+import type {SheetDetails,PublicSheetDetails} from "./detail-contracts.ts";
 /** C-01 canonical interchange. No executable expressions or runtime Foundry dependency. */
 export const ABILITIES=["str","dex","con","int","wis","cha"] as const;
 export type Ability=typeof ABILITIES[number];
@@ -46,7 +46,7 @@ export interface CharacterStore {
  exportBackup():Promise<Uint8Array>;restoreBackup(file:CharacterFile):Promise<void>;close():void;
 }
 export interface FoundryOptions {id:string;revision:string;rules:"2024"}
-export interface PlayerSheetDTO {schemaVersion:1;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number}[];conditions:string[];inventory:{name:string;quantity:number}[];attacks:{name:string;bonus:number|null}[];spells:{name:string;level:number}[]}
+export interface PlayerSheetDTO {schemaVersion:1|2;details?:PublicSheetDetails;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number}[];conditions:string[];inventory:{name:string;quantity:number}[];attacks:{name:string;bonus:number|null}[];spells:{name:string;level:number}[]}
 export const CHARACTER_LIMITS={file:2*1024*1024,backup:64*1024*1024,archiveBytes:30*1024*1024,sessionBytes:64*1024,records:128,sessions:512,nodes:100000,array:4096,entries:512,text:65536,quantity:1000000,number:1000000} as const;
 export const characterKey=(k:CharacterKey)=>JSON.stringify([k.id,k.revision]);
 export const characterScopeKey=(k:CharacterScope)=>JSON.stringify([k.id,k.revision,k.sessionId]);
