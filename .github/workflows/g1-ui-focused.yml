@@ -16,6 +16,7 @@ jobs:
       BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
       DEV_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
       QA_SHA: 432f17968a79eee2ee5c59d2daafa8f50cdd1cbb40d2196b27c78b3b4d586c26
+      DIR_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Compose isolated exact UI test source (never push)
@@ -24,13 +25,19 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
+          for sha in "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
           git restore --source "$DEV_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
+          git restore --source "$DIR_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
           git restore --source "$OWNER_SHA" --staged --worktree -- \
+            src/ui/styles.css \
+            src/views/Workspace.tsx \
+            src/views/Preferences.tsx \
+            src/views/DirectoryPreferences.tsx \
+            src/views/AdventureWorkspace.tsx \
             src/ui/character/CharacterImportReview.tsx \
             src/ui/character/CharacterImportReview.test.tsx \
             src/ui/character/CharacterLibraryPrimitives.tsx \
@@ -60,12 +67,13 @@ jobs:
             src/views/live/ConnectedSession.tsx \
             tests/ui-ux/g1-character.browser.mjs \
             tests/ui-ux/g1.config.mjs \
+            tests/ui-ux/g1-preferences.browser.mjs \
             src/ui/confirm-dialog.test.tsx
           git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
           git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","dev":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA" "$sha" > g1-source.json
+          printf '{"base":"%s","dev":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA" "$sha" > g1-source.json
           cat g1-source.json
           git diff --exit-code
       - uses: actions/setup-node@v4
@@ -78,7 +86,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
       - name: Focused canonical roster, import review, map batching, confirmation
         if: always() && steps.install.outcome == 'success'
         run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
