@@ -22,7 +22,10 @@ export function invalidProjectionCases(){
  ["negative-version",d=>d.version=-1],
  ["unknown-field",d=>d.shapes[0].shape.svg="<svg onload='alert(1)'/>"],
  ["oversize-shape-array",d=>d.shapes=Array.from({length:8193},()=>d.shapes[0])],
- ["empty-visible",d=>d.shapes=[]]
+ ["empty-visible",d=>d.shapes=[]],
+ ["undisclosed-view-extent",d=>d.bounds={x:-1000,y:-1000,width:30000,height:20000}],
+ ["zero-area-bowtie",d=>d.shapes[0].shape.outer=[{x:0,y:0},{x:6000,y:6000},{x:0,y:6000},{x:6000,y:0}]],
+ ["duplicate-closed-endpoint",d=>d.shapes[0].shape.outer.push({...d.shapes[0].shape.outer[0]})]
  ];
  return cases.map(([id,mutate])=>{const dto=validProjection();mutate(dto);return {id,dto};});
 }
