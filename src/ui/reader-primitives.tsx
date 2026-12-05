@@ -1,6 +1,11 @@
-import { useId, type ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { Button, Field, IconButton } from "./primitives";
 import { Glyph } from "./artwork";
+
+/** Shared native text entry; callers own the value, validation and action semantics. */
+export function TextInput({className="", ...props}: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`sc-a-input ${className}`.trim()}/>;
+}
 
 /** Presentation-only primitives; parsing, identity and persistence remain domain-owned. */
 export function SearchField({ value, onChange, label = "Search adventure", disabled = false }: {
