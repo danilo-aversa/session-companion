@@ -61,13 +61,14 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  }finally{library.close()}
 }
 let launching=false;
-/** UI calls this once, then navigates to the returned authoritative session id. */
-export async function startBrowserSessionFromRevision(selection:BrowserSessionSelection){
+export type BrowserPlaySelection=Omit<BrowserSessionSelection,"characters">&{characters?:BrowserSessionSelection["characters"]};
+/** Load saved campaign refs only when actually creating a new session. Existing Play must not depend on a damaged/changed setup. */
+export async function startBrowserSessionFromRevision(selection:BrowserPlaySelection){
  if(launching)throw Error("A browser session launch is already in progress");launching=true;
- try{const copy:BrowserSessionSelection={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost(),repo=service.repository!;const saved=await readSelection(repo),matches:OwnerSnapshot[]=[];
+ try{const copy:BrowserPlaySelection={adventure:{...selection.adventure},...(selection.characters!==undefined?{characters:selection.characters.map(c=>({...c}))}:{}),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost(),repo=service.repository!;const saved=await readSelection(repo),matches:OwnerSnapshot[]=[];
  for(const row of await service.list()){if(row.status!=="active")continue;const candidate=requireLanOwner(await service.snapshot(row.id));if(candidate.adventure.id===copy.adventure.id&&candidate.adventure.revision===copy.adventure.revision&&candidate.adventure.digest===copy.adventure.digest&&candidate.packageReady)matches.push(candidate)}
  const current=matches.find(x=>x.id===saved?.sessionId);if(!current&&matches.length>1)throw Error("More than one saved session for this revision. Select the session to resume.");
- const existing=current??matches[0];const result=existing?await service.resume(existing.id):await createBrowserSessionFromRevision(service,copy);await activateBrowserSession(service,result);return result}finally{launching=false}
+ const existing=current??matches[0];let result:OwnerSnapshot;if(existing)result=await service.resume(existing.id);else{const characters=copy.characters??await (await import("./campaign-parties.ts")).readCampaignParty(repo,copy.adventure);result=await createBrowserSessionFromRevision(service,{...copy,characters})}await activateBrowserSession(service,result);return result}finally{launching=false}
 }
 
 /** Active session and its reusable table credential live in the selected directory.
