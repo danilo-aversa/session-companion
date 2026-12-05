@@ -12,6 +12,7 @@ import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import type {DraftStore,StudioRoute} from "../domain/studio/contracts";
 import {readStudioRoute,navigateStudio,acceptStudioHash} from "./studio-router";
+import {PlayWorkspaceVisibility} from "./play-navigation";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -61,7 +62,7 @@ export function App(){
  const slotVisible=!!sessionId&&slotId===sessionId;
  useEffect(()=>{if(mode==="guest"||!browserTransport||(sessionId&&ownerSession&&sessionId!==ownerSession))setOwnerSession(null)},[mode,browserTransport,sessionId,ownerSession]);
  useEffect(()=>{if(!ownerSession||!browserTransport)return;let disposed=false,stop:(()=>void)|undefined;
-  void import("../data/browser-host").then(m=>{if(disposed)return;const update=()=>{if(!m.currentBrowserHost())setOwnerSession(null)};stop=m.subscribeBrowserHost(update);update()});
+  void import("../data/browser-host").then(m=>{if(disposed)return;const update=()=>{if(!m.currentBrowserHost()||m.currentActiveBrowserSession()!==ownerSession)setOwnerSession(null)};stop=m.subscribeBrowserHost(update);update()});
   return()=>{disposed=true;stop?.()};
  },[ownerSession,browserTransport]);
  let page:ReactNode;
@@ -71,7 +72,7 @@ export function App(){
  else page=<DMApp hash={effectiveHash} preference={preference} onPreference={setPreference}/>;
  return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId} onOwnerSession={rememberOwner}>
   {page}
-  {slotRoute&&LiveWorkspace&&<div key={slotId} className="sc-retained-live" hidden={!slotVisible} inert={!slotVisible}><Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={slotRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense></div>}
+  {slotRoute&&LiveWorkspace&&<div key={slotId} className="sc-retained-live" hidden={!slotVisible} inert={!slotVisible}><PlayWorkspaceVisibility.Provider value={slotVisible}><Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={slotRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense></PlayWorkspaceVisibility.Provider></div>}
  </DMNavigationFrame>;
 }
 function DMApp({hash,preference,onPreference}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void}){

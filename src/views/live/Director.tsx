@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState,useSyncExternalStore } from "react";
+import { useContext,useEffect,useRef,useState,useSyncExternalStore } from "react";
 import {useDMNavigationLock} from "../../app/dm-navigation";
 import {supportsPublishedImages} from "../session-tools/published-assets";
 import { RemoteOwnerTools } from "../session-tools/RemoteTools";
@@ -10,7 +10,7 @@ import { InviteSecret,LivePanel } from "../../ui/live/LivePrimitives";
 import { exactLocalPackage,exactSessionPackage } from "./SessionSetup";
 import {hostDirectory} from "../../data/lan-service";
 import {configuredSignaling} from "../../data/lan-signaling";
-import {currentPlayMap,subscribePlayMap} from "../../app/play-navigation";
+import {currentPlayMap,subscribePlayMap,PlayWorkspaceVisibility} from "../../app/play-navigation";
 import {TableAdmissionPanel} from "./TableAdmissionPanel";
 import { DirectorProjection } from "./DirectorProjection";
 import { SharedCharacterSheet,type SendAction } from "./SharedCharacterSheet";
@@ -41,6 +41,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const active=useRef(false),life=useRef(0),inviteGeneration=useRef(0);
  const legacy=service.transport!=="lan";
  const requestedMap=useSyncExternalStore(subscribePlayMap,currentPlayMap,()=>null);
+ const visible=useContext(PlayWorkspaceVisibility);
  const mapIntent=requestedMap?.sessionId===snapshot.id?requestedMap:null;
  useEffect(()=>{if(mapIntent)setView("map")},[mapIntent]);
  const pairingConfigured=service.transport!=="lan"||(()=>{try{return !!configuredSignaling()}catch{return false}})();
@@ -101,9 +102,9 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
     {invite&&pairingAvailable&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel>:<TableAdmissionPanel sessionId={snapshot.id} active={snapshot.status==="active"} online={internetAvailable} disabled={locked} onRotate={()=>stageConfirmation({title:"Replace table QR?",description:"The previous QR will stop accepting devices.",label:"Replace QR",action:{kind:"rotate-invites"}})}/>}</div>
   </div>:view==="party"?<PartyOverview {...partyProps}/>:view==="tools"||view==="map"?null:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
-  <DirectorProjection key={snapshot.id+":"+snapshot.adventure.digest} active={view==="map"} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={busy||confirming||toolsStatus==="busy"}/>
+  <DirectorProjection key={snapshot.id+":"+snapshot.adventure.digest} active={visible&&view==="map"} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={busy||confirming||toolsStatus==="busy"}/>
   {/* Keep pending F command receipts and utility selection across Director tabs. */}
-  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"} party={partyProps} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
+  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"||!visible} party={partyProps} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
   {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} confirmDisabled={locked||confirmation.version!==snapshot.version} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p>{!confirming&&confirmation.version!==snapshot.version&&<p>Shared state changed. Cancel and review the current state.</p>}</ConfirmDialog>}
  </div>;
 }

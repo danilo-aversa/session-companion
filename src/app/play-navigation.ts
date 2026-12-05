@@ -1,3 +1,5 @@
+import {createContext} from "react";
+export const PlayWorkspaceVisibility=createContext(true);
 import type {MapRoute} from "./native-router";
 import {currentActiveBrowserSession,currentBrowserHost} from "../data/browser-host";
 import {navigateLive} from "./live-router";
