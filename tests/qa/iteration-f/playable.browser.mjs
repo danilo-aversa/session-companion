@@ -87,8 +87,8 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
 
 test("F actual 50 local utility commands to confirmed painted state, persisted timer and reload",async({page,browser},info)=>{
  await page.setViewportSize({width:1440,height:900});await page.goto("./#/adventures");
- await page.getByLabel("Adventure package (.scadventure)",{exact:true}).setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});
- await expect(btn(page,"Open reader")).toBeEnabled();await page.goto(root+"/reader/arrival/pump");await openTools(page);
+ const importInput=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(importInput).toBeEnabled();await importInput.setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});
+ await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});await expect(btn(page,"Open reader")).toBeEnabled();await page.goto(root+"/reader/arrival/pump");await openTools(page);
  await tab(page,"Rising tide · Clock / counter").click();const samples=[];
  for(let i=0;i<50;i++){
   const label=i%2?"Reduce clock":"Advance clock",target=i%2?"0 of 6 segments filled":"1 of 6 segments filled";
