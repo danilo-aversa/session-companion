@@ -14,5 +14,5 @@ export type PublicDetailField=Pick<DetailField,"label"|"value">;
 export interface PublicDetailActivity {id:string;name:string;kind:string;fields:PublicDetailField[];description:string}
 export interface PublicDetailEntry {id:string;name:string;kind:DetailKind;fields:PublicDetailField[];description:string;activities:PublicDetailActivity[]}
 export interface PublicDetailSection {id:string;title:string;fields:PublicDetailField[];description:string}
-export interface PublicSheetDetails {version:1;sections:PublicDetailSection[];entries:PublicDetailEntry[];omittedEntries:number;omittedSections:number;omittedDescriptions:number}
+export interface PublicSheetDetails {version:1;sections:PublicDetailSection[];entries:PublicDetailEntry[];omittedEntries:number;omittedSections:number;omittedDescriptions:number;omittedMetadata?:number}
 export const PUBLIC_DETAIL_BYTES=32*1024;

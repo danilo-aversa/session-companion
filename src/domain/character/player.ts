@@ -18,6 +18,9 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const base=playerSheet(record,state),details=publicSheetDetails(record);
- return details?{...base,schemaVersion:2,details,...(state.play?{play:publicPlayState(record,state.play)}:{})}:base;
+ const base=playerSheet(record,state),play=state.play?publicPlayState(record,state.play):undefined;
+ const head={...base,schemaVersion:2 as const,...(play?{play}:{})};
+ const size=new TextEncoder().encode(JSON.stringify(head)).length;
+ const details=publicSheetDetails(record,64*1024-size-128);
+ return details?{...head,details}:base;
 }

@@ -10,9 +10,9 @@ function activity(v:unknown,p:string):PublicDetailActivity{const x=exact(v,["id"
 function entry(v:unknown,p:string):PublicDetailEntry{const x=exact(v,["id","name","kind","fields","description","activities"],p);return {id:id(x.id,p+"/id"),name:text(x.name,p+"/name"),kind:choice(x.kind,DETAIL_KINDS,p+"/kind"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description"),activities:unique(arr(x.activities,p+"/activities",DETAIL_LIMITS.activities).map((a,i)=>activity(a,p+"/activities/"+i)),p+"/activities")};}
 function section(v:unknown,p:string):PublicDetailSection{const x=exact(v,["id","title","fields","description"],p);return {id:id(x.id,p+"/id"),title:text(x.title,p+"/title"),fields:fields(x.fields,p+"/fields"),description:description(x.description,p+"/description")};}
 export function validatePublicSheetDetails(v:unknown):PublicSheetDetails{
- const p="sheet/details",o=exact(v,["version","sections","entries","omittedEntries","omittedSections","omittedDescriptions"],p);
+ const p="sheet/details",o=exact(v,["version","sections","entries","omittedEntries","omittedSections","omittedDescriptions"],p,["omittedMetadata"]);
  if(o.version!==1||bytes(v)>PUBLIC_DETAIL_BYTES)invalid(p,"Unsupported or oversized sheet details");
- return {version:1,sections:unique(arr(o.sections,p+"/sections",DETAIL_LIMITS.sections).map((v,i)=>section(v,p+"/sections/"+i)),p+"/sections"),entries:unique(arr(o.entries,p+"/entries",DETAIL_LIMITS.entries).map((v,i)=>entry(v,p+"/entries/"+i)),p+"/entries"),omittedEntries:bounded(o.omittedEntries,p+"/omittedEntries"),omittedSections:bounded(o.omittedSections,p+"/omittedSections"),omittedDescriptions:bounded(o.omittedDescriptions,p+"/omittedDescriptions")};
+ return {version:1,sections:unique(arr(o.sections,p+"/sections",DETAIL_LIMITS.sections).map((v,i)=>section(v,p+"/sections/"+i)),p+"/sections"),entries:unique(arr(o.entries,p+"/entries",DETAIL_LIMITS.entries).map((v,i)=>entry(v,p+"/entries/"+i)),p+"/entries"),omittedEntries:bounded(o.omittedEntries,p+"/omittedEntries"),omittedSections:bounded(o.omittedSections,p+"/omittedSections"),omittedDescriptions:bounded(o.omittedDescriptions,p+"/omittedDescriptions"),...(Object.hasOwn(o,"omittedMetadata")?{omittedMetadata:bounded(o.omittedMetadata,p+"/omittedMetadata")}:{})};
 }
 const publicFields=(f:DetailField[])=>f.filter(x=>x.visibility==="player").map(({label,value})=>({label,value}));
 /** A private canonical item always wins over a contradictory detail visibility. */
@@ -32,24 +32,50 @@ export function publicDetailEntries(record:CharacterRecord):PublicDetailEntry[]{
  return details.entries.filter(e=>e.visibility==="player"&&!hidden.has(e.id)).map(e=>({id:e.id,name:e.name,kind:e.kind,fields:publicFields(e.fields),description:e.publicDescription,activities:e.activities.filter(a=>a.visibility==="player").map(a=>({id:a.id,name:a.name,kind:a.kind,fields:publicFields(a.fields),description:a.publicDescription}))}));
 }
 /** Compact snapshot projection. Explicit omission counters, no silent clipping or private fallback. */
-export function publicSheetDetails(record:CharacterRecord):PublicSheetDetails|undefined{
+export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBLIC_DETAIL_BYTES):PublicSheetDetails|undefined{
  const details=characterDetails(record);if(!details)return undefined;
- const out:PublicSheetDetails={version:1,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0};
+ const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget));
+ const out:PublicSheetDetails={version:1,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0,omittedMetadata:0};
+ if(budget<bytes(out)+128)return undefined;
  const sections=details.sections.filter(s=>s.visibility==="player").map(s=>({id:s.id,title:s.title,fields:publicFields(s.fields),description:s.publicDescription}));
  const entries=publicDetailEntries(record);
- // Prioritize metadata for every entry; append descriptions only within the fixed snapshot budget.
- const fits=()=>bytes(out)<=PUBLIC_DETAIL_BYTES-128;
+ const fits=()=>bytes(out)<=budget-128;
  const descriptions:{target:{description:string};text:string}[]=[];
- for(const s of sections){const summary={...s,description:""};out.sections.push(summary);
+ const metadata:{target:{fields:PublicDetailField[]};fields:PublicDetailField[]}[]=[];
+ const activities:{target:PublicDetailEntry;source:PublicDetailActivity[]}[]=[];
+ // Pass 1: retain identities of ALL feasible entries before spending bytes on rich data.
+ for(const e of entries){
+  const summary:PublicDetailEntry={id:e.id,name:e.name,kind:e.kind,fields:[],description:"",activities:[]};
+  out.entries.push(summary);
+  if(!fits()){out.entries.pop();out.omittedEntries++;continue;}
+  metadata.push({target:summary,fields:e.fields});
+  if(e.description)descriptions.push({target:summary,text:e.description});
+  if(e.activities.length)activities.push({target:summary,source:e.activities});
+ }
+ for(const s of sections){
+  const summary:PublicDetailSection={id:s.id,title:s.title,fields:[],description:""};out.sections.push(summary);
   if(!fits()){out.sections.pop();out.omittedSections++;continue;}
+  metadata.push({target:summary,fields:s.fields});
   if(s.description)descriptions.push({target:summary,text:s.description});
  }
- for(const e of entries){const summary:PublicDetailEntry={...e,description:"",activities:e.activities.map(a=>({...a,description:""}))};out.entries.push(summary);
-  if(!fits()){out.entries.pop();out.omittedEntries++;continue;}
-  if(e.description)descriptions.push({target:summary,text:e.description});
-  for(const [i,a] of e.activities.entries())if(a.description)descriptions.push({target:summary.activities[i]!,text:a.description});
+ // Pass 2: priority fields used for navigation/filters across all entries.
+ const priority=new Set(["Level","School","Preparation","Casting class","Casting method","Type","Activation","Duration","Range","Properties"]);
+ for(const m of metadata)for(const f of m.fields.filter(f=>priority.has(f.label))){
+  m.target.fields.push(f);if(!fits()){m.target.fields.pop();out.omittedMetadata!++;}
  }
- // Spells and features are represented even if the full reference text must be fetched separately.
+ // Pass 3: activity identities, descriptions, then remaining reference fields.
+ for(const group of activities)for(const a of group.source){
+  const row:PublicDetailActivity={id:a.id,name:a.name,kind:a.kind,fields:[],description:""};group.target.activities.push(row);
+  if(!fits()){group.target.activities.pop();out.omittedMetadata!++;continue;}
+  metadata.push({target:row,fields:a.fields});
+  if(a.description)descriptions.push({target:row,text:a.description});
+ }
  for(const d of descriptions){d.target.description=d.text;if(!fits()){d.target.description="";out.omittedDescriptions++;}}
+ for(const m of metadata)for(const f of m.fields){
+  if(m.target.fields.includes(f))continue;
+  // Priority fields already attempted for entry/section metadata; don't double-count omissions.
+  if(priority.has(f.label)&&!activities.some(g=>g.target.activities.includes(m.target as PublicDetailActivity)))continue;
+  m.target.fields.push(f);if(!fits()){m.target.fields.pop();out.omittedMetadata!++;}
+ }
  return validatePublicSheetDetails(out);
 }

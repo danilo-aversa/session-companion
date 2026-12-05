@@ -12,7 +12,7 @@ export function foundryPlay(value:unknown,source:CharacterSource):PlayState {
  const hitDice:HitDiePool[]=[],gear:GearState[]=[],spells:SpellPreparation[]=[];
  for(const c of source.classes){const raw=index.get(c.id),denomination=read(raw,"system","hd","denomination"),spent=integer(read(raw,"system","hd","spent"),c.level);const match=/^d(6|8|10|12)$/.exec(String(denomination));
   if(match&&spent!==null)hitDice.push({id:c.id,name:c.name,die:Number(match[1]) as 6|8|10|12,max:c.level,current:c.level-spent});}
- for(const i of source.items){const raw=index.get(i.id),equipped=flag(read(raw,"system","equipped")),attuned=flag(read(raw,"system","attuned"));if(equipped!==null||attuned!==null)gear.push({id:i.id,equipped,attuned});}
+ for(const i of source.items){const raw=index.get(i.id),equipped=flag(read(raw,"system","equipped")),attunement=read(raw,"system","attunement"),attuned=attunement==="required"||attunement==="optional"?flag(read(raw,"system","attuned")):null;if(equipped!==null||attuned!==null)gear.push({id:i.id,equipped,attuned});}
  for(const s of source.spells){const v=read(index.get(s.id),"system","prepared");if(v===0||v===1||v===2)spells.push({id:s.id,prepared:v});}
  const favorites:string[]=[];
  const allowed=new Set([...source.items,...source.spells,...(source.details?.entries??[])].map(x=>x.id));

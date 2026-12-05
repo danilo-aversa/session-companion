@@ -22,7 +22,7 @@ export function PlayVitals({state,disabled,send}:Props){
   <Flag label="Concentrating" value={state.concentration} disabled={disabled} onChange={send?value=>void send({kind:"concentration",value}):undefined}/>
   <Count label="Exhaustion" value={state.exhaustion} max={6} disabled={disabled} onChange={send?value=>void send({kind:"exhaustion",value}):undefined}/>
   {complete?<><Count label="Death save successes" value={state.death.success} max={3} disabled={disabled} onChange={send?value=>void send({kind:"death",success:value,failure:state.death.failure!}):undefined}/><Count label="Death save failures" value={state.death.failure} max={3} disabled={disabled} onChange={send?value=>void send({kind:"death",success:state.death.success!,failure:value}):undefined}/>{send&&<Button disabled={disabled||state.death.success===0&&state.death.failure===0} onClick={()=>void send({kind:"death",success:0,failure:0})}>Clear death saves</Button>}</>:<><p className="sc-meta">Death saves not fully available.</p>{send&&<div className="sc-c-play-death"><Field label="Successes"><input className="sc-a-input" inputMode="numeric" value={success} placeholder={String(state.death.success??"0–3")} maxLength={1} onChange={e=>setSuccess(e.currentTarget.value)} disabled={disabled}/></Field><Field label="Failures"><input className="sc-a-input" inputMode="numeric" value={failure} placeholder={String(state.death.failure??"0–3")} maxLength={1} onChange={e=>setFailure(e.currentTarget.value)} disabled={disabled}/></Field><Button disabled={!valid||disabled} onClick={()=>void send({kind:"death",success:Number(success),failure:Number(failure)})}>Set saves</Button></div>}</>}
-  <p className="sc-meta">Manual tracking; conditions, concentration and death outcomes are adjudicated at the table.</p>
+  <p className="sc-meta">Manual tracking. Conditions and death outcomes are adjudicated at the table.</p>
  </SheetPanel>;
 }
 export function HitDice({state,disabled,send}:Props){
@@ -38,6 +38,7 @@ export function EntryPlayControls({entryId,state,disabled,send}:Props&{entryId:s
   {send&&<Button aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}>{favorite?"Remove favorite":"Favorite"}</Button>}
   {gear?.equipped!==null&&gear?.equipped!==undefined&&<Flag label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
   {gear?.attuned!==null&&gear?.attuned!==undefined&&<Flag label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
+  {gear&&send&&<p className="sc-meta">Equipment state only; verify effect-dependent AC and modifiers separately.</p>}
   {spell&&(spell.prepared===2?<p className="sc-meta">Always prepared</p>:<Flag label="Prepared" value={spell.prepared===1} disabled={disabled} onChange={send?value=>void send({kind:"preparation",id:entryId,value:value?1:0}):undefined}/>)}
  </div>;
 }
