@@ -7,6 +7,7 @@ import {SourceArea,StudioInteger,StudioText} from "../../ui/studio/StudioPrimiti
 import {navigateCharacter} from "../../app/character-router";
 import type {CharacterSession} from "../../domain/character/contracts";
 import {readPartyRoster} from "./party-roster";
+import {useMasterRepository} from "../../app/master-storage";
 
 export type SendToolAction=(action:ToolAction)=>Promise<boolean>;
 export interface PanelProps{state:ToolSession;disabled:boolean;send:SendToolAction;remote?:boolean}
@@ -18,14 +19,15 @@ export function PartyOverview({members,loading,error,onRefresh}:{members:readonl
  </section>;
 }
 export function useLocalParty(sessionId:string,enabled=true){
+ const repository=useMasterRepository();
  const [members,setMembers]=useState<PartyMember[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  useEffect(()=>{let alive=true;if(!enabled){setMembers([]);setError(null);setLoading(false);return;}setLoading(true);setError(null);setMembers([]);
-  void (async()=>{const {openCharacterStore}=await import("../../data/character-store");const store=await openCharacterStore();try{
+  void (async()=>{const {openCharacterStore}=await import("../../data/character-store");const store=await openCharacterStore(repository);try{
    const list=await readPartyRoster(store,sessionId);
    if(alive)setMembers(list.map(({key,name,state})=>({id:JSON.stringify([key.id,key.revision]),key,name,sessionId,hp:state.hp,resources:state.resources,conditions:state.conditions.map(c=>c.name),open:()=>navigateCharacter({page:"character-sheet",...state.scope})})));
   }finally{store.close();}})().catch(()=>{if(alive)setError("Character session data could not be loaded.");}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
- },[sessionId,refresh,enabled]);
+ },[sessionId,refresh,enabled,repository]);
  useEffect(()=>{if(!enabled)return;const reload=()=>{if(document.visibilityState!=="hidden")setRefresh(n=>n+1);};window.addEventListener("focus",reload);document.addEventListener("visibilitychange",reload);return()=>{window.removeEventListener("focus",reload);document.removeEventListener("visibilitychange",reload);};},[enabled]);
  return {members,loading,error,onRefresh:()=>setRefresh(n=>n+1)};
 }

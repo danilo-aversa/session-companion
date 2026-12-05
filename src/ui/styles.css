@@ -408,3 +408,7 @@
 @media(max-width:360px) {
  .sc-dm-chrome .sc-nav .sc-button:not(.sc-icon-button) {font-size:.7rem}
 }
+
+.sc-diagnostic-banner {text-align:center;background:var(--sc-info-bg);color:var(--sc-info-text);font-size:.76rem;line-height:1.35;padding:3px 8px}
+.sc-master-content:has(.sc-map-frame)>.sc-diagnostic-banner {display:none}
+.sc-map-diagnostic {font-size:.7rem;font-weight:650;color:var(--sc-muted);flex:none}
