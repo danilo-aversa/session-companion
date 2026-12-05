@@ -15,7 +15,7 @@ export function validateCharacterSession(record:CharacterRecord,value:unknown,sc
 function validateAgainstInitial(record:CharacterRecord,value:unknown,scope:CharacterScope,initial:CharacterSession):CharacterSession{
  const o=exact(value,["scope","digest","version","hp","resources","inventory","conditions","notes"],"session",["play"]),s=scopeValue(o.scope);
  if(characterScopeKey(s)!==characterScopeKey(scope)||o.digest!==record.digest)invalid("session","Scope or immutable source digest mismatch");
- const source=characterViewSource(record),legacy=source!==record.source&&!Object.hasOwn(o,"play");
+ const source=characterViewSource(record),legacy=!record.source.play&&!!source.play&&source!==record.source&&!Object.hasOwn(o,"play");
  const resourceIndex=new Map(initial.resources.map(r=>[r.id,r]));
  const oldResourceIndex=legacy?new Map([...deriveCharacter(record.source).slots,...record.source.resources].map(r=>[r.id,r])):new Map<string,SessionResource>();
  const matchesMetadata=(row:Record<string,unknown>,r:SessionResource)=>row.name===r.name&&row.kind===r.kind&&row.reset===r.reset&&row.visibility===r.visibility&&row.level===r.level;

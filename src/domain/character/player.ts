@@ -34,7 +34,8 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   })
  };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
- const details=publicSheetDetails(record,64*1024-size-128);
+ const budget=64*1024-size-128;
+ const details=publicSheetDetails(record,budget)??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
  if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
