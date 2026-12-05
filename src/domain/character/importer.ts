@@ -71,14 +71,14 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
   }else warn(p+"/type","Unsupported embedded item type; original retained.");
   if((physical.has(String(x.type))||x.type==="feat"||x.type==="spell")&&s.uses!==undefined){const uses=obj(s.uses),rawMax=uses.max;
    if(rawMax!==undefined&&rawMax!==null&&rawMax!==""){
-    const max=typeof rawMax==="string"&&/^(0|[1-9][0-9]{0,6})$/.test(rawMax)?num(Number(rawMax),p+"/uses/max",0,1000000):typeof rawMax==="number"?num(rawMax,p+"/uses/max",0,1000000):null;
+    const max=legacy?(typeof rawMax==="string"&&/^(0|[1-9][0-9]{0,6})$/.test(rawMax)?num(Number(rawMax),p+"/uses/max",0,1000000):typeof rawMax==="number"?num(rawMax,p+"/uses/max",0,1000000):null):literal(rawMax,0,1000000);
     if(max===null)warn(p+"/uses/max","Formula-based maximum not evaluated.");
-    else {const spent=numeric(uses.spent,p+"/uses/spent",0,max);if(spent!==null){const rec=Array.isArray(uses.recovery)?uses.recovery:[],reset=rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="sr"?"short":rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="lr"?"long":"none";if(rec.length&&reset==="none")warn(p+"/uses/recovery","Unsupported recovery; manage manually.");resources.push({id:"uses-"+sid,name,kind:"charge",max,current:max-spent,reset,visibility:"player"});}}
+    else {const spent=legacy||uses.spent==null?numeric(uses.spent,p+"/uses/spent",0,max):literal(uses.spent,0,max);if(!legacy&&spent===null&&uses.spent!=null)warn(p+"/uses/spent","Unsupported spent counter; supply independently reviewed numeric maximum and current value.");if(spent!==null){const rec=Array.isArray(uses.recovery)?uses.recovery:[],reset=rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="sr"?"short":rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="lr"?"long":"none";if(rec.length&&reset==="none")warn(p+"/uses/recovery","Unsupported recovery; manage manually.");resources.push({id:"uses-"+sid,name,kind:"charge",max,current:max-spent,reset,visibility:"player"});}}
    }
   }
   if(Object.keys(obj(s.activities)).length||Array.isArray(x.effects)&&x.effects.length)warn(p+"/system/activities","Activities and effects are not executed; review derived statistics.");
  }
- for(const k of ["primary","secondary","tertiary"]){const v=read(system,"resources",k);if(v===undefined)continue;const x=obj(v);if(x.max===undefined||x.max===null||x.max===0)continue;const max=num(x.max,"foundry/resources/"+k+"/max",0,1000000),current=numeric(x.value,"foundry/resources/"+k+"/value",0,max);if(current!==null)resources.push({id:"resource-"+k,name:typeof x.label==="string"&&x.label.trim()?plain(x.label,"foundry/resources/"+k+"/label"):k,kind:"custom",max,current,reset:x.sr===true?"short":x.lr===true?"long":"none",visibility:"player"});}
+ for(const k of ["primary","secondary","tertiary"]){const v=read(system,"resources",k);if(v===undefined)continue;const x=obj(v);if(x.max===undefined||x.max===null||x.max===0)continue;const max=legacy?num(x.max,"foundry/resources/"+k+"/max",0,1000000):literal(x.max,0,1000000);if(max===null){warn("foundry/resources/"+k+"/max","Unsupported resource capacity; supply independently reviewed numeric values.");continue;}const current=legacy||x.value==null?numeric(x.value,"foundry/resources/"+k+"/value",0,max):literal(x.value,0,max);if(!legacy&&current===null&&x.value!=null)warn("foundry/resources/"+k+"/value","Unsupported current counter; supply independently reviewed numeric values.");if(current!==null)resources.push({id:"resource-"+k,name:typeof x.label==="string"&&x.label.trim()?plain(x.label,"foundry/resources/"+k+"/label"):k,kind:"custom",max,current,reset:x.sr===true?"short":x.lr===true?"long":"none",visibility:"player"});}
  const attr=object(system.attributes,"foundry/system/attributes"),hp=object(attr.hp,"foundry/system/attributes/hp");
  const scores=Object.fromEntries(ABILITIES.map(k=>[k,numeric(read(system,"abilities",k,"value"),"foundry/system/abilities/"+k+"/value",1,30)])) as Record<Ability,number|null>;
  const saves=Object.fromEntries(ABILITIES.map(k=>[k,proficiency(read(system,"abilities",k,"proficient"),"foundry/system/abilities/"+k+"/proficient")])) as Record<Ability,Proficiency|null>;
@@ -125,6 +125,15 @@ export function groupCharacterDiagnostics(diagnostics:readonly CharacterDiagnost
   {id:"other",label:"Unsupported source or effects",action:"Review original privately; effects, activities, formulas and macros are never executed.",match:/.*/}
  ];
  return groups.map(({id,label,action})=>({id,label,action,warnings:diagnostics.filter(w=>groups.find(g=>g.match.test(w.path))?.id===id)})).filter(g=>g.warnings.length);
+}
+/** Only omitted pools, not recovery warnings for pools already imported. One prompt per source pool. */
+export function resourceReviewDiagnostics(record:CharacterRecord):CharacterDiagnostic[]{
+ const result:CharacterDiagnostic[]=[];const seen=new Set<string>();
+ for(const d of record.diagnostics){
+  const pool=d.path.match(/^(foundry\/items\/\d+\/uses)\/(max|spent)$/)?.[1]??d.path.match(/^(foundry\/resources\/(primary|secondary|tertiary))\/(max|value)$/)?.[1];
+  if(pool&&!seen.has(pool)){seen.add(pool);result.push(d);}
+ }
+ return result;
 }
 export const nativeBytes=(source:CharacterSource)=>encoder.encode(JSON.stringify(validateCharacter(source),null,2)+"\n");
 export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.original);

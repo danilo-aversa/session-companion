@@ -23,15 +23,15 @@ export function remoteToolSource(raw:ToolContext):RemoteToolSource{
 }
 function resultKind(v:unknown){if(!v||typeof v!=="object"||!("kind" in v))return fail("remote","Invalid RPC response");return v.kind;}
 function ownerState(v:unknown,c:ToolContext):ToolSession{if(resultKind(v)!=="owner")fail("remote",String(resultKind(v)));return validateState(obj(v,["kind","state"],"remote").state,c);}
-export function validateRemoteDisclosure(raw:unknown):Disclosure{
+export function validateRemoteDisclosure(raw:unknown,allowAssets=false):Disclosure{
  const o=obj(raw,["handouts","clocks"],"disclosure");
- return {handouts:unique(arr(o.handouts,"handouts",32).map(v=>{const h=obj(v,["id","title","text","assetIds"],"handout");arr(h.assetIds,"assetIds",0);return {id:id(h.id,"id"),title:text(h.title,"title"),text:text(h.text,"text",16384,false),assetIds:[]};}),x=>x.id,"handouts"),clocks:unique(arr(o.clocks,"clocks",32).map(v=>{const c=obj(v,["id","label","value","segments"],"clock"),segments=integer(c.segments,"segments",1,100);return {id:id(c.id,"id"),label:text(c.label,"label"),value:integer(c.value,"value",0,segments),segments};}),x=>x.id,"clocks")};
+ return {handouts:unique(arr(o.handouts,"handouts",32).map(v=>{const h=obj(v,["id","title","text","assetIds"],"handout");const assetIds=unique(arr(h.assetIds,"assetIds",allowAssets?32:0).map(v=>id(v,"assetId")),v=>v,"assetIds");return {id:id(h.id,"id"),title:text(h.title,"title"),text:text(h.text,"text",16384,false),assetIds};}),x=>x.id,"handouts"),clocks:unique(arr(o.clocks,"clocks",32).map(v=>{const c=obj(v,["id","label","value","segments"],"clock"),segments=integer(c.segments,"segments",1,100);return {id:id(c.id,"id"),label:text(c.label,"label"),value:integer(c.value,"value",0,segments),segments};}),x=>x.id,"clocks")};
 }
 export async function readRemoteDisclosure(service:LiveService,sessionId:string,expectedUid:string):Promise<Disclosure>{
  if(!service.tools)fail("remote","Live tools unavailable");
  const v=await service.tools.snapshot(sessionId,expectedUid);
  if(resultKind(v)!=="guest")fail("remote","Guest disclosure denied");
- return validateRemoteDisclosure(obj(v,["kind","disclosure"],"remote").disclosure);
+ return validateRemoteDisclosure(obj(v,["kind","disclosure"],"remote").disclosure,service.tools.native===true);
 }
 function eventsFrom(v:unknown,c:ToolContext):RemoteToolEvent[]{return arr(v,"events",512).map((x,i)=>{const e=obj(x,["action","at"],"event");return {action:validateCommand({schemaVersion:1,requestId:"restore-"+i,expectedVersion:i,action:e.action},c.adventure).action,at:integer(e.at,"at",0,Number.MAX_SAFE_INTEGER-86400000)};});}
 async function ownerAccess(service:LiveService,c:ToolContext){const identity=await service.identity();if(!identity||identity.anonymous||!service.tools)fail("remote","Owner authority unavailable");const snap=await service.snapshot(c.sessionId,undefined,identity.uid);if(snap.kind!=="snapshot"||snap.snapshot.capability!=="owner"||snap.snapshot.status!=="active"||!snap.snapshot.packageReady||snap.snapshot.adventure.digest!==c.sourceDigest||snap.snapshot.adventure.id!==c.adventure.manifest.id||snap.snapshot.adventure.revision!==c.adventure.manifest.revision)fail("remote","Exact approved live package required");return {uid:identity.uid,tools:service.tools};}
@@ -41,7 +41,7 @@ export async function openRemoteSessionTools(service:LiveService,raw:ToolContext
  const initial=await tools.snapshot(c.sessionId,uid);if(resultKind(initial)==="uninitialized")ownerState(await tools.init(c.sessionId,remoteToolSource(c),uid),c);else ownerState(initial,c);
  async function apply(raw:ToolCommand):Promise<ToolReceipt>{
   active();let cmd:ToolCommand;
-  try{cmd=validateCommand(raw,c.adventure);if(cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");}catch{throw new RemoteToolNotSent("Invalid local command; nothing was sent.");}
+  try{cmd=validateCommand(raw,c.adventure);if(!tools.native&&cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");}catch{throw new RemoteToolNotSent("Invalid local command; nothing was sent.");}
   if(inFlight)throw new RemoteToolNotSent("A shared command is already in flight.");
   const retrying=pending!==null;
   if(pending&&JSON.stringify(pending)!==JSON.stringify(cmd))throw new RemoteToolNotSent("An exact pending request must be resolved first.");
@@ -60,15 +60,32 @@ export async function openRemoteSessionTools(service:LiveService,raw:ToolContext
    throw new RemoteToolUnknown();
   }finally{inFlight=false;}
  }
- return {async get(){active();const v=await tools.snapshot(c.sessionId,uid);active();return ownerState(v,c);},apply,pendingCommand(){return pending?structuredClone(pending):null;},async retry(){if(!pending)throw new RemoteToolNotSent("No unresolved shared request.");return apply(pending);},async exportBackup(){active();const v=await tools.backup(c.sessionId,uid);active();if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));active();return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;pending=null;}};
+ return {async get(){active();const v=await tools.snapshot(c.sessionId,uid);active();return ownerState(v,c);},apply,pendingCommand(){return pending?structuredClone(pending):null;},async retry(){if(!pending)throw new RemoteToolNotSent("No unresolved shared request.");return apply(pending);},async exportBackup(){active();if(tools.native&&tools.nativeBackup){const bytes=await tools.nativeBackup(c.sessionId,uid);active();return bytes;}const v=await tools.backup(c.sessionId,uid);active();if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));active();return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;pending=null;}};
 }
+/** Restore is never automatically repeated. An ambiguous response may be resolved
+ * by an exact authoritative replay readback of the newly initialized target. */
+export class RemoteRestoreUnknown extends Error{constructor(){super("Shared restore result unknown. Reconnect and inspect the target session before retrying; no restore was replayed.");this.name="RemoteRestoreUnknown";}}
 export async function restoreRemoteSessionTools(service:LiveService,raw:ToolContext,bytes:Uint8Array):Promise<ToolSession>{
- const c=normalizedContext(raw);if(!bytes.length||bytes.length>MAX)fail("backup","Invalid size");
+ const c=normalizedContext(raw);if(service.tools?.native&&service.tools.restoreNative){const {uid,tools}=await ownerAccess(service,c);return ownerState(await tools.restoreNative!(c.sessionId,bytes,uid),c);}if(!bytes.length||bytes.length>MAX)fail("backup","Invalid size");
  const o=obj(parseStrictJson(bytes,"live-tools-backup"),["format","schemaVersion","sourceDigest","events","digest"],"backup");
  if(o.format!=="session-companion-live-tools"||o.schemaVersion!==1||o.sourceDigest!==c.sourceDigest)fail("backup","Wrong format or source");
  const events=eventsFrom(o.events,c),body={format:o.format,schemaVersion:1,sourceDigest:c.sourceDigest,events};
  if(await digestBytes(enc.encode(JSON.stringify(body)))!==o.digest)fail("backup","Digest mismatch");
- const {uid,tools}=await ownerAccess(service,c);return ownerState(await tools.restore(c.sessionId,remoteToolSource(c),events,uid),c);
+ const {uid,tools}=await ownerAccess(service,c),source=remoteToolSource(c);
+ const before=await tools.snapshot(c.sessionId,uid);if(resultKind(before)!=="uninitialized")fail("restore","Fresh uninitialized target required");
+ let response:unknown;
+ try{response=await tools.restore(c.sessionId,source,events,uid);}
+ catch{
+  // Lost response: read, do not mutate. A different replay or changed version
+  // is not a confirmation. All reads remain bound to the original owner UID.
+  try{
+   const backup=await tools.backup(c.sessionId,uid);if(resultKind(backup)!=="backup")throw Error("No replay");
+   const q=obj(backup,["kind","sourceDigest","events"],"restore/readback");
+   if(q.sourceDigest!==c.sourceDigest||JSON.stringify(eventsFrom(q.events,c))!==JSON.stringify(events))throw Error("Different replay");
+   const state=ownerState(await tools.snapshot(c.sessionId,uid),c);if(state.version!==events.length)throw Error("Replay changed");return state;
+  }catch{throw new RemoteRestoreUnknown();}
+ }
+ return ownerState(response,c);
 }
 
 export type RemoteDisclosureState={status:"connecting"|"confirmed"|"unavailable"|"closed";disclosure:Disclosure|null};

@@ -74,6 +74,11 @@ jobs:
           if [ "${{ github.head_ref }}" = iteration-f/integration-candidate ]; then
             node tests/qa/iteration-f/prepare-table.mjs dist "$RUNNER_TEMP/sc-local-preview/qa-table-inputs"
           fi
+      - name: G.1 actual preview and configuration preflight/tamper regression
+        if: always() && steps.preview.outcome == 'success'
+        env:
+          SC_PREFLIGHT_PREVIEW: ${{ runner.temp }}/sc-local-preview
+        run: node --test tests/development/release-preflight.node.mjs
       - name: Publish standalone public candidate and matching kit
         if: always() && steps.preview.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
         uses: actions/upload-artifact@v4
@@ -85,6 +90,15 @@ jobs:
         id: browsers
         if: always() && steps.install.outcome == 'success'
         run: npx playwright install --with-deps chromium firefox webkit
+      - name: LAN actual WebRTC six-context authority regression
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          # Independent browser qualification: each project gets a fresh bounded rendezvous instance.
+          status=0
+          for project in chromium firefox webkit; do
+            npx playwright test -c playwright.lan.config.ts --project="$project" || status=1
+          done
+          exit "$status"
       - name: G.1 Character importer and canonical party real IndexedDB regression
         if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/development'
         run: npx playwright test -c playwright.iteration-c-engine.config.ts

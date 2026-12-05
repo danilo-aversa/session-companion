@@ -6,22 +6,27 @@ import {join,resolve,sep} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 const root=fileURLToPath(new URL(".",import.meta.url));
 const sha=b=>createHash("sha256").update(b).digest("hex");
+export const PUBLIC_FILES=["index.html","sw.js","authoring-kit.zip","character-rules-notice.txt","geometry-notices.txt","qr-code-license.txt"];
+const publicEntry=path=>PUBLIC_FILES.some(f=>path==="dist/"+f)||path.startsWith("dist/assets/");
+const permitted=path=>publicEntry(path)||["examples/sluice-switch.scadventure","preview.mjs","START.md"].includes(path);
 export async function verifyPreview(directory=root){
  const dir=await realpath(directory),manifest=JSON.parse(await readFile(join(dir,"candidate.json"),"utf8"));
  if(manifest.format!=="sc-local-preview-v1"||!/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(manifest.commit)||!Array.isArray(manifest.files)||manifest.files.length>2048)throw Error("Invalid candidate inventory");
- const files=new Map();
+ const files=new Map();let total=0;
  for(const entry of manifest.files){
   const {path,bytes,sha256}=entry;
-  if(typeof path!=="string"||!path.split("/").every(p=>/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(p)&&p!==".."&&!p.endsWith("."))||files.has(path)||!Number.isSafeInteger(bytes)||bytes<0||bytes>32*1024*1024||!/^([a-f0-9]{64})$/.test(sha256))throw Error("Invalid inventory entry");
-  const file=resolve(dir,path);if(!file.startsWith(dir+sep)||!(await lstat(file)).isFile()||await realpath(file)!==file)throw Error("Unsafe candidate entry: "+path);
+  if(typeof path!=="string"||!path.split("/").every(p=>/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(p)&&p!==".."&&!p.endsWith("."))||!permitted(path)||files.has(path)||!Number.isSafeInteger(bytes)||bytes<0||bytes>32*1024*1024||!/^([a-f0-9]{64})$/.test(sha256))throw Error("Invalid inventory entry");
+  total+=bytes;if(total>128*1024*1024)throw Error("Candidate inventory exceeds total byte budget");
+  const file=resolve(dir,path);if(!file.startsWith(dir+sep))throw Error("Unsafe candidate entry");
+  const stat=await lstat(file);if(!stat.isFile()||stat.size!==bytes||await realpath(file)!==file)throw Error("Unsafe candidate entry or size mismatch: "+path);
   const buffer=await readFile(file);if(buffer.length!==bytes||sha(buffer)!==sha256)throw Error("Candidate bytes differ: "+path);
   files.set(path,buffer);
  }
- for(const p of ["dist/index.html","dist/sw.js","dist/authoring-kit.zip","examples/sluice-switch.scadventure","preview.mjs","START.md"])if(!files.has(p))throw Error("Incomplete candidate: "+p);
+ for(const p of [...PUBLIC_FILES.map(f=>"dist/"+f),"examples/sluice-switch.scadventure","preview.mjs","START.md"])if(!files.has(p))throw Error("Incomplete candidate: "+p);
  if(![...files.keys()].some(p=>/^dist\/assets\/.+\.js$/.test(p)))throw Error("Missing application JavaScript");
  return {manifest,files};
 }
-const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".zip":"application/zip",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".svg":"image/svg+xml",".woff2":"font/woff2",".ico":"image/x-icon"};
+const types={".txt":"text/plain; charset=utf-8",".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".zip":"application/zip",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".svg":"image/svg+xml",".woff2":"font/woff2",".ico":"image/x-icon"};
 export async function startPreview(directory=root,port=4173){
  if(!Number.isInteger(port)||port<0||port>65535)throw Error("Invalid port");
  const {manifest,files}=await verifyPreview(directory),prefix="/session-companion/";
@@ -33,7 +38,7 @@ export async function startPreview(directory=root,port=4173){
   if(path==="/"||path==="/session-companion"){res.writeHead(302,{Location:prefix}).end();return;}
   const key=path===prefix?"dist/index.html":path.startsWith(prefix)?"dist/"+path.slice(prefix.length):"";
   // Exact inventory only; never serve the checkout, backups or arbitrary files.
-  const body=(key==="dist/index.html"||key==="dist/sw.js"||key==="dist/authoring-kit.zip"||key.startsWith("dist/assets/"))?files.get(key):undefined;
+  const body=publicEntry(key)?files.get(key):undefined;
   if(!body){res.writeHead(404).end();return;}
   const ext=key.slice(key.lastIndexOf("."));res.writeHead(200,{"Content-Type":types[ext]??"application/octet-stream","Content-Length":body.length});
   res.end(req.method==="HEAD"?undefined:body);

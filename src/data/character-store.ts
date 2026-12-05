@@ -30,7 +30,8 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
  const sessions:CharacterSession[]=[],seen=new Set<string>();for(const v of arr(raw.sessions,"backup/sessions",CHARACTER_LIMITS.sessions)){const o=object(v,"backup/session"),scope=scopeValue(o.scope),k=characterScopeKey(scope),r=byKey.get(characterKey(scope));if(!r||seen.has(k))invalid("backup/session","Orphan or duplicate session");seen.add(k);sessions.push(validateCharacterSession(r,v,scope));}
  bounds(records,sessions);return {records,sessions};
 }
-export async function openCharacterStore():Promise<CharacterStore>{
+export async function openCharacterStore(repository?:import('./directory-repository.ts').DirectoryRepository):Promise<CharacterStore>{
+ if(repository){const {openDirectoryCharacterStore}=await import('./directory-character-store.ts');return openDirectoryCharacterStore(repository)}
  const opening=indexedDB.open(DB,1);opening.onupgradeneeded=()=>{opening.result.createObjectStore(ARCHIVE,{keyPath:"key"});const s=opening.result.createObjectStore(SESSIONS,{keyPath:"key"});s.createIndex("archiveKey","archiveKey");opening.result.createObjectStore(META);};
  const db=await new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;opening.onerror=()=>fail(opening.error);opening.onblocked=()=>{blocked=true;fail(Error("Character database blocked"));};opening.onsuccess=()=>{if(blocked)opening.result.close();else ok(opening.result);};});db.onversionchange=()=>db.close();
  // Schedule dependent IDB requests synchronously inside request success handlers.
@@ -45,10 +46,10 @@ export async function openCharacterStore():Promise<CharacterStore>{
  function allocate(meta:IDBObjectStore,min:number,guard:(f:()=>void)=>()=>void,done:(v:number)=>void){const q=meta.get("clock");q.onsuccess=guard(()=>{const old=q.result??0;if(!Number.isSafeInteger(old)||old<0)invalid("session","Invalid persisted clock");const next=Math.max(old+1,min);if(!Number.isSafeInteger(next)||next>=Number.MAX_SAFE_INTEGER-1)invalid("session","Revision clock exhausted");meta.put(next,"clock");done(next);});}
  function state(scope:CharacterScope,action?:{version:number;action:CharacterAction},create=false):Promise<CharacterSession>{
   const sc=scopeValue(scope),k=characterScopeKey(sc),ak=characterKey(sc);
-  return tx(action||create?"readwrite":"readonly",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?validateCharacterSession(r,old,sc):initialCharacterSession(r,sc);
+  return tx(action||create?"readwrite":"readonly",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?(action?old:validateCharacterSession(r,old,sc)):initialCharacterSession(r,sc);
    if(!action&&(!create||old)){done(base);return;}if(action&&!old)reject("CHARACTER_CONFLICT","session","Open a persisted session before editing");
    if(action&&base.version!==action.version)reject("CHARACTER_CONFLICT","session","Session changed; reload before applying");
-   const next=action?reduceCharacterSession(r,base,action.action):base;
+   const next=action?reduceCharacterSession(r,base,action.action,sc):base;
    const save=()=>allocate(meta,base.version+1,guard,version=>{next.version=version;sessionSize(next);s.put({key:k,archiveKey:ak,state:next});done(next);});
    if(old)save();else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");save();});}
   });});});

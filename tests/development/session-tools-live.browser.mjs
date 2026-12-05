@@ -46,7 +46,11 @@ test("F six real browser contexts: actual typed client, private authority, guest
  const b=await dm.evaluate(async()=>Array.from(await window.__tools.exportBackup()));
  // Canonical D backup restore with exact validated source; no simulated F session.
  const restoredId=await dm.evaluate(async sid=>{const d=await window.__live.exportBackup(sid);return (await window.__live.restoreBackup(d,window.__pkg.bytes)).id;},sid);
- const restored=await dm.evaluate(async({sid,b})=>window.__adapter.restoreRemoteSessionTools(window.__live,{adventure:window.__pkg.adventure,sourceDigest:window.__pkg.digest,sessionId:sid},Uint8Array.from(b)),{sid:restoredId,b});
+ const restored=await dm.evaluate(async({sid,b})=>{
+  const original=window.__live.tools.restore;let dispatches=0,committed=false;
+  window.__live.tools.restore=async(...args)=>{dispatches++;const response=await original(...args);committed=response.kind==="owner";throw Error("injected lost restore reply after actual RPC");};
+  try{const state=await window.__adapter.restoreRemoteSessionTools(window.__live,{adventure:window.__pkg.adventure,sourceDigest:window.__pkg.digest,sessionId:sid},Uint8Array.from(b));if(!committed||dispatches!==1)throw Error("Restore recovery replayed or not committed");return state;}finally{window.__live.tools.restore=original;}
+ },{sid:restoredId,b});
  assert.deepEqual(restored,{...state,scope:{...state.scope,sessionId:restoredId}});
  await dcommand({kind:"revoke",memberId:members[1]});await guests[1].waitForFunction(()=>window.__disclosure.getState().disclosure===null);assert.equal(await guests[1].evaluate(()=>window.__disclosure.getState().status),"unavailable");
  await guests[0].context().setOffline(true);await guests[0].waitForFunction(()=>window.__disclosure.getState().disclosure===null);await guests[0].context().setOffline(false);

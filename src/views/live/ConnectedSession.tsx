@@ -1,6 +1,7 @@
+import {useDMOwnerVisibility,useDMNavigationLock} from "../../app/dm-navigation";
 import { useEffect,useRef,useState } from "react";
 import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConnection,LiveService,Invite } from "../../domain/live/contracts";
-import { Button,Status,type Theme } from "../../ui";
+import { Button,ConfirmDialog,Status,type Theme } from "../../ui";
 import { LiveShell,PairingStatus,type ConnectionState } from "../../ui/live/LivePrimitives";
 import { Director } from "./Director";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
@@ -24,10 +25,10 @@ export interface ConnectedSessionProps{
 export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
- const [fresh,setFresh]=useState(false);
+ const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
-  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setFresh(false);foreground.current=document.visibilityState!=="hidden";
+  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
   const c=createConnection(service,sessionId);connection.current=c;
   const unsubscribe=c.subscribe(next=>{
    if(!live||life.current!==token)return;
@@ -70,21 +71,27 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   finally{if(life.current===token){active.current=false;setBusy(false);}}
  }
  const snapshot=visibleSnapshot(state);
+ const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
+ const exitBusy=busy||(snapshot?.capability==="owner"&&toolsOperation==="busy");
+ const dm=snapshot?.capability==="owner";
+ useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
+ function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=network?connectionLabel(state,conflict):"offline";
- return <LiveShell theme={theme} role={role} state={status} onExit={onExit} exitDisabled={busy}>
+ return <LiveShell dm={dm} theme={theme} role={role} state={status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}
    {busy&&<p role="status" className="sc-c-save-status">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. Reconnect before changing session data.</p><Button disabled={!network||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
-   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":network&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={onExit}/>
-   :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh}/>
+   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":network&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
+   :snapshot.capability==="owner"?<Director service={service} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
    :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:<Status>Approved · waiting for the Director to assign a character.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
+   {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>The exact request is retained only while this connection is open. If you leave, reopen the session and inspect the server-confirmed state before making another change.</p></ConfirmDialog>}
   </div>
  </LiveShell>;
 }

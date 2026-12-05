@@ -1,0 +1,77 @@
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {chooseDirectory,directorySelectionEpoch,directoryStatus,reopenDirectory,requestDirectoryAccess,subscribeDirectory,type DirectoryRepository,type DirectoryStatus,type DiskPreimage} from "../data/directory-repository";
+import {readDirectoryTheme,writeDirectoryTheme,writeTheme,type AppTheme,type ThemePreference} from "./preferences";
+import {Button,Status} from "../ui";
+import {useDMNavigationLock} from "./dm-navigation";
+export type MasterAccess={mode:"checking"|"required"|"directory"|"diagnostic";repository:DirectoryRepository|null;status:DirectoryStatus|null;epoch:number;error:string|null};
+type Control=MasterAccess&{refresh:()=>void;openDiagnostic:()=>void};
+const Context=createContext<MasterAccess|null>(null);
+export const useMasterRepository=()=>useContext(Context)?.repository??undefined;
+export const useMasterDiagnostic=()=>useContext(Context)?.mode==="diagnostic";
+export function MasterStorageProvider({access,children}:{access:MasterAccess;children:ReactNode}){return <Context.Provider value={access}>{children}</Context.Provider>;}
+function diagnosticRequested(){return import.meta.env.VITE_SC_DIAGNOSTIC_STORAGE==="browser"||new URLSearchParams(location.search).get("storage")==="browser-diagnostic";}
+export function useMasterAccess():Control{
+ const [access,setAccess]=useState<MasterAccess>(()=>({mode:"checking",repository:null,status:null,epoch:directorySelectionEpoch(),error:null}));
+ const current=useRef<{repo:DirectoryRepository;epoch:number}|null>(null),life=useRef(0),mounted=useRef(false),seen=useRef(directorySelectionEpoch());
+ const refresh=useCallback(():void=>{
+  const ticket=++life.current;const epoch=directorySelectionEpoch();seen.current=epoch;
+  if(current.current&&current.current.epoch!==epoch){current.current.repo.close();current.current=null;setAccess({mode:"checking",repository:null,status:null,epoch,error:null});}
+  void (async()=>{
+   try{
+    const status=await directoryStatus();if(!mounted.current||ticket!==life.current)return;
+    if(epoch!==directorySelectionEpoch()){refresh();return;}
+    if(status.state!=="ready"){
+     current.current?.repo.close();current.current=null;
+     const diagnostic=diagnosticRequested()&&!status.name&&(status.state==="unselected"||status.state==="unsupported");
+     setAccess({mode:diagnostic?"diagnostic":"required",repository:null,status,epoch,error:status.message??null});return;
+    }
+    if(!current.current){const repo=await reopenDirectory();if(!mounted.current||ticket!==life.current||epoch!==directorySelectionEpoch()){repo.close();return;}current.current={repo,epoch};}
+    setAccess({mode:"directory",repository:current.current.repo,status,epoch,error:null});
+   }catch(e){if(!mounted.current||ticket!==life.current)return;current.current?.repo.close();current.current=null;setAccess({mode:"required",repository:null,status:null,epoch,error:e instanceof Error?e.message:"Directory access not confirmed."});}
+  })();
+ },[]);
+ useEffect(()=>{mounted.current=true;refresh();const onSelection=()=>{if(seen.current!==directorySelectionEpoch()||!current.current)refresh();};const unsubscribe=subscribeDirectory(onSelection);
+  const onFocus=()=>{if(document.visibilityState!=="hidden")refresh();};window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onFocus);
+  return()=>{mounted.current=false;life.current++;unsubscribe();window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onFocus);current.current?.repo.close();current.current=null;};
+ },[refresh]);
+ const openDiagnostic=()=>{const url=new URL(location.href);url.searchParams.set("storage","browser-diagnostic");history.replaceState(history.state,"",url);refresh();};
+ return {...access,refresh,openDiagnostic};
+}
+export function DirectoryGate({access}:{access:Control}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);const active=useRef(false);
+ useDMNavigationLock(busy);
+ function authorize(){if(active.current)return;active.current=true;setBusy(true);setError(null);
+  void (async()=>{try{const repo=access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory();repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
+ }
+ const unsupported=access.status?.state==="unsupported";
+ return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
+  <h1>Library · Data directory</h1>
+  <p>Choose the folder where Session Companion saves the Master’s adventures, characters, drafts, map state and session data. The folder remains on your computer.</p>
+  {access.mode==="checking"?<Status>Checking saved directory authorization…</Status>:<>
+   {unsupported?<Status tone="error">This browser cannot authorize a writable folder. Use a compatible desktop browser for Master work. Guest devices do not need filesystem permission.</Status>:<Status>{access.status?.name?"Selected folder: "+access.status.name+" · authorization or recovery required":"No writable data directory selected."}</Status>}
+   {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
+   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<Button icon="reset" disabled={busy} onClick={access.refresh}>Refresh directory status</Button><Button icon="settings" disabled={busy} onClick={()=>{location.hash="#/settings";}}>Open Preferences</Button></div>
+   {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><p>Use a separate browser archive for diagnostic checks only. Clearing browser data can remove it. Live hosting still requires the selected directory.</p><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
+  </>}
+ </section></main>;
+}
+export function useMasterTheme(access:MasterAccess,onPreference:(value:ThemePreference)=>void){
+ const current=useRef<{repository:DirectoryRepository;preimage:DiskPreimage}|null>(null),life=useRef(0),active=useRef(false);
+ const [saving,setSaving]=useState(false);
+ const repo=access.repository;
+ useDMNavigationLock(saving);
+ useEffect(()=>{
+  const ticket=++life.current;current.current=null;
+  if(!repo)return;
+  void readDirectoryTheme(repo).then(value=>{if(ticket===life.current){current.current={repository:repo,preimage:value.preimage};onPreference({theme:value.theme,warning:null});}},()=>{if(ticket===life.current)onPreference({theme:"light",warning:"Directory appearance could not be read. Recover the settings before saving."});});
+  return()=>{life.current++;current.current=null;};
+ },[repo,onPreference]);
+ return (theme:AppTheme)=>{
+  if(access.mode==="diagnostic"){onPreference(writeTheme(theme,()=>localStorage));return;}
+  if(!repo){onPreference({theme,warning:"Appearance preview only. Authorize a data directory to save settings."});return;}
+  if(active.current)return;
+  const expected=current.current;if(!expected||expected.repository!==repo){onPreference({theme,warning:"Appearance is not saved. Directory settings readback is unavailable."});return;}
+  const ticket=life.current;active.current=true;setSaving(true);
+  void writeDirectoryTheme(repo,theme,expected.preimage).then(value=>{if(ticket===life.current){current.current={repository:repo,preimage:value.preimage};onPreference({theme:value.theme,warning:null});}},async()=>{if(ticket!==life.current)return;try{const latest=await readDirectoryTheme(repo);if(ticket===life.current){current.current={repository:repo,preimage:latest.preimage};onPreference({theme:latest.theme,warning:"Appearance save not confirmed. Current directory setting reloaded; review and retry."});}}catch{if(ticket===life.current){current.current=null;onPreference({theme,warning:"Appearance preview only. Directory save not confirmed."});}}}).finally(()=>{active.current=false;setSaving(false);});
+ };
+}
