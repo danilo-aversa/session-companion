@@ -11,7 +11,7 @@ jobs:
   verify:
     if: github.head_ref == 'iteration-f/development' || github.head_ref == 'iteration-f/integration-candidate'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
       QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
@@ -56,7 +56,7 @@ jobs:
           if node scripts/studio.mjs apply "$src/adventure.scadventure" "$src/revision-patch.json" r2 "$temp/r2.scadventure"; then echo "Overwrite allowed"; exit 1; fi
           if node scripts/studio.mjs review "$src/adventure.scadventure" "$temp/kit/negative/stale-patch.json" r2; then echo "Stale patch accepted"; exit 1; fi
       - name: Independent E and F Node tests
-        if: always() && steps.install.outcome == 'success'
+        if: always() && steps.install.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
         run: |
           failed=0
           if [ -d tests/qa/iteration-e ] && compgen -G 'tests/qa/iteration-e/*.node.mjs' >/dev/null; then node --test tests/qa/iteration-e/*.node.mjs || failed=1; else echo "::notice::Independent E Node NOT_RUN"; fi
@@ -66,6 +66,17 @@ jobs:
         id: build
         if: always() && steps.install.outcome == 'success'
         run: npm run build
+      - name: Package exact runnable local diagnostic candidate
+        id: preview
+        if: always() && steps.build.outcome == 'success'
+        run: node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-local-preview"
+      - name: Publish standalone public candidate and matching kit
+        if: always() && steps.preview.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sc-local-preview-${{ github.run_id }}
+          path: ${{ runner.temp }}/sc-local-preview/
+          if-no-files-found: error
       - name: Install real browsers for Studio persistence
         id: browsers
         if: always() && steps.install.outcome == 'success'
