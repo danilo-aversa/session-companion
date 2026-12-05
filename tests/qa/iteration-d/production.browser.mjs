@@ -27,7 +27,7 @@ async function capture(p,info,name){
  evidence(info,name+".png",body);await info.attach(name,{body,contentType:"image/png"});
 }
 test("D production six device journey over actual local service",async({browser},info)=>{
- const base=info.project.use.baseURL,f=fixture(),devices=[],checks=[];
+ const base=info.project.use.baseURL+"?storage=browser-diagnostic&transport=supabase-diagnostic",f=fixture(),devices=[],checks=[];
  const bad=[],networkFailures=[],responseTasks=[],pageTasks=new Map(),traffic={requests:0,requestBytes:0,responses:0,responseBytes:0,aborted:0,inspected:{owner:0,reader:0,projection:0,player:0}},confirmMs=[],convergeMs=[];const trafficStarted=performance.now();
  try{
   for(const profile of profiles){
