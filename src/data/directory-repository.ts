@@ -142,7 +142,7 @@ export function supportsDirectory(){return isSecureContext&&typeof (window as Pi
 export async function directoryStatus():Promise<DirectoryStatus>{
  if(!supportsDirectory())return {state:"unsupported",name:null,lastSave};
  try{
-  const epoch=selectionEpoch,cached=await handleCache();
+  const epoch=selectionEpoch;let cached=await handleCache();if(cached.handle&&!cached.revision){cached=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{const current=await handleCache();return current.handle&&!current.revision?await handleCache(current.handle):current})}
   if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};
   if(selectionLoaded&&cached.revision!==selectedRevision){invalidateOpened();selectionEpoch++;selectionIntent++;lastSave=null;selected=cached.handle;selectedRevision=cached.revision;notify()}
   else{selected=cached.handle;selectedRevision=cached.revision}
@@ -224,6 +224,8 @@ export async function recoverSelectedDirectoryEntry(review:DirectoryRecoveryRevi
  return navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async lock=>{
   if(!lock)throw Error("Stop the browser host in every tab before recovering data");
   if(review.epoch!==directorySelectionEpoch())throw Error("Directory selection changed; inspect it again");
-  const repo=await reopenDirectory();try{if(review.epoch!==directorySelectionEpoch()||repo.name!==review.folder)throw Error("Directory selection changed; inspect it again");return await repo.recover(entry.key,entry.preimage)}finally{repo.close()}
+  let repo=await reopenDirectory();try{if(review.epoch!==directorySelectionEpoch()||repo.name!==review.folder)throw Error("Directory selection changed; inspect it again");
+   if(entry.key==="live-authority"||entry.key==="live-selection"){const disk=await repo.read(entry.key);if(!sameDiskPreimage(disk,entry.preimage)||!selected)throw Error("Recovery precondition changed");const handle=selected;repo.close();await replaceSelection(handle,++selectionIntent);repo=await reopenDirectory()}
+   return await repo.recover(entry.key,entry.preimage)}finally{repo.close()}
  });
 }
