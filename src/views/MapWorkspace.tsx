@@ -3,14 +3,13 @@ import type { NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Bounds, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
-import { projectMap } from "../domain/map/projection";
 import { openMapStateStore } from "../data/map-state";
 import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
 import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
 import { MapViewport, type MapViewportHandle } from "../ui/map/MapViewport";
 import { MAP_LAYERS, MapLayerControls, MapSessionPicker, MapTools } from "../ui/map/MapControls";
-import { launchProjection, publishLocalProjection, projectionOpen, closeLocalProjection, watchProjection } from "./local-projection";
+import { launchProjection, publishLocalProjection, projectionStatus, projectedState, suspendLocalProjection, revokeLocalProjection, closeLocalProjection, watchProjection } from "./local-projection";
 import "../ui/styles.css";
 import "../ui/reader.css";
 import "../ui/map/map.css";
@@ -48,7 +47,8 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   const [mapTheme,setMapTheme]=useState<MapTheme>("blueprint");
   const [visibleLayers,setVisibleLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(layer=>layer.id)));
   const [confirmReset,setConfirmReset]=useState(false);
-  const [projectionActive,setProjectionActive]=useState(()=>projectionOpen(scope));
+  const [projection,setProjection]=useState(()=>projectionStatus(scope));
+  const projectionActive=projection.open;
   const [notice,setNotice]=useState<string|null>(null);
   const viewport=useRef<MapViewportHandle>(null);
   const generation=useRef(0);
@@ -85,7 +85,7 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   },[key,map,routeFloor,routeRegion,retry]);
 
   useEffect(()=>{
-    const update=()=>setProjectionActive(projectionOpen(scope));
+    const update=()=>setProjection(old=>{const next=projectionStatus(scope);return old.open===next.open&&old.hasView===next.hasView&&old.blackout===next.blackout?old:next;});
     const unwatch=watchProjection(update);const timer=window.setInterval(update,500);update();
     return()=>{unwatch();window.clearInterval(timer);};
   },[key]);
@@ -102,32 +102,38 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   }))??[],[compiled,visibleLayers,revealed]);
   const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
 
-  function sendSnapshot(value:MapSessionState){
-    if(!projectionOpen(scope))return false;
-    return publishLocalProjection(scope,projectMap(map,value));
-  }
   async function apply(action:MapAction,after?:(next:MapSessionState)=>void){
     const snapshot=currentState.current;
     if(!service||!snapshot||active.current)return;
     const token=generation.current;
+    const prior=projectedState(scope);
     active.current=true;setBusy(true);setError(null);setNotice(null);
     try{
       // Hiding, reset and blackout revoke before async persistence; fail closed on conflict.
       if(action.kind==="hide"||action.kind==="reset"||(action.kind==="blackout"&&action.value)){
-        sendSnapshot({...snapshot,blackout:true});
+        suspendLocalProjection(scope,snapshot);
       }
       const next=await service.apply(scope,map,snapshot.version,action);
       if(generation.current!==token)return;
       currentState.current=next;setState(next);
-      if(action.kind==="hide"||action.kind==="reset"||action.kind==="blackout"||action.kind==="send"){
-        const sent=sendSnapshot(next);
-        if(action.kind==="send")setNotice(sent?(next.blackout?"View sent. Projection remains blacked out.":"Projection updated."):"View saved. Open projection to display it.");
+      if(action.kind==="send"){
+        const sent=publishLocalProjection(scope,next);
+        setNotice(sent?(next.blackout?"View sent. Projection remains blacked out.":"Projection updated."):"View saved. Open projection to display it.");
+      }else if(action.kind==="hide"||action.kind==="reset"){
+        revokeLocalProjection(scope,next,prior);
+      }else if(action.kind==="blackout"){
+        if(next.blackout){if(prior)publishLocalProjection(scope,{...prior,version:next.version,blackout:true});else suspendLocalProjection(scope,next);}
+        else if(prior){
+          // Unblackout only the last explicit camera and still-revealed regions.
+          const allowed=new Set(next.revealed);
+          publishLocalProjection(scope,{...prior,version:next.version,blackout:false,revealed:prior.revealed.filter(id=>allowed.has(id))});
+        }
       }
       after?.(next);
     }catch(reason){
       if(generation.current!==token)return;
       // Do not continue projecting a stale version when the compare-and-swap fails.
-      try{sendSnapshot({...snapshot,blackout:true});}catch{closeLocalProjection();}
+      try{suspendLocalProjection(scope,snapshot);}catch{closeLocalProjection();}
       setError(errorText(reason));
       try{
         const latest=await service.get(scope,map);
@@ -145,7 +151,7 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
   function toggleLayer(layer:Layer){setVisibleLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;});}
   function openProjection(){
     if(!currentState.current)return;
-    try{launchProjection(scope);setProjectionActive(projectionOpen(scope));setNotice("Projection window opened. Send a view explicitly.");}
+    try{launchProjection(scope,map);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
     catch(reason){setError(errorText(reason));}
   }
   function send(){
@@ -187,14 +193,14 @@ function MapSession({map,route,session,onSession,onNavigate}:{map:MapDocument;ro
         </section>
         <section aria-label="Projection controls">
           <div className="sc-b-panel-heading"><h2>Projection</h2><IconButton label="Open projection" icon="project" disabled={busy} onClick={openProjection}/></div>
-          <p className="sc-meta" role="status">{projectionActive?(state.blackout?"Window open · Blackout":"Window open · Ready"):"Window closed"}</p>
+          <p className="sc-meta" role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p>
           <Button icon="project" variant="primary" disabled={busy||!projectionActive} onClick={send}>Send to projection</Button>
-          <Button icon={state.blackout?"eye":"eye-off"} disabled={busy||!projectionActive} onClick={()=>void apply({kind:"blackout",value:!state.blackout})}>{state.blackout?"Show projection":"Blackout projection"}</Button>
+          <Button icon={projection.blackout?"eye":"eye-off"} disabled={busy||!projectionActive||!projection.hasView} onClick={()=>void apply({kind:"blackout",value:!projection.blackout})}>{projection.blackout?"Show projection":"Blackout projection"}</Button>
           {projectionActive&&<Button onClick={closeLocalProjection}>Disconnect projection</Button>}
         </section>
         <section aria-label="Map session">
           <h2>Session</h2><MapSessionPicker key={session} session={session} onOpen={onSession} disabled={busy}/>
-          <Button icon="reset" disabled={busy||state.revealed.length===0} onClick={()=>setConfirmReset(true)}>Reset reveal state</Button>
+          <Button icon="reset" disabled={busy||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}>Reset reveal state</Button>
         </section>
       </aside>
     </div>
