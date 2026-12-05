@@ -31,7 +31,7 @@ export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}
   e.preventDefault();setPrefs(p=>({...p,width:e.key==="Home"?min:e.key==="End"?max:clamp(p.width+delta)}));
  }
  function explain(target:EventTarget|null){const button=target instanceof Element?target.closest("button.sc-icon-button"):null;if(tooltip.current)tooltip.current.textContent=button?.getAttribute("aria-label")??"";}
- function close(){setPrefs(p=>({...p,open:false}));toggle.current?.querySelector("button:last-child")?.focus();}
+ function close(){setPrefs(p=>({...p,open:false}));toggle.current?.querySelector<HTMLButtonElement>("button:last-child")?.focus();}
  return <div className="sc-map-frame" data-immersive={immersive} data-sidebar={prefs.open} data-scope={scope} onFocusCapture={e=>explain(e.target)} onBlurCapture={e=>explain(e.relatedTarget)} onPointerOver={e=>explain(e.target)} onPointerLeave={()=>explain(null)} style={{"--sc-map-inspector-width":prefs.width+"px"} as CSSProperties}>
   <div className="sc-map-canvas">{children}</div>
   <div className="sc-map-top">
