@@ -4,7 +4,7 @@ import type {OwnerSnapshot} from "../domain/live/contracts.ts";
 import {exact} from "../domain/character/validate.ts";
 import {uuid,version} from "../domain/live/validate.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
-import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
+import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
 let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null;
 let guest:LanGuest|null=null,epoch=directorySelectionEpoch(),intent=0;
@@ -13,8 +13,10 @@ const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not o
 export const subscribeBrowserHost=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}};
 export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
-export function retainBrowserGuest(value:LanGuest){if(guest!==value)guest?.close();guest=value;notify()}
-export function closeBrowserGuest(){guest?.close();guest=null;clearTableResume();notify()}
+let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:Promise<LanGuest|null>|null=null,guestIntent=0;
+ export function retainBrowserGuest(value:LanGuest){if(guest===value)return;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>{if(guest!==value||!hasTableResume(id))return;guestRetry=setTimeout(()=>{if(guest===value)void ensureBrowserGuest(id).catch(()=>undefined)},1000)});async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
+export function closeBrowserGuest(){guestIntent++;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;previous?.close();clearTableResume();notify()}
+ export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(guestOpening)return guestOpening;const ticket=++guestIntent;const job=resumeTableAdmission(sessionId).then(value=>{if(ticket!==guestIntent){value.close();return null}retainBrowserGuest(value);return value});guestOpening=job;void job.finally(()=>{if(guestOpening===job)guestOpening=null}).catch(()=>undefined);return job}
 export function stopBrowserHost(){intent++;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
 subscribeDirectory(()=>{const next=directorySelectionEpoch();if(next!==epoch){epoch=next;void stopBrowserHost().catch(()=>undefined)}});
 /** Module lifetime, not route lifetime. Never opens a host from a guest link. */
@@ -105,15 +107,15 @@ const tableListeners=new Set<()=>void>();
 export const subscribeTableAdmission=(fn:()=>void)=>{tableListeners.add(fn);return()=>{tableListeners.delete(fn)}};
 export const currentTableAdmission=()=>tableState;
 function publishTable(value:TableAdmissionState|null){tableState=value;for(const fn of tableListeners)try{fn()}catch{/* observers */}}
-export function stopTableAdmission(){tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
+export function stopTableAdmission(){if(activeSession&&host)host.setTableToken(activeSession,null);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
 /** Network work never delays local play. Exactly one lifecycle per active host. */
 export function ensureTableAdmission(sessionId:string):Promise<void>{
  if(!host||activeSession!==sessionId)return Promise.resolve();
  if(tableState?.sessionId===sessionId&&(tableState.status==="loading"||tableState.status==="ready"))return tableWork;
  stopTableAdmission();const service=host,ticket=tableTicket,controller=new AbortController();tableController=controller;publishTable({sessionId,status:"loading"});
  const alive=()=>ticket===tableTicket&&host===service&&activeSession===sessionId&&!controller.signal.aborted;
- function fail(error:unknown){if(!alive())return;publishTable({sessionId,status:"error",message:error instanceof Error?error.message:"Pairing unavailable"});let configured=false;try{configured=!!configuredSignaling()}catch{/* invalid build config */}if(configured)tableRetry=setTimeout(()=>{if(alive())void ensureTableAdmission(sessionId)},20000)}
- function status(value:TableLobbyStatus){if(alive())publishTable({sessionId,status:"ready",...value})}
+ function fail(error:unknown){if(!alive())return;service.setTableToken(sessionId,null);publishTable({sessionId,status:"error",message:error instanceof Error?error.message:"Pairing unavailable"});let configured=false;try{configured=!!configuredSignaling()}catch{/* invalid build config */}if(configured)tableRetry=setTimeout(()=>{if(alive())void ensureTableAdmission(sessionId)},20000)}
+ function status(value:TableLobbyStatus){if(alive()){service.setTableToken(sessionId,value.token);publishTable({sessionId,status:"ready",...value})}}
  const previous=tableWork;const job=previous.catch(()=>undefined).then(async()=>{if(!alive())return;try{
   const selection=await prepareSelection(service,sessionId);if(!alive())return;
   const lobby=await openTableLobby(service,sessionId,status,fail,controller.signal,undefined,selection.credential);
@@ -121,4 +123,4 @@ export function ensureTableAdmission(sessionId:string):Promise<void>{
  }catch(e){fail(e)}});
  tableWork=job;return job;
 }
-if(typeof window!=="undefined")window.addEventListener("online",()=>{if(activeSession&&tableState?.status==="error")void ensureTableAdmission(activeSession)});
+if(typeof window!=="undefined")window.addEventListener("online",()=>{if(activeSession&&tableState?.status==="error")void ensureTableAdmission(activeSession);if(guest?.isClosed()&&hasTableResume(guest.sessionId))void ensureBrowserGuest(guest.sessionId).catch(()=>undefined)});

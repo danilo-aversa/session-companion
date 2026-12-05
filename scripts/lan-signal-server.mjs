@@ -39,14 +39,14 @@ const server=createServer({requestTimeout:10000,headersTimeout:5000,connectionsC
  if(req.url==="/tables"&&req.method==="POST"){
   if(limited(addr+":create",12)||tables.size>=16)return send(429,{ok:false});const x=await body(req);sweep();
   if(tables.size>=16)return send(429,{ok:false});
-  if(!fields(x,["table","guestHash","publicKey"])||!id(x.table)||!digest(x.guestHash)||!pub(x.publicKey)||tables.has(x.table))return send(400,{ok:false});
-  tables.set(x.table,{hostHash:fingerprint,guestHash:x.guestHash,publicKey:x.publicKey,expires:Date.now()+600000,claims:new Map()});return send(201,{ok:true});
+  if(!fields(x,["table","guestHash","publicKey","tag"])||!id(x.table)||!digest(x.guestHash)||!pub(x.publicKey)||!digest(x.tag)||tables.has(x.table))return send(400,{ok:false});
+  tables.set(x.table,{hostHash:fingerprint,guestHash:x.guestHash,publicKey:x.publicKey,tag:x.tag,expires:Date.now()+600000,claims:new Map()});return send(201,{ok:true});
  }
  if(tableMatch){
   const [,tid,cid,part]=tableMatch,table=tables.get(tid);if(!table)return send(404,{ok:false});
   const owner=same(fingerprint,table.hostHash),holder=same(fingerprint,table.guestHash),base="/tables/"+tid,collection=base+"/claims";
   if(req.url===base){
-   if(req.method==="GET"&&holder)return send(200,{publicKey:table.publicKey,expires:table.expires});
+   if(req.method==="GET"&&holder)return send(200,{publicKey:table.publicKey,tag:table.tag,expires:table.expires});
    if(req.method==="PUT"&&owner){table.expires=Date.now()+600000;return send(200,{expires:table.expires})}
    if(req.method==="DELETE"&&owner){tables.delete(tid);return send(200,{ok:true})}
    return send(403,{ok:false});
