@@ -30,3 +30,16 @@ export async function openDirectoryMapStateStore(repo:DirectoryRepository):Promi
  let closed=false;async function run(scope:MapScope,source:MapDocument,change?:{version:number;action:MapAction}){if(closed)throw Error("Map store closed");const map=validateMap(source),s=validateScope(scope),fingerprint=await mapFingerprint(map),key="map-"+await digestBytes(new TextEncoder().encode(scopeKey(s))),disk=await repo.read(key);if(disk.recovered)throw Error("Explicit map recovery required");let state=initialMapState(s,map);if(disk.bytes){const o=exact(parseStrictJson(disk.bytes,"map state"),["fingerprint","state"],"map");if(o.fingerprint!==fingerprint)reject("MAP_CONFLICT","state","Geometry differs");state=validateMapState(o.state,s,map)}if(!change)return state;if(state.version!==change.version)reject("MAP_CONFLICT","state","Map state changed");const next=reduceMapState(state,map,change.action);if(closed)throw Error("Map store closed");await repo.commit(key,disk,new TextEncoder().encode(JSON.stringify({fingerprint,state:next})));return next}return {get:(s,m)=>run(s,m),apply:(s,m,version,action)=>run(s,m,{version,action}),close(){closed=true}}
 }
 export async function migrateMapStateToDirectory(legacy:MapStateStore,repo:DirectoryRepository,scope:MapScope,source:MapDocument){const map=validateMap(source),s=validateScope(scope),state=validateMapState(await legacy.get(s,map),s,map),fingerprint=await mapFingerprint(map),key="map-"+await digestBytes(new TextEncoder().encode(scopeKey(s))),disk=await repo.read(key);if(disk.generation!==0||disk.recovered)throw Error("Migration destination not empty");return repo.commit(key,disk,new TextEncoder().encode(JSON.stringify({fingerprint,state})))}
+
+/** Aggregate migration consumes the reviewed persisted row, never get()'s initial-state fallback. */
+export async function migratePersistedMapRowToDirectory(raw:unknown,repo:DirectoryRepository,scope:MapScope,source:MapDocument){
+ const map=validateMap(source),s=validateScope(scope),row=exact(raw,["key","fingerprint","state"],"legacy map"),canonical=scopeKey(s),fingerprint=await mapFingerprint(map);
+ if(row.key!==canonical)throw Error("Legacy map key differs from its stored scope");
+ if(row.fingerprint!==fingerprint)throw Error("Legacy map source fingerprint differs");
+ const state=validateMapState(row.state,s,map);
+ const key="map-"+await digestBytes(new TextEncoder().encode(canonical)),before=await repo.read(key);
+ if(before.generation!==0||before.recovered)throw Error("Migration destination not empty");
+ const saved=await repo.commit(key,before,new TextEncoder().encode(JSON.stringify({fingerprint,state})));
+ const reopened=await openDirectoryMapStateStore(repo);
+ try{if(JSON.stringify(await reopened.get(s,map))!==JSON.stringify(state))throw Error("Migrated map readback differs");return saved}finally{reopened.close()}
+}
