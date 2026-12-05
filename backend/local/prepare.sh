@@ -27,6 +27,14 @@ mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -name '*_live_aut
 cp "$repo/backend/migrations/001_live_authority.sql" "${migrations[0]}"
 cmp "$repo/backend/migrations/001_live_authority.sql" "${migrations[0]}"
 sha256sum "${migrations[0]}"
+if [[ -f "$repo/backend/migrations/002_session_tools.sql" ]]; then
+  supabase migration new session_tools > f-migration-new.log 2>&1
+  mapfile -t f_migrations < <(find supabase/migrations -maxdepth 1 -name '*_session_tools.sql')
+  [[ "${#f_migrations[@]}" = 1 ]]
+  cp "$repo/backend/migrations/002_session_tools.sql" "${f_migrations[0]}"
+  cmp "$repo/backend/migrations/002_session_tools.sql" "${f_migrations[0]}"
+  sha256sum "${f_migrations[0]}"
+fi
 if ! supabase start > start.log 2>&1; then
   node "$repo/backend/local/sanitize-log.mjs" start.log
   exit 1
