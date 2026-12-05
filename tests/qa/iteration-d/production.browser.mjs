@@ -28,7 +28,7 @@ async function capture(p,info,name){
 }
 test("D production six device journey over actual local service",async({browser},info)=>{
  const base=info.project.use.baseURL,f=fixture(),devices=[],checks=[];
- const bad=[],networkFailures=[],responseTasks=[],traffic={requests:0,requestBytes:0,responses:0,responseBytes:0},confirmMs=[],convergeMs=[];const trafficStarted=performance.now();
+ const bad=[],networkFailures=[],responseTasks=[],traffic={requests:0,requestBytes:0,responses:0,responseBytes:0,aborted:0,inspected:{owner:0,reader:0,projection:0,player:0}},confirmMs=[],convergeMs=[];const trafficStarted=performance.now();
  try{
   for(const profile of profiles){
    const context=await browser.newContext({viewport:profile.viewport,acceptDownloads:true});
@@ -39,8 +39,9 @@ test("D production six device journey over actual local service",async({browser}
     if(!response.url().startsWith(cfg.url+"/rest/v1/")&&!response.url().startsWith(cfg.url+"/storage/v1/"))return;
     if(response.request().method()==="OPTIONS")return;
     responseTasks.push((async()=>{
+     let stage="body";const endpoint=response.url().startsWith(cfg.url+"/rest/v1/")?"rpc":"storage";
      try{
-      const data=await response.body();traffic.responses++;traffic.responseBytes+=data.length;
+      const data=await response.body();traffic.responses++;traffic.responseBytes+=data.length;traffic.inspected[profile.capability]++;stage="privacy";
       if(profile.capability==="player"||profile.capability==="projection"){
        const other=f.sources.filter(s=>profile.capability==="projection"||s.name!=="QA "+profile.name).map(s=>s.name);
        noLeak(data.toString("utf8"),other);
@@ -50,7 +51,13 @@ test("D production six device journey over actual local service",async({browser}
        }
        if(response.url().includes("/storage/v1/object/")&&response.ok())throw Error("Unauthorized package response");
       }
-     }catch{networkFailures.push(profile.capability);}
+     }catch{
+      const failure=response.request().failure();
+      // A transport-confirmed aborted request never delivered a complete body. Count separately;
+      // missing completed response bytes or any privacy/assertion failure remain hard failures.
+      if(stage==="body"&&failure&&/abort|cancel/i.test(failure.errorText)){traffic.aborted++;return;}
+      networkFailures.push({role:profile.capability,endpoint,stage,status:response.status(),transportFailed:!!failure});
+     }
     })());
    });
   }
@@ -171,10 +178,10 @@ test("D production six device journey over actual local service",async({browser}
   await expect(dm.getByLabel("HP",{exact:true})).toHaveValue(String(old-1));
   await button(dm,"End session").click();await confirm(dm,"End session");
   checks.push("export, end, restore fresh identity and preserved confirmed HP");
-  await Promise.all(responseTasks);assert.deepEqual(networkFailures,[],"Unauthorized network data or uninspectable response");
+  await Promise.all(responseTasks);assert.deepEqual(networkFailures,[],"Unauthorized network data or uninspectable completed response");for(const role of ["owner","reader","projection","player"])assert.ok(traffic.inspected[role]>0,"No actual completed responses inspected for "+role);
   assert.deepEqual(bad,[],"Uncaught browser runtime errors");
  }finally{
-  const body=JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2);evidence(info,"safe-production-checks.json",body);await info.attach("safe-production-checks.json",{body,contentType:"application/json"});
+  const body=JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks,confirmMs,convergeMs,traffic,networkFailures,elapsedMs:performance.now()-trafficStarted,scope:"actual REST/storage body bytes across six contexts; excludes headers, auth and TLS; local, not hosted"},null,2);evidence(info,"safe-production-checks.json",body);await info.attach("safe-production-checks.json",{body,contentType:"application/json"});
   await Promise.allSettled(devices.map(d=>d.context.close()));
  }
 });
