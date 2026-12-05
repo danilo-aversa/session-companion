@@ -64,7 +64,7 @@ async function remove(p,confirm=true){
 let exceptions;
 test.beforeEach(async({page})=>{
   exceptions=[];page.on("pageerror",e=>exceptions.push(String(e)));
-  await page.goto("./#/library");await ready(page);
+  await page.goto("./?storage=browser-diagnostic#/library");await ready(page);
   await expect(list(page)).toContainText("Your library is empty.");
 });
 test.afterEach(()=>expect(exceptions,"Unhandled runtime exceptions").toEqual([]));
@@ -80,8 +80,8 @@ test("F01 UI round trip, cancel, delete, backup restore, deep link",async({page}
   await restore(page,JSON.stringify(saved));await library(page);
   await list(page).getByRole("button",{name:new RegExp(original.title)}).click();
   await expect(detail(page)).toContainText(original.summary);
-  await page.goto("./#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
-  await page.goto("./#/unknown");await expect(page.getByRole("region",{name:"Native adventures",exact:true})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
+  await page.goto("./?storage=browser-diagnostic#/unknown");await expect(page.getByRole("region",{name:"Native adventures",exact:true})).toBeVisible();
 });
 test("F02 invalid manifests, duplicate, byte boundaries",async({page})=>{
   await seed(page);
@@ -196,7 +196,7 @@ test("F06 offline emulation after controlled online load: full local round trip"
   }finally{await context.setOffline(false);}
 });
 test("F07 production gallery inaccessible; subpath and assets",async({page})=>{
-  await page.goto("./#/gallery");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/gallery");await expect(page.getByRole("heading",{name:"Legacy library",exact:true})).toBeVisible();
   await expect(page.getByText("Production primitives")).toHaveCount(0);
   const resources=await page.evaluate(()=>performance.getEntriesByType("resource").map(x=>x.name));
   expect(resources.filter(x=>x.endsWith(".js")).length).toBeGreaterThan(0);
@@ -446,7 +446,7 @@ test("F06 first launch offline in fresh context is not falsely usable",async({br
   const fresh=await browser.newContext({offline:true});
   try {
     const other=await fresh.newPage();
-    try{await other.goto(new URL("./#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
+    try{await other.goto(new URL("./?storage=browser-diagnostic#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
     await expect(importControl(other)).toHaveCount(0);
   }finally{await fresh.close();}
 });

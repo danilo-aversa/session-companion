@@ -32,7 +32,7 @@ test("F06 actual cached app and local operations with origin unavailable and the
   const input=page.getByLabel("Adventure manifest (JSON)",{exact:true});
   const detail=page.getByRole("article",{name:"Adventure detail"});
   try{
-    await page.goto(url+"#/library");
+    await page.goto(url+"?storage=browser-diagnostic#/library");
     await expect(input).toBeEnabled();await expect(page.locator("main")).toHaveAttribute("aria-busy","false");
     await input.setInputFiles({name:"qa-origin.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(original))});
     await expect(detail).toContainText(original.summary);

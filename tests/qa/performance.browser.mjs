@@ -41,7 +41,7 @@ test("F11 raw warm-load/import/50 action performance samples",async({page,browse
   await page.setViewportSize({width:1440,height:900});
   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
   const loads=[],imports=[],interactions=[];
-  await page.goto("./#/library");await waitReady(page);
+  await page.goto("./?storage=browser-diagnostic#/library");await waitReady(page);
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   for(let i=0;i<5;i++){

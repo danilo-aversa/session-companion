@@ -17,6 +17,7 @@ const rootName="SessionCompanion-v1";
 async function os(...args){return (await exec("xdotool",args,{timeout:5000})).stdout.trim();}
 async function selectFolder(page,path){
  await page.bringToFront();
+ await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeVisible();
  const gate=page.getByRole("main",{name:"Master data directory"});
  if(await gate.isVisible()){
   await expect(gate.getByRole("button",{name:"Choose data folder",exact:true})).toBeEnabled();
@@ -82,7 +83,7 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
   assert.equal(await readFile(join(dir,"unrelated.txt"),"utf8"),"QA sentinel unchanged");checks.push("native package/Reader, character, Studio, map, F receipt and theme committed on actual OS disk");
   // A completely separate browser context has a new origin store. The old
   // directory must recover without the prior handle or browser index.
-  await page.context().close();const reopened=await start();await reopened.evaluate(async()=>{const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);if((await m.directoryStatus()).state!=="unselected")throw Error("Clean context unexpectedly has cached handle");});
+  await page.context().close();const reopened=await start();await expect(reopened.getByRole("main",{name:"Master data directory"})).toBeVisible();await reopened.evaluate(async()=>{const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);if((await m.directoryStatus()).state!=="unselected")throw Error("Clean context unexpectedly has cached handle");});
   await selectFolder(reopened,dir);
   const actual=await reopened.evaluate(async({expected,p})=>{
    const load=x=>import(new URL(x,document.baseURI).href),{openNativeLibrary}=await load("src/data/native-library.ts"),{openCharacterStore}=await load("src/data/character-store.ts"),{openDraftStore}=await load("src/data/draft-store.ts"),{openMapStateStore}=await load("src/data/map-state.ts"),{openSessionTools}=await load("src/data/session-tools.ts"),{readDirectoryTheme}=await load("src/app/preferences.ts"),{validatePackageArchive}=await load("src/domain/adventure/package.ts");
@@ -102,6 +103,17 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
   assert.equal(denied,true,"Actual write error must not acknowledge cache-only success");
   assert.equal(await reopened.evaluate(async()=>new TextDecoder().decode((await repo.read("qa-cas")).bytes)),"first");checks.push("actual filesystem write denial preserves last good state");
   await selectFolder(reopened,other);const empty=await reopened.evaluate(async()=> (await repo.read("adventures")).generation);assert.equal(empty,0);assert.equal(await readFile(join(dir,"unrelated.txt"),"utf8"),"QA sentinel unchanged");evidence.after=await inspect(dir);checks.push("explicit directory switch, no silent merge or sentinel modification");
+  // Seed the explicit legacy browser archive independently, then migrate through
+  // the mounted Preferences action. Never claim implicit migration.
+  const seeded=await reopened.evaluate(async p=>{const {openNativeLibrary}=await import(new URL("src/data/native-library.ts",document.baseURI).href);const legacy=await openNativeLibrary();try{await legacy.importPackage(new File([new Uint8Array(p)],"qa-legacy.scadventure"));return (await legacy.list()).map(r=>r.digest)}finally{legacy.close()}},p);
+  assert.deepEqual(seeded,[expected.digest]);
+  await reopened.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Preferences",exact:true}).click();
+  await reopened.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();
+  await reopened.getByRole("button",{name:"Migrate native browser archive",exact:true}).click();
+  await reopened.getByRole("dialog",{name:"Migrate native adventure archive?"}).getByRole("button",{name:"Migrate native archive",exact:true}).click();
+  await expect(reopened.getByText(/1 native adventure revisions migrated and read back from disk/)).toBeVisible({timeout:30000});
+  const migration=await reopened.evaluate(async p=>{const {openNativeLibrary}=await import(new URL("src/data/native-library.ts",document.baseURI).href),legacy=await openNativeLibrary(),disk=await openNativeLibrary(repo);try{const rows=await disk.list(),before=await legacy.list(),bytes=await disk.exportPackage({id:rows[0].id,revision:rows[0].revision});return {count:rows.length,digest:rows[0].digest,legacy:before.map(r=>r.digest),exact:bytes.length===p.length&&bytes.every((x,i)=>x===p[i])}}finally{legacy.close();disk.close()}},p);
+  assert.deepEqual(migration,{count:1,digest:expected.digest,legacy:[expected.digest],exact:true});evidence.migration=await inspect(other);assert.deepEqual(await inspect(dir),evidence.after);checks.push("explicit mounted migration to second real directory, exact bytes and legacy/previous folder preserved");
  }finally{
   const safe=join("test-results","qa-directory-safe");await mkdir(safe,{recursive:true});await writeFile(join(safe,"selected-directory.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,checks,evidence,scope:"actual headed Chrome mounted directory gate and import, native chooser on synthetic Linux runner folder; physical Windows/Edge separate"},null,2));
   await Promise.allSettled(contexts.map(c=>c.close()));await rm(parent,{recursive:true,force:true});
