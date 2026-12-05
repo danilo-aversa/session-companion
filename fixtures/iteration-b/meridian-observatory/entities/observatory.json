@@ -1,0 +1,8 @@
+{
+  "id": "observatory",
+  "type": "location",
+  "title": "Observatory",
+  "description": "A location in the original synthetic observatory.",
+  "visibility": "public",
+  "relationships": []
+}

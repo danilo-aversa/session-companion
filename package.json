@@ -17,6 +17,8 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@flatten-js/core": "1.6.14",
+    "clipper2-ts": "2.0.1-19",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
