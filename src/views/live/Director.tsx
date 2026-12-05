@@ -38,7 +38,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  },[snapshot.id,snapshot.adventure.digest]);
  useEffect(()=>{const token=++life.current;return()=>{if(life.current===token)life.current++;};},[snapshot.id]);
  useEffect(()=>{if(!invite)return;const remaining=Date.parse(invite.expiresAt)-Date.now();const timer=window.setTimeout(()=>{setInvite(null);setMatrix(undefined);},Math.max(0,remaining));return()=>window.clearTimeout(timer);},[invite]);
- useEffect(()=>{if(disabled){setInvite(null);setMatrix(undefined);}},[disabled]);
+ useEffect(()=>{if(disabled||snapshot.status!=="active"){setInvite(null);setMatrix(undefined);}},[disabled,snapshot.status]);
  async function perform(task:()=>Promise<void>){
   if(active.current||disabled||confirming)return;active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
   try{await task();}catch{if(life.current===token)setError("Operation could not be confirmed. Refresh the session before retrying.");}
@@ -65,7 +65,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
    <div className="sc-d-stack"><LivePanel title="Pair a device" action={<Button icon="reset" disabled={locked} onClick={()=>setConfirmation({title:"Rotate invitations?",description:"Outstanding invitations become invalid. Approved devices remain connected.",label:"Rotate invitations",action:{kind:"rotate-invites"}})}>Rotate</Button>}>
     <ChoiceField label="Device role" value={role} disabled={locked} options={roles} onChange={value=>setRole(value as GuestCapability)}/>
     <Button variant="primary" icon="plus" disabled={locked} onClick={generate}>Create invitation</Button>
-    {invite&&!disabled&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
+    {invite&&!disabled&&snapshot.status==="active"&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel><LivePanel title="Assignments">{snapshot.characters.length?snapshot.characters.map(c=><div key={c.id} className="sc-c-row"><strong>{c.sheet.name}</strong><span className="sc-meta">{snapshot.members.find(m=>m.id===c.assignedMemberId)?.name??"Unassigned"}</span></div>):<p className="sc-meta">No shared character sheets.</p>}</LivePanel></div>
   </div>:view==="map"?<DirectorProjection adventure={adventure} snapshot={snapshot} disabled={locked} send={send}/>:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
   {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p></ConfirmDialog>}
