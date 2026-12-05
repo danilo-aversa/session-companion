@@ -85,7 +85,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
   };
   return <div className="sc-a-shell">
     <div className="sc-a-heading">
-      <div className="sc-a-title"><h1>{adventure.manifest.title}</h1><p className="sc-meta">{revision.id} / {revision.revision}</p></div>
+      <div className="sc-a-title"><h1>{adventure.manifest.title}</h1></div>
       <div className="sc-a-toolbar">{!remote && !!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...revision,mapId:map.id});}}/>}
       <ReadingToolbar bookmarked={bookmarked} bookmarkPending={saving} onBookmark={() => onBookmark(position)}
         onPrevious={previous ? () => go(previous) : undefined} onNext={next ? () => go(next) : undefined}
@@ -134,11 +134,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
           <div className="sc-a-prose"><BlockContent blocks={current.section.blocks} context={context} visibility={current.section.visibility}/></div>
         </section>
         {sessionTools?.({kind:"section",position})}
-        <div className="sc-a-reader-pagination">
-          {previous && <Button icon="back" aria-label="Go to previous section" onClick={() => go(previous)}>Previous</Button>}
-          <span className="sc-meta">{index + 1} / {positions.length}</span>
-          {next && <Button icon="next" aria-label="Go to next section" onClick={() => go(next)}>Next</Button>}
-        </div>
+        <div className="sc-a-reader-pagination">{previous&&<IconButton label="Go to previous section" icon="back" onClick={()=>go(previous)}/>}<span className="sc-meta">{index+1}/{positions.length}</span>{next&&<IconButton label="Go to next section" icon="next" onClick={()=>go(next)}/>}</div>
       </article>
       {panel && <ReferencePanel title={panel.mode === "search" ? "Search" : "Reference"} onClose={closePanel}>
         <ReferenceBrowser key={panel.mode === "search" ? "search" : "reference"} store={store} adventure={adventure}
@@ -146,9 +142,9 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
           onEntity={entity => setPanel(currentPanel => ({ mode: currentPanel?.mode ?? "entity", entity }))}
           onSection={go}/>
         {panel.entity&&sessionTools?.({kind:"entity",ref:panel.entity})}
-        {!remote&&<Button onClick={() => onNavigate(referenceRoute(revision, panel.entity))}>Open reference view</Button>}
+        {!remote&&<IconButton label="Open reference view" icon="reference" onClick={()=>onNavigate(referenceRoute(revision,panel.entity))}/>}
       </ReferencePanel>}
     </div>
-    {saving && <Status>Saving reading state…</Status>}
+    {saving&&<span className="sc-visually-hidden" role="status">Saving</span>}
   </div>;
 }

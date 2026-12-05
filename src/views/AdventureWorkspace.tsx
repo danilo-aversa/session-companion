@@ -124,7 +124,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
   </>;
 }
 
-export function AdventureWorkspace({ store, storageError, route, onNavigate, theme, offlineReady }: AdventureWorkspaceProps) {
+export function AdventureWorkspace({ store, storageError, route, onNavigate, theme }: AdventureWorkspaceProps) {
   const selected = route.page !== "native-library";
   const viewKey = route.page === "native-library" ? "library" : revisionKey(route);
   const [activity, setActivity] = useState<{ key: string; busy: boolean; mutating: boolean } | null>(null);
@@ -147,8 +147,7 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, the
         : !store ? <Status>Opening native library…</Status>
         : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate} onActivity={reportActivity}/>
         : <RevisionWorkspace key={revisionKey(route)} store={store} route={route} onNavigate={onNavigate} onActivity={reportActivity}/>}
-      <footer className="sc-footer"><span>Browser data may be cleared · Keep a backup.</span>
-        <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span></footer>
+
     </main>
   </div>;
 }

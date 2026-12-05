@@ -56,10 +56,10 @@ export function EntityDetail({ store, adventure, selected, onEntity, onSection }
   return <article className="sc-a-entity-detail" aria-label="Entity detail">
     <div className="sc-a-entity-heading">
       <h2 ref={heading} tabIndex={-1}>{entity.title}</h2>
-      <div className="sc-a-entity-meta"><span className="sc-meta">{entityLabel(entity.type)} · {entity.id}</span>
+      <div className="sc-a-entity-meta"><span className="sc-meta">{entityLabel(entity.type)}</span>
         {entity.visibility !== "public" && <span className="sc-a-private">DM only</span>}</div>
     </div>
-    <p className="sc-a-description">{entity.description || "No description."}</p>
+    <p className="sc-a-description">{entity.description}</p>
     {entity.relationships.length > 0 && <section className="sc-a-entity-links" aria-label="Related entities">
       <h3>Related entities</h3>
       <ul className="sc-a-results">{entity.relationships.map((ref,index) => {
@@ -69,13 +69,13 @@ export function EntityDetail({ store, adventure, selected, onEntity, onSection }
         </Button></li>;
       })}</ul>
     </section>}
-    <section className="sc-a-entity-links" aria-label="Backlinks">
+    {(error||links===null||links.length>0)&&<section className="sc-a-entity-links" aria-label="Backlinks">
       <h3>Backlinks</h3>
       {error ? <Status tone="error"><p>{error}</p><Button onClick={() => setRetry(n => n + 1)}>Retry backlinks</Button></Status>
         : links === null ? <p className="sc-meta" role="status">Loading backlinks…</p>
         : links.length === 0 ? <p className="sc-meta">No backlinks.</p>
         : <ul className="sc-a-results">{links.map((link,index) => <li key={index}><TargetButton hit={link} onEntity={onEntity} onSection={onSection}/></li>)}</ul>}
-    </section>
+    </section>}
   </article>;
 }
 
