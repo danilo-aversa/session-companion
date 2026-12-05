@@ -17,7 +17,7 @@ export type DirectoryRecoveryEntry={key:string;state:"recoverable";preimage:Disk
 export interface DirectoryRecoveryReview{folder:string;epoch:number;entries:DirectoryRecoveryEntry[]}
 const recoveryScans=new WeakMap<DirectoryRepository,()=>Promise<DirectoryRecoveryEntry[]>>();
 const copies=new WeakMap<DirectoryRepository,(destination:FileSystemDirectoryHandle)=>Promise<DirectoryCopyResult>>();
-const canonicalNamespace=(key:string)=>["adventures","characters","drafts","settings","live-authority","live-selection"].includes(key)||/^(map|tools|package)-[a-f0-9]{64}$/.test(key);
+const canonicalNamespace=(key:string)=>["adventures","characters","drafts","settings","live-authority","live-selection","campaign-parties"].includes(key)||/^(map|tools|package)-[a-f0-9]{64}$/.test(key);
 export interface DirectoryRepository{
  readonly name:string;
  read(key:string):Promise<DiskSnapshot>;
