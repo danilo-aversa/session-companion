@@ -69,32 +69,33 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  function changeSection(value:SheetSection){
   setSection(value);
   // Keep the tabs visible and return the newly selected section into view.
-  requestAnimationFrame(()=>sectionAnchor.current?.scrollIntoView({block:"start"}));
+  requestAnimationFrame(()=>sectionAnchor.current?.querySelector(".sc-c-nav-anchor")?.scrollIntoView({block:"start"}));
  }
  async function mutate(action:CharacterAction,expectedVersion?:number){
   const before=current.current;
-  if(!scope||!before?.session||active.current)return;
-  if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return;}
+  if(!scope||!before?.session||active.current)return false;
+  if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return false;}
   const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
   try{
    const fresh=await store.get(key);
    if(!fresh||fresh.digest!==before.record.digest)throw Error("Archive revision changed. Reload the sheet.");
    const next=await store.apply(scope,before.session.version,action);
-   if(live.current!==token)return;
+   if(live.current!==token)return false;
    if(next.digest!==before.record.digest)throw Error("Session source changed. Reload the sheet.");
    const sessions=before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))?before.sessions:[...before.sessions,scope];
    const value={...before,session:next,sessions};
-   current.current=value;setLoaded(value);setNotice("Session saved.");
+   current.current=value;setLoaded(value);setNotice("Session saved.");return true;
   }catch(e){
-   if(live.current!==token)return;
+   if(live.current!==token)return false;
    setError(errorText(e));setNotice(null);
    // Fail closed after a stale or rejected operation; no automatic replay.
    try{
     const record=await store.get(key),session=await store.getSession(scope),sessions=await store.listSessions(key);
-    if(live.current!==token)return;
-    if(!record||record.digest!==session.digest||record.digest!==before.record.digest){current.current=null;setLoaded(null);return;}
+    if(live.current!==token)return false;
+    if(!record||record.digest!==session.digest||record.digest!==before.record.digest){current.current=null;setLoaded(null);return false;}
     const value={record,session,sessions};current.current=value;setLoaded(value);
    }catch{if(live.current===token){current.current=null;setLoaded(null);}}
+  return false;
   }finally{active.current=false;if(live.current===token){setBusy(false);setRest(null);}}
  }
  function restPreview(kind:"short"|"long"){
@@ -125,7 +126,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   {!scope&&<SessionEntry route={route} sessions={loaded.sessions} disabled={busy} onNavigate={onNavigate}/>}
   {override&&<div className="sc-c-override-anchor"><OverrideEditor record={loaded.record} derived={derived} disabled={busy} onSave={source=>void saveCorrection(source)} onCancel={()=>setOverride(false)}/></div>}
   <div ref={sectionAnchor} className="sc-c-section-anchor">
-   <CharacterSheet record={loaded.record} derived={derived} session={loaded.session} disabled={busy} section={section} onSection={changeSection} onAction={action=>void mutate(action)} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
+   <CharacterSheet record={loaded.record} derived={derived} session={loaded.session} disabled={busy} section={section} onSection={changeSection} onAction={mutate} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
   </div>
   {rest&&<ConfirmDialog title={rest.kind==="short"?"Confirm short rest":"Confirm long rest"} confirmLabel="Apply rest" pending={busy} onCancel={()=>setRest(null)} onConfirm={()=>void mutate({kind:"rest",rest:rest.kind,confirmed:true},rest.version)}>
    <p>{scope?.sessionId} · {c.name}</p>

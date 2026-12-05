@@ -80,3 +80,12 @@
 .sc-c-stat-row .sc-c-breakdown {padding:4px 0 10px}
 @media(min-width:901px){.sc-c-vitals>.sc-c-stat {align-content:center}.sc-c-sheet-nav {top:8px}}
 @media(max-width:600px){.sc-c-vitals>.sc-c-stat .sc-stat-number {font-size:1.35rem}.sc-c-vitals .sc-c-stat-label {font-size:.74rem;gap:3px}.sc-c-vitals .sc-c-stat-label .sc-glyph{width:16px;height:16px}.sc-c-vitals>.sc-c-stat {padding:8px}.sc-c-panel .sc-c-stat-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.sc-c-nav-anchor {position:sticky;top:8px;z-index:4;scroll-margin-top:12px}
+.sc-c-nav-anchor .sc-c-sheet-nav {position:static}
+.sc-c-save-status {color:var(--sc-muted);font-size:.83rem;min-height:1.4em}
+.sc-c-section-anchor {min-width:0}
+.sc-c-override-anchor {scroll-margin-top:12px}
+.sc-c-override-anchor input {min-width:0;width:100%}
+.sc-c-correction textarea {min-width:0}
+@media(max-width:600px){.sc-c-nav-anchor{top:4px}.sc-c-hp>.sc-button{font-size:.85rem}.sc-c-temp .sc-c-number-control{width:min(190px,100%)}.sc-c-panel .sc-c-resource .sc-c-number-control{max-width:250px}.sc-c-vitals>.sc-c-stat .sc-c-stat-label{font-size:.8rem;flex-wrap:wrap}}

@@ -106,8 +106,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    </div>
    <div className="sc-c-stack">
     {selected?<CharacterArchiveSummary record={selected.record} sessions={selected.sessions} disabled={busy}
-     onOpen={()=>onNavigate({page:"character",id:selected.record.source.id,revision:selected.record.source.revision})}
-     onSession={scope=>onNavigate({page:"character",...scope})}
+     onOpen={()=>onNavigate({page:"character-sheet",id:selected.record.source.id,revision:selected.record.source.revision})}
+     onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}
      onDelete={()=>setConfirmation({kind:"delete",record:selected.record})}/>:<EmptyState title="Select a character"/>}
     <SheetPanel title="Restore character backup"><FileInput label="Character backup JSON" accept=".json,application/json" disabled={busy} onFile={file=>setConfirmation({kind:"restore",file})}/></SheetPanel>

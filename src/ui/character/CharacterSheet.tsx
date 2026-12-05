@@ -25,7 +25,7 @@ function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modif
 function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>setOpen(v=>!v)}>{children}</Disclosure>;}
 export interface CharacterSheetProps {
  record:CharacterRecord;derived:DerivedCharacter;session:CharacterSession|null;
- disabled:boolean;section:SheetSection;onSection:(s:SheetSection)=>void;onAction:(a:CharacterAction)=>void;
+ disabled:boolean;section:SheetSection;onSection:(s:SheetSection)=>void;onAction:(a:CharacterAction)=>void|Promise<boolean>;
  onRest:(rest:"short"|"long")=>void;onOverride:()=>void;
 }
 function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetProps,"record"|"derived"|"session"|"disabled"|"onAction">){
@@ -47,10 +47,10 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
   {!complete&&<p className="sc-meta">HP input incomplete. {session?"Set explicit values to enable adjustments.":derived.hpMax.reason}</p>}
   {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
   {session&&fix&&<div className="sc-c-hp-form">{([{label:"Current HP",value:current,set:setCurrent},{label:"Maximum HP",value:max,set:setMax},{label:"Temporary HP",value:temp,set:setTemp}]).map(f=><Field key={f.label} label={f.label}><input className="sc-a-input" inputMode="numeric" value={f.value} disabled={disabled} onChange={e=>f.set(e.currentTarget.value)}/></Field>)}
-  <div className="sc-actions"><Button variant="primary" disabled={disabled||!valid} onClick={()=>{onAction({kind:"hp",current:values[0]!,max:values[1]!,temp:values[2]!});setFix(false);}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
+  <div className="sc-actions"><Button variant="primary" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",current:values[0]!,max:values[1]!,temp:values[2]!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
  </section>;
 }
-function Pool({resource:r,session,disabled,onAction}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void}){
+function Pool({resource:r,session,disabled,onAction}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void|Promise<boolean>}){
  const mutableMax=r.kind!=="slot"&&r.kind!=="pact";
  return <div className="sc-c-pool">
  {session?<ResourceControl label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>onAction({kind:"resource",id:r.id,current})} detail={r.reset==="none"?"Manual":r.reset==="short"?"Short rest":"Long rest"}/>:<div className="sc-c-row"><span>{r.name}{r.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span><strong>{r.current} / {r.max}</strong></div>}
@@ -63,7 +63,7 @@ function Conditions({record,session,disabled,onAction}:Pick<CharacterSheetProps,
  const valid=name.trim().length>0&&name.length<=256&&!/[<>\r\n\t]/.test(name);
  return <SheetPanel title="Conditions">
  {!entries.length?<p className="sc-meta">None</p>:<ul className="sc-c-row-list">{entries.map(condition=><li className="sc-c-row" key={condition.id}><span>{condition.name}{condition.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span>{session&&<IconButton label={"Remove condition: "+condition.name} icon="close" disabled={disabled} onClick={()=>onAction({kind:"condition",condition,active:false})}/>}</li>)}</ul>}
- {session&&<div className="sc-c-condition-add"><Field label="Condition name"><input className="sc-a-input" value={name} maxLength={256} disabled={disabled} onChange={e=>setName(e.currentTarget.value)}/></Field><ChoiceField label="Visibility" value={visibility} disabled={disabled} options={[{value:"player",label:"Player"},{value:"private",label:"Private"}]} onChange={v=>setVisibility(v==="private"?"private":"player")}/><Button icon="plus" disabled={disabled||!valid} onClick={()=>{onAction({kind:"condition",condition:{id:crypto.randomUUID(),name:name.trim(),visibility},active:true});setName("");}}>Add condition</Button></div>}
+ {session&&<div className="sc-c-condition-add"><Field label="Condition name"><input className="sc-a-input" value={name} maxLength={256} disabled={disabled} onChange={e=>setName(e.currentTarget.value)}/></Field><ChoiceField label="Visibility" value={visibility} disabled={disabled} options={[{value:"player",label:"Player"},{value:"private",label:"Private"}]} onChange={v=>setVisibility(v==="private"?"private":"player")}/><Button icon="plus" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"condition",condition:{id:crypto.randomUUID(),name:name.trim(),visibility},active:true})).then(ok=>{if(ok)setName("");});}}>Add condition</Button></div>}
  <p className="sc-meta">Manual status; effects are not automatically adjudicated.</p>
  </SheetPanel>;
 }
@@ -74,14 +74,14 @@ export function CharacterSheet({record,derived,session,disabled,section,onSectio
  return <div className="sc-c-shell">
  <div className="sc-c-vitals"><Health record={record} derived={derived} session={session} disabled={disabled} onAction={onAction}/>
  <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/><RuleStat label="Speed" stat={derived.speed} unit=" ft"/></div>
- <SheetNavigation section={section} onChange={onSection}/>
+ <div className="sc-c-nav-anchor"><SheetNavigation section={section} onChange={onSection}/></div>
  {section==="overview"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
   <SheetPanel title="Abilities"><div className="sc-c-stat-grid">{abilities}</div></SheetPanel>
-  <SheetPanel title="Skills"><ul className="sc-c-row-list">{skills}</ul></SheetPanel>
+  <SheetPanel title="Checks"><More label="Skills"><ul className="sc-c-row-list">{skills}</ul></More><More label="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(key=><StatRow key={key} label={ABILITY_LABELS[key]+" save"} stat={derived.saves[key]}/>)}</ul></More></SheetPanel>
  </div><div className="sc-c-stack">
- <SheetPanel title="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(key=><StatRow key={key} label={ABILITY_LABELS[key]+" save"} stat={derived.saves[key]}/>)}</ul></SheetPanel>
- <SheetPanel title="Progression"><div className="sc-c-stat-grid"><RuleStat label="Level" stat={derived.level}/><RuleStat label="Proficiency" stat={derived.proficiency} modifier/><RuleStat label="Next XP" stat={derived.nextXp} detail={"XP: "+display(c.xp)}/></div></SheetPanel>
  <Conditions record={record} session={session} disabled={disabled} onAction={onAction}/>
+ {!!pools.length&&<SheetPanel title="Quick resources" action={<Button onClick={()=>onSection("resources")}>All resources</Button>}>{pools.slice(0,3).map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction}/>)}</SheetPanel>}
+ <SheetPanel title="Progression"><div className="sc-c-stat-grid"><RuleStat label="Level" stat={derived.level}/><RuleStat label="Proficiency" stat={derived.proficiency} modifier/><RuleStat label="Next XP" stat={derived.nextXp} detail={"XP: "+display(c.xp)}/></div></SheetPanel>
  <SheetPanel title="Rules and corrections"><Button icon="edit" onClick={onOverride} disabled={disabled}>Stat overrides</Button>{derived.diagnostics.length>0&&<CharacterDiagnostics diagnostics={derived.diagnostics}/>}<More label="Import diagnostics"><CharacterDiagnostics diagnostics={record.diagnostics}/></More></SheetPanel>
  </div></div>:section==="actions"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
  <SheetPanel title="Attacks">{derived.attacks.length?<ul className="sc-c-row-list">{derived.attacks.map(a=><StatRow key={a.id} label={a.name} stat={a.bonus}/>)}</ul>:<p className="sc-meta">No attacks supplied.</p>}</SheetPanel>

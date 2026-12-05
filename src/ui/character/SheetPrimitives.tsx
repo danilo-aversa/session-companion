@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button, IconButton, Field } from "../primitives";
 import { Glyph, type GlyphName } from "../artwork";
 
@@ -25,14 +25,15 @@ export function StatValue({label,value,detail,icon,status,children}:{label:strin
 export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{label:string;value:number;min?:number;max:number;disabled?:boolean;onChange:(value:number)=>void}){
  const [draft,setDraft]=useState<string|null>(null);const number=draft===null?value:/^-?\d+$/.test(draft)?Number(draft):NaN;
  const valid=Number.isSafeInteger(number)&&number>=min&&number<=max;
+ useEffect(()=>{if(draft===String(value))setDraft(null);},[draft,value]);
  return <div className="sc-c-number-control">
   <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
   <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled}
    aria-invalid={draft!==null&&!valid} onChange={event=>setDraft(event.currentTarget.value)}
-   onKeyDown={event=>{if(event.key==="Enter"&&valid){event.preventDefault();onChange(number);setDraft(null);}else if(event.key==="Escape"){setDraft(null);}}}
+   onKeyDown={event=>{if(event.key==="Enter"&&valid){event.preventDefault();onChange(number);}else if(event.key==="Escape"){setDraft(null);}}}
    onBlur={()=>{if(draft===String(value))setDraft(null);}}/></Field>
   <IconButton label={"Increase "+label} icon="plus" disabled={disabled||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
-  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||!valid||number===value} variant="primary" onClick={()=>{onChange(number);setDraft(null);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
+  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||!valid||number===value} variant="primary" onClick={()=>{onChange(number);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
  </div>;
 }
 export function ResourceControl({label,current,max,disabled,onChange,detail}:{label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string}){
@@ -42,6 +43,7 @@ export function ResourceControl({label,current,max,disabled,onChange,detail}:{la
 }
 export function TextEditor({label,value,maxLength,disabled,onSave}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void}){
  const [draft,setDraft]=useState<string|null>(null);const shown=draft??value;
+ useEffect(()=>{if(draft===value)setDraft(null);},[draft,value]);
  return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled} onChange={event=>setDraft(event.currentTarget.value)}/></Field>
- {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);setDraft(null);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
+ {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
 }
