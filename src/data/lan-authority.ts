@@ -8,7 +8,7 @@ import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage} from "./dir
 import {parseStrictJson} from "../domain/adventure/json.ts";
 type Receipt={uid:string;id:string;digest:string;version:number};
 type Row={id:string;snapshot:OwnerSnapshot;receipts:Receipt[];pending:Record<string,number>;resumes:Record<string,string>;tableGeneration:number};
-export type TableAdmissionClaim={memberId?:string;resumeSecret?:string;resumeHash:string};
+export type TableAdmissionClaim={memberId?:string;resumeSecret?:string;resumeHash:string;generation:number;newMemberId?:string};
 const OWNER="00000000-0000-4000-8000-000000000001";
 const blank=(v:number)=>({schemaVersion:1 as const,version:v,blackout:true,bounds:null,gridMm:1000,shapes:[]});
 const enc=new TextEncoder();
@@ -58,12 +58,12 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
  fenceTableResumes:()=>serial(async()=>{for(const raw of await all()){const row=await need(raw.id);if(!Object.keys(row.resumes).length)continue;const s=row.snapshot;for(const m of s.members)if(row.resumes[m.id])m.status="revoked";for(const c of s.characters)if(c.assignedMemberId&&row.resumes[c.assignedMemberId])c.assignedMemberId=null;row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.version=version(s.version+1);s.projection=blank(s.version);await save(row)}}),
  tableGeneration:(sid:string)=>serial(async()=>{const row=await need(sid);if(!active(row.snapshot))throw Error("Table closed");return row.tableGeneration}),
- checkTableResume:(sid:string,mid:string,role:GuestCapability,secret:string)=>serial(async()=>{const row=await need(sid);return active(row.snapshot)&&row.snapshot.members.some(m=>m.id===mid&&m.capability===role&&m.status==="approved")&&row.resumes[mid]===await digestBytes(enc.encode(secret))}),
+ checkTableResume:(sid:string,mid:string,role:GuestCapability,secret:string)=>serial(async()=>{const row=await need(sid);if(!active(row.snapshot))return "denied" as const;const member=row.snapshot.members.find(m=>m.id===mid);if(!member)return "missing" as const;return member.capability===role&&member.status==="approved"&&row.resumes[mid]===await digestBytes(enc.encode(secret))?"approved" as const:"denied" as const}),
  admit:(sid:string,mid:string,name:string,capability:GuestCapability,expiresAt:number,claim:TableAdmissionClaim)=>serial(async():Promise<PairRequest>=>{
-  const row=await need(sid),s=row.snapshot;uuid(mid);if(!active(s)||expiresAt<=Date.now()||!["reader","projection","player"].includes(capability))throw Error("Table closed");
+  const row=await need(sid),s=row.snapshot;uuid(mid);if(!active(s)||expiresAt<=Date.now()||row.tableGeneration!==claim.generation||!["reader","projection","player"].includes(capability))throw Error("Table closed");
   const existing=s.members.find(m=>m.id===mid);
   if(claim.memberId!==undefined){if(claim.memberId!==mid||!existing||existing.status!=="approved"||existing.capability!==capability||!claim.resumeSecret||row.resumes[mid]!==await digestBytes(enc.encode(claim.resumeSecret)))throw Error("Rejoin denied");return {sessionId:sid,memberId:mid,status:"approved"}}
-  if(existing||s.members.length>=48||s.members.filter(m=>m.status==="approved"||m.status==="pending").length>=LIVE_LIMITS.members)throw Error("Table full");
+  if(claim.newMemberId!==undefined&&claim.newMemberId!==mid||existing||s.members.length>=48||s.members.filter(m=>m.status==="approved"||m.status==="pending").length>=LIVE_LIMITS.members)throw Error("Table full");
   s.members.push({id:mid,name:text(name,"name",80),capability,status:"approved"});row.resumes[mid]=hash(claim.resumeHash);s.version=version(s.version+1);await save(row);return {sessionId:sid,memberId:mid,status:"approved"}
  }),
  leave:(sid:string,actor:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot,m=s.members.find(x=>x.id===actor);if(!m||actor===OWNER)throw Error("Leave denied");if(m.status==="revoked")return;if(m.status!=="approved")throw Error("Leave denied");m.status="revoked";delete row.resumes[actor];for(const c of s.characters)if(c.assignedMemberId===actor)c.assignedMemberId=null;s.version=version(s.version+1);await save(row)}),
