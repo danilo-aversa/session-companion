@@ -1,6 +1,6 @@
 import {reject,validId,ENTITY_TYPES,type Adventure,type EntityRef} from "../adventure/contracts.ts";
 import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Variable,type Value,type Predicate,type Effect,type Interaction,type InteractionDocument,type ToolConfig,type InitiativeEntry} from "./contracts.ts";
-export const fail=(p:string,m:string):never=>reject("F_VALIDATION",p,m);
+export function fail(p:string,m:string):never{return reject("F_VALIDATION",p,m);}
 export function obj(v:unknown,keys:string[],p:string,optional:string[]=[]):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))fail(p,"Expected object");const o=v as Record<string,unknown>;if(keys.some(k=>!Object.hasOwn(o,k))||Object.keys(o).some(k=>!keys.includes(k)&&!optional.includes(k)))fail(p,"Missing or unknown field");return o;}
 export function arr(v:unknown,p:string,max:number,min=0):unknown[]{if(!Array.isArray(v)||v.length<min||v.length>max)fail(p,"Collection outside bounds");return v;}
 export function id(v:unknown,p:string):string{if(!validId(v)||v==="__proto__"||v==="constructor"||v==="prototype")fail(p,"Invalid stable ID");return v;}

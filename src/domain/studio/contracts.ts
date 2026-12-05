@@ -15,7 +15,7 @@ export interface PatchReview {draftId:string;version:number;digest:string;target
 export type DraftValidation={ok:true;draftId:string;version:number;digest:string;package:ValidatedPackage;advisories:Diagnostic[]}|{ok:false;draftId:string;version:number;digest:string;diagnostic:Diagnostic};
 export interface DraftStore {
  list():Promise<DraftSummary[]>;get(id:string):Promise<DraftSource|undefined>;
- create(template:"blank"|"mapped",title:string):Promise<DraftSource>;
+ create(template:"blank"|"mapped"|"interactive",title:string):Promise<DraftSource>;
  fork(file:PackageFile,targetRevision:string):Promise<DraftSource>;
  importSource(file:PackageFile):Promise<DraftSource>;
  save(id:string,expectedVersion:number,edits:readonly DraftEdit[],metadata?:DraftMetadata,targetRevision?:string):Promise<DraftSource>;
