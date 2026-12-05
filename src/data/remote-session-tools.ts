@@ -6,7 +6,7 @@ import {digestBytes} from "../domain/adventure/zip.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 const enc=new TextEncoder(),MAX=1024*1024;
 /** The server explicitly rejected this command without applying any state change. */
-export class RemoteToolRejection extends Error{constructor(readonly kind:"invalid"|"denied"|"rate-limited"){super(kind==="invalid"?"Command rejected: invalid action or bounds.":kind==="denied"?"Command rejected: owner authority no longer available.":"Command rejected: rate or session capacity limit reached.");this.name="RemoteToolRejection";}}
+export class RemoteToolRejection extends Error{readonly kind:"invalid"|"denied"|"rate-limited";constructor(kind:"invalid"|"denied"|"rate-limited"){super(kind==="invalid"?"Command rejected: invalid action or bounds.":kind==="denied"?"Command rejected: owner authority no longer available.":"Command rejected: rate or session capacity limit reached.");this.name="RemoteToolRejection";this.kind=kind;}}
 export function remoteToolSource(raw:ToolContext):RemoteToolSource{
  const c=normalizedContext(raw),a=c.adventure,contexts:ContextRef[]=[];
  for(const chapter of a.chapters)for(const section of chapter.sections)contexts.push({kind:"section",position:{chapterId:chapter.id,sectionId:section.id}});
