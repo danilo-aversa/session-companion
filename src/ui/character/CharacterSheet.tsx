@@ -2,6 +2,7 @@ import { memo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
+import { HealthAdjustment } from "./HealthAdjustment";
 import { CharacterDiagnostics } from "./CharacterLibraryPrimitives";
 import { formatModifier as signed, parseHpDraft, resourcePercent } from "./edit-values";
 
@@ -42,7 +43,7 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
  return <section className="sc-c-hp" aria-label="Hit points">
   <div className="sc-c-resource-label"><span>Hit points</span><strong>{display(hp.current)} <span className="sc-c-hp-max">/ {display(hp.max)}</span></strong></div>
   {complete&&<div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(hp.current!,hp.max!)+"%"}}/></div>}
-  {session&&complete?<IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={!editable} onChange={value=>onAction({kind:"hp",current:value,max:hp.max!,temp:hp.temp})}/>:null}
+  {session&&complete?<><HealthAdjustment hp={{current:hp.current!,max:hp.max!,temp:hp.temp}} disabled={!editable} onApply={next=>onAction({kind:"hp",...next})}/><IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={!editable} onChange={value=>onAction({kind:"hp",current:value,max:hp.max!,temp:hp.temp})}/></>:null}
   <div className="sc-c-temp"><span>Temp HP</span>{session&&complete?<IntegerControl label="temporary HP" value={hp.temp} max={CHARACTER_LIMITS.number} disabled={!editable} onChange={value=>onAction({kind:"hp",current:hp.current!,max:hp.max!,temp:value})}/>:<strong>{hp.temp}</strong>}</div>
   {!complete&&<p className="sc-meta">HP input incomplete. {session?"Set explicit values to enable adjustments.":derived.hpMax.reason}</p>}
   {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setHpPreimage(JSON.stringify(hp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}

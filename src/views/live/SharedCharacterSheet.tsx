@@ -4,6 +4,7 @@ import type { LiveAction, SharedSheet } from "../../domain/live/contracts";
 import { TextInput, Button, Field, IconButton, Disclosure } from "../../ui";
 import { ABILITY_LABELS, SKILL_LABELS } from "../../ui/character/CharacterSheet";
 import { IntegerControl, ResourceControl, SheetPanel, StatValue } from "../../ui/character/SheetPrimitives";
+import { HealthAdjustment } from "../../ui/character/HealthAdjustment";
 import { formatModifier, resourcePercent } from "../../ui/character/edit-values";
 
 type Section="overview"|"actions"|"resources"|"inventory";
@@ -32,7 +33,7 @@ export function SharedCharacterSheet({characterId,sheet,disabled,send}:{characte
   <div className="sc-c-vitals">
    <section className="sc-c-hp" aria-label="Hit points">
     <div className="sc-c-resource-label"><span>Hit points</span><strong>{value(hp.current)} <span className="sc-c-hp-max">/ {value(hp.max)}</span></strong></div>
-    {validHp&&<><div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(hp.current!,hp.max!)+"%"}}/></div><IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={disabled} onChange={current=>hpAction(current,hp.temp)}/></>}
+    {validHp&&<><div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(hp.current!,hp.max!)+"%"}}/></div><HealthAdjustment hp={{current:hp.current!,max:hp.max!,temp:hp.temp}} disabled={disabled} onApply={next=>send({kind:"hp",characterId,current:next.current,temp:next.temp})}/><IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={disabled} onChange={current=>hpAction(current,hp.temp)}/></>}
     {!validHp&&<p className="sc-meta">HP unavailable. Ask the Director.</p>}
     <div className="sc-c-temp"><span>Temp HP</span>{validHp?<IntegerControl label="temporary HP" value={hp.temp} max={1000000} disabled={disabled} onChange={temp=>hpAction(hp.current!,temp)}/>:<strong>{hp.temp}</strong>}</div>
    </section>

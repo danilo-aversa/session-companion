@@ -106,3 +106,6 @@
 .sc-c-review-grid .sc-field input{width:100%;min-width:0}
 .sc-c-library-list .sc-row-copy{overflow-wrap:anywhere}
 .sc-d-player .sc-c-sheet-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* Manual shared HP adjustment; existing theme tokens and button primitives. */
+.sc-c-health-adjustment,.sc-c-hp-adjust-form{display:grid;gap:8px;min-width:0}.sc-c-hp-adjust-input{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:end}.sc-c-hp-adjust-input button,.sc-c-health-adjustment button{min-height:44px}.sc-c-hp-adjust-input input{min-width:0;width:100%}.sc-c-hp-adjust-form .sc-actions{flex-wrap:wrap}
