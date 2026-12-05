@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import type {Adventure,NativeStore,RevisionKey} from "../../domain/adventure/contracts";
-import {validId} from "../../domain/adventure/contracts";
+import {PackageError,validId} from "../../domain/adventure/contracts";
 import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Interaction,type SessionToolsStore,type ToolAction,type ToolCommand,type ToolConfig,type ToolContext,type ToolSession,type Disclosure} from "../../domain/session-tools/contracts";
-import {definition,evaluateInteraction,timerRemaining,disclosureView} from "../../domain/session-tools/engine";
+import {definition,evaluateInteraction,timerRemaining,disclosureView,canUndo} from "../../domain/session-tools/engine";
 import {openSessionTools} from "../../data/session-tools";
 import {Button,ChoiceField,ConfirmDialog,Disclosure as Fold,FileInput,Status,requestDownload} from "../../ui";
 import {StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
@@ -26,7 +26,7 @@ function effectText(a:Interaction,adventure:Adventure){
 export function InteractionPanel({adventure,state,context,disabled,send}:{adventure:Adventure;state:ToolSession;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction}){
  const [all,setAll]=useState(false),[confirmation,setConfirmation]=useState<{action:Interaction;override:boolean;version:number}|null>(null);
  const actions=all?definition(adventure).actions:contextualActions(adventure,context);
- const last=state.history.at(-1),undo=last?.kind==="trigger"&&last.version===state.version&&!last.requests.length;
+ const last=state.history.at(-1),undo=canUndo(state);
  return <div className="sc-f-stack"><div className="sc-f-row"><h3>Contextual interactions</h3><Button aria-pressed={all} onClick={()=>setAll(v=>!v)}>{all?"Show current context":"Show all interactions"}</Button></div>
  {definition(adventure).variables.length>0&&<div className="sc-f-form"><h3>Current state</h3>{definition(adventure).variables.map(v=><div className="sc-f-row" key={v.id}><span>{v.label}</span><strong>{String(state.values[v.id])}</strong></div>)}</div>}
  {!actions.length&&<p className="sc-meta">No authored actions in this context.</p>}
@@ -53,7 +53,8 @@ function AddTool({state,disabled,send}:{state:ToolSession;disabled:boolean;send:
 }
 export function ToolsContent({adventure,state,context,disabled,send,party,loadAsset}:{adventure:Adventure;state:ToolSession;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction;party:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void};loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
  const [selected,setSelected]=useState("actions"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
- const config=state.configs.find(c=>c.id===selected),tool=state.tools.find(t=>t.id===selected);
+ const selectedId=selected.startsWith("tool:")?selected.slice(5):null;
+ const config=state.configs.find(c=>c.id===selectedId),tool=state.tools.find(t=>t.id===selectedId);
  const disclosure=useMemo(()=>disclosureView(adventure,state),[adventure,state]);
  const shared={state,disabled,send};
  const tabs=[...state.configs].sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id)));
@@ -72,7 +73,7 @@ export function ToolsContent({adventure,state,context,disabled,send,party,loadAs
    case "party":content=<PartyOverview {...party}/>;break;
   }
  }
- return <div className="sc-f-stack"><nav className="sc-f-tabs" aria-label="Session utility sections"><Button aria-current={active==="actions"?"page":undefined} onClick={()=>setSelected("actions")}>Interactions</Button>{tabs.map(c=><Button key={c.id} aria-current={active===c.id?"page":undefined} onClick={()=>setSelected(c.id)}>{state.pinned.includes(c.id)?"◆ ":""}{c.label} · {utilityLabels[c.kind]}</Button>)}<Button aria-current={active==="disclosure"?"page":undefined} onClick={()=>setSelected("disclosure")}>Disclosure preview</Button><Button aria-current={active==="add"?"page":undefined} onClick={()=>setSelected("add")}>Add utility</Button></nav>
+ return <div className="sc-f-stack"><nav className="sc-f-tabs" aria-label="Session utility sections"><Button aria-current={active==="actions"?"page":undefined} onClick={()=>setSelected("actions")}>Interactions</Button>{tabs.map(c=><Button key={c.id} aria-current={active==="tool:"+c.id?"page":undefined} onClick={()=>setSelected("tool:"+c.id)}>{state.pinned.includes(c.id)?"◆ ":""}{c.label} · {utilityLabels[c.kind]}</Button>)}<Button aria-current={active==="disclosure"?"page":undefined} onClick={()=>setSelected("disclosure")}>Disclosure preview</Button><Button aria-current={active==="add"?"page":undefined} onClick={()=>setSelected("add")}>Add utility</Button></nav>
  {config&&<div className="sc-f-row"><h3>{config.label}</h3><div className="sc-f-actions"><Button disabled={disabled} onClick={()=>void send({kind:state.pinned.includes(config.id)?"unpin":"pin",id:config.id})}>{state.pinned.includes(config.id)?"Unpin utility":"Pin utility"}</Button><Button disabled={disabled} onClick={()=>setRemove(config)}>Remove utility</Button></div></div>}
  {content}
  <Fold label="Transition history" open={history} onToggle={()=>setHistory(x=>!x)}>{!state.history.length?<p className="sc-meta">No transitions yet.</p>:<ol className="sc-f-history">{[...state.history].reverse().map(h=><li key={h.version}>{h.label} · v{h.version} · {new Date(h.at).toLocaleTimeString()}{h.override?" · override":""}{h.requests.length?" · disclosure requested":""}</li>)}</ol>}</Fold>
@@ -90,8 +91,8 @@ function SessionToolsPanel({context,locationContext,loadAsset,externalParty,disa
   return()=>{disposed=true;life.current++;connection?.close();};
  },[context.adventure,context.sourceDigest,context.sessionId,retry]);
  async function perform(task:()=>Promise<void>){if(!store||active.current||outerDisabled)return false;const generation=life.current;active.current=true;setBusy(true);setError(null);setNotice(null);try{await task();return life.current===generation;}catch(e){if(life.current===generation)setError(e instanceof Error?e.message:"Operation not confirmed.");return false;}finally{if(life.current===generation){active.current=false;setBusy(false);}}}
- async function execute(command:ToolCommand){if(!store)return false;let confirmed=false;const ok=await perform(async()=>{try{const receipt=await store.apply(command);accept(receipt.state);setUnknown(null);if(receipt.kind==="conflict"){setError("Session changed in another context. Latest state loaded; review before retrying.");return;}if(receipt.kind==="condition-failed"){setError(receipt.reasons.join("; "));return;}confirmed=true;setNotice(receipt.kind==="duplicate"?"Prior command confirmed.":"Saved session state.");}catch(e){setUnknown(command);throw e;}});return ok&&confirmed;}
- const send:SendToolAction=async action=>{if(!current.current||current.current.archived||unknown)return false;return execute({schemaVersion:1,requestId:crypto.randomUUID(),expectedVersion:current.current.version,action});};
+ async function execute(command:ToolCommand){if(!store)return false;let confirmed=false;const ok=await perform(async()=>{try{const generation=life.current;const receipt=await store.apply(command);if(life.current!==generation)return;accept(receipt.state);setUnknown(null);if(receipt.kind==="conflict"){setError("Session changed in another context. Latest state loaded; review before retrying.");return;}if(receipt.kind==="condition-failed"){setError(receipt.reasons.join("; "));return;}confirmed=true;setNotice(receipt.kind==="duplicate"?"Prior command confirmed.":"Saved session state.");}catch(e){if(!(e instanceof PackageError))setUnknown(command);throw e;}});return ok&&confirmed;}
+ const send:SendToolAction=async action=>{if(!current.current||current.current.archived||unknown||outerDisabled)return false;return execute({schemaVersion:1,requestId:crypto.randomUUID(),expectedVersion:current.current.version,action});};
  const refresh=()=>void perform(async()=>{if(!store)return;accept(await store.get());setUnknown(null);setNotice("Latest saved state loaded.");});
  const disabled=outerDisabled||busy||!!unknown||!!state?.archived;
  if(!store||!state)return <div className="sc-f-stack">{error?<Status tone="error">{error}<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>Retry session tools</Button></Status>:<Status>Opening persisted session tools…</Status>}</div>;
@@ -111,6 +112,6 @@ export function NativeToolsLauncher({adventure,nativeStore,sourceDigest,sessionI
  useEffect(()=>{if(!open)return;let alive=true;setError(false);setDigest(sourceDigest??null);if(!sourceDigest&&nativeStore)void nativeStore.list().then(rows=>{if(!alive)return;const row=rows.find(r=>r.id===key.id&&r.revision===key.revision);if(!row)setError(true);else setDigest(row.digest);}).catch(()=>{if(alive)setError(true);});else if(!sourceDigest)setError(true);return()=>{alive=false;};},[open,nativeStore,sourceDigest,key]);
  useEffect(()=>{setScope(sessionId);setRequested(sessionId);},[sessionId]);
  const contextual=contextualActions(adventure,locationContext).length;
- return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack"><p className="sc-meta">Private local tools. No shared F mutation or remote handout delivery.</p>{!externalParty&&<div className="sc-f-row"><StudioText label="Tools session ID" value={requested} disabled={disabled} maxLength={128} onChange={setRequested}/><Button disabled={disabled||!validId(requested)||requested===scope} onClick={()=>setScope(requested)}>Open tools session</Button></div>}
+ return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack"><p className="sc-meta">Private local tools. No shared F mutation or remote handout delivery.</p>{!externalParty&&<div className="sc-f-row"><StudioText label="Tools session ID" value={requested} disabled={disabled} maxLength={128} onChange={setRequested}/><Button disabled={disabled||!validId(requested)||["__proto__","constructor","prototype"].includes(requested)||requested===scope} onClick={()=>setScope(requested)}>Open tools session</Button></div>}
  {error?<Status tone="error">Exact approved source digest unavailable. Reopen the matching adventure.</Status>:digest?<SessionToolsPanel key={JSON.stringify([key.id,key.revision,digest,scope])} context={{adventure,sourceDigest:digest,sessionId:scope}} locationContext={locationContext} loadAsset={loadAsset} externalParty={externalParty} disabled={disabled}/>:<Status>Checking source revision…</Status>}</div>}</Fold>;
 }
