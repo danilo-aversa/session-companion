@@ -1721,6 +1721,180 @@
           "maxLength": 8192
         }
       }
+    },
+    "combat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "armorSupported",
+        "antimagic",
+        "unresolved",
+        "armor",
+        "modifiers"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "armorSupported": {
+          "type": "boolean"
+        },
+        "antimagic": {
+          "type": "boolean"
+        },
+        "unresolved": {
+          "type": "boolean"
+        },
+        "armor": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "base",
+              "cap",
+              "magic",
+              "requiresAttunement",
+              "equipped",
+              "attuned"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "kind": {
+                "enum": [
+                  "light",
+                  "medium",
+                  "heavy",
+                  "shield"
+                ]
+              },
+              "base": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cap": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "magic": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -100,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requiresAttunement": {
+                "type": "boolean"
+              },
+              "equipped": {
+                "type": "boolean"
+              },
+              "attuned": {
+                "type": "boolean"
+              }
+            }
+          },
+          "maxItems": 512
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "gearId",
+              "target",
+              "amount",
+              "magical",
+              "equipped",
+              "attuned",
+              "requiresEquipped",
+              "requiresAttunement"
+            ],
+            "properties": {
+              "gearId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                    "not": {
+                      "enum": [
+                        "__proto__",
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "enum": [
+                  "ac",
+                  "save"
+                ]
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              "magical": {
+                "type": "boolean"
+              },
+              "equipped": {
+                "type": "boolean"
+              },
+              "attuned": {
+                "type": "boolean"
+              },
+              "requiresEquipped": {
+                "type": "boolean"
+              },
+              "requiresAttunement": {
+                "type": "boolean"
+              }
+            }
+          },
+          "maxItems": 512
+        }
+      }
     }
   }
 }

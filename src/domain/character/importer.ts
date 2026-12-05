@@ -1,3 +1,4 @@
+import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
 import {extendEquipmentBaselines} from "./foundry-combat.ts";
 import {extendRecordedBaselines,addActivityPools} from "./foundry-baselines.ts";
@@ -173,15 +174,16 @@ export function characterDetails(record:CharacterRecord):import("./detail-contra
  */
 const viewCache=new WeakMap<CharacterRecord,CharacterSource>();
 export function characterViewSource(record:CharacterRecord):CharacterSource{
- const original=record.source;if(original.play||record.origin!=="foundry")return original;
+ const original=record.source;if(original.combat||record.origin!=="foundry")return original;
  const cached=viewCache.get(record);if(cached)return cached;
  try{
   const raw=parseCharacterJson(encoder.encode(record.original)),details=characterDetails(record);
+  if(original.play&&original.schemaVersion===2){const enriched=validateCharacter({...original,combat:buildCombatProfile(raw,original.abilities,new Set(original.items.map(i=>i.id)))});viewCache.set(record,enriched);return enriched;}
   if(!details)return original;
   const extended=extendEquipmentBaselines(raw,addActivityPools(raw,extendRecordedBaselines(raw,original,[]),[]),[]);
   const hidden=new Set(details.entries.filter(e=>e.visibility==="private").map(e=>e.id));
   const source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||i.itemId!==null&&hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
-  const normalized=validateCharacter({...source,play:foundryPlay(raw,source)});
+  const normalized=validateCharacter({...source,play:foundryPlay(raw,source),combat:buildCombatProfile(raw,source.abilities,new Set(source.items.map(i=>i.id)))});
   deriveCharacter(normalized);viewCache.set(record,normalized);return normalized;
  }catch{viewCache.set(record,original);return original;}
 }

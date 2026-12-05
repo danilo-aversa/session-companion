@@ -1,3 +1,4 @@
+import type {CombatProfile} from "./combat-profile.ts";
 import type {PlayState,PlayAction} from "./play-contracts.ts";
 import type {SheetDetails,PublicSheetDetails} from "./detail-contracts.ts";
 /** C-01 canonical interchange. No executable expressions or runtime Foundry dependency. */
@@ -20,7 +21,7 @@ export type RecoveryPolicy="none"|"short"|"long"|"short-one-long";
 export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private"}
 export interface ConditionInput {id:string;name:string;visibility:"player"|"private"}
 export interface CharacterSource {
- format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;play?:PlayState;system:"dnd-2024";id:string;revision:string;name:string;
+ format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;play?:PlayState;combat?:CombatProfile;system:"dnd-2024";id:string;revision:string;name:string;
  classes:ClassInput[];abilities:Record<Ability,number|null>;saves:Record<Ability,Proficiency|null>;skills:Record<Skill,Proficiency|null>;
  armor:ArmorInput;initiativeBonus:number|null;speedFt:number|null;size:Size|null;xp:number|null;
  hp:{max:number|null;current:number|null;temp:number};items:ItemInput[];attacks:AttackInput[];spells:SpellInput[];resources:ResourceInput[];conditions:ConditionInput[];

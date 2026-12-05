@@ -38,7 +38,7 @@ export function EntryPlayControls({entryId,state,disabled,send}:Props&{entryId:s
   {send&&<Button aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}>{favorite?"Remove favorite":"Favorite"}</Button>}
   {gear?.equipped!==null&&gear?.equipped!==undefined&&<Flag label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
   {gear?.attuned!==null&&gear?.attuned!==undefined&&<Flag label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
-  {gear&&send&&<p className="sc-meta">Equipment state only; verify effect-dependent AC and modifiers separately.</p>}
+  {gear&&send&&<p className="sc-meta">Supported equipment and transferred-effect bonuses are recalculated locally. Other effects require review.</p>}
   {spell&&(spell.prepared===2?<p className="sc-meta">Always prepared</p>:<Flag label="Prepared" value={spell.prepared===1} disabled={disabled} onChange={send?value=>void send({kind:"preparation",id:entryId,value:value?1:0}):undefined}/>)}
  </div>;
 }
