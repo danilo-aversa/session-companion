@@ -39,7 +39,7 @@ test("E exact machine-readable registry and all 14 component examples use real m
 });
 test("E patch schema path constraints agree with runtime on canonical and rejected paths",async()=>{
  const schema=JSON.parse(await readFile("src/domain/studio/patch.schema.json","utf8")),p=schema.$defs.path,pattern=new RegExp(p.pattern);
- for(const path of ["manifest.json","chapters/a.md","chapters/long-dir/x.md","entities/person.json","maps/plan.json","assets/pic.png","assets/pic.jpeg","assets/pic.webp","../escape.md","assets/active.svg","chapters/a/../x.md","chapters/a.md\n","chapters/a.md\r","CHAPTERS/a.md","chapters/a.b.md","chapters//x.md","/manifest.json","chapters/"+"a".repeat(241)+".md"]){
+ for(const path of ["manifest.json","interactions/session.json","chapters/a.md","chapters/long-dir/x.md","entities/person.json","maps/plan.json","assets/pic.png","assets/pic.jpeg","assets/pic.webp","../escape.md","assets/active.svg","chapters/a/../x.md","chapters/a.md\n","chapters/a.md\r","CHAPTERS/a.md","chapters/a.b.md","chapters//x.md","/manifest.json","chapters/"+"a".repeat(241)+".md"]){
   const accepted=path.length<=p.maxLength&&pattern.test(path);assert.equal(accepted,draftPath(path),"Schema/runtime path disagreement: "+JSON.stringify(path));
  }
  const envelope={schemaVersion:1,adventureId:"qa",baseRevision:"r1",baseDigest:"0".repeat(64),targetRevision:"r2",operations:[{op:"add",path:"chapters/a.md",payload:{encoding:"utf8",data:"test"}}]};
@@ -63,7 +63,10 @@ test("E independently inspect actual generated kit, exact inventory, published e
   const get=n=>{const x=spawnSync("unzip",["-p",path,n],{maxBuffer:16*1024*1024});assert.equal(x.status,0,"Missing kit entry "+n);return x.stdout;};
   const m=parse(get("kit-manifest.json"));
   const sha=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});assert.equal(sha.status,0);assert.equal(m.commit,sha.stdout.trim());assert.equal(m.node,(await readFile(".nvmrc","utf8")).trim());
-  assert.deepEqual(m.schemas,{package:[1,2],map:[1],character:[1],patch:[1]});
+  assert.deepEqual(m.schemas,{package:[1,2,3],interaction:[1],map:[1],character:[1],patch:[1]});
+  const {UTILITY_KINDS,TOOL_LIMITS,LIVE_TOOLS_SUPPORTED}=await import("../../../src/domain/session-tools/contracts.ts");
+  const utilities=parse(get("catalog/utilities.json"));assert.deepEqual(utilities.kinds,UTILITY_KINDS);assert.deepEqual(utilities.limits,TOOL_LIMITS);assert.equal(utilities.remoteSupported,LIVE_TOOLS_SUPPORTED);assert.deepEqual(utilities.predicates,["eq","lt","lte","gt","gte","all","any","not"]);assert.deepEqual(utilities.effects,["set","increment","request-disclosure"]);
+  const interactive=await validatePackageArchive(get("examples/sluice-switch/adventure.scadventure")),template=await validatePackageArchive(get("templates/interactive/adventure.scadventure"));assert.equal(interactive.adventure.manifest.schemaVersion,3);assert.equal(template.adventure.manifest.schemaVersion,3);assert.ok(interactive.adventure.interactions.actions.length>0);
   assert.deepEqual(m.files.map(x=>x.path).sort(),names.filter(n=>n!=="kit-manifest.json").sort());
   for(const x of m.files){const data=get(x.path);assert.equal(data.length,x.bytes);assert.equal(hash(data),x.sha256);}
   for(const n of names.filter(n=>n.startsWith("src/")&&n.endsWith(".json")))assert.deepEqual(get(n),await readFile(n.replace(/-schema\.json$/,".schema.json")));
@@ -73,10 +76,11 @@ test("E independently inspect actual generated kit, exact inventory, published e
   const d=await forkDraft(get("examples/last-sluice/adventure.scadventure"),"r2");
   const {stagePatch}=await import("../../../src/domain/studio/patch.ts");
   const staged=await stagePatch(d,get("examples/last-sluice/revision-patch.json"));assert.equal(staged.review.targetRevision,"r2");
-  const diagnostics=parse(get("negative/diagnostics.json"));assert.equal(diagnostics.length,KINDS.length+6);
+  const diagnostics=parse(get("negative/diagnostics.json"));assert.equal(diagnostics.length,KINDS.length+7);
   for(const row of diagnostics){
    const code=row.diagnostic.code,match=e=>e.diagnostic?.code===code;
    if(row.path==="negative/stale-patch.json")await assert.rejects(stagePatch(d,get(row.path)),match);
+   else if(row.path==="negative/interaction-overflow.json"){const {validateInteractionDocument}=await import("../../../src/domain/session-tools/validate.ts");assert.throws(()=>validateInteractionDocument(parse(get(row.path)),interactive.adventure),match);}
    else if(row.path.startsWith("negative/components/"))assert.throws(()=>validateMap(parse(get(row.path))),match);
    else {const {geometryValue}=await import("../../../src/domain/map/curves.ts");assert.throws(()=>geometryValue(parse(get(row.path)),"geometry"),match);}
   }

@@ -18,7 +18,7 @@ test("B actual two-window BroadcastChannel handshake, isolation, malformed/repla
    const m=await import(moduleUrl);window.__qaSnapshots=[];window.__qaClose=m.subscribeProjection(channel,d=>window.__qaSnapshots.push(d));
   },{moduleUrl,channel});
   const latest=p=>p.evaluate(()=>window.__qaSnapshots.at(-1));
-  expect(await latest(other)).toBeNull();expect(await latest(isolated)).toBeNull();
+  await expect.poll(()=>latest(other)).toEqual({schemaVersion:1,version:0,blackout:true,bounds:null,gridMm:1000,shapes:[]});expect(await latest(isolated)).toBeNull();
   const dto=validProjection(1);
   await page.evaluate(d=>window.__qaPublisher.publish(d),dto);
   await expect.poll(()=>latest(other)).toEqual(dto);

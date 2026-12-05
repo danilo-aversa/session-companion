@@ -24,7 +24,7 @@ test("B actual origin shutdown: cached map, persisted reveal and local projectio
  const raw=mappedPackage(),plan=page.getByRole("img",{name:"Map plan",exact:true}),regions=page.getByRole("region",{name:"Reveal regions"});
  let popup;
  try{
-  await page.goto(url+"#/adventures");const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});
+  await page.goto(url+"?storage=browser-diagnostic#/adventures");const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});
   await expect(input).toBeEnabled();await input.setInputFiles({name:"qa-map-offline.scadventure",mimeType:"application/zip",buffer:raw});
   await page.getByRole("button",{name:"Open reader",exact:true}).click();
   await page.getByRole("link",{name:"Explore the observatory",exact:true}).click();await expect(plan).toBeVisible();
@@ -39,7 +39,7 @@ test("B actual origin shutdown: cached map, persisted reveal and local projectio
   await page.getByRole("button",{name:"Send to projection",exact:true}).click();await page.getByRole("button",{name:"Show projection",exact:true}).click();
   await expect(popup.getByRole("img",{name:"Projected map",exact:true})).toBeVisible();
   await regions.getByRole("button",{name:"Hide region",exact:true}).click();await expect(popup.getByRole("img",{name:"Projected map",exact:true})).toHaveCount(0);
-  await page.goto(url+"#/adventures/"+key.id+"/"+key.revision+"/map/observatory/lower/hall");await expect(plan).toBeVisible();
+  await page.goto(url+"?storage=browser-diagnostic#/adventures/"+key.id+"/"+key.revision+"/map/observatory/lower/hall");await expect(plan).toBeVisible();
   await expect(regions.getByRole("button",{name:"Reveal region",exact:true})).toBeEnabled();
   server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await expect(plan).toBeVisible();expect(errors).toEqual([]);
  }finally{await info.attach("b-offline-evidence.json",{body:JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,requests,errors},null,2),contentType:"application/json"});if(popup&&!popup.isClosed())await popup.close();await page.close();await stop();}

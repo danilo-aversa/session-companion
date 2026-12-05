@@ -1,0 +1,124 @@
+name: QA exact integrated G1 functional paths
+on:
+  pull_request:
+    branches: [iteration-f/base]
+    paths:
+      - 'tests/qa/**'
+      - '.github/workflows/qa-lan-preflight.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-g1-integrated-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+env:
+  INTEGRATED_SHA: 244adf19a14cabe9955fe0c22ab2cdecea4a5fc3ed417e0cc929192113c8014b
+  QA_HEAD: ${{ github.event.pull_request.head.sha }}
+jobs:
+  qualify:
+    if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [authority, selected-directory, shell, latency]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact shared runtime; apply ONLY QA test files
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$INTEGRATED_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          for sha in "$INTEGRATED_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          git checkout --detach "$INTEGRATED_SHA"
+          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/host-mounted.browser.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/map-overlay.browser.mjs tests/qa/iteration-f/map-overlay.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/performance.browser.mjs tests/qa/iteration-b/map.browser.mjs tests/qa/iteration-b/map-performance.browser.mjs tests/qa/iteration-c/sheet-performance.browser.mjs tests/qa/iteration-d/production.browser.mjs tests/qa/iteration-f/shared-playable.browser.mjs
+          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit --allow-empty -m "Exact integrated candidate with QA-only overlay"
+          test -z "$(git diff --name-only "$INTEGRATED_SHA" HEAD | grep -v '^tests/qa/' || true)"
+          git diff --exit-code "$INTEGRATED_SHA" HEAD -- src scripts package.json package-lock.json .github
+          sha="$(git rev-parse HEAD)"
+          echo "QA_CANDIDATE_SHA=$INTEGRATED_SHA" >> "$GITHUB_ENV"
+          printf '{"integrated":"%s","qa":"%s","testComposition":"%s","suite":"%s"}\n' "$INTEGRATED_SHA" "$QA_HEAD" "$sha" "${{ matrix.suite }}" > qa-integrated-source.json
+          cat qa-integrated-source.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+        id: install
+      - name: Build exact runtime explicitly in browser diagnostic storage mode
+        if: (matrix.suite == 'shell' || matrix.suite == 'latency') && steps.install.outcome == 'success'
+        id: diagnostic
+        env:
+          VITE_SC_DIAGNOSTIC_STORAGE: browser
+          VITE_SC_UI_PHASES: '1'
+        run: npm run build
+      - name: Install browser engines
+        if: matrix.suite != 'selected-directory' && steps.install.outcome == 'success'
+        id: browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Actual integrated normal browser-host (independent API and mounted UI)
+        if: matrix.suite == 'authority' && steps.browsers.outcome == 'success'
+        run: |
+          status=0
+          # Each engine starts a fresh actual rendezvous. Do not share the
+          # production 12/minute create quota between independent runs.
+          for project in chromium firefox webkit; do
+            npx playwright test -c tests/qa/iteration-f/host-authority.config.mjs --project="$project" || status=1
+          done
+          exit "$status"
+      - name: Install real desktop Chrome and X11 window automation
+        if: matrix.suite == 'selected-directory' && steps.install.outcome == 'success'
+        id: x11
+        run: |
+          google-chrome --version
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xdotool openbox xvfb xauth
+      - name: Actual Master gate and native selected OS directory, no mock or fallback
+        if: matrix.suite == 'selected-directory' && steps.x11.outcome == 'success'
+        run: xvfb-run -a bash -c 'openbox >/dev/null 2>&1 & exec npx playwright test -c tests/qa/iteration-f/selected-directory.config.mjs'
+      - name: Independent shell and Preferences in explicit diagnostic build
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
+      - name: Independent map overlay, geometry, projection and exact persisted reveal
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/map-overlay.config.mjs
+      - name: Independent actual tower journey and original recovery and Party
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --grep 'G1 practical two-floor|F original adventure.*desktop|G1 local Party'
+      - name: Independent real legacy restore and malformed byte rejection
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/production.config.mjs --project=chromium --grep 'F01 UI round trip|FND-QA-03 malformed'
+      - name: Exact unchanged WebKit C performance gate
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-c/production.config.mjs --project=webkit --grep '50 actual resource interactions'
+      - name: Exact unchanged WebKit F performance gate
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=webkit --grep '50 local utility commands'
+      - name: Exact unchanged WebKit B performance gate
+        if: always() && matrix.suite == 'latency' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-b/production.config.mjs --project=webkit --grep '1000-element first usable render'
+      - name: Preserve safe synthetic evidence and exact provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-g1-integrated-${{ matrix.suite }}-${{ github.run_id }}
+          path: |
+            qa-integrated-source.json
+            test-results/qa-host-safe/
+            tests/qa/iteration-f/test-results/qa-host-safe/
+            test-results/qa-directory-safe/
+            tests/qa/iteration-f/test-results/qa-directory-safe/
+            test-results/qa-shell-safe/
+            tests/qa/iteration-f/test-results/qa-shell-safe/
+            test-results/qa-overlay-safe/
+            tests/qa/iteration-f/test-results/qa-overlay-safe/
+            test-results/qa-f-safe/
+            tests/qa/iteration-f/test-results/qa-f-safe/
+            tests/qa/iteration-b/test-results/qa-b-prod/
+            tests/qa/iteration-c/test-results/qa-c-prod/
+            test-results/qa-b-prod/
+            test-results/qa-c-prod/
+          if-no-files-found: warn
