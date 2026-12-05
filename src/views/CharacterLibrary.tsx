@@ -6,7 +6,8 @@ import { TextInput, Button, IconButton, ChoiceField, ConfirmDialog, Field, FileI
 import { errorText } from "../ui/presentation";
 import { CharacterArchiveSummary, CharacterList } from "../ui/character/CharacterLibraryPrimitives";
 import { SheetPanel } from "../ui/character/SheetPrimitives";
-import {nativeBytes} from "../domain/character/importer";
+import {nativeBytes,parseCharacterJson} from "../domain/character/importer";
+import {digestBytes} from "../domain/adventure/zip";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
 const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
@@ -22,7 +23,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [downloadCooling,setDownloadCooling]=useState(false);
  const cooldownTimer=useRef<number|null>(null),detailAnchor=useRef<HTMLDivElement>(null);
  const [foundryId,setFoundryId]=useState("");
- const [revision,setRevision]=useState("r1");
+ const [revision,setRevision]=useState("");
  const [error,setError]=useState<string|null>(null);
  const [notice,setNotice]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -59,14 +60,27 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   try{await operation();}catch(e){if(generation.current===token)setError(diagnosticText(e));}
   finally{active.current=false;if(generation.current===token){setBusy(false);setConfirmation(null);}}
  }
- const foundryReady=(!foundryId||validId(foundryId))&&validId(revision);
+ const foundryReady=(!foundryId||validId(foundryId))&&(!revision||validId(revision));
  const ready=!loading&&items!==null;
  function importFile(file:File){
   if(!ready||active.current)return;
   void operate(async()=>{
    if(file.size===0||file.size>CHARACTER_LIMITS.file)throw Error("Character file is empty or exceeds the size limit.");
    if(mode==="foundry"&&!foundryReady)throw Error("Enter valid archive and revision IDs.");
-   const options:FoundryOptions|undefined=mode!=="native"?{id:mode==="foundry"&&foundryId?foundryId:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""),revision:mode==="foundry"?revision:"r1",rules:"2024"}:undefined;
+   let options:FoundryOptions|undefined;
+   if(mode!=="native"){
+    const bytes=new Uint8Array(await file.arrayBuffer()),parsed=parseCharacterJson(bytes);
+    const actor=parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed as Record<string,unknown>:null;
+    if(actor?.format!=="session-companion-character"){
+     const digest=await digestBytes(bytes),actorId=actor?._id;
+     const identity=typeof actorId==="string"&&/^[A-Za-z0-9]{16}$/.test(actorId)?"foundry-"+await digestBytes(new TextEncoder().encode("foundry:Actor:"+actorId)):digest;
+     const automatic=mode!=="foundry"||!foundryId&&!revision;
+     const existing=automatic?(await store.list()).filter(row=>row.origin==="foundry"&&row.digest===digest):[];
+     const canonical=existing.find(row=>row.id===identity&&row.revision===digest)??(existing.length===1?existing[0]:undefined);
+     if(existing.length&&!canonical)throw Error("This file matches multiple archived revisions. Choose the archive in Import options.");
+     options={id:canonical?.id??(mode==="foundry"&&foundryId?foundryId:identity),revision:canonical?.revision??(mode==="foundry"&&revision?revision:digest),rules:"2024"};
+    }
+   }
    const result=await store.importCharacter(file,options);
    setNotice(result.status==="imported"?"Character imported.":"Identical character revision already exists.");
    const rows=await refresh();
@@ -118,8 +132,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      {mode==="foundry"&&<>
 
       <div className="sc-c-import-options">
-       <Field label="Archive ID"><TextInput value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
-       <Field label="Revision ID"><TextInput value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} aria-invalid={!validId(revision)}/></Field>
+       <Field label="Archive ID"><TextInput value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} placeholder="Automatic" aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
+       <Field label="Revision ID"><TextInput value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} placeholder="Automatic" aria-invalid={!!revision&&!validId(revision)}/></Field>
       </div>
      </>}</details>
      <FileInput label="Character JSON" accept=".json,application/json" disabled={busy||!ready||mode==="foundry"&&!foundryReady} onFile={importFile}/>
