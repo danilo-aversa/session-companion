@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
 import { BACKUP_BYTES, MANIFEST_BYTES, readJsonFile, type AdventureManifest } from "../domain/manifest";
-import { Brand, Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Nav, Status, type Theme } from "../ui";
+import { Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Status, type Theme } from "../ui";
+import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
 import { Preferences } from "./Preferences";
 import { errorText, previewSummary } from "../ui/presentation";
 import "../ui/styles.css";
@@ -22,7 +23,6 @@ type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
 // Keep deliberate backup requests below browser burst-download protection.
 const EXPORT_COOLDOWN_MS = 1100;
-const navItems = [{ id: "library", label: "Library", icon: "library" }, { id: "settings", label: "Preferences", icon: "settings", iconOnly: true }] as const;
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
@@ -58,6 +58,8 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const [listError, setListError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [directoryBusy,setDirectoryBusy]=useState(false);
+  useDMNavigationLock(pending||directoryBusy);
+  const framed=useDMFrameMounted();
   const [reading, setReading] = useState(false);
   const [exportCoolingDown, setExportCoolingDown] = useState(false);
   const exportCooldown = useRef<number | null>(null);
@@ -167,17 +169,13 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const settings = route.page === "settings";
   const showError = storageError ?? listError;
 
-  return <div className="sc-theme" data-theme={theme}>
+  return <div className={framed?"sc-dm-view":"sc-theme"} data-theme={theme}>
     <DraftingField/>
-    <header className="sc-header"><div className="sc-header-inner">
-      <Brand title="Session Companion"/>
-      <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending||directoryBusy}
-        onNavigate={id => { setNotice(null); onNavigate({ page: id === "settings" ? "settings" : "library" }); }} />
-    </div></header>
     <main className="sc-main" aria-busy={settings?pending||directoryBusy:busy}>
       <div className="sc-page-heading">
-        <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
-        {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
+        <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Legacy library"}</h1>
+        {!settings&&route.page==="detail"&&<Button icon="back" disabled={pending} onClick={()=>onNavigate({page:"library"})}>Back to legacy library</Button>}
+        {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Native Library</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
       </div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}

@@ -128,7 +128,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className="sc-a-shell" aria-busy={disabled}>
-    <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Adventures</h1>
+    <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
       <IconButton label="Export native backup" icon="download" disabled={disabled || cooldown || !!loadError} onClick={exportBackup}/>
     </div>
     {notice && <Status tone={notice.tone}>
@@ -153,7 +153,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         <p className="sc-meta">Legacy JSON manifests are backed up separately.</p>
       </section>
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
-        <div className="sc-panel-heading"><h2>Library</h2>{items && <span className="sc-count">{items.length} {items.length === 1 ? "revision" : "revisions"}</span>}</div>
+        <div className="sc-panel-heading"><h2>Adventure revisions</h2>{items && <span className="sc-count">{items.length} {items.length === 1 ? "revision" : "revisions"}</span>}</div>
         {items && items.length > 4 && <SearchField value={query} onChange={setQuery} label="Filter library"/>}
         {items?.length === 0 && !loadError && <EmptyState title="No adventure packages"/>}
         {items && items.length > 0 && !filtered.length && <p className="sc-meta">No matching revisions.</p>}
