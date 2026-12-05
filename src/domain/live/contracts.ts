@@ -1,0 +1,46 @@
+import type {PlayerSheetDTO} from "../character/contracts.ts";
+import type {ProjectionDTO} from "../map/contracts.ts";
+export type Capability="owner"|"reader"|"projection"|"player";
+export type GuestCapability=Exclude<Capability,"owner">;
+export type MemberStatus="pending"|"approved"|"denied"|"revoked"|"expired";
+export interface LiveConfig {url:string;publishableKey:string}
+export interface Identity {uid:string;anonymous:boolean}
+export interface AdventureIdentity {id:string;revision:string;digest:string;bytes:number}
+export type LiveResource=PlayerSheetDTO["resources"][number]&{id:string}; 
+export type SharedSheet=Omit<PlayerSheetDTO,"resources"> & {resources:(PlayerSheetDTO["resources"][number]&{id:string})[]};
+export interface CharacterSlot {id:string;sheet:SharedSheet;assignedMemberId:string|null}
+export interface Member {id:string;name:string;capability:GuestCapability;status:MemberStatus}
+export interface SessionSummary {id:string;title:string;version:number;status:"active"|"ended";expiresAt:string}
+export interface LiveSeed {title:string;adventure:AdventureIdentity;characters:PlayerSheetDTO[]}
+export interface Invite {id:string;nonce:string;code:string;expiresAt:string;capability:GuestCapability}
+export interface PairRequest {memberId:string;sessionId:string;status:MemberStatus}
+export interface OwnerSnapshot extends SessionSummary {capability:"owner";adventure:AdventureIdentity;packageReady:boolean;members:Member[];characters:CharacterSlot[];projection:ProjectionDTO}
+export interface ReaderSnapshot extends SessionSummary {capability:"reader";adventure:AdventureIdentity;packageReady:boolean}
+export interface ProjectionSnapshot {id:string;version:number;status:"active";capability:"projection";projection:ProjectionDTO}
+export interface PlayerSnapshot {id:string;version:number;status:"active";capability:"player";character:{id:string;sheet:SharedSheet}|null}
+export type LiveSnapshot=OwnerSnapshot|ReaderSnapshot|ProjectionSnapshot|PlayerSnapshot;
+export type SnapshotResult={kind:"snapshot";snapshot:LiveSnapshot}|{kind:"unchanged";version:number}|{kind:"denied"};
+export type LiveAction=
+ {kind:"approve"|"deny"|"revoke";memberId:string}|
+ {kind:"assign";memberId:string;characterId:string|null}|
+ {kind:"rotate-invites"}|{kind:"end"}|{kind:"package-ready"}|
+ {kind:"publish";projection:ProjectionDTO}|{kind:"blackout"}|
+ {kind:"hp";characterId:string;current:number;temp:number}|
+ {kind:"resource";characterId:string;resourceId:string;current:number}|
+ {kind:"condition";characterId:string;name:string;active:boolean};
+export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction}
+export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
+export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
+export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
+export interface LiveService {
+ identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
+ list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
+ invite(sessionId:string,capability:GuestCapability):Promise<Invite>;pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
+ pairing(memberId:string):Promise<PairRequest|null>;
+ snapshot(sessionId:string,since?:number):Promise<SnapshotResult>;command(command:LiveCommand):Promise<CommandResult>;
+ uploadPackage(sessionId:string,bytes:Uint8Array):Promise<void>;downloadPackage(sessionId:string,identity:AdventureIdentity):Promise<Uint8Array>;
+ exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
+ close():void;
+}
+export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
+export const LIVE_LIMITS={characters:6,members:12,invites:12,sessionHours:24,inviteMinutes:10,leaseMs:8000,activePollMs:1000,idlePollMs:5000,packageBytes:32*1024*1024,sheetBytes:64*1024,projectionBytes:512*1024,commandBytes:600*1024,backupBytes:1024*1024} as const;
