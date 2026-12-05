@@ -46,7 +46,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  },[guestRoute,directory?.state,host,busy]);
  const navigateSession=useCallback((id:string)=>onNavigate({page:"live-session",sessionId:id}),[onNavigate]);
  const join=useCallback((value:LanGuest)=>{retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);navigateSession(value.sessionId)},[navigateSession]);
- const exitGuest=useCallback(()=>{void leaveBrowserGuest().then(()=>onNavigate({page:"live-join"})).catch(e=>setError(message(e)))},[onNavigate]);
+ const exitGuest=useCallback(()=>{setError(null);void leaveBrowserGuest(guestSession??undefined).then(()=>onNavigate({page:"live-join"})).catch(e=>setError(message(e)))},[guestSession,onNavigate]);
  const resumeTarget=route.page==="live-session"&&!guestRoute?route.sessionId:null;
  useEffect(()=>{
   if(guestRoute||!host||busy)return;
