@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Brand, Button, DraftingField, Status, type Theme } from "..";
+import { Button, DraftingField, Status, type Theme } from "..";
 import {useDMFrameMounted} from "../../app/dm-navigation";
 
 export type ConnectionState="local-required"|"local-ready"|"local-host"|"online"|"connecting"|"pending"|"denied"|"expired"|"offline"|"conflict"|"revoked"|"ended"|"unconfigured";
@@ -13,7 +13,7 @@ export function LivePanel({title,action,children}:{title:string;action?:ReactNod
 export function LiveShell({theme,role,state,children,onExit,exitDisabled=false,dm=false}:{theme:Theme;role:string;state:ConnectionState;children:ReactNode;onExit?:()=>void;exitDisabled?:boolean;dm?:boolean}){
  const framed=useDMFrameMounted()&&dm;
  const actions=<div className="sc-d-inline-actions"><ConnectionIndicator state={state}/>{onExit&&<Button icon="back" onClick={onExit} disabled={exitDisabled}>Exit</Button>}</div>;
- return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-live-workspace"} data-theme={theme}><DraftingField/>{!framed&&<header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion" subtitle={role}/>{actions}</div></header>}<main className="sc-main sc-a-main" aria-label={role+" workspace"}>{framed&&<div className="sc-dm-context"><h1>{role}</h1>{actions}</div>}{children}</main></div>;
+ return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-live-workspace"} data-theme={theme}><DraftingField/>{!framed&&<header className="sc-header"><div className="sc-header-inner"><span className="sc-brand-copy">{role}</span>{actions}</div></header>}<main className="sc-main sc-a-main" aria-label={role+" workspace"}>{framed&&<div className="sc-dm-context"><h1>{role}</h1>{actions}</div>}{children}</main></div>;
 }
 export function PairingStatus({state,onRetry,onExit}:{state:Exclude<ConnectionState,"online">;onRetry?:()=>void;onExit?:()=>void}){
  const message:Record<Exclude<ConnectionState,"online">,string>={"local-required":"Authorize a writable data directory to start as Master.","local-ready":"The data directory is ready. Start or resume a local session.","local-host":"The browser is the local authority. Guest invitations require a confirmed pairing service.",connecting:"Checking authorization…",pending:"The Director must approve this device before session data is available.",denied:"This device was not approved.",expired:"Ask the Director for a new invitation.",offline:"The service is unreachable. No changes will be submitted while offline.",conflict:"The confirmed state changed. Refresh before editing.",revoked:"This device no longer has access. A new approved pairing is required.",ended:"The Director ended the session.",unconfigured:"Local preparation is still available. Online sessions require a configured service."};

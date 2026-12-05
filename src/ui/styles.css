@@ -124,9 +124,9 @@
 .sc-nav,.sc-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sc-nav {padding:0;background:transparent;border:0;border-radius:0;flex:0 0 auto;width:max-content;max-width:100%;align-items:stretch;gap:6px}
 .sc-nav .sc-button {white-space:nowrap;overflow-wrap:normal;flex:none}
-.sc-nav .sc-button:not([aria-current="page"]) {border-color:transparent;background:transparent}
-.sc-nav .sc-icon-button:not([aria-current="page"]) {border-color:var(--sc-control-line);background:var(--sc-surface)}
-.sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:var(--sc-control-line);background:var(--sc-surface-hover)}
+
+
+
 .sc-nav .sc-button[aria-current="page"] {font-weight:700}
 .sc-nav .sc-button[aria-current="page"]::before {content:none}
 .sc-nav .sc-button {position:relative}
@@ -333,7 +333,7 @@
 /* Actual buttons use the same Etched Glass profile, including map tools.
    The browser-shaped route tabs are the deliberate exception. */
 @media(forced-colors:none) {
- .sc-theme .sc-button, .sc-theme .sc-file::file-selector-button {
+ .sc-theme .sc-button.sc-button, .sc-theme .sc-file::file-selector-button {
    --sc-button-glass:var(--sc-etched-glass);--sc-button-glass2:var(--sc-etched-glass2);
    background-color:var(--sc-etched-base);
    background-image:linear-gradient(110deg,var(--sc-button-glass2),var(--sc-button-glass),var(--sc-button-glass2));
@@ -342,17 +342,17 @@
    box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow);
    transition:filter 120ms,transform 120ms;animation:none;
  }
- .sc-theme .sc-button:is(.sc-button--primary,[aria-pressed=true],[aria-current=page],[aria-current=true],[aria-current=location]) {
+ .sc-theme .sc-button.sc-button:is(.sc-button--primary,[aria-pressed=true],[aria-current=page],[aria-current=true],[aria-current=location]) {
    --sc-button-glass:#497f9ac9;--sc-button-glass2:#22495ed9;
    background-color:var(--sc-etched-active);border-color:var(--sc-etched-active-edge);color:var(--sc-etched-active-ink);
  }
- .sc-theme .sc-button--danger {
+ .sc-theme .sc-button.sc-button--danger {
    --sc-button-glass:color-mix(in srgb,var(--sc-danger) 75%,white);
    --sc-button-glass2:color-mix(in srgb,var(--sc-danger) 80%,var(--sc-canvas));
    background-color:var(--sc-danger);border-color:var(--sc-danger);color:var(--sc-on-danger);
  }
- .sc-theme .sc-button:hover:not(:disabled) {filter:brightness(1.09);animation:none}
- .sc-theme .sc-button:active:not(:disabled) {transform:translateY(1px);filter:brightness(.93)}
+ .sc-theme .sc-button:hover:not(:disabled) {filter:brightness(1.09);animation:none;box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow)}
+ .sc-theme .sc-button:active:not(:disabled) {transform:translateY(1px);filter:brightness(.93);box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow)}
  .sc-theme .sc-button:disabled {opacity:.55;filter:saturate(.45);cursor:not-allowed}
  /* Use the exact catalogue blur on ordinary controls; do not sample a
     moving map, dense sheet or repeating utility/list surface per button. */
@@ -390,7 +390,7 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
  min-inline-size:var(--sc-browser-tab-min-width);--sc-tab-bottom-gap:4px;
  height:calc(100% - var(--sc-tab-bottom-gap));margin-block-end:var(--sc-tab-bottom-gap);
  box-sizing:border-box;padding:0 12px;border:0;border-radius:var(--sc-browser-tab-radius);
- background:transparent;user-select:none;transition:background-color 150ms ease
+ background:transparent;user-select:none;transition:none
 }
 .sc-browser-tab[data-active=true] {--sc-tab-bottom-gap:0px;background:var(--sc-tab-raised);z-index:2;border-radius:var(--sc-browser-tab-radius) var(--sc-browser-tab-radius) 0 0}
 .sc-browser-tab:not([data-active=true]):hover {background:var(--sc-surface-hover)}
@@ -428,3 +428,6 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
  .sc-theme .sc-browser-tab-label {color:ButtonText}
 }
 @media(prefers-reduced-motion:reduce) {.sc-browser-tab,.sc-theme .sc-button {transition:none!important}}
+
+/* Native Chrome-like routes and forced-colour controls are explicit exceptions to Etched Glass paint. */
+@media (forced-colors:active) {.sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}}
