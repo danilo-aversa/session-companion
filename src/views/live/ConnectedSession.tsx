@@ -19,11 +19,12 @@ const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>sta
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
  service:LiveService;sessionId:string;createConnection:(service:LiveService,sessionId:string)=>LiveConnection;
- localAuthority?:boolean;
  theme:Theme;onExit:()=>void;inviteLink:(invite:Invite)=>string;
  qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;
 }
-export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix,localAuthority=false}:ConnectedSessionProps){
+export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
+ // The data-layer host owns the only local-authority marker; LAN guests do not.
+ const localAuthority=service.localAuthority===true;
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
@@ -77,7 +78,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=localAuthority||network?connectionLabel(state,conflict):"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>

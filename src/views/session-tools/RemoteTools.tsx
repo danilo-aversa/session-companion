@@ -93,26 +93,28 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  </section>;
 }
 /** A guest receives only the validated disclosure DTO, never the source or private state. */
-export function RemoteGuestDisclosure({service,sessionId}:{service:LiveService;sessionId:string}){
+export function RemoteGuestDisclosure({service,sessionId,retryImages=true}:{service:LiveService;sessionId:string;retryImages?:boolean}){
  const initial:RemoteDisclosureState={status:"connecting",disclosure:null};
- const [state,setState]=useState<RemoteDisclosureState>(initial);
+ const [bound,setBound]=useState<{service:LiveService;sessionId:string;state:RemoteDisclosureState}>(()=>({service,sessionId,state:initial}));
+ const state=bound.service===service&&bound.sessionId===sessionId?bound.state:initial;
+ const scope=useRef({service,sessionId});scope.current={service,sessionId};
  const latest=useRef<RemoteDisclosureState>(initial),actor=useRef<string|null>(null),generation=useRef(0);
  const imageSupport=supportsPublishedImages(service);
  const images=useMemo(()=>createPublishedImageLoader(service,sessionId),[service,sessionId]);
  const loadGuestAsset=useCallback((id:string)=>{
   const token=generation.current,uid=actor.current;
   if(!uid)return Promise.reject(Error("Image not authorized"));
-  return images(id,uid,()=>generation.current===token&&actor.current===uid&&foreground()&&latest.current.status==="confirmed"&&latest.current.disclosure?.handouts.some(h=>h.assetIds.includes(id))===true);
- },[images]);
+  return images(id,uid,()=>generation.current===token&&actor.current===uid&&scope.current.service===service&&scope.current.sessionId===sessionId&&foreground()&&latest.current.status==="confirmed"&&latest.current.disclosure?.handouts.some(h=>h.assetIds.includes(id))===true);
+ },[images,service,sessionId]);
  useEffect(()=>{
   let alive=true;const token=++generation.current;actor.current=null;
   let connection:ReturnType<typeof createRemoteDisclosureConnection>|undefined;let unsub:(()=>void)|undefined;
-  const update=(next:RemoteDisclosureState)=>{if(alive&&token===generation.current){latest.current=next;setState(next);}};
+  const update=(next:RemoteDisclosureState)=>{if(alive&&token===generation.current){latest.current=next;setBound({service,sessionId,state:next});}};
   update({status:"connecting",disclosure:null});
   const clear=()=>update({status:"unavailable",disclosure:null});
   void service.identity().then(identity=>{if(!alive)return;if(!identity||!identity.anonymous||!service.tools){clear();return;}actor.current=identity.uid;connection=createRemoteDisclosureConnection(service,sessionId,identity.uid);unsub=connection.subscribe(update);connection.start();}).catch(clear);
   return()=>{alive=false;generation.current++;actor.current=null;latest.current={status:"closed",disclosure:null};unsub?.();connection?.close();};
  },[service,sessionId]);
  if(state.status!=="confirmed"||!state.disclosure||(!state.disclosure.handouts.length&&!state.disclosure.clocks.length))return null;
- return <section className="sc-f-shared-disclosure" aria-label="Published session tools"><h2>Published session tools</h2><DisclosurePreview data={state.disclosure} remote loadAsset={imageSupport?loadGuestAsset:undefined}/></section>;
+ return <section className="sc-f-shared-disclosure" aria-label="Published session tools"><h2>Published session tools</h2><DisclosurePreview data={state.disclosure} remote retryImages={retryImages} loadAsset={imageSupport?loadGuestAsset:undefined}/></section>;
 }
