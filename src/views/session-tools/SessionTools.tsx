@@ -55,21 +55,22 @@ export function ToolsContent({adventure,state,context,disabled,send,party,loadAs
  const [selected,setSelected]=useState("actions"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
  const selectedId=selected.startsWith("tool:")?selected.slice(5):null;
  const config=state.configs.find(c=>c.id===selectedId),tool=state.tools.find(t=>t.id===selectedId);
- const disclosure=useMemo(()=>disclosureView(adventure,state),[adventure,state]);
+ const disclosureVisible=selected==="disclosure"||tool?.kind==="handout";
+ const disclosure=useMemo(()=>disclosureVisible?disclosureView(adventure,state):null,[adventure,state,disclosureVisible]);
  const shared={state,disabled,send,remote};
  const tabs=[...state.configs].sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id)));
  const active=selected==="actions"||selected==="add"||selected==="disclosure"||!!config?selected:"actions";
  let content:ReactNode=null;
  if(active==="actions")content=<InteractionPanel adventure={adventure} context={context} {...shared}/>;
  else if(active==="add")content=<AddTool {...shared}/>;
- else if(active==="disclosure")content=<DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>;
+ else if(active==="disclosure"&&disclosure)content=<DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>;
  else if(tool&&config){
   switch(tool.kind){
    case "initiative":content=<InitiativePanel key={tool.id} tool={tool} adventure={adventure} characters={party.members} {...shared}/>;break;
    case "clock":if(config.kind==="clock")content=<ClockPanel key={tool.id} tool={tool} config={config} {...shared}/>;break;
    case "timer":if(config.kind==="timer")content=<TimerPanel key={tool.id} tool={tool} config={config} remaining={timerRemaining} {...shared}/>;break;
    case "journal":content=<JournalPanel key={tool.id} tool={tool} context={context} {...shared}/>;break;
-   case "handout":content=<HandoutPanel key={tool.id} adventure={adventure} renderDisclosure={()=><DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>} {...shared}/>;break;
+   case "handout":content=<HandoutPanel key={tool.id} adventure={adventure} renderDisclosure={()=>disclosure?<DisclosurePreview data={disclosure} loadAsset={loadAsset} remote={remote}/>:null} {...shared}/>;break;
    case "party":content=<PartyOverview {...party}/>;break;
   }
  }
@@ -99,7 +100,7 @@ function SessionToolsPanel({context,locationContext,loadAsset,externalParty,disa
  const disabled=outerDisabled||busy||!!unknown||!!state?.archived;
  if(!store||!state)return <div className="sc-f-stack">{error?<Status tone="error">{error}<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>Retry session tools</Button></Status>:<Status>Opening persisted session tools…</Status>}</div>;
  return <section className="sc-f-shell" aria-label="Session tools"><div className="sc-f-row"><div><h2>Session tools</h2><p className="sc-meta">Local · {state.scope.sessionId} · v{state.version}{state.archived?" · archived":""}</p></div><Button disabled={busy||outerDisabled} onClick={refresh}>Refresh session tools</Button></div>
- {error&&<Status tone="error">{error}</Status>}{notice&&<p role="status" className="sc-meta">{notice}</p>}
+ {error&&<Status tone="error">{error}</Status>}<p role="status" className="sc-meta sc-f-operation-status">{busy?"Session operation in progress.":notice??""}</p>
  {unknown&&<Status tone="error"><p>Command result not confirmed. Retry the same request ID to resolve it before issuing a new command. Refresh does not discard the unresolved request.</p><Button disabled={busy||outerDisabled} onClick={()=>void execute(unknown)}>Retry exact command</Button></Status>}
  <ToolsContent adventure={context.adventure} state={state} context={locationContext} disabled={disabled} send={send} party={externalParty??party} loadAsset={loadAsset}/>
  <div className="sc-f-actions"><Button icon="download" disabled={busy||outerDisabled} onClick={()=>void perform(async()=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-tools-backup.json");setNotice("Session backup download requested.");})}>Export tools backup</Button><Button disabled={busy||outerDisabled||!!unknown} onClick={()=>setConfirmation({target:state.archived?"reopen":"archive",version:state.version})}>{state.archived?"Reopen tools session":"Archive tools session"}</Button></div>
@@ -114,6 +115,6 @@ export function NativeToolsLauncher({adventure,nativeStore,sourceDigest,sessionI
  useEffect(()=>{if(!open)return;let alive=true;setError(false);setDigest(sourceDigest??null);if(!sourceDigest&&nativeStore)void nativeStore.list().then(rows=>{if(!alive)return;const row=rows.find(r=>r.id===key.id&&r.revision===key.revision);if(!row)setError(true);else setDigest(row.digest);}).catch(()=>{if(alive)setError(true);});else if(!sourceDigest)setError(true);return()=>{alive=false;};},[open,nativeStore,sourceDigest,key]);
  useEffect(()=>{setScope(sessionId);setRequested(sessionId);setOperation("idle");},[sessionId]);
  const contextual=contextualActions(adventure,locationContext).length;
- return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} disabled={open&&operation!=="idle"} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack"><p className="sc-meta">Private local tools. No shared F mutation or remote handout delivery.</p>{operation!=="idle"&&<p role="status" className="sc-meta">{operation==="busy"?"Session operation in progress.":"Resolve the pending exact command before changing the tools session."}</p>}{!externalParty&&<div className="sc-f-row"><StudioText label="Tools session ID" value={requested} disabled={disabled||operation!=="idle"} maxLength={128} onChange={setRequested}/><Button disabled={disabled||operation!=="idle"||!validId(requested)||["__proto__","constructor","prototype"].includes(requested)||requested===scope} onClick={()=>setScope(requested)}>Open tools session</Button></div>}
+ return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} disabled={open&&operation!=="idle"} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack"><p className="sc-meta">Private local tools. No shared F mutation or remote handout delivery.</p>{operation==="unknown"&&<p role="status" className="sc-meta">Resolve the pending exact command before changing the tools session.</p>}{!externalParty&&<div className="sc-f-row"><StudioText label="Tools session ID" value={requested} disabled={disabled||operation!=="idle"} maxLength={128} onChange={setRequested}/><Button disabled={disabled||operation!=="idle"||!validId(requested)||["__proto__","constructor","prototype"].includes(requested)||requested===scope} onClick={()=>setScope(requested)}>Open tools session</Button></div>}
  {error?<Status tone="error">Exact approved source digest unavailable. Reopen the matching adventure.</Status>:digest?<SessionToolsPanel key={JSON.stringify([key.id,key.revision,digest,scope])} context={{adventure,sourceDigest:digest,sessionId:scope}} locationContext={locationContext} loadAsset={loadAsset} externalParty={externalParty} disabled={disabled} onOperationState={setOperation}/>:<Status>Checking source revision…</Status>}</div>}</Fold>;
 }
