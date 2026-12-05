@@ -17,6 +17,13 @@ function setup(){
  return {connection,who,read,command,setVersion:(v:number)=>{version=v;}};
 }
 describe("Live connection identity and compare-and-swap binding",()=>{
+ it("recovers a transient identity lookup failure on initial connection, without changing bound identity",async()=>{
+  const who=vi.fn(async():Promise<Identity|null>=>identity).mockRejectedValueOnce(Error("offline"));
+  const read=vi.fn(async()=>snapshot(1));const connection=createLiveConnection({identity:who,snapshot:read} as unknown as LiveService,sessionId);
+  try{connection.start();await vi.waitFor(()=>expect(connection.getState().status).toBe("stale"));
+   await connection.refresh();expect(connection.getState().status).toBe("confirmed");expect(read).toHaveBeenCalledWith(sessionId,undefined,uid);
+  }finally{connection.close();}
+ });
  it("a player can preflight an unrelated D version change only if its complete assigned sheet is identical",()=>{
   const character={id:other,sheet:{hp:{max:30,current:23,temp:0}}} as NonNullable<PlayerSnapshot["character"]>;
   const old:PlayerSnapshot={id:sessionId,version:1,status:"active",capability:"player",character};

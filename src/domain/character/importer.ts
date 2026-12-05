@@ -86,15 +86,17 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
  const acOverride=read(attr,"ac","override");if(acOverride!==undefined&&acOverride!==null)overrides.ac={value:num(acOverride,"foundry/system/attributes/ac/override",0,100),reason:"Explicit stored Foundry AC override"};
  let armor:CharacterSource["armor"]={kind:"unknown",base:null,abilities:[],dexCap:null,shield:null,bonus:0};
  const calcs=read(attr,"ac","calcs");
- const shield=shields.length===0?0:shields.length===1?shields[0]!:null;
+ const equippedShields=sourceItems.filter(v=>read(v,"type")==="equipment"&&read(v,"system","equipped")===true&&read(v,"system","type","value")==="shield").length;
+ const shield=!legacy&&equippedShields!==shields.length?null:shields.length===0?0:shields.length===1?shields[0]!:null;
  const equippedArmor=sourceItems.filter(v=>read(v,"type")==="equipment"&&read(v,"system","equipped")===true&&["light","medium","heavy"].includes(String(read(v,"system","type","value"))));
  const equippedUnknown=legacy?equippedArmor.length>0&&armorRows.length!==1:equippedArmor.length>1||equippedArmor.length!==armorRows.length;
- if(Array.isArray(calcs)&&(legacy||calcs.includes(equippedArmor.length?"armored":"unarmored"))&&calcs.every(v=>v==="unarmored"||v==="armored")&&(legacy||!Array.isArray(read(attr,"ac","formulas"))||(read(attr,"ac","formulas") as unknown[]).length===0)&&!equippedUnknown&&armorRows.length<=1){const a=armorRows[0];armor=a?{kind:a.kind,base:a.base,abilities:a.kind==="heavy"?[]:["dex"],dexCap:a.cap,shield,bonus:a.bonus}:{kind:"unarmored",base:10,abilities:["dex"],dexCap:null,shield,bonus:0};}
+ if(Array.isArray(calcs)&&(legacy||calcs.includes(equippedArmor.length?"armored":"unarmored"))&&calcs.every(v=>v==="unarmored"||v==="armored")&&(legacy||read(attr,"ac","formulas")==null||Array.isArray(read(attr,"ac","formulas"))&&(read(attr,"ac","formulas") as unknown[]).length===0)&&!equippedUnknown&&armorRows.length<=1){const a=armorRows[0];armor=a?{kind:a.kind,base:a.base,abilities:a.kind==="heavy"?[]:["dex"],dexCap:a.cap,shield,bonus:a.bonus}:{kind:"unarmored",base:10,abilities:["dex"],dexCap:null,shield,bonus:0};}
  else warn("foundry/system/attributes/ac","AC alternatives/equipment not fully normalized; explicit native override may be needed.");
  const speed=legacy?read(attr,"movement","walk"):read(attr,"movement","speeds","walk")??read(attr,"movement","walk"),speedUnits=read(attr,"movement","units");
  const speedFt=legacy?(speedUnits==="ft"?numeric(speed,"foundry/system/attributes/movement/walk"):null):(speedUnits==="ft"?literal(speed,0,1000000):null);
  if(speedFt===null)warn("foundry/system/attributes/movement",legacy?"Movement missing or unsupported units; final speed requires review.":"No stored numeric walk speed in feet. Enter reviewed final Speed (ft) in Stat correction; species, effects and formulas are not evaluated.");
  if(!legacy){
+  if(speedFt!==null)warn("foundry/system/attributes/movement","Stored walking speed is a baseline; verify prepared speed after effects.");
   if(acOverride===undefined||acOverride===null){if(armor.kind!=="unknown"&&armor.shield!==null)warn("foundry/system/attributes/ac","Armor is a stored equipment baseline, not final prepared AC. Verify training, conditional effects, magic and other modifiers; use Armor class correction if different.");else warn("foundry/system/attributes/ac","Final AC unresolved. Review equipped items and enter Armor class correction.");}
   if(hp.max===undefined||hp.max===null)warn("foundry/system/attributes/hp/max","Maximum HP is absent from stored actor data. Current HP is preserved; enter reviewed Maximum HP in a new native revision before playing.");
   if(typeof hp.tempmax==="number"&&hp.tempmax!==0)warn("foundry/system/attributes/hp/tempmax","Temporary maximum adjustment is not evaluated. Review effective maximum HP.");
