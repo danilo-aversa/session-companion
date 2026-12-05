@@ -1,6 +1,6 @@
-import type {LiveService,GuestCapability,PairRequest,LiveCommand,AdventureIdentity,OwnerSnapshot,SnapshotResult,CommandResult} from "../domain/live/contracts.ts";
+import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
-import {validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,uuid,version} from "../domain/live/validate.ts";
+import {validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,version} from "../domain/live/validate.ts";
 import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority} from "./lan-authority.ts";

@@ -24,7 +24,8 @@ function request<T>(r:IDBRequest<T>,fail:Fail,success:(v:T)=>void){r.onsuccess=(
 const emptyState=():ReaderState=>({position:null,bookmarks:[]});
 function required(meta:Meta|undefined):Meta{if(!meta)reject("NOT_FOUND","library","Revision not found");return meta;}
 function payload(raw:Raw|undefined,meta:Meta):Uint8Array{if(!raw||!(raw.bytes instanceof Uint8Array)||raw.bytes.length!==meta.revision.bytes)reject("INTEGRITY","library","Missing or invalid original package bytes");return raw.bytes;}
-export async function openNativeLibrary():Promise<NativeStore>{
+export async function openNativeLibrary(repository?:import("./directory-repository.ts").DirectoryRepository):Promise<NativeStore>{
+ if(repository){const {openDirectoryNativeLibrary}=await import("./directory-native-library.ts");return openDirectoryNativeLibrary(repository)}
  const opening=indexedDB.open("session-companion-native",1);
  opening.onupgradeneeded=()=>{const db=opening.result;db.createObjectStore(META,{keyPath:"key"});db.createObjectStore(RAW,{keyPath:"key"});};
  const db=await new Promise<IDBDatabase>((resolve,rejectPromise)=>{
