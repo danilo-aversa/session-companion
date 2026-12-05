@@ -52,7 +52,7 @@ export function extendEquipmentBaselines(value:unknown,source:CharacterSource,di
   }
   let ability=a.ability;
   if(ability===null&&properties.includes("fin")&&(type==="simpleM"||type==="martialM"||type==="simpleR"||type==="martialR")){
-   const str=source.abilities.str,dex=source.abilities.dex;if(str!==null&&dex!==null)ability=(type==="simpleR"||type==="martialR"||dex>str?"dex":"str") as Ability;
+   const str=source.abilities.str,dex=source.abilities.dex;if(str!==null&&dex!==null)ability=(dex>str?"dex":"str") as Ability;
   }
   const bonus=magic(item,false,antimagic);
   return {...a,ability,proficient,bonus:bonus===null?a.bonus:bonus};
