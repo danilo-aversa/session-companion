@@ -1,0 +1,30 @@
+import type {ProjectionDTO} from "../domain/map/contracts.ts";
+import {validateProjectionDTO} from "../domain/map/projection.ts";
+import {validId} from "../domain/adventure/contracts.ts";
+const TIMEOUT=3500,BEAT=1000;
+const channelName=(id:string)=>{if(!validId(id))throw Error("Invalid projection channel");return "session-companion:projection:v1:"+id;};
+type Wire={kind:"hello";subscriber:string}|{kind:"bye";epoch:string}|{kind:"snapshot";epoch:string;subscriber:string;sequence:number;dto:ProjectionDTO|null};
+function object(v:unknown):Record<string,unknown>|null{return v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:null;}
+const exact=(o:Record<string,unknown>,keys:string[])=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+function validWire(v:unknown):Wire|null{const o=object(v);if(!o)return null;if(o.kind==="hello"&&exact(o,["kind","subscriber"])&&validId(o.subscriber))return {kind:"hello",subscriber:o.subscriber};if(o.kind==="bye"&&exact(o,["kind","epoch"])&&validId(o.epoch))return {kind:"bye",epoch:o.epoch};if(o.kind==="snapshot"&&exact(o,["kind","epoch","subscriber","sequence","dto"])&&validId(o.epoch)&&validId(o.subscriber)&&typeof o.sequence==="number"&&Number.isSafeInteger(o.sequence)&&o.sequence>0){try{return {kind:"snapshot",epoch:o.epoch,subscriber:o.subscriber,sequence:o.sequence,dto:o.dto===null?null:validateProjectionDTO(o.dto)};}catch{return null;}}return null;}
+export interface ProjectionPublisher {publish(dto:ProjectionDTO):void;close():void}
+export function openProjectionPublisher(channelId:string):ProjectionPublisher{
+ const channel=new BroadcastChannel(channelName(channelId)),epoch=crypto.randomUUID(),subscribers=new Map<string,number>();let current:ProjectionDTO|null=null,sequence=0,closed=false;
+ const send=(subscriber:string)=>channel.postMessage({kind:"snapshot",epoch,subscriber,sequence:++sequence,dto:current} satisfies Wire);
+ const broadcast=()=>{const now=Date.now();for(const [subscriber,last] of subscribers){if(now-last>TIMEOUT*2)subscribers.delete(subscriber);else send(subscriber);}};
+ const timer=setInterval(broadcast,BEAT);
+ channel.onmessage=e=>{const m=validWire(e.data);if(m?.kind==="hello"){if(!subscribers.has(m.subscriber)&&subscribers.size>=16)return;subscribers.set(m.subscriber,Date.now());send(m.subscriber);}};
+ const close=()=>{if(closed)return;closed=true;clearInterval(timer);channel.postMessage({kind:"bye",epoch} satisfies Wire);channel.close();window.removeEventListener("pagehide",close);};window.addEventListener("pagehide",close);
+ return {publish(dto){if(closed)throw Error("Projection publisher closed");try{current=validateProjectionDTO(dto);}catch(e){current=null;broadcast();throw e;}broadcast();},close};
+}
+export function subscribeProjection(channelId:string,onChange:(dto:ProjectionDTO|null)=>void):()=>void{
+ const channel=new BroadcastChannel(channelName(channelId)),subscriber=crypto.randomUUID();let epoch:string|null=null,sequence=0,last=0,closed=false;
+ const clear=()=>{epoch=null;sequence=0;last=0;onChange(null);};const hello=()=>channel.postMessage({kind:"hello",subscriber} satisfies Wire);
+ channel.onmessage=e=>{const m=validWire(e.data);if(!m){clear();return;}if(m.kind==="bye"){if(m.epoch===epoch)clear();return;}if(m.kind!=="snapshot"||m.subscriber!==subscriber)return;
+  if(epoch!==null&&m.epoch!==epoch){clear();return;}if(m.sequence<=sequence){clear();return;}
+  epoch=m.epoch;sequence=m.sequence;last=Date.now();onChange(m.dto);
+ };
+ channel.onmessageerror=clear;onChange(null);hello();
+ const timer=setInterval(()=>{if(last&&Date.now()-last>TIMEOUT)clear();hello();},BEAT);
+ const close=()=>{if(closed)return;closed=true;clearInterval(timer);channel.close();window.removeEventListener("pagehide",close);};window.addEventListener("pagehide",close);return close;
+}
