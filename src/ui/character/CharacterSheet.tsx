@@ -2,7 +2,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
-import { characterDetails } from "../../domain/character/importer";
+import { characterDetails,characterViewSource } from "../../domain/character/importer";
 import { DetailSections, DetailsBrowser, EntryDetails, useSheetDisclosures } from "./SheetDetails";
 import {PlayVitals,HitDice,Currency,PublicNotes,type PlaySend} from "./PlayControls";
 import { HealthAdjustment } from "./HealthAdjustment";
@@ -33,7 +33,7 @@ export interface CharacterSheetProps {
  onRest:(rest:"short"|"long")=>void;onOverride:()=>void;
 }
 function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetProps,"record"|"derived"|"session"|"disabled"|"onAction">){
- const hp=session?.hp??{...record.source.hp,max:derived.hpMax.value};
+ const hp=session?.hp??{...characterViewSource(record).hp,max:derived.hpMax.value};
  const editable=!!session&&!disabled;
  const complete=hp.current!==null&&hp.max!==null&&hp.current<=hp.max;
  const [fix,setFix]=useState(false),[hpPreimage,setHpPreimage]=useState("");
@@ -72,7 +72,7 @@ function Conditions({record,session,disabled,onAction}:Pick<CharacterSheetProps,
  </SheetPanel>;
 }
 export function CharacterSheet({record,derived,session,disabled,section,onSection,onAction,onRest,onOverride}:CharacterSheetProps){
- const c=record.source;const pools=session?.resources??[...c.resources,...derived.slots];
+ const c=characterViewSource(record);const pools=session?.resources??[...c.resources,...derived.slots];
  const details=useMemo(()=>characterDetails(record),[record]),disclosures=useSheetDisclosures();
  const play=session?.play??c.play,sendPlay:PlaySend|undefined=session?.play?action=>onAction({kind:"play",action}):undefined;
  const entryIndex=useMemo(()=>new Map(details?.entries.map(e=>[e.id,e])??[]),[details]);

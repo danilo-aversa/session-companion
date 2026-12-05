@@ -1,10 +1,11 @@
 import {type CharacterRecord,type CharacterScope,type CharacterSession,type CharacterAction,type RestPreview,type SessionResource,characterScopeKey,characterKey,CHARACTER_LIMITS} from "./contracts.ts";
+import {characterViewSource} from "./importer.ts";
 import {validatePlayState,validateSessionPlay,applyPlayAction,playRest,favoriteIds} from "./play-state.ts";
 import {deriveCharacter} from "./rules.ts";
 import {scopeValue,exact,arr,object,id,num,bounded,conditionValue,hpValue,text,bool,invalid,unique} from "./validate.ts";
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export function initialCharacterSession(record:CharacterRecord,scope:CharacterScope):CharacterSession{
- const s=scopeValue(scope),source=record.source;if(characterKey(s)!==characterKey(source))invalid("session/scope","Character revision mismatch");
+ const s=scopeValue(scope),source=characterViewSource(record);if(characterKey(s)!==characterKey(source))invalid("session/scope","Character revision mismatch");
  const derived=deriveCharacter(source),max=derived.hpMax.value;if(max!==null&&source.hp.current!==null&&source.hp.current>max)invalid("session/hp","Authored current exceeds HP maximum override");
  return {...(source.play?{play:validatePlayState(source.play,source)}:{}),scope:s,digest:record.digest,version:0,hp:{...source.hp,max},resources:[...derived.slots,...source.resources].map(r=>({...r})),inventory:Object.fromEntries(source.items.map(i=>[i.id,i.quantity])),conditions:source.conditions.map(c=>({...c})),notes:source.notes};
 }
@@ -14,13 +15,19 @@ export function validateCharacterSession(record:CharacterRecord,value:unknown,sc
 function validateAgainstInitial(record:CharacterRecord,value:unknown,scope:CharacterScope,initial:CharacterSession):CharacterSession{
  const o=exact(value,["scope","digest","version","hp","resources","inventory","conditions","notes"],"session",["play"]),s=scopeValue(o.scope);
  if(characterScopeKey(s)!==characterScopeKey(scope)||o.digest!==record.digest)invalid("session","Scope or immutable source digest mismatch");
+ const source=characterViewSource(record),legacy=source!==record.source&&!Object.hasOwn(o,"play");
  const resourceIndex=new Map(initial.resources.map(r=>[r.id,r]));
- const resources=unique(arr(o.resources,"session/resources",CHARACTER_LIMITS.entries+10).map((v,i):SessionResource=>{const p="session/resources/"+i,x=exact(v,["id","name","kind","max","current","reset","visibility"],p,["level"]),old=typeof x.id==="string"?resourceIndex.get(x.id):undefined;if(!old||x.name!==old.name||x.kind!==old.kind||x.reset!==old.reset||x.visibility!==old.visibility||x.level!==old.level)invalid(p,"Resource metadata differs from archive");
+ const oldResourceIndex=legacy?new Map([...deriveCharacter(record.source).slots,...record.source.resources].map(r=>[r.id,r])):new Map<string,SessionResource>();
+ const matchesMetadata=(row:Record<string,unknown>,r:SessionResource)=>row.name===r.name&&row.kind===r.kind&&row.reset===r.reset&&row.visibility===r.visibility&&row.level===r.level;
+ const resources=unique(arr(o.resources,"session/resources",CHARACTER_LIMITS.entries+10).map((v,i):SessionResource=>{const p="session/resources/"+i,x=exact(v,["id","name","kind","max","current","reset","visibility"],p,["level"]),old=typeof x.id==="string"?resourceIndex.get(x.id):undefined;const prior=typeof x.id==="string"?oldResourceIndex.get(x.id):undefined;
+ if(!old||!matchesMetadata(x,old)&&!(legacy&&prior&&matchesMetadata(x,prior)))invalid(p,"Resource metadata differs from archive");
  const max=bounded(x.max,p+"/max");if((old.kind==="slot"||old.kind==="pact")&&max!==old.max)invalid(p,"Derived slot capacity cannot be edited in session");return {...old,max,current:num(x.current,p+"/current",0,max)};}),"session/resources");
+ if(legacy){const seen=new Set(resources.map(r=>r.id));if([...oldResourceIndex.keys()].some(k=>!seen.has(k)))invalid("session/resources","Missing legacy resource");for(const r of initial.resources)if(!seen.has(r.id))resources.push({...r});}
  if(resources.length!==initial.resources.length)invalid("session/resources","Missing resource");
  const inventory=object(o.inventory,"session/inventory"),keys=Object.keys(initial.inventory);if(Object.keys(inventory).length!==keys.length||keys.some(k=>!Object.hasOwn(inventory,k)))invalid("session/inventory","Inventory identity mismatch");
- if(!!initial.play!==Object.hasOwn(o,"play"))invalid("session/play","Play state must match source extension");
- return {...(initial.play?{play:validateSessionPlay(o.play,initial.play,record.source)}:{}),scope:s,digest:record.digest,version:num(o.version,"session/version",0,Number.MAX_SAFE_INTEGER-1),hp:hpValue(o.hp,"session/hp"),resources,inventory:Object.fromEntries(keys.map(k=>[k,bounded(inventory[k],"session/inventory/"+k)])),conditions:unique(arr(o.conditions,"session/conditions").map((v,i)=>conditionValue(v,"session/conditions/"+i)),"session/conditions"),notes:text(o.notes,"session/notes",CHARACTER_LIMITS.text,true)};
+ if(!initial.play&&Object.hasOwn(o,"play")||initial.play&&!Object.hasOwn(o,"play")&&!legacy)invalid("session/play","Play state must match source extension");
+ let hp=hpValue(o.hp,"session/hp");if(legacy&&hp.max===null&&initial.hp.max!==null&&(hp.current===null||hp.current<=initial.hp.max))hp={...hp,max:initial.hp.max};
+ return {...(initial.play?{play:validateSessionPlay(legacy?initial.play:o.play,initial.play,source)}:{}),scope:s,digest:record.digest,version:num(o.version,"session/version",0,Number.MAX_SAFE_INTEGER-1),hp,resources,inventory:Object.fromEntries(keys.map(k=>[k,bounded(inventory[k],"session/inventory/"+k)])),conditions:unique(arr(o.conditions,"session/conditions").map((v,i)=>conditionValue(v,"session/conditions/"+i)),"session/conditions"),notes:text(o.notes,"session/notes",CHARACTER_LIMITS.text,true)};
 }
 export function previewRest(record:CharacterRecord,state:CharacterSession,rest:"short"|"long"):RestPreview{
  return restOnValidated(validateCharacterSession(record,state,state.scope),rest);

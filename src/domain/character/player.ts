@@ -1,11 +1,12 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {characterViewSource} from "./importer.ts";
 import {publicPlayState} from "./public-play.ts";
 import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
 import {deriveCharacter} from "./rules.ts";
 import {validateCharacterSession} from "./session.ts";
 /** Public allowlist; no source, notes, provenance, diagnostics, private identifiers or reasons. */
 export function playerSheet(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const s=validateCharacterSession(record,state,state.scope),c=record.source,d=deriveCharacter(c,s),hidden=privateDetailIds(record);
+ const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record);
  return {schemaVersion:1,name:c.name,level:d.level.value,hp:{...s.hp},ac:d.ac.value,initiative:d.initiative.value,speed:d.speed.value,
  abilities:Object.fromEntries(ABILITIES.map(k=>[k,c.abilities[k]])) as Record<Ability,number|null>,
  saves:Object.fromEntries(ABILITIES.map(k=>[k,d.saves[k].value])) as Record<Ability,number|null>,
@@ -18,7 +19,7 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=record.source,hidden=privateDetailIds(record);
+ const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),hidden=privateDetailIds(record);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5))));
  const play=s.play?publicPlayState(record,s.play):undefined;
@@ -27,7 +28,7 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
   resources:base.resources.map((r,i)=>{const source=resources[i]!,candidate=source.id.startsWith("uses-")?source.id.slice(5):undefined;
-   return {...r,sourceId:source.id,reset:source.reset,...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&record.source.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
+   return {...r,sourceId:source.id,reset:source.reset,...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&c.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
   })
  };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
