@@ -1,0 +1,85 @@
+name: QA focused LAN preflight
+on:
+  pull_request:
+    branches: [iteration-f/base]
+    paths:
+      - 'tests/qa/iteration-f/lan-preflight.*'
+      - 'tests/qa/iteration-f/multifloor*.mjs'
+      - '.github/workflows/qa-lan-preflight.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-lan-preflight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  preflight:
+    if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      QA_CANDIDATE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
+      QA_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Exact baseline source and independent QA overlay (no runtime changes)
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          git init --object-format=sha256 source
+          git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
+          git -C source fetch --no-tags --depth=1 origin "$QA_CANDIDATE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$QA_CANDIDATE_SHA"
+          git -C source fetch --no-tags --depth=1 origin "$QA_HEAD"
+          test "$(git -C source rev-parse FETCH_HEAD)" = "$QA_HEAD"
+          for file in lan-preflight.config.mjs lan-preflight.browser.mjs multifloor-fixture.mjs multifloor.node.mjs; do
+            git -C source show "$QA_HEAD:tests/qa/iteration-f/$file" > "source/tests/qa/iteration-f/$file"
+          done
+          echo "Runtime source $QA_CANDIDATE_SHA; QA overlay $QA_HEAD"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: source/.nvmrc
+      - run: npm ci
+        working-directory: source
+        id: install
+      - name: Actual independent multi-floor domain exercise
+        if: always() && steps.install.outcome == 'success'
+        working-directory: source
+        run: node --test tests/qa/iteration-f/multifloor.node.mjs
+      - name: Download exact previous diagnostic build (no rebuild)
+        if: always() && steps.install.outcome == 'success'
+        id: preview
+        uses: actions/download-artifact@v4
+        with:
+          name: sc-local-preview-47550085972
+          run-id: 47550085972
+          github-token: ${{ github.token }}
+          path: exact-preview
+      - name: Verify actual downloaded preview
+        if: always() && steps.preview.outcome == 'success'
+        id: verify
+        working-directory: exact-preview
+        run: |
+          node preview.mjs --verify
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; assert.equal(JSON.parse(readFileSync("candidate.json")).commit,process.env.QA_CANDIDATE_SHA)'
+      - name: Install actual browser engines
+        if: always() && steps.verify.outcome == 'success'
+        id: browsers
+        working-directory: source
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Actual direct ICE star capability (not application authority)
+        if: always() && steps.browsers.outcome == 'success'
+        working-directory: source
+        run: |
+          export QA_LAN_PREVIEW_DIR="$GITHUB_WORKSPACE/exact-preview"
+          npx playwright test -c tests/qa/iteration-f/lan-preflight.config.mjs
+      - name: Preserve sanitized transport evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lan-preflight-${{ github.run_id }}
+          path: source/test-results/qa-lan-preflight/
+          if-no-files-found: warn
