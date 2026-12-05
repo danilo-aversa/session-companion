@@ -3,7 +3,7 @@ export const STUDIO_LIMITS={drafts:16,retainedBytes:64*1024*1024,operations:512,
 export const KIT_VERSION="1.0.0";
 export interface DraftBase extends RevisionKey {digest:string}
 export interface DraftMetadata {brief:string;plan:string;review:string}
-export interface DraftSource {schemaVersion:1;id:string;adventureId:string;base:DraftBase|null;targetRevision:string;version:number;digest:string;updatedAt:string;metadata:DraftMetadata;files:Map<string,Uint8Array>}
+export interface DraftSource {schemaVersion:1;id:string;adventureId:string;base:DraftBase|null;baseSnapshotDigest:string|null;targetRevision:string;version:number;digest:string;updatedAt:string;metadata:DraftMetadata;files:Map<string,Uint8Array>}
 export interface DraftSummary {id:string;adventureId:string;base:DraftBase|null;targetRevision:string;version:number;digest:string;updatedAt:string;bytes:number}
 export type DraftEdit={kind:"add"|"replace";path:string;bytes:Uint8Array}|{kind:"remove";path:string};
 export type PatchPayload={encoding:"utf8"|"base64";data:string};

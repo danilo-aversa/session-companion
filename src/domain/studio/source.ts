@@ -1,7 +1,6 @@
 import {LIMITS,PackageError,reject,validId,type Adventure,type ValidatedPackage} from "../adventure/contracts.ts";
 import {canonicalPath,digestBytes,packageZipLimits,writeZip} from "../adventure/zip.ts";
 import {validatePackageArchive} from "../adventure/package.ts";
-import {parseStrictJson} from "../adventure/json.ts";
 import {STUDIO_LIMITS,type DraftBase,type DraftEdit,type DraftMetadata,type DraftSource,type DraftSummary,type DraftValidation} from "./contracts.ts";
 export const utf8=(s:string)=>new TextEncoder().encode(s);
 export const jsonBytes=(v:unknown)=>utf8(JSON.stringify(v,null,2)+"\n");
@@ -43,7 +42,7 @@ export async function snapshotDigest(d:Pick<DraftSource,"adventureId"|"base"|"ta
 }
 export async function makeDraft(adventureId:string,base:DraftBase|null,targetRevision:string,files:Map<string,Uint8Array>,metadata=emptyMetadata()):Promise<DraftSource>{
  stableId(adventureId,"adventureId");checkBase(base,adventureId);checkTarget(targetRevision,base);checkFiles(files);checkMetadata(metadata);
- const d:DraftSource={schemaVersion:1,id:crypto.randomUUID(),adventureId,base,targetRevision,version:0,digest:"",updatedAt:new Date().toISOString(),metadata:{...metadata},files:new Map([...files].map(([p,b])=>[p,Uint8Array.from(b)]))};d.digest=await snapshotDigest(d);return d;
+ const d:DraftSource={schemaVersion:1,id:crypto.randomUUID(),adventureId,base,baseSnapshotDigest:null,targetRevision,version:0,digest:"",updatedAt:new Date().toISOString(),metadata:{...metadata},files:new Map([...files].map(([p,b])=>[p,Uint8Array.from(b)]))};d.digest=await snapshotDigest(d);if(base)d.baseSnapshotDigest=d.digest;return d;
 }
 export function editFiles(source:ReadonlyMap<string,Uint8Array>,edits:readonly DraftEdit[]):Map<string,Uint8Array>{
  if(!Array.isArray(edits)||edits.length>STUDIO_LIMITS.operations)reject("STUDIO_LIMIT","edits","Too many edits");
@@ -68,8 +67,7 @@ export async function validateDraft(d:DraftSource):Promise<DraftValidation>{
 }
 export async function forkDraft(bytes:Uint8Array,targetRevision:string):Promise<DraftSource>{
  const p=await validatePackageArchive(bytes),m=p.adventure.manifest,base={id:m.id,revision:m.revision,digest:p.digest};checkTarget(targetRevision,base);
- // Only the manifest is intentionally changed; all other source entries retain exact bytes.
- const raw=parseStrictJson(p.files.get("manifest.json")!,"manifest.json") as Record<string,unknown>;
- p.files.set("manifest.json",jsonBytes({...raw,revision:targetRevision}));
+ // Preserve all original source entries, including the manifest. The author or patch
+ // must explicitly declare the new revision in manifest.json before final approval.
  return makeDraft(m.id,base,targetRevision,p.files);
 }

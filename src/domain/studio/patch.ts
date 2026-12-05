@@ -1,9 +1,10 @@
 import {LIMITS,reject,type Adventure} from "../adventure/contracts.ts";
-import {digestBytes,packageZipLimits} from "../adventure/zip.ts";
+import {digestBytes,packageZipLimits,writeZip} from "../adventure/zip.ts";
+import {validatePackageArchive} from "../adventure/package.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {visitInlines} from "../adventure/markdown.ts";
 import {STUDIO_LIMITS,type DraftSource,type RevisionPatch,type PatchOperation,type PatchPayload,type PatchReview,type FileImpact,type IdImpact,type DraftEdit} from "./contracts.ts";
-import {checkTarget,draftPath,editFiles,packDraft,sha,shape,snapshotDigest,stableId,utf8} from "./source.ts";
+import {checkTarget,draftPath,editFiles,ordered,packDraft,sha,shape,snapshotDigest,stableId,utf8} from "./source.ts";
 function payload(v:unknown,path:string):PatchPayload{
  const o=shape(v,["encoding","data"],[],path);if((o.encoding!=="utf8"&&o.encoding!=="base64")||typeof o.data!=="string")reject("PATCH_PAYLOAD",path,"Invalid payload");return {encoding:o.encoding,data:o.data};
 }
@@ -38,7 +39,7 @@ function inventory(a:Adventure){
 }
 export async function stagePatch(d:DraftSource,bytes:Uint8Array):Promise<{draft:DraftSource;review:PatchReview}>{
  const p=parsePatch(bytes);if(!d.base||d.adventureId!==p.adventureId||d.base.revision!==p.baseRevision||d.base.digest!==p.baseDigest)reject("PATCH_BASE","patch","Immutable base mismatch");
- if(await snapshotDigest(d)!==d.digest||p.expectedDraftDigest!==d.digest)reject("PATCH_STALE","patch","Exact current draft digest required");
+ if(await snapshotDigest(d)!==d.digest||(p.expectedDraftDigest===undefined?d.baseSnapshotDigest!==d.digest:p.expectedDraftDigest!==d.digest))reject("PATCH_STALE","patch","Exact current draft digest required");
  checkTarget(p.targetRevision,d.base);if(!p.operations.some(o=>o.path==="manifest.json"&&o.op==="replace"))reject("PATCH_REVISION","manifest.json","Explicit manifest replacement required");
  const edits:DraftEdit[]=[],files:FileImpact[]=[];
  for(const o of p.operations){const old=d.files.get(o.path),before=old?await digestBytes(old):null;if(o.op==="add"?old!==undefined:before!==o.expectedSha256)reject("PATCH_CONFLICT",o.path,"File precondition failed");
@@ -49,7 +50,7 @@ export async function stagePatch(d:DraftSource,bytes:Uint8Array):Promise<{draft:
  const draft:DraftSource={...d,files:editFiles(d.files,edits),targetRevision:p.targetRevision};draft.digest=await snapshotDigest(draft);
  const candidate=await packDraft(draft);
  // A patch requires a structurally valid prior snapshot for complete before/after review.
- const prior=await packDraft(d);const a=inventory(prior.adventure),b=inventory(candidate.adventure);
+ const prior=await validatePackageArchive(writeZip(ordered(d.files)));if(prior.adventure.manifest.id!==d.adventureId)reject("PATCH_BASE","manifest.json","Prior identity mismatch");const a=inventory(prior.adventure),b=inventory(candidate.adventure);
  const ids:IdImpact[]=[];for(const [k,x] of a.ids){const y=b.ids.get(k);if(!y||y.value!==x.value)ids.push({scope:x.scope,id:x.id,kind:y?"changed":"removed"});}for(const [k,y] of b.ids)if(!a.ids.has(k))ids.push({scope:y.scope,id:y.id,kind:"added"});
  return {draft,review:{draftId:d.id,version:d.version,digest:d.digest,targetRevision:draft.targetRevision,candidateDigest:draft.digest,files,ids,referencesChanged:a.refs!==b.refs,visibilityChanged:a.visibility!==b.visibility,geometryChanged:a.geometry!==b.geometry,adventure:candidate.adventure}};
 }
