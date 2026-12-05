@@ -87,7 +87,10 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
 
   const floor=state?map.floors.find(f=>f.id===state.selectedFloorId):undefined;
   const compiled=useMemo(()=>floor?compileFloor(map,floor.id):null,[map,floor]);
-  const revealed=useMemo(()=>new Set(state?.revealed??[]),[state?.revealed]);
+  // The canonical store reconstructs the sorted reveal array after every CAS, including camera-only writes.
+  // Reuse the scene when its exact revealed keys have not changed.
+  const revealKey=JSON.stringify(state?.revealed??[]);
+  const revealed=useMemo(()=>new Set<string>(JSON.parse(revealKey) as string[]),[revealKey]);
   const selectedRegion=compiled?.regions.find(region=>region.id===selected);
   const isRevealed=!!(floor&&selectedRegion&&revealed.has(regionKey(floor.id,selectedRegion.id)));
 
