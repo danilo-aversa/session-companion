@@ -1,4 +1,4 @@
-import {type DirectoryRepository,type DiskSnapshot,type DiskPreimage,sameDiskPreimage,chooseMigrationDestination,publishFreshDirectorySnapshot} from "./directory-repository.ts";
+import {type DirectoryRepository,type DiskSnapshot,sameDiskPreimage,chooseMigrationDestination,publishFreshDirectorySnapshot} from "./directory-repository.ts";
 import {openNativeLibrary} from "./native-library.ts";
 import {openCharacterStore} from "./character-store.ts";
 import {openDraftStore} from "./draft-store.ts";

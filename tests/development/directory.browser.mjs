@@ -75,8 +75,8 @@ test("Aggregate browser migration publishes validated archives and exact B/F ses
  localStorage.setItem("session-companion:theme:v1","dark");
  const root=await navigator.storage.getDirectory(),target=await root.getDirectoryHandle("migration-target",{create:true}),result=await migrateLegacyBrowserDataToFolder(target),repo=await openDirectoryRepository(target);
  const nc=await openCharacterStore(repo),nd=await openDraftStore(repo),nm=await openMapStateStore(repo),nt=await openSessionTools(tc,undefined,repo),nn=await openNativeLibrary(repo);
- const restored={adventures:result.adventures,characters:result.characters,drafts:result.drafts,mapSessions:result.mapSessions,toolSessions:result.toolSessions,hp:(await nc.getSession(cs)).hp.current,draft:(await nd.get(draft.id)).title,region:(await nm.get(scope,map)).revealed.length,receipt:(await nt.apply(command)).kind,theme:new TextDecoder().decode((await repo.read("settings")).bytes),source:(await c.getSession(cs)).hp.current,library:(await nn.list()).length};
+ const restored={adventures:result.adventures,characters:result.characters,drafts:result.drafts,mapSessions:result.mapSessions,toolSessions:result.toolSessions,hp:(await nc.getSession(cs)).hp.current,draft:(await nd.get(draft.id)).digest===draft.digest,region:(await nm.get(scope,map)).revealed.length,receipt:(await nt.apply(command)).kind,theme:new TextDecoder().decode((await repo.read("settings")).bytes),source:(await c.getSession(cs)).hp.current,library:(await nn.list()).length};
  nc.close();nd.close();nm.close();nt.close();nn.close();repo.close();native.close();c.close();d.close();m.close();t.close();return restored
  },fixture);
- expect(result).toEqual({adventures:1,characters:1,drafts:1,mapSessions:1,toolSessions:1,hp:24,draft:"Migrated draft",region:1,receipt:"duplicate",theme:"dark",source:24,library:1});
+ expect(result).toEqual({adventures:1,characters:1,drafts:1,mapSessions:1,toolSessions:1,hp:24,draft:true,region:1,receipt:"duplicate",theme:"dark",source:24,library:1});
 });
