@@ -5,7 +5,7 @@ import { type LiveRoute,takeInviteFragment,inviteLink } from "../app/live-router
 import { openLiveService,loadLiveConfig,saveLiveConfig } from "../data/live-service";
 import { inviteQrMatrix } from "../domain/live/qr";
 import { createLiveConnection } from "../data/live-connection";
-import { Button,Field,Status,type Theme } from "../ui";
+import { TextInput, Button,Field,Status,type Theme } from "../ui";
 import { LiveShell,LivePanel } from "../ui/live/LivePrimitives";
 import { DirectorEntry } from "./live/DirectorEntry";
 import { JoinSession,type JoinPrefill } from "./live/JoinSession";
@@ -24,7 +24,7 @@ function ConfigForm({initial,onSave,onBack}:{initial:LiveConfig|null;onSave:(con
  return <div className="sc-d-join"><LivePanel title="Connect live service">
   <p className="sc-meta">Use the same approved service on each device. Local preparation does not require configuration or sign-in.</p>
   {error&&<Status tone="error">Enter an HTTPS origin (HTTP loopback for local testing) and a publishable or legacy anon key. Never enter a service-role key.</Status>}
-  <div className="sc-d-form"><Field label="Service URL"><input className="sc-a-input" type="url" autoComplete="off" spellCheck={false} value={url} maxLength={2048} onChange={e=>setUrl(e.currentTarget.value)}/></Field><Field label="Publishable key"><input className="sc-a-input" type="password" autoComplete="off" spellCheck={false} value={key} maxLength={4096} onChange={e=>setKey(e.currentTarget.value)}/></Field><Button variant="primary" disabled={!url.trim()||!key.trim()} onClick={save}>Connect service</Button><Button onClick={onBack}>Return to local preparation</Button></div>
+  <div className="sc-d-form"><Field label="Service URL"><TextInput type="url" autoComplete="off" spellCheck={false} value={url} maxLength={2048} onChange={e=>setUrl(e.currentTarget.value)}/></Field><Field label="Publishable key"><TextInput type="password" autoComplete="off" spellCheck={false} value={key} maxLength={4096} onChange={e=>setKey(e.currentTarget.value)}/></Field><Button variant="primary" disabled={!url.trim()||!key.trim()} onClick={save}>Connect service</Button><Button onClick={onBack}>Return to local preparation</Button></div>
  </LivePanel></div>;
 }
 export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){

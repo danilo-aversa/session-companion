@@ -5,7 +5,7 @@ import type { CharacterStore, CharacterSummary } from "../../domain/character/co
 import { initialCharacterSession } from "../../domain/character/session";
 import { playerSheet } from "../../domain/character/player";
 import { LIVE_LIMITS,type LiveSeed,type LiveService,type OwnerSnapshot } from "../../domain/live/contracts";
-import { Button,ChoiceField,ConfirmDialog,Field,FileInput,Status } from "../../ui";
+import { TextInput, Button,ChoiceField,ConfirmDialog,Field,FileInput,Status } from "../../ui";
 import { LivePanel } from "../../ui/live/LivePrimitives";
 import { openNativeLibrary } from "../../data/native-library";
 import { openCharacterStore } from "../../data/character-store";
@@ -59,7 +59,7 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
  return <LivePanel title="Create live session">
   {error&&<Status tone="error">{error}</Status>}
   {!catalog&&!error?<Status>Loading local archive…</Status>:catalog&&<div className="sc-d-form">
-   <Field label="Session title"><input className="sc-a-input" value={title} maxLength={256} disabled={busy} onChange={e=>setTitle(e.currentTarget.value)}/></Field>
+   <Field label="Session title"><TextInput value={title} maxLength={256} disabled={busy} onChange={e=>setTitle(e.currentTarget.value)}/></Field>
    <ChoiceField label="Adventure revision" value={selection} disabled={busy} options={[{value:"",label:"Select a local revision"},...catalog.adventures.map(item=>({value:key(item),label:item.title+" · "+item.revision}))]} onChange={setSelection}/>
    {adventure&&<p className="sc-meta">{(adventure.bytes/1048576).toFixed(2)} MiB · exact revision {adventure.revision}</p>}
    <h3>Character revisions ({characters.length}/{LIVE_LIMITS.characters})</h3>

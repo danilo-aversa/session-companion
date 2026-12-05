@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ABILITIES, SKILLS, type Skill } from "../../domain/character/contracts";
 import type { LiveAction, SharedSheet } from "../../domain/live/contracts";
-import { Button, Field, IconButton, Disclosure } from "../../ui";
+import { TextInput, Button, Field, IconButton, Disclosure } from "../../ui";
 import { ABILITY_LABELS, SKILL_LABELS } from "../../ui/character/CharacterSheet";
 import { IntegerControl, ResourceControl, SheetPanel, StatValue } from "../../ui/character/SheetPrimitives";
 import { formatModifier, resourcePercent } from "../../ui/character/edit-values";
@@ -24,7 +24,7 @@ export function SharedCharacterSheet({characterId,sheet,disabled,send}:{characte
  const resources=(slotsOnly=false)=>pools(slotsOnly).length?pools(slotsOnly).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>):<p className="sc-meta">No resource pools.</p>;
  const conditions=<SheetPanel title="Conditions">
   {sheet.conditions.length?<ul className="sc-c-row-list">{sheet.conditions.map((name,i)=><li className="sc-c-row" key={i}><span>{name}</span><IconButton icon="close" label={"Remove condition: "+name} disabled={disabled} onClick={()=>void send({kind:"condition",characterId,name,active:false})}/></li>)}</ul>:<p className="sc-meta">None</p>}
-  <div className="sc-d-form"><Field label="Condition name"><input className="sc-a-input" maxLength={256} value={condition} disabled={disabled} onChange={e=>setCondition(e.currentTarget.value)}/></Field><Button icon="plus" disabled={disabled||!condition.trim()||/[<>\x00-\x1f]/.test(condition)} onClick={()=>void send({kind:"condition",characterId,name:condition.trim(),active:true}).then(ok=>{if(ok)setCondition("");})}>Add condition</Button></div>
+  <div className="sc-d-form"><Field label="Condition name"><TextInput maxLength={256} value={condition} disabled={disabled} onChange={e=>setCondition(e.currentTarget.value)}/></Field><Button icon="plus" disabled={disabled||!condition.trim()||/[<>\x00-\x1f]/.test(condition)} onClick={()=>void send({kind:"condition",characterId,name:condition.trim(),active:true}).then(ok=>{if(ok)setCondition("");})}>Add condition</Button></div>
   <p className="sc-meta">Manual status.</p>
  </SheetPanel>;
  return <div className="sc-d-player sc-c-shell">

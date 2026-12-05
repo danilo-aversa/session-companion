@@ -14,7 +14,7 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
 }){
  const term=query.trim().toLocaleLowerCase();
  const results=items.filter(item=>(item.name+" "+item.id+" "+item.revision).toLocaleLowerCase().includes(term));
- return <SheetPanel title="Characters">
+ return <SheetPanel title="Character revisions">
  <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
  <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>

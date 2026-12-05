@@ -11,6 +11,10 @@ assert.equal(url.protocol,"http:");assert.ok(["localhost","127.0.0.1","[::1]"].i
 const key=status.PUBLISHABLE_KEY??status.ANON_KEY,admin=status.SERVICE_ROLE_KEY;
 assert.ok(key&&admin&&status.DB_URL,"Actual CLI status must provide local public/admin/DB config");
 const db=new URL(status.DB_URL);assert.ok(["localhost","127.0.0.1","[::1]"].includes(db.hostname)&&db.pathname==="/postgres");
+const settingsResponse=await fetch(url.origin+"/auth/v1/settings",{headers:{apikey:key},redirect:"error",signal:AbortSignal.timeout(15000)});
+assert.ok(settingsResponse.ok,"Local Auth settings HTTP "+settingsResponse.status);
+const settings=await settingsResponse.json();
+console.log("Local Auth provider flags: email="+(settings.external?.email===true)+", anonymous="+(settings.external?.anonymous_users===true)+", signupDisabled="+(settings.disable_signup===true));
 const email="sc-d-"+randomBytes(8).toString("hex")+"@example.invalid",password=randomBytes(24).toString("base64url")+"A1!";
 const created=await fetch(url.origin+"/auth/v1/admin/users",{method:"POST",headers:{apikey:admin,authorization:"Bearer "+admin,"content-type":"application/json"},body:JSON.stringify({email,password,email_confirm:true}),redirect:"error",signal:AbortSignal.timeout(15000)});
 assert.ok(created.ok,"Disposable durable owner provisioning failed, HTTP "+created.status);await created.body?.cancel();

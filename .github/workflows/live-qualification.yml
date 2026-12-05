@@ -148,6 +148,15 @@ jobs:
             done
             exit "$failed"
           else echo "::notice::Independent D production UI NOT_RUN; suite or UI missing."; fi
+      - name: Preserve sanitized independent D evidence only
+        if: always() && hashFiles('test-results/qa-d-safe/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-safe-evidence-${{ github.run_id }}
+          path: |
+            test-results/qa-d-safe/**/*.png
+            test-results/qa-d-safe/**/*.json
+          if-no-files-found: error
       - name: Verify unchanged source
         if: always() && steps.app.outcome == 'success'
         run: |

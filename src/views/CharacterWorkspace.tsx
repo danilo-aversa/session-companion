@@ -5,7 +5,7 @@ import { previewRest } from "../domain/character/session";
 import { nativeBytes } from "../domain/character/importer";
 import { validId } from "../domain/adventure/contracts";
 import { type CharacterRoute } from "../app/character-router";
-import { Brand, Button, DraftingField, Field, IconButton, Nav, Status, ConfirmDialog, type Theme } from "../ui";
+import { TextInput, Brand, Button, DraftingField, Field, IconButton, Nav, Status, ConfirmDialog, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
 import { CharacterLibrary } from "./CharacterLibrary";
 import { CharacterSheet } from "../ui/character/CharacterSheet";
@@ -23,7 +23,7 @@ function SessionEntry({sessions,onOpen,disabled}:{sessions:CharacterScope[];onOp
  const valid=validId(id)&&!["__proto__","constructor","prototype"].includes(id);
  const existing=sessions.some(s=>s.sessionId===id);
  return <div className="sc-c-stack">
-  <div className="sc-c-session-entry"><Field label="Session ID"><input className="sc-a-input" value={id} placeholder="e.g. session-1" maxLength={128} autoComplete="off" disabled={disabled} onChange={event=>setId(event.currentTarget.value)}/></Field>
+  <div className="sc-c-session-entry"><Field label="Session ID"><TextInput value={id} placeholder="e.g. session-1" maxLength={128} autoComplete="off" disabled={disabled} onChange={event=>setId(event.currentTarget.value)}/></Field>
   <Button icon="person" variant="primary" disabled={!valid||disabled} onClick={()=>onOpen(id)}>{existing?"Resume session":"Open session copy"}</Button></div>
   {!!sessions.length&&<div className="sc-actions">{sessions.map(scope=><Button key={scope.sessionId} disabled={disabled} onClick={()=>onOpen(scope.sessionId)}>{scope.sessionId}</Button>)}</div>}
  </div>;

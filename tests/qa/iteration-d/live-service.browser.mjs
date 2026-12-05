@@ -1,4 +1,4 @@
-import {test,expect} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {config,owner,noLeak,roleSnapshot,percentile} from "./local-env.mjs";import {profiles,fixture,black} from "./live-fixtures.mjs";
+import {test} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {config,owner,noLeak,roleSnapshot,percentile} from "./local-env.mjs";import {profiles,fixture} from "./live-fixtures.mjs";
 const cfg=config(),creds=owner();
 const invoke=(p,method,...args)=>p.evaluate(async({method,args})=>{
  try{const value=await window.__qaLive[method](...args.map((x,i)=>((method==="uploadPackage"&&i===1)||(method==="restoreBackup"&&i<2))?Uint8Array.from(x):x));return {ok:true,value:value instanceof Uint8Array?Array.from(value):value};}
@@ -73,6 +73,29 @@ test("D real service six isolated browser contexts: pairing, scoped reads, CAS, 
   // Reconnect through actual service after browser reload, never replay stale commands.
   for(let i=0;i<5;i++){const block=route=>route.abort("internetdisconnected");await a.route(cfg.url+"/**",block);await denied(a,"snapshot",id);await a.unroute(cfg.url+"/**",block);const t=performance.now();await a.reload();await a.evaluate(async cfg=>{const m=await import(new URL("src/data/live-service.ts",document.baseURI).href);window.__qaLive=m.openLiveService(cfg);},cfg);assert.equal((await call(a,"identity")).uid,identities[3].uid);await snap(a,id,"player");reconnect.push(performance.now()-t);}
   assert.ok(percentile(reconnect,.5)<=3000,"Local reconnect budget");add("retained identity reconnect x5");
+  // A real old connection must never be able to submit under a newly signed-in identity.
+  const cBefore=await snap(c,id,"player"),oldC=identities[5].uid;
+  await c.evaluate(async id=>{
+   const {createLiveConnection}=await import(new URL("src/data/live-connection.ts",document.baseURI).href);
+   window.__qaConnection=createLiveConnection(window.__qaLive,id);window.__qaConnection.start();
+  },id);
+  await c.waitForFunction(()=>window.__qaConnection.getState().status==="confirmed");
+  await call(c,"signOut");const fresh=await call(c,"signInGuest");
+  assert.notEqual(fresh.uid,oldC);assert.equal(fresh.anonymous,true);
+  const oldBound=await invoke(c,"snapshot",id,null,oldC);
+  assert.ok(oldBound.ok&&oldBound.value.kind==="denied","Old identity binding not rejected");
+  const oldAttempt=await c.evaluate(async characterId=>{
+   try{return (await window.__qaConnection.send({kind:"hp",characterId,current:1,temp:0})).kind;}catch{return "rejected";}finally{window.__qaConnection.close();}
+  },cBefore.character.id);
+  assert.ok(["rejected","denied"].includes(oldAttempt),"Old connection submitted after identity change");
+  assert.deepEqual((await snap(dm,id,"owner")).characters.find(x=>x.id===cBefore.character.id).sheet.hp,cBefore.character.sheet.hp);
+  assert.equal((await call(c,"snapshot",id)).kind,"denied");
+  await applied(dm,id,{kind:"revoke",memberId:members[4]});
+  const freshInvite=await call(dm,"invite",id,"player"),freshPair=await call(c,"pair",freshInvite.nonce,"player","Replacement Player C");
+  assert.equal(freshPair.status,"pending");assert.equal((await call(c,"snapshot",id)).kind,"denied");
+  await applied(dm,id,{kind:"approve",memberId:freshPair.memberId});await applied(dm,id,{kind:"assign",memberId:freshPair.memberId,characterId:cBefore.character.id});
+  assert.equal((await snap(c,id,"player")).character.id,cBefore.character.id);
+  add("real identity replacement denies old connection; new pairing and reassignment required");
   await applied(dm,id,{kind:"revoke",memberId:members[2]});await denied(a,"snapshot",id);await denied(a,"command",envelope(id,(await snap(dm,id,"owner")).version,{kind:"hp",characterId:charId,current:1,temp:0}));
   await applied(dm,id,{kind:"revoke",memberId:members[1]});await denied(projection,"snapshot",id);
   const backup=await call(dm,"exportBackup",id);noLeak(Buffer.from(backup).toString("utf8"));

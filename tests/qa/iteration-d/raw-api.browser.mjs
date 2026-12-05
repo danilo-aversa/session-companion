@@ -1,4 +1,4 @@
-import {test} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {authenticate,http,rpc,success,reject,assertNoAuthMaterial} from "./raw-http.mjs";import {noLeak,roleSnapshot} from "./local-env.mjs";import {fixture,black} from "./live-fixtures.mjs";
+import {test} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {authenticate,http,rpc,success,reject,assertNoAuthMaterial} from "./raw-http.mjs";import {noLeak,roleSnapshot} from "./local-env.mjs";import {fixture,black} from "./live-fixtures.mjs";import {expireInvite,expireSession} from "./local-db.mjs";
 const command=(actor,id,v,action,requestId=randomUUID())=>rpc(actor,"sc_command",{p_command:{schemaVersion:1,sessionId:id,requestId,expectedVersion:v,action}});
 const snapshot=(actor,id,since=null)=>rpc(actor,"sc_snapshot",{p_session:id,p_since:since});
 const get=async(actor,id,role)=>{const x=success(await snapshot(actor,id),"snapshot");assert.equal(x.kind,"snapshot");assertNoAuthMaterial(x);return roleSnapshot(x.snapshot,role);};
@@ -79,5 +79,32 @@ test("D real raw HTTP Auth/RPC/Storage negative authorization matrix",async({pag
   await apply(dm,session,{kind:"revoke",memberId:members[1]});reject(await snapshot(a,session),"revoked JWT");reject(await command(a,session,(await get(dm,session,"owner")).version,{kind:"hp",characterId:ca.id,current:1,temp:0}),"revoked writer");
   await apply(dm,session,{kind:"revoke",memberId:pending.memberId});reject(await download(winner,session),"revoked reader storage");
   checks.push("idempotency, invalid payloads, projection structural rejection, immediate revoke");
+  // Move only test-created timestamps; all assertions use unmodified actual Auth/RPC.
+  const exp=await invite(dm,session,"player");expireInvite(exp.id);
+  const expActor=await authenticate();
+  reject(await pair(expActor,exp.nonce,"player","Expired invitation"),"expired invite");
+  const pendingInvite=await invite(dm,session,"player"),pendingExpired=success(await pair(expActor,pendingInvite.nonce,"player","Expiry pending"),"pending before expiry");
+  assert.equal(pendingExpired.status,"pending");expireInvite(pendingInvite.id);
+  assert.equal(success(await rpc(expActor,"sc_pairing",{p_member:pendingExpired.memberId}),"expired pair status").status,"expired");
+  reject(await command(dm,session,(await get(dm,session,"owner")).version,{kind:"approve",memberId:pendingExpired.memberId}),"approve expired request");
+  reject(await snapshot(expActor,session),"expired pending snapshot");
+  const denyInvite=await invite(dm,session,"player"),denyActor=await authenticate(),deniedPair=success(await pair(denyActor,denyInvite.nonce,"player","Explicit denial"),"pair for denial");
+  await apply(dm,session,{kind:"deny",memberId:deniedPair.memberId});
+  assert.equal(success(await rpc(denyActor,"sc_pairing",{p_member:deniedPair.memberId}),"denied pair status").status,"denied");
+  reject(await pair(denyActor,denyInvite.nonce,"player","Denied replay"),"denied invite replay");
+  reject(await snapshot(denyActor,session),"denied snapshot");
+  const secondInvite=await invite(dm,second,"reader"),secondGuest=await authenticate(),secondPair=success(await pair(secondGuest,secondInvite.nonce,"reader","Session expiry"),"pair second");
+  await apply(dm,second,{kind:"approve",memberId:secondPair.memberId});
+  await get(secondGuest,second,"reader");expireSession(second);
+  reject(await snapshot(secondGuest,second),"expired session snapshot");
+  assert.equal(success(await rpc(secondGuest,"sc_pairing",{p_member:secondPair.memberId}),"expired session pairing").status,"expired");
+  reject(await download(secondGuest,second),"expired session storage");
+  reject(await command(dm,second,(await get(dm,second,"owner")).version,{kind:"blackout"}),"expired owner mutation");
+  // Expiry is distinct from throttling: test a fresh actor's exact rate boundary.
+  const limitedActor=await authenticate();
+  for(let n=0;n<8;n++){const result=await pair(limitedActor,"0000000000","reader","Rate fixture");assert.equal(result.value?.kind,"denied");}
+  const limitedResult=await pair(limitedActor,"0000000000","reader","Rate fixture");
+  assert.equal(limitedResult.value?.kind,"rate-limited");
+  checks.push("actual invitation/session expiry, explicit denial, replay, and pair rate boundary");
  }finally{if(session)try{await apply(dm,session,{kind:"end"});}catch{}if(second)try{await apply(dm,second,{kind:"end"});}catch{}await info.attach("safe-raw-matrix.json",{body:JSON.stringify({checks,candidate:process.env.QA_CANDIDATE_SHA},null,2),contentType:"application/json"});}
 });

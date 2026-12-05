@@ -37,7 +37,7 @@ export interface LiveService {
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
  invite(sessionId:string,capability:GuestCapability):Promise<Invite>;pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
  pairing(memberId:string):Promise<PairRequest|null>;
- snapshot(sessionId:string,since?:number):Promise<SnapshotResult>;command(command:LiveCommand):Promise<CommandResult>;
+ snapshot(sessionId:string,since?:number,expectedUid?:string):Promise<SnapshotResult>;command(command:LiveCommand,expectedUid?:string):Promise<CommandResult>;
  uploadPackage(sessionId:string,bytes:Uint8Array):Promise<void>;downloadPackage(sessionId:string,identity:AdventureIdentity):Promise<Uint8Array>;
  exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
  close():void;

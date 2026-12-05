@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from "react";
 import type { Identity,LiveService,OwnerSnapshot,SessionSummary } from "../../domain/live/contracts";
-import { Button,Field,Status } from "../../ui";
+import { TextInput, Button,Field,Status } from "../../ui";
 import { LivePanel } from "../../ui/live/LivePrimitives";
 import { CreateLiveSession,RestoreLiveSession } from "./SessionSetup";
 
@@ -31,8 +31,8 @@ export function DirectorEntry({service,identity,onIdentity,onSession,onJoin}:{se
   <div className="sc-d-heading"><div><h1>Live sessions</h1><p className="sc-meta">Online collaboration · local preparation remains separate</p></div><div className="sc-actions">{identity&&<Button disabled={busy} onClick={()=>void signOut()}>Sign out</Button>}<Button icon="person" disabled={busy} onClick={onJoin}>Join a session</Button></div></div>
   {error&&<Status tone="error">{error}</Status>}
   {!identity?<div className="sc-d-join"><LivePanel title="Director sign-in"><div className="sc-d-form">
-   <Field label="Email"><input className="sc-a-input" type="email" autoComplete="username" value={email} maxLength={254} disabled={busy} onChange={e=>setEmail(e.currentTarget.value)}/></Field>
-   <Field label="Password"><input className="sc-a-input" type="password" autoComplete="current-password" value={password} maxLength={1024} disabled={busy} onChange={e=>setPassword(e.currentTarget.value)} onKeyDown={e=>{if(e.key==="Enter"&&email.trim()&&password&&!busy)void signIn();}}/></Field>
+   <Field label="Email"><TextInput type="email" autoComplete="username" value={email} maxLength={254} disabled={busy} onChange={e=>setEmail(e.currentTarget.value)}/></Field>
+   <Field label="Password"><TextInput type="password" autoComplete="current-password" value={password} maxLength={1024} disabled={busy} onChange={e=>setPassword(e.currentTarget.value)} onKeyDown={e=>{if(e.key==="Enter"&&email.trim()&&password&&!busy)void signIn();}}/></Field>
    <Button variant="primary" disabled={busy||!email.trim()||!password} onClick={()=>void signIn()}>{busy?"Signing in…":"Sign in"}</Button>
    <p className="sc-meta">Use a provisioned Director account. Guests do not need an owner account.</p>
   </div></LivePanel></div>:identity.anonymous?<LivePanel title="Guest device"><p className="sc-meta">Continue pairing with your retained guest identity.</p><Button variant="primary" onClick={onJoin}>Join or resume pairing</Button></LivePanel>:<>
