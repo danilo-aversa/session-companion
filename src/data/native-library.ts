@@ -68,7 +68,7 @@ export async function openNativeLibrary():Promise<NativeStore>{
    const p:ValidatedPackage=await validatePackage(file),revision=summarize(p),k=revisionKey(revision);
    return tx(db,"readwrite",(m,r,finish,fail)=>request(m.getAll(),fail,v=>{
     const all=v as Meta[],existing=all.find(x=>x.key===k);
-    if(existing){if(existing.revision.digest!==revision.digest)reject("REVISION_CONFLICT","library","Same adventure/revision has different original bytes");finish({status:"unchanged" as const,revision:existing.revision});return;}
+    if(existing){if(existing.revision.digest!==revision.digest)reject("REVISION_CONFLICT","library","Same adventure/revision has different original bytes");request(r.get(k),fail,value=>{const original=payload(value as Raw|undefined,existing);if(original.length!==p.bytes.length||!original.every((v,i)=>v===p.bytes[i]))reject("INTEGRITY","library","Stored revision bytes differ; restore from a verified backup");finish({status:"unchanged" as const,revision:existing.revision});});return;}
     checkLibraryLimits([...all.map(x=>x.revision),revision]);
     r.add({key:k,bytes:p.bytes} satisfies Raw);m.add({key:k,revision,state:emptyState()} satisfies Meta);
     finish({status:"imported" as const,revision});
@@ -88,7 +88,7 @@ export async function openNativeLibrary():Promise<NativeStore>{
     m.delete(k);r.delete(k);finish(undefined);
    }));if(cache?.key===k)cache=null;
   },
-  async getAsset(key,assetId){const a=await requireLoaded(key),descriptor=a.adventure.assets.find(x=>x.id===assetId);if(!descriptor)reject("NOT_FOUND","asset","Asset not found");const bytes=a.files.get(descriptor.path);if(!bytes)reject("INTEGRITY","asset","Asset bytes missing");return new Blob([bytes.slice().buffer],{type:descriptor.mediaType});},
+  async getAsset(key,assetId){const a=await requireLoaded(key),descriptor=a.adventure.assets.find(x=>x.id===assetId);if(!descriptor)reject("NOT_FOUND","asset","Asset not found");const bytes=a.files.get(descriptor.path);if(!bytes)reject("INTEGRITY","asset","Asset bytes missing");return new Blob([Uint8Array.from(bytes).buffer],{type:descriptor.mediaType});},
   async search(key,query,filter){return (await requireLoaded(key)).index.search(query,filter);},
   async backlinks(key,ref){return (await requireLoaded(key)).index.backlinks(ref);},
   async getReaderState(key){const m=await metaFor(key);return m.state;},

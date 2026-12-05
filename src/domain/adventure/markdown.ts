@@ -3,14 +3,14 @@ const id="[A-Za-z0-9_-]{1,128}";
 function inline(text:string,path:string,line:number,depth=0):Inline[]{
  if(text.length>16384)reject("MARKDOWN_LIMIT",path,"Inline group exceeds 16 KiB",line);
  if(depth>4)reject("MARKDOWN",path,"Inline nesting too deep",line);
- const result:Inline[]=[];let plain="",i=0;
+ const result:Inline[]=[];let plain="",i=0;let noMoreLinks=false;const hasReferenceStyle=text.includes("][");
  const flush=()=>{if(plain){result.push({kind:"text",text:plain});plain="";}};
  while(i<text.length){
   const c=text[i]!;
   if(c==="\\"&&i+1<text.length&&/[\\`*_[\]()!<>|]/.test(text[i+1]!)){plain+=text[i+1];i+=2;continue;}
   if(c==="`"){const end=text.indexOf("`",i+1);if(end>i+1){flush();result.push({kind:"code",text:text.slice(i+1,end)});i=end+1;continue;}}
   if(c==="["||(c==="!"&&text[i+1]==="[")){
-   const image=c==="!",start=i+(image?2:1),close=text.indexOf("](",start);
+   const image=c==="!",start=i+(image?2:1),close=noMoreLinks?-1:text.indexOf("](",start);if(close<0)noMoreLinks=true;
    if(close>=start){const end=text.indexOf(")",close+2);if(end<0)reject("MARKDOWN",path,"Unclosed link",line);
     const label=text.slice(start,close),url=text.slice(close+2,end);flush();
     if(!label||/[\r\n\[\]<>]/.test(label))reject("MARKDOWN",path,"Invalid link label",line);
@@ -20,7 +20,7 @@ function inline(text:string,path:string,line:number,depth=0):Inline[]{
     else {let safe=false;try{const u=new URL(url);safe=u.protocol==="https:"&&!u.username&&!u.password&&!/[\s<>\\]/.test(url)&&url.length<=2048;}catch{}if(!safe)reject("LINK_URL",path,"Only HTTPS or typed local references allowed",line);result.push({kind:"link",href:url,label});}
     i=end+1;continue;
    }
-   if(image||text.indexOf("][",start)>=0)reject("MARKDOWN",path,"Unsupported image or reference-style link",line);
+   if(image||hasReferenceStyle)reject("MARKDOWN",path,"Unsupported image or reference-style link",line);
   }
   if(c==="*"||c==="_"){const marker=text[i+1]===c?c+c:c;const end=text.indexOf(marker,i+marker.length);if(end>i+marker.length&&text.slice(i+marker.length,end).trim()){flush();result.push({kind:marker.length===2?"strong":"emphasis",children:inline(text.slice(i+marker.length,end),path,line,depth+1)});i=end+marker.length;continue;}}
   // No raw HTML, autolink or executable extensions. Code spans are inert.
@@ -67,6 +67,7 @@ export function parseChapter(text:string,descriptor:ChapterDescriptor):Chapter{
  const sections:Section[]=[],ids=new Set<string>();let current:{id:string;title:string;level:number;visibility:Visibility;start:number}|null=null;let fenced=false,semantic=false;
  function finish(end:number){if(!current)return;sections.push({id:current.id,title:current.title,level:current.level,visibility:current.visibility,blocks:parseBlocks(lines.slice(current.start,end),path,current.start+1)});}
  for(let i=0;i<lines.length;i++){const line=lines[i]!;
+  if(!current&&line.trim()&&!/^#{1,6} /.test(line))reject("SECTION_ID",path,"Content must begin with a section heading",i+1);
   if(line.startsWith("```")){fenced=!fenced;continue;}
   if(!fenced&&line.startsWith(":::")){semantic=line!==":::";continue;}
   if(fenced||semantic)continue;

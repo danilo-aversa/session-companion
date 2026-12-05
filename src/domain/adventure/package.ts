@@ -41,8 +41,9 @@ export function verifyImage(bytes:Uint8Array,media:AssetMedia,p:string){
  }
  if(!w||!h||w>4096||h>4096||w*h>16000000)reject("ASSET_IMAGE",p,"Invalid, unsupported or oversized raster image");
 }
-export async function validatePackageArchive(bytes:Uint8Array):Promise<ValidatedPackage & {files:Map<string,Uint8Array>}>{
- const files=await unzip(bytes);const get=(p:string)=>{const a=files.get(p);if(!a)reject("MISSING_FILE",p,"Declared file missing");return a;};
+export async function validatePackageArchive(input:Uint8Array):Promise<ValidatedPackage & {files:Map<string,Uint8Array>}>{
+ if(input.byteLength>LIMITS.archive)reject("LIMIT","archive","File exceeds archive limit");
+ const bytes=Uint8Array.from(input);const files=await unzip(bytes);const get=(p:string)=>{const a=files.get(p);if(!a)reject("MISSING_FILE",p,"Declared file missing");return a;};
  let textTotal=0;for(const [p,data] of files)if(/\.(?:json|md)$/.test(p))textTotal+=data.length;if(textTotal>16*1024*1024)reject("LIMIT","archive","Total authored text exceeds 16 MiB");
  const manifest=validatePackageManifest(parseStrictJson(get("manifest.json"),"manifest.json"));
  const declared=new Set(["manifest.json",...manifest.chapters.map(a=>a.path),...manifest.entities.map(a=>a.path),...manifest.assets.map(a=>a.path)]);

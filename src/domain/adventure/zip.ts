@@ -14,7 +14,9 @@ function checkExtra(bytes:Uint8Array,path:string){const d=new DataView(bytes.buf
 async function inflate(bytes:Uint8Array,size:number,path:string):Promise<Uint8Array>{
  const output=new Uint8Array(size);let offset=0;
  try{
-  const stream=new Blob([bytes.slice().buffer]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  let inputOffset=0;
+  const input=new ReadableStream<Uint8Array<ArrayBuffer>>({pull(controller){if(inputOffset>=bytes.length){controller.close();return;}const end=Math.min(bytes.length,inputOffset+4096);controller.enqueue(Uint8Array.from(bytes.subarray(inputOffset,end)));inputOffset=end;}});
+  const stream=input.pipeThrough(new DecompressionStream("deflate-raw"));
   const reader=stream.getReader();
   try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>size){await reader.cancel();reject("ZIP_SIZE",path,"Actual decompressed size exceeds declaration");}output.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
  }catch(e){if(e instanceof Error&&e.name==="PackageError")throw e;reject("ZIP_DEFLATE",path,"Invalid or unsupported DEFLATE stream");}
@@ -73,4 +75,4 @@ export function writeZip(files:ReadonlyMap<string,Uint8Array>,limits:ZipLimits=p
  for(let i=0;i<entries.length;i++){const a=entries[i]!;w32(p,0x02014b50);w16(p+4,20);w16(p+6,20);w16(p+8,0x800);w32(p+16,a.crc);w32(p+20,a.data.length);w32(p+24,a.data.length);w16(p+28,a.name.length);w32(p+42,offsets[i]!);out.set(a.name,p+46);p+=46+a.name.length;}
  w32(p,0x06054b50);w16(p+8,entries.length);w16(p+10,entries.length);w32(p+12,p-central);w32(p+16,central);return out;
 }
-export async function digestBytes(bytes:Uint8Array):Promise<string>{const hash=await crypto.subtle.digest("SHA-256",bytes.slice().buffer);return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");}
+export async function digestBytes(bytes:Uint8Array):Promise<string>{const hash=await crypto.subtle.digest("SHA-256",Uint8Array.from(bytes).buffer);return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");}
