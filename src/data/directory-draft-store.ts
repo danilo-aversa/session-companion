@@ -16,7 +16,7 @@ function cas(d:DraftSource,v:number){if(!Number.isSafeInteger(v)||d.version!==v)
 export async function openDirectoryDraftStore(repo:DirectoryRepository):Promise<DraftStore>{
  let closed=false;const active=()=>{if(closed)throw Error("Draft store closed")};
  async function read(){active();const disk=await repo.read(KEY);return {disk,data:await decode(disk.bytes)}}
- async function mutate<T>(fn:(data:Data)=>Promise<T>){const {disk,data}=await read();if(disk.recovered)throw Error("Explicit draft recovery required");const value=await fn(data);active();await repo.commit(KEY,disk.generation,await encode(data));return value}
+ async function mutate<T>(fn:(data:Data)=>Promise<T>){const {disk,data}=await read();if(disk.recovered)throw Error("Explicit draft recovery required");const value=await fn(data);active();await repo.commit(KEY,disk,await encode(data));return value}
  async function commit(draft:DraftSource,expected:number|null){return mutate(async data=>{const old=data.drafts.find(d=>d.id===draft.id);if(expected===null?!!old:!old||old.version!==expected)reject("STUDIO_CONFLICT","draft","Draft changed");const nextDraft={...draft,version:next(data),updatedAt:new Date().toISOString()};data.drafts=[...data.drafts.filter(d=>d.id!==draft.id),nextDraft];checkQuota(data.drafts);return nextDraft})}
  const get=async(id:string)=>(await read()).data.drafts.find(d=>d.id===id);
  const current=async(id:string)=>required((await read()).data,id);
@@ -33,4 +33,4 @@ export async function openDirectoryDraftStore(repo:DirectoryRepository):Promise<
  async remove(id,expected){await mutate(async data=>{cas(required(data,id),expected);data.drafts=data.drafts.filter(d=>d.id!==id);next(data)})},close(){closed=true}
  }
 }
-export async function migrateDraftsToDirectory(legacy:DraftStore,repo:DirectoryRepository){const disk=await repo.read(KEY);if(disk.generation!==0||disk.recovered)throw Error("Migration destination not empty");const parsed=await parseDraftBackupBundle(await legacy.exportBackup());const sequence=Math.max(0,...parsed.drafts.map(d=>d.version));const committed=await repo.commit(KEY,0,await encode({sequence,...parsed}));const verified=await decode(committed.bytes);return {drafts:verified.drafts.length,approvals:verified.approvals.length,generation:committed.generation}}
+export async function migrateDraftsToDirectory(legacy:DraftStore,repo:DirectoryRepository){const disk=await repo.read(KEY);if(disk.generation!==0||disk.recovered)throw Error("Migration destination not empty");const parsed=await parseDraftBackupBundle(await legacy.exportBackup());const sequence=Math.max(0,...parsed.drafts.map(d=>d.version));const committed=await repo.commit(KEY,disk,await encode({sequence,...parsed}));const verified=await decode(committed.bytes);return {drafts:verified.drafts.length,approvals:verified.approvals.length,generation:committed.generation}}

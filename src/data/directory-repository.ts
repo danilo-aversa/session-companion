@@ -9,12 +9,14 @@ const scope=()=>new URL(import.meta.env.BASE_URL,location.origin).href;
 const missing=(e:unknown)=>e instanceof DOMException&&e.name==="NotFoundError";
 const validKey=(key:string)=>{if(!/^[a-z][a-z0-9-]{0,79}$/.test(key))throw Error("Invalid repository namespace");return key};
 type Marker={schemaVersion:1;generation:number;token:string;digest:string;bytes:number;at:string};
-export type DiskSnapshot={generation:number;bytes:Uint8Array|null;lastSave:string|null;recovered:boolean};
+export type DiskPreimage={readonly generation:number;readonly token:string|null;readonly recovered:boolean};
+export type DiskSnapshot=DiskPreimage&{bytes:Uint8Array|null;lastSave:string|null};
+export const sameDiskPreimage=(a:DiskPreimage,b:DiskPreimage)=>a.generation===b.generation&&a.token===b.token&&a.recovered===b.recovered;
 export interface DirectoryRepository{
  readonly name:string;
  read(key:string):Promise<DiskSnapshot>;
- commit(key:string,expectedGeneration:number,bytes:Uint8Array):Promise<DiskSnapshot>;
- recover(key:string,expectedGeneration:number):Promise<DiskSnapshot>;
+ commit(key:string,expected:DiskPreimage,bytes:Uint8Array):Promise<DiskSnapshot>;
+ recover(key:string,expected:DiskPreimage):Promise<DiskSnapshot>;
  close():void;
 }
 export interface DirectoryStatus{state:"unsupported"|"unselected"|"permission"|"ready"|"error";name:string|null;lastSave:string|null;message?:string}
@@ -31,16 +33,16 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  for(const slot of ["a","b"] as const){let raw:Uint8Array|null;try{raw=await file(dir,"commit-"+slot+".json",4096);if(!raw)continue;const m=marker(raw),b=await file(dir,"generation-"+m.token+".bin",MAX);if(!b||b.length!==m.bytes||await digestBytes(b)!==m.digest)throw Error("Invalid generation");valid.push({marker:m,slot,bytes:b})}catch(e){if(e instanceof DOMException&&e.name!=="NotFoundError")throw e;damaged++}}
  valid.sort((a,b)=>b.marker.generation-a.marker.generation);if(!valid.length&&damaged)throw Error("No verified generation available");if(valid.length===2&&valid[0]!.marker.generation===valid[1]!.marker.generation)throw Error("Conflicting disk generations");const best=valid[0];return {dir,marker:best?.marker??null,slot:best?.slot??null,other:valid[1]?.marker??null,bytes:best?.bytes??null,recovered:damaged>0};
  }
- const snapshot=(x:Awaited<ReturnType<typeof readInternal>>):DiskSnapshot=>({generation:x.marker?.generation??0,bytes:x.bytes,lastSave:x.marker?.at??null,recovered:x.recovered});
+ const snapshot=(x:Awaited<ReturnType<typeof readInternal>>):DiskSnapshot=>({generation:x.marker?.generation??0,token:x.marker?.token??null,bytes:x.bytes,lastSave:x.marker?.at??null,recovered:x.recovered});
  const lock=<T>(fn:()=>Promise<T>)=>navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},fn);
- async function commitInternal(key:string,expected:number,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
- active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes);
- return lock(async()=>{active();const current=await readInternal(key);if((current.marker?.generation??0)!==expected)throw Error("Directory generation conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
- const dir=current.dir??await root.getDirectoryHandle(validKey(key),{create:true}),next:Marker={schemaVersion:1,generation:expected+1,token:crypto.randomUUID(),digest:await digestBytes(detached),bytes:detached.length,at:new Date().toISOString()};
+ async function commitInternal(key:string,expected:DiskPreimage,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
+ active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes),preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};
+ return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
+ const dir=current.dir??await root.getDirectoryHandle(validKey(key),{create:true}),next:Marker={schemaVersion:1,generation:preimage.generation+1,token:crypto.randomUUID(),digest:await digestBytes(detached),bytes:detached.length,at:new Date().toISOString()};
  if(!Number.isSafeInteger(next.generation))throw Error("Generation exhausted");
  await write(dir,"generation-"+next.token+".bin",detached);
  // Recheck the disk head after staging immutable bytes; this detects observable external writes.
- const before=await readInternal(key);if(before.marker?.token!==current.marker?.token||before.recovered!==current.recovered)throw Error("Directory changed while saving");
+ const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage))throw Error("Directory changed while saving");
  const slot=current.slot==="a"?"b":"a";await write(dir,"commit-"+slot+".json",encoder.encode(JSON.stringify(next)));
  const confirmed=await readInternal(key);if(confirmed.marker?.token!==next.token||confirmed.recovered)throw Error("Disk commit readback failed");
  // Only the displaced known older generation is eligible for cleanup. Keep previous valid generation.
@@ -48,16 +50,25 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  lastSave=next.at;notify();return snapshot(confirmed)
  });
  }
- return {name:handle.name,async read(key){return snapshot(await readInternal(key))},commit:(key,expected,bytes)=>commitInternal(key,expected,bytes,false),async recover(key,expected){const current=await readInternal(key);if(!current.bytes||!current.recovered||(current.marker?.generation??0)!==expected)throw Error("Recovery precondition failed");return commitInternal(key,expected,current.bytes,true)},close(){closed=true}};
+ return {name:handle.name,async read(key){return lock(async()=>{const value=snapshot(await readInternal(key));active();return value})},commit:(key,expected,bytes)=>commitInternal(key,expected,bytes,false),async recover(key,expected){const preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};const current=await lock(async()=>snapshot(await readInternal(key)));if(!current.bytes||!current.recovered||!sameDiskPreimage(current,preimage))throw Error("Recovery precondition failed");return commitInternal(key,preimage,current.bytes,true)},close(){closed=true}};
 }
-let selected:PermissionHandle|null=null,lastSave:string|null=null;const opened=new Set<DirectoryRepository>();
+let selected:PermissionHandle|null=null,lastSave:string|null=null,selectionEpoch=0,selectionIntent=0;const opened=new Set<DirectoryRepository>();
 function invalidateOpened(){for(const repo of opened)repo.close();opened.clear()}
-function track(repo:DirectoryRepository){opened.add(repo);return repo}const listeners=new Set<()=>void>();const notify=()=>{for(const listener of listeners)try{listener()}catch{/* observers do not own commits */}};
+function track(repo:DirectoryRepository){opened.add(repo);const close=repo.close;repo.close=()=>{opened.delete(repo);close()};return repo}const listeners=new Set<()=>void>();const notify=()=>{for(const listener of listeners)try{listener()}catch{/* observers do not own commits */}};
 export const subscribeDirectory=(fn:()=>void)=>{listeners.add(fn);return ()=>listeners.delete(fn)};
 async function handleCache(value?:PermissionHandle|null):Promise<PermissionHandle|null>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open("session-companion-directory-handle",1);r.onupgradeneeded=()=>r.result.createObjectStore("handle");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Handle cache blocked"))});try{return await new Promise((resolve,reject)=>{const tx=db.transaction("handle",value===undefined?"readonly":"readwrite"),store=tx.objectStore("handle");let result:PermissionHandle|null=value??null;if(value===undefined){const r=store.get("selected");r.onsuccess=()=>{result=r.result??null}}else if(value===null)store.delete("selected");else store.put(value,"selected");tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error??Error("Handle cache failed"))})}finally{db.close()}}
 export function supportsDirectory(){return isSecureContext&&typeof (window as Picker).showDirectoryPicker==="function"&&!!navigator.locks}
-export async function directoryStatus():Promise<DirectoryStatus>{if(!supportsDirectory())return {state:"unsupported",name:null,lastSave};try{selected??=await handleCache();if(!selected)return {state:"unselected",name:null,lastSave};return {state:await selected.queryPermission(permission)==="granted"?"ready":"permission",name:selected.name,lastSave}}catch{return {state:"error",name:selected?.name??null,lastSave,message:"Directory handle unavailable"}}}
-export async function chooseDirectory():Promise<DirectoryRepository>{const picker=(window as Picker).showDirectoryPicker;if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");const handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});const repo=await openDirectoryRepository(handle,true);await handleCache(handle);invalidateOpened();selected=handle;lastSave=null;notify();return track(repo)}
-export async function reopenDirectory():Promise<DirectoryRepository>{const status=await directoryStatus();if(status.state!=="ready"||!selected)throw Error("Authorize a data directory first");return track(await openDirectoryRepository(selected))}
-export async function requestDirectoryAccess():Promise<DirectoryRepository>{if(!selected||await selected.requestPermission(permission)!=="granted")throw Error("Directory permission denied");const repo=await openDirectoryRepository(selected);notify();return track(repo)}
-export async function disconnectDirectory(){await handleCache(null);invalidateOpened();selected=null;lastSave=null;notify()}
+export async function directoryStatus():Promise<DirectoryStatus>{
+ if(!supportsDirectory())return {state:"unsupported",name:null,lastSave};
+ try{const epoch=selectionEpoch;const handle=selected??await handleCache();if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};selected=handle;if(!handle)return {state:"unselected",name:null,lastSave};const state=await handle.queryPermission(permission)==="granted"?"ready":"permission";if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};return {state,name:handle.name,lastSave}}catch{return {state:"error",name:selected?.name??null,lastSave,message:"Directory handle unavailable"}}
+}
+async function replaceSelection(handle:PermissionHandle|null,intent:number){
+ await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{if(intent!==selectionIntent)throw Error("Directory selection superseded");await handleCache(handle);invalidateOpened();selected=handle;selectionEpoch++;lastSave=null;notify()});
+}
+export async function chooseDirectory():Promise<DirectoryRepository>{
+ const picker=(window as Picker).showDirectoryPicker;if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");const intent=++selectionIntent;const handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});if(intent!==selectionIntent)throw Error("Directory selection superseded");const repo=await openDirectoryRepository(handle,true);try{await replaceSelection(handle,intent);if(intent!==selectionIntent||selected!==handle)throw Error("Directory selection superseded");return track(repo)}catch(e){repo.close();throw e}
+}
+async function openSelected(handle:PermissionHandle,epoch:number){const repo=await openDirectoryRepository(handle);if(epoch!==selectionEpoch||selected!==handle){repo.close();throw Error("Directory selection changed")}return track(repo)}
+export async function reopenDirectory():Promise<DirectoryRepository>{const epoch=selectionEpoch,status=await directoryStatus();if(status.state!=="ready"||!selected||epoch!==selectionEpoch)throw Error("Authorize a data directory first");return openSelected(selected,epoch)}
+export async function requestDirectoryAccess():Promise<DirectoryRepository>{const handle=selected,epoch=selectionEpoch;if(!handle||await handle.requestPermission(permission)!=="granted")throw Error("Directory permission denied");const repo=await openSelected(handle,epoch);notify();return repo}
+export async function disconnectDirectory(){await replaceSelection(null,++selectionIntent)}
