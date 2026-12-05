@@ -116,6 +116,8 @@ function invalidateOpened(){for(const repo of opened)repo.close();opened.clear()
 function track(repo:DirectoryRepository){opened.add(repo);const close=repo.close;repo.close=()=>{opened.delete(repo);close()};return repo}
 const listeners=new Set<()=>void>();const notify=()=>{for(const listener of listeners)try{listener()}catch{/* observers do not own commits */}};
 export const directorySelectionEpoch=()=>selectionEpoch;
+/** Persisted selection identity (not an OS path); changes on explicit folder selection/switch. */
+export const directorySelectionIdentity=()=>selectedRevision;
 export const subscribeDirectory=(fn:()=>void)=>{listeners.add(fn);return ()=>listeners.delete(fn)};
 type Selection={handle:PermissionHandle|null;revision:string};
 const selectionChannel=typeof window!=="undefined"&&typeof BroadcastChannel!=="undefined"?new BroadcastChannel("session-companion-directory-selection-v1"):null;

@@ -13,8 +13,8 @@ async function guestAuth(key:string){return digestBytes(enc.encode("sc-signal-gu
 async function aes(key:string){return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("sc-signal-encryption-v1:"+key)),{name:"AES-GCM"},false,["encrypt","decrypt"])}
 function b64(bytes:Uint8Array){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}
 function unb64(value:unknown){if(typeof value!=="string"||value.length>120000||!/^[A-Za-z0-9_-]+$/.test(value))throw Error("Invalid encrypted signaling data");return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")),x=>x.charCodeAt(0))}
-async function seal(key:string,room:string,kind:"offer"|"answer"|"request"|"request",value:string){const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(room+":"+kind)},await aes(key),enc.encode(value))),data=new Uint8Array(iv.length+cipher.length);data.set(iv);data.set(cipher,iv.length);return b64(data)}
-async function unseal(key:string,room:string,kind:"offer"|"answer",raw:unknown){const data=unb64(raw);if(data.length<28)throw Error("Invalid signaling ciphertext");return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12),additionalData:enc.encode(room+":"+kind)},await aes(key),data.slice(12)))}
+async function seal(key:string,room:string,kind:"offer"|"answer"|"request",value:string){const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(room+":"+kind)},await aes(key),enc.encode(value))),data=new Uint8Array(iv.length+cipher.length);data.set(iv);data.set(cipher,iv.length);return b64(data)}
+async function unseal(key:string,room:string,kind:"offer"|"answer"|"request",raw:unknown){const data=unb64(raw);if(data.length<28)throw Error("Invalid signaling ciphertext");return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12),additionalData:enc.encode(room+":"+kind)},await aes(key),data.slice(12)))}
 class SignalingHttpError extends Error{constructor(readonly status:number){super(status===429?"Signaling rate limit reached":`Signaling unavailable (${status})`)}}
 const retryable=(e:unknown)=>!(e instanceof SignalingHttpError)||[408,502,503,504].includes(e.status);
 async function rpc(endpoint:string,path:string,auth:string|null,method="GET",body?:unknown,signal?:AbortSignal){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000),abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();try{const res=await fetch(endpoint+path,{method,headers:{...(auth?{Authorization:"Bearer "+auth}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"});if(!res.ok)throw new SignalingHttpError(res.status);const reader=res.body?.getReader();if(!reader)throw Error("Signaling response unavailable");let length=0;const chunks:Uint8Array[]=[];try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>MAX){await reader.cancel();throw Error("Signaling response limit")}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(length);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length}return JSON.parse(dec.decode(bytes)) as unknown}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}}
@@ -59,16 +59,18 @@ function tableParts(token:string){if(!/^[a-f0-9]{64}$/.test(token))throw Error("
 const equalProof=(a:unknown,b:string)=>typeof a==="string"&&/^[a-f0-9]{32}$/.test(a)&&a===b;
 export interface TableLobbyStatus {token:string;expiresAt:string;readerProof:string}
 export interface TableLobby {status:TableLobbyStatus;stop():void}
+export interface TableLobbyCredential {token:string;hostAuth:string}
+export function newTableLobbyCredential():TableLobbyCredential{return {token:secret(),hostAuth:secret()}}
 type ClaimJob={controller:AbortController;offerId?:string};
-export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string):Promise<TableLobby>{
+export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string,credential:TableLobbyCredential=newTableLobbyCredential()):Promise<TableLobby>{
  const endpoint=rawEndpoint?origin(rawEndpoint):await verifyConfiguredSignaling();if(signal.aborted)throw Error("Table closed");
- const room=secret().slice(0,32),key=secret().slice(0,32),hostAuth=secret(),keys=await tableKeys(),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
+ const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
  const base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
  function stop(){if(stopped)return;stopped=true;controller.abort();signal.removeEventListener("abort",stop);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();void rpc(endpoint,base,hostAuth,"DELETE").catch(()=>undefined)}
  signal.addEventListener("abort",stop,{once:true});if(signal.aborted){stop();throw Error("Table closed")}
  async function register(){const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",{table:room,guestHash,publicKey:keys.publicKey},controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable");const renewal=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"table expiry");expires=expiry(renewal.expires)}
- try{await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){stop();throw e}
+ try{await rpc(endpoint,base,hostAuth,"DELETE",undefined,controller.signal).catch(e=>{if(!(e instanceof SignalingHttpError)||e.status!==404)throw e});await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){stop();throw e}
  async function process(raw:unknown,id:string,job:ClaimJob){
   const path=base+"/claims/"+id,scope=room+":"+id;
   try{
@@ -85,7 +87,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    const deadline=Date.now()+65000;
    while(!stopped&&!job.controller.signal.aborted&&Date.now()<deadline){
     const value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value;
-    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value));job.offerId=undefined;return}await delay(750,job.controller.signal)
+    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value));delete job.offerId;return}await delay(750,job.controller.signal)
    }
   }catch{/* Failed/expired claim never produces an approved member. Guest receives claim removal or timeout. */}
   finally{if(job.offerId)host.cancelOffer(job.offerId);jobs.delete(id);await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}
@@ -95,7 +97,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    if(expires-Date.now()<300000){const reply=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"renew table");expires=expiry(reply.expires);onStatus(info())}
    const response=exact(await rpc(endpoint,base+"/claims",hostAuth,"GET",undefined,controller.signal),["claims"],"table claims");
    if(!Array.isArray(response.claims)||response.claims.length>12)throw Error("Table claim limit");
-   for(const raw of response.claims){const claim=exact(raw,["id","publicKey","request","phase"],"table claim");fromHex(claim.id,16);const id=claim.id as string;if(claim.phase!=="requested"||jobs.has(id)||jobs.size>=5)continue;const job={controller:new AbortController()};jobs.set(id,job);void process(raw,id,job)}
+   for(const raw of response.claims){const claim=exact(raw,["id","publicKey","request","phase"],"table claim");fromHex(claim.id,16);const id=claim.id as string;if(claim.phase!=="requested"||jobs.has(id)||jobs.size>=5)continue;const job:ClaimJob={controller:new AbortController()};jobs.set(id,job);void process(raw,id,job)}
    failures=0;await delay(1000,controller.signal)
   }catch(e){if(stopped)return;if(e instanceof SignalingHttpError&&e.status===404){try{for(const job of jobs.values()){job.controller.abort();if(job.offerId)host.cancelOffer(job.offerId)}jobs.clear();await register();onStatus(info());failures=0;continue}catch{/* bounded retry below */}}
    if(++failures>=5||Date.now()>=expires){stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(2500,controller.signal)}catch{return}}
