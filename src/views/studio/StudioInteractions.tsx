@@ -1,4 +1,4 @@
-import {useState,useRef} from "react";
+import {useEffect,useState,useRef} from "react";
 import type {Adventure} from "../../domain/adventure/contracts";
 import type {DraftEdit} from "../../domain/studio/contracts";
 import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Effect,type Interaction,type InteractionDocument,type Predicate,type ToolAction,type ToolConfig,type ToolContext,type Value,type Variable} from "../../domain/session-tools/contracts";
@@ -31,7 +31,7 @@ function structured(files:ReadonlyMap<string,Uint8Array>){
  if(!doc||doc.schemaVersion!==1||!Array.isArray(doc.variables)||!Array.isArray(doc.actions)||!Array.isArray(doc.utilities))return null;
  const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
  if(!doc.variables.every(v=>obj(v)&&typeof v.id==="string"&&typeof v.label==="string"&&(v.kind==="boolean"&&typeof v.initial==="boolean"||v.kind==="integer"&&typeof v.min==="number"&&typeof v.max==="number"&&typeof v.initial==="number"||v.kind==="enum"&&Array.isArray(v.values)&&v.values.every(x=>typeof x==="string")&&typeof v.initial==="string")))return null;
- if(!doc.actions.every(a=>obj(a)&&typeof a.id==="string"&&typeof a.label==="string"&&Array.isArray(a.effects)&&a.effects.every(e=>obj(e)&&typeof e.op==="string"&&["set","increment","request-disclosure"].includes(e.op))))return null;
+ if(!doc.actions.every(a=>obj(a)&&typeof a.id==="string"&&typeof a.label==="string"&&(!Object.hasOwn(a,"condition")||obj(a.condition)&&typeof a.condition.op==="string")&&(!Object.hasOwn(a,"context")||obj(a.context)&&typeof a.context.kind==="string")&&Array.isArray(a.effects)&&a.effects.every(e=>obj(e)&&(e.op==="request-disclosure"&&typeof e.handoutId==="string"||e.op==="increment"&&typeof e.variableId==="string"&&typeof e.delta==="number"||e.op==="set"&&typeof e.variableId==="string"&&["number","boolean","string"].includes(typeof e.value)))))return null;
  if(!doc.utilities.every(c=>obj(c)&&typeof c.id==="string"&&typeof c.label==="string"&&UTILITY_KINDS.includes(c.kind as ToolConfig["kind"])&&(c.kind!=="clock"||typeof c.segments==="number")&&(c.kind!=="timer"||typeof c.durationMs==="number")))return null;
  return doc;
 }
@@ -52,7 +52,7 @@ function IsolatedPreview({adventure,digest}:{adventure:Adventure;digest:string})
 export function StudioInteractions({files,validated,digest,stage,onOpen,disabled}:{files:ReadonlyMap<string,Uint8Array>;validated:Adventure|null;digest:string|null;stage:(edits:readonly DraftEdit[])=>void;onOpen:()=>void;disabled:boolean}){
  const doc=structured(files),manifest=editableManifest(files);
  const [variableId,setVariable]=useState(""),[actionId,setAction]=useState(""),[toolId,setTool]=useState(""),[remove,setRemove]=useState<{kind:"variables"|"actions"|"utilities";id:string}|null>(null);
- const lastValidated=useRef<Adventure|null>(validated);if(validated)lastValidated.current=validated;
+ const lastValidated=useRef<Adventure|null>(validated);useEffect(()=>{if(validated)lastValidated.current=validated;},[validated]);
  const contextSource=validated??lastValidated.current,choices=contextChoices(contextSource);
  if(!manifest||manifest.schemaVersion!==3)return <StudioPanel title="Native interactions"><Status>This draft is not v3. Create an interactive template or import a native v3 source.</Status></StudioPanel>;
  if(!doc)return <StudioPanel title="Native interactions"><Status tone="error">Interaction properties unavailable. Correct the canonical source with the source editor.</Status><Button onClick={onOpen}>Open interaction source</Button></StudioPanel>;
