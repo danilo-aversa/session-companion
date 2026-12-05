@@ -32,7 +32,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();const draftUrl=page.url();
   await btn(page,"Set manifest to target revision").click();
   await page.getByLabel("Adventure brief",{exact:true}).fill(JSON.stringify(brief));await page.getByLabel("Scene and spatial plan",{exact:true}).fill(brief.topology);
-  await fileButton(page,"chapters/repair.md").click();const text=page.getByLabel("Source text",{exact:true});const original=await text.inputValue();
+  await fileButton(page,"chapters/repair.md").click();const text=page.getByRole("textbox",{name:"Source text",exact:true});const original=await text.inputValue();
   await text.fill("# Invalid heading");await save(page);await page.reload();await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
   await fileButton(page,"chapters/repair.md").click();await expect(text).toHaveValue("# Invalid heading");
   await mode(page,"Validate / review").click();await btn(page,"Validate draft").click();await expect(btn(page,"Open diagnostic source")).toBeVisible();
@@ -85,7 +85,7 @@ test("E production Studio survives actual stopped origin, offline edit and resta
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   await stop();const fresh=await browser.newContext();try{const p=await fresh.newPage();await expect(p.goto(url,{timeout:10000})).rejects.toThrow();}finally{await fresh.close();}
   const response=await page.reload();expect(response?.fromServiceWorker()).toBe(true);
-  await fileButton(page,"chapters/start.md").click();const field=page.getByLabel("Source text",{exact:true});
+  await fileButton(page,"chapters/start.md").click();const field=page.getByRole("textbox",{name:"Source text",exact:true});
   await field.fill("# Start {#start}\n\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
   await review(page);await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
   server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
@@ -115,7 +115,7 @@ test("E production UI response and preview budgets, 50 real text/property edits"
    });window.__qaEInput.catch(()=>{});
   },label);
  }
- await fileButton(page,"chapters/repair.md").click();const field=page.getByLabel("Source text",{exact:true}),source=await field.inputValue();
+ await fileButton(page,"chapters/repair.md").click();const field=page.getByRole("textbox",{name:"Source text",exact:true}),source=await field.inputValue();
  for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
  let started=performance.now();await save(page);persistence.push(performance.now()-started);
  await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");
