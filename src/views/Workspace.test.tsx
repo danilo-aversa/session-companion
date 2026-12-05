@@ -34,16 +34,24 @@ describe("Workspace semantic rendering (SSR; no storage or browser simulation)",
     const html = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} theme="dark" preferenceWarning="Theme preference storage is unavailable" offlineReady={false} />);
     expect(html).toContain('class="sc-theme" data-theme="dark"');
     expect(html).toContain("Theme preference storage is unavailable");
-    expect(html).toContain("Offline use is not yet confirmed");
+    expect(html).toContain("Offline readiness not confirmed");
     expect(html).toContain("Restore backup (JSON)");
     expect(html).toContain("Slate · Dark");
     expect(html).toContain('aria-pressed="true"');
   });
 
+  it("keeps essential local data warning while removing repeated introductory copy", () => {
+    const html = renderToStaticMarkup(<Workspace {...base}/>);
+    expect(html).toContain("Local data · Keep a backup.");
+    expect(html).toContain('aria-label="Export backup"');
+    expect(html).not.toContain("sc-eyebrow");
+    expect(html).not.toContain("Full Reader, maps");
+    expect(html).not.toContain("Local workspace");
+  });
   it("shows positive offline status only when supplied by the actual application", () => {
     const unconfirmed = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} />);
-    expect(unconfirmed).not.toContain("Application assets are ready for offline use.");
+    expect(unconfirmed).not.toContain("Offline assets ready");
     const ready = renderToStaticMarkup(<Workspace {...base} route={{page:"settings"}} offlineReady={true} />);
-    expect(ready).toContain("Application assets are ready for offline use.");
+    expect(ready).toContain("Offline assets ready");
   });
 });

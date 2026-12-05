@@ -3,23 +3,28 @@ import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } f
 import { Glyph, Sigil, type GlyphName } from "./artwork";
 
 export type Theme = "light" | "dark";
-export type NavItem = { id: string; label: string; icon?: GlyphName };
+export type NavItem = { id: string; label: string; icon?: GlyphName; iconOnly?: boolean };
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger"; icon?: GlyphName };
 
 export function Button({ variant = "secondary", className = "", type = "button", icon, children, ...props }: ButtonProps) {
   return <button {...props} type={type} className={`sc-button sc-button--${variant} ${className}`}>{icon && <Glyph name={icon}/>}{children}</button>;
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="sc-field"><span className="sc-label">{label}</span>{children}</label>;
+/** A real native button; visible text is reserved for its accessible tooltip. */
+export function IconButton({ label, icon, className = "", ...props }: Omit<ButtonProps, "children" | "icon" | "aria-label" | "title"> & { label: string; icon: GlyphName }) {
+  return <Button {...props} icon={icon} aria-label={label} title={label} className={`sc-icon-button ${className}`}/>;
 }
 
-export function FileInput({ label, description, accept = ".json,application/json", disabled = false, onFile }: {
-  label: string; description?: string; accept?: string; disabled?: boolean; onFile: (file: File) => void;
+export function Field({ label, children, compact = false }: { label: string; children: ReactNode; compact?: boolean }) {
+  return <label className="sc-field"><span className={compact ? "sc-visually-hidden" : "sc-label"}>{label}</span>{children}</label>;
+}
+
+export function FileInput({ label, description, accept = ".json,application/json", disabled = false, compact = false, onFile }: {
+  label: string; description?: string; accept?: string; disabled?: boolean; compact?: boolean; onFile: (file: File) => void;
 }) {
   const hintId = useId();
   return <div className="sc-file-field">
-    <Field label={label}><input className="sc-file" type="file" accept={accept} disabled={disabled}
+    <Field label={label} compact={compact}><input className="sc-file" type="file" accept={accept} disabled={disabled}
       aria-describedby={description ? hintId : undefined}
       onChange={event => {
         const file = event.currentTarget.files?.[0];
@@ -34,16 +39,22 @@ export function Status({ tone = "info", children }: { tone?: "info" | "success" 
   return <div className={`sc-status sc-status--${tone}`} role={tone === "error" ? "alert" : "status"}><Glyph name={tone === "error" ? "warning" : tone === "success" ? "check" : "info"}/><div className="sc-status-copy">{children}</div></div>;
 }
 
-export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="sc-empty"><div className="sc-empty-mark"><Sigil/></div><div className="sc-empty-copy"><h2>{title}</h2><div>{children}</div></div></section>;
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return <section className="sc-empty"><div className="sc-empty-mark"><Sigil/></div><div className="sc-empty-copy"><h2>{title}</h2>{children && <div>{children}</div>}</div></section>;
 }
 
 export function Nav({ items, current, onNavigate, disabled = false }: {
   items: readonly NavItem[]; current: string; onNavigate: (id: string) => void; disabled?: boolean;
 }) {
   return <nav className="sc-nav" aria-label="Main navigation">
-    {items.map(item => <Button key={item.id} {...(item.icon ? { icon: item.icon } : {})} aria-current={current === item.id ? "page" : undefined}
-      disabled={disabled} onClick={() => onNavigate(item.id)}>{item.label}</Button>)}
+    {items.map(item => {
+      const currentPage = current === item.id ? "page" : undefined;
+      return item.iconOnly && item.icon
+        ? <IconButton key={item.id} label={item.label} icon={item.icon} aria-current={currentPage}
+            disabled={disabled} onClick={() => onNavigate(item.id)}/>
+        : <Button key={item.id} {...(item.icon ? { icon: item.icon } : {})} aria-current={currentPage}
+            disabled={disabled} onClick={() => onNavigate(item.id)}>{item.label}</Button>;
+    })}
   </nav>;
 }
 

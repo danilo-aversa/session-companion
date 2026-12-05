@@ -29,6 +29,25 @@ export function Glyph({ name }: { name: GlyphName }) {
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{glyphs[name]}</svg>;
 }
 
-export function Brand({ title, subtitle }: { title: string; subtitle: string }) {
-  return <div className="sc-brand"><span className="sc-brand-mark"><Sigil/></span><div className="sc-brand-copy">{title}<small>{subtitle}</small></div></div>;
+export function Brand({ title, subtitle }: { title: string; subtitle?: string }) {
+  return <div className="sc-brand"><span className="sc-brand-mark"><Sigil/></span><div className="sc-brand-copy">{title}{subtitle && <small>{subtitle}</small>}</div></div>;
+}
+
+/** Static drafting geometry; separate from reading surfaces and input hit targets. */
+export function DraftingField() {
+  return <svg className="sc-drafting-field" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice"
+    fill="none" stroke="currentColor" strokeWidth=".85" aria-hidden="true" focusable="false">
+    <g transform="translate(1320 290)">
+      <circle r="246"/><circle r="316"/><circle r="389"/><circle r="472"/>
+      <path d="M0-389 389 0 0 389-389 0Z M0-246 246 0 0 246-246 0Z"/>
+      <path d="M-472 0H472 M0-472V472 M-334-334 334 334 M334-334-334 334"/>
+      <path d="M-275-275H275V275H-275Z M-174-174H174V174H-174Z" opacity=".58"/>
+      <path d="M-472-96H472 M-472 96H472 M-96-472V472 M96-472V472" opacity=".36"/>
+    </g>
+    <g transform="translate(170 840)" opacity=".74">
+      <circle r="164"/><circle r="224"/><circle r="292"/>
+      <path d="M0-292 292 0 0 292-292 0Z M0-164 164 0 0 164-164 0Z M-292 0H292 M0-292V292 M-206-206 206 206 M206-206-206 206"/>
+    </g>
+    <path d="M0 530H1600 M480 0V1000 M0 1000 1000 0 M580 1000 1580 0" opacity=".35"/>
+  </svg>;
 }

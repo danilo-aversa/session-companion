@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
 import { BACKUP_BYTES, MANIFEST_BYTES, readJsonFile, type AdventureManifest } from "../domain/manifest";
-import { Brand, Button, ConfirmDialog, EmptyState, FileInput, Nav, Sigil, Status, type Theme } from "../ui";
+import { Brand, Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Nav, Status, type Theme } from "../ui";
 import { errorText, previewSummary } from "../ui/presentation";
 import "../ui/styles.css";
 
@@ -20,7 +20,7 @@ type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
 // Keep deliberate backup requests below browser burst-download protection.
 const EXPORT_COOLDOWN_MS = 1100;
-const navItems = [{ id: "library", label: "Library", icon: "library" }, { id: "settings", label: "Preferences", icon: "settings" }] as const;
+const navItems = [{ id: "library", label: "Library", icon: "library" }, { id: "settings", label: "Preferences", icon: "settings", iconOnly: true }] as const;
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
@@ -28,7 +28,7 @@ function AdventureSummary({ summary }: { summary: string }) {
   return <div className="sc-summary-block">
     {preview.truncated && <div className="sc-summary-actions">
       <div><Button aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(value => !value)}>{expanded ? "Collapse summary" : "Show full summary"}</Button></div>
-      {!expanded && <p className="sc-meta">Preview · first 4,096 Unicode characters. Full text remains in storage and backups.</p>}
+      {!expanded && <p className="sc-meta">Preview · 4,096 characters. Full summary preserved.</p>}
     </div>}
     <div id={contentId} className={preview.truncated ? "sc-summary-scroll" : undefined}
       role={preview.truncated ? "region" : undefined}
@@ -123,7 +123,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         exportCooldown.current = null;
         setExportCoolingDown(false);
       }, EXPORT_COOLDOWN_MS);
-      setNotice({ tone: "info", message: "Backup download requested. Check your browser’s downloads and keep the file in a safe location." });
+      setNotice({ tone: "info", message: "Backup download requested. Check your downloads." });
     });
   }
   function confirm() {
@@ -165,17 +165,17 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const showError = storageError ?? listError;
 
   return <div className="sc-theme" data-theme={theme}>
+    <DraftingField/>
     <header className="sc-header"><div className="sc-header-inner">
-      <Brand title="Session Companion" subtitle="Local workspace"/>
+      <Brand title="Session Companion"/>
       <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending}
         onNavigate={id => { setNotice(null); onNavigate({ page: id === "settings" ? "settings" : "library" }); }} />
     </div></header>
     <main className="sc-main" aria-busy={busy}>
-      <div className="sc-page-heading"><Sigil className="sc-hero-seal"/><div>
-        <p className="sc-eyebrow">{settings ? "Workspace / Settings" : "Workspace / Adventures"}</p>
+      <div className="sc-page-heading">
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
-        <p className="sc-intro">{settings ? "Manage the appearance and portable backups of this browser workspace." : "Import and inspect local adventures. Keep a portable backup of your preparation."}</p>
-      </div>{!settings && <Button variant="primary" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button>}</div>
+        {!settings && <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>}
+      </div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}
       {(notice?.tone === "error" || showError) && <Status tone="error">
@@ -194,7 +194,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
       </section>}
       {settings ? <div className="sc-settings">
         <section className="sc-panel" aria-label="Appearance">
-          <h2>Appearance</h2><p className="sc-meta">Changes the application interface only.</p>
+          <h2>Appearance</h2>
           <div className="sc-actions sc-theme-options">
             <Button className="sc-theme-choice sc-theme-choice--light" aria-pressed={theme === "light"} variant={theme === "light" ? "primary" : "secondary"} onClick={() => onThemeChange("light")}>Paper · Light</Button>
             <Button className="sc-theme-choice sc-theme-choice--dark" aria-pressed={theme === "dark"} variant={theme === "dark" ? "primary" : "secondary"} onClick={() => onThemeChange("dark")}>Slate · Dark</Button>
@@ -202,20 +202,18 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         </section>
         <section className="sc-panel" aria-label="Backup and restore">
           <h2>Backup and restore</h2>
-          <p>Export a portable JSON backup of all local adventures. Restoring replaces the entire library, not just matching adventures.</p>
           <div><Button variant="primary" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button></div>
-          <FileInput label="Restore backup (JSON)" description="Maximum backup size: 16 MiB. Export your current library before restoring." disabled={disabled} onFile={file => setConfirmation({ kind: "restore", file })} />
+          <hr className="sc-rule"/>
+          <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire library. Export a backup first." disabled={disabled} onFile={file => setConfirmation({ kind: "restore", file })} />
         </section>
-        <Status>Browser storage may be cleared or evicted. Keep backups outside the browser. No cloud synchronization is available in Foundation.</Status>
-        {offlineReady !== undefined && <Status>{offlineReady ? "Application assets are ready for offline use." : "Offline use is not yet confirmed. Open the app online until its local assets are ready."}</Status>}
-      </div> : <div className="sc-workspace">
-        <div className="sc-stack">
-          <section className="sc-panel sc-import" aria-label="Import adventure">
+      </div> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>
+        <div className="sc-stack sc-sidebar">
+          <section className="sc-import" aria-label="Import adventure">
             <h2>Import adventure</h2>
-            <FileInput label="Adventure manifest (JSON)" description="Foundation v1 manifest · Up to 1 MiB · Duplicate IDs are rejected." disabled={disabled} onFile={importFile} />
+            <FileInput compact label="Adventure manifest (JSON)" description="JSON v1 · Up to 1 MiB · Unique ID" disabled={disabled} onFile={importFile} />
           </section>
-          <section className="sc-panel sc-library" aria-label="Adventures">
-            <div className="sc-panel-heading"><h2>Adventures</h2>{items !== null && <span className="sc-count">{items.length} {items.length === 1 ? "item" : "items"}</span>}</div>
+          <section className="sc-library" aria-label="Adventures">
+            <div className="sc-panel-heading"><h2>Adventures</h2>{items !== null && <span className="sc-count" aria-label={`${items.length} ${items.length === 1 ? "item" : "items"}`}>{items.length}</span>}</div>
             {items?.length === 0 && !listError && <p className="sc-meta">Your library is empty.</p>}
             {items && items.length > 0 && <ul className="sc-list">
               {items.map(item => <li key={item.id}><Button className="sc-list-item" disabled={pending}
@@ -226,28 +224,25 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
             </ul>}
           </section>
         </div>
-        <div className="sc-stack">
-          {selected ? <article className="sc-panel sc-detail" aria-label="Adventure detail">
-            <p className="sc-eyebrow">Adventure / Manifest v{selected.schemaVersion}</p>
-            <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2><p className="sc-meta">ID: {selected.id}</p>
-            <hr className="sc-rule" /><h3>Summary</h3>
+        {selected ? <article className="sc-panel sc-detail" aria-label="Adventure detail">
+            <div className="sc-detail-heading">
+              <h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2>
+              <IconButton label="Delete adventure" variant="danger" icon="trash" disabled={disabled || !!listError}
+                onClick={() => setConfirmation({ kind: "delete", snapshot: selected })}/>
+            </div>
+            <p className="sc-meta">ID: {selected.id}</p>
+            <hr className="sc-rule"/><h3>Summary</h3>
             <AdventureSummary key={selected.id} summary={selected.summary} />
-            <hr className="sc-rule" />
-            <div className="sc-actions"><Button disabled={disabled || !!listError} variant="danger" icon="trash"
-              onClick={() => setConfirmation({ kind: "delete", snapshot: selected })}>Delete adventure</Button></div>
-          </article> : items !== null && !listError && <EmptyState title={route.page === "detail" ? "Adventure not found" : items.length ? "Select an adventure" : "Start your library"}>
-            <p>{route.page === "detail" ? "This adventure is no longer in the local library." : items.length ? "Select an item to inspect its title and summary." : "Choose a versioned JSON manifest in the import panel. It will be validated and saved locally."}</p>
+          </article> : items !== null && !listError && (route.page === "detail" || items.length > 0) && <EmptyState title={route.page === "detail" ? "Adventure not found" : "Select an adventure"}>
+            {route.page === "detail" && <p>This adventure is no longer in the local library.</p>}
           </EmptyState>}
-          <p className="sc-storage-note">Local browser storage is not a permanent archive. Export a backup before clearing site data.</p>
-        </div>
       </div>}
-      <footer className="sc-footer"><span>Foundation · Local manifests and portable backups</span><span>{offlineReady === undefined ? "Local-only workspace" : offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span><p>Full Reader, maps, character sheets and live sessions are not available yet.</p></footer>
+      <footer className="sc-footer"><span>Local data · Keep a backup.</span>{offlineReady !== undefined && <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span>}</footer>
     </main>
     {confirmation && <ConfirmDialog title={confirmation.kind === "delete" ? "Delete adventure?" : "Replace local library?"}
       confirmLabel={confirmation.kind === "delete" ? "Delete adventure" : "Restore backup"}
       pending={pending} onCancel={() => setConfirmation(null)} onConfirm={confirm}>
       {confirmation.kind === "delete" ? <div className="sc-delete-context">
-        <p>Delete this adventure from this browser?</p>
         <div className="sc-confirm-target">
           <strong className="sc-confirm-title" title={confirmation.snapshot.title}>{confirmation.snapshot.title}</strong>
           <p className="sc-meta">ID: {confirmation.snapshot.id}</p>

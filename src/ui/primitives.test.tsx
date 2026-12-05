@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Brand, Button, ConfirmDialog, EmptyState, FileInput, Nav, Sigil, Status } from "./index";
+import { Brand, Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Nav, Sigil, Status } from "./index";
 
 const noop = () => undefined;
 
@@ -28,6 +28,23 @@ describe("shared primitive semantic rendering (SSR; not browser interaction)", (
     expect(seal).not.toContain("tabindex");
   });
 
+  it("uses exact accessible names and titles for icon-only native controls", () => {
+    const html = renderToStaticMarkup(<IconButton label="Delete adventure" icon="trash" disabled/>);
+    expect(html).toContain('aria-label="Delete adventure"');
+    expect(html).toContain('title="Delete adventure"');
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('sc-icon-button');
+    expect(html).not.toContain('>Delete adventure<');
+    const nav = renderToStaticMarkup(<Nav items={[{id:"settings",label:"Preferences",icon:"settings",iconOnly:true}]} current="settings" onNavigate={noop}/>);
+    expect(nav).toContain('aria-current="page"');
+    expect(nav).toContain('aria-label="Preferences"');
+  });
+  it("keeps drafting geometry decorative and non-interactive", () => {
+    const html = renderToStaticMarkup(<DraftingField/>);
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('focusable="false"');
+    expect(html).not.toContain('tabindex');
+  });
   it("uses a labeled native file input with an associated description", () => {
     const html = renderToStaticMarkup(<FileInput label="Choose JSON" description="Maximum 1 MiB" onFile={noop} />);
     expect(html).toContain("<label");
