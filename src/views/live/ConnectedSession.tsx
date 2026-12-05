@@ -42,7 +42,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  },[service,sessionId,createConnection]);
  const online=network&&fresh&&state.status==="confirmed";
  const locked=!online||busy||!!state.pending||conflict;
- async function refresh(){const c=connection.current;if(!c)return;setError(null);setNotice(null);setConflict(false);try{await c.refresh();}catch{setError("Unable to refresh the confirmed session.");}}
+ async function refresh(){const c=connection.current;if(!c)return;setNotice(null);try{await c.refresh();if(c.getState().status==="confirmed"){setError(null);setConflict(false);}else setError("Unable to refresh the confirmed session.");}catch{setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
   const c=connection.current;
   if(!c||!online||active.current||conflict||action&&c.getState().pending)return false;

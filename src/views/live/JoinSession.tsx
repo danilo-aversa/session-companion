@@ -13,7 +13,7 @@ function remember(uid:string,id:string|null,role?:GuestCapability){try{if(id){lo
 export function JoinSession({service,identity,prefill,onPaired,onIdentity}:{service:LiveService;identity:Identity|null;prefill:JoinPrefill|null;onPaired:(sessionId:string,role:GuestCapability)=>void;onIdentity:(identity:Identity)=>void}){
  const [secret,setSecret]=useState(prefill?.secret??""),[capability,setCapability]=useState<GuestCapability>(prefill?.capability??(identity?savedRole(identity.uid):"player")),[name,setName]=useState(""),[request,setRequest]=useState<PairRequest|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[offline,setOffline]=useState(false);
- const [resume,setResume]=useState(()=>identity?.anonymous?savedPair(identity.uid):null);
+ const [resume,setResume]=useState(()=>identity?.anonymous&&!prefill?savedPair(identity.uid):null);
  const [retry,setRetry]=useState(0);
  const life=useRef(0),active=useRef(false);
  useEffect(()=>{const token=++life.current;return()=>{if(life.current===token)life.current++;};},[service]);
@@ -35,7 +35,7 @@ export function JoinSession({service,identity,prefill,onPaired,onIdentity}:{serv
    }catch{if(alive){setOffline(true);timer=window.setTimeout(()=>void poll(),5000);}}
   };
   void poll();return()=>{alive=false;if(timer!==undefined)window.clearTimeout(timer);};
- },[service,identity?.uid,identity?.anonymous,resume,request?.memberId,retry]);
+ },[service,identity?.uid,identity?.anonymous,resume,request?.memberId,retry,capability]);
  async function pair(){
   if(active.current||identity&&!identity.anonymous)return;
   active.current=true;const token=life.current;setBusy(true);setError(null);

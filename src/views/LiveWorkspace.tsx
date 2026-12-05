@@ -3,6 +3,7 @@ import type { LiveConfig,LiveService,Identity } from "../domain/live/contracts";
 import { validateLiveConfig } from "../domain/live/validate";
 import { type LiveRoute,takeInviteFragment,inviteLink } from "../app/live-router";
 import { openLiveService,loadLiveConfig,saveLiveConfig } from "../data/live-service";
+import { inviteQrMatrix } from "../domain/live/qr";
 import { createLiveConnection } from "../data/live-connection";
 import { Button,Field,Status,type Theme } from "../ui";
 import { LiveShell,LivePanel } from "../ui/live/LivePrimitives";
@@ -38,7 +39,7 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
   if(route.page==="live-join"){
    const invite=takeInviteFragment();if(invite){setPrefill(invite);setJoinGeneration(v=>v+1);}
   }else setPrefill(null);
- },[route.page]);
+ },[route]);
  useEffect(()=>{
   let alive=true;let opened:LiveService|undefined;
   setService(null);setIdentity(null);setError(false);setLoading(!!config&&configured);
@@ -56,7 +57,7 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
  if(route.page==="live-session"&&projectionHint(route.sessionId)&&(!configured||!config||loading||!service))return <RemoteProjection dto={null} confirmed={false}/>;
  if(!configured||!config)return <LiveShell theme={theme} role="Live setup" state="unconfigured"><ConfigForm initial={config} onSave={save} onBack={onBack}/></LiveShell>;
  if(loading||!service)return <LiveShell theme={theme} role="Live session" state={error?"offline":"connecting"} onExit={onBack}>{error?<Status tone="error"><p>Unable to connect to the configured service.</p><div className="sc-actions"><Button onClick={()=>setRetry(v=>v+1)}>Retry connection</Button><Button onClick={()=>setConfigured(false)}>Service settings</Button></div></Status>:<Status>Connecting…</Status>}</LiveShell>;
- if(route.page==="live-session")return <ConnectedSession key={route.sessionId} service={service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exit} inviteLink={inviteLink}/>;
+ if(route.page==="live-session")return <ConnectedSession key={route.sessionId} service={service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exit} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  return <LiveShell theme={theme} role={route.page==="live-join"?"Pair device":"Live sessions"} state="online" onExit={exit}>
   {route.page==="live-join"?<JoinSession key={joinGeneration} service={service} identity={identity} prefill={prefill} onIdentity={setIdentity} onPaired={(sessionId,capability)=>{rememberRoleHint(sessionId,capability);onSession(sessionId);}}/>:
   <DirectorEntry service={service} identity={identity} onIdentity={setIdentity} onSession={onSession} onJoin={()=>onNavigate({page:"live-join"})}/>}

@@ -23,7 +23,8 @@ const key=(r:{id:string;revision:string})=>JSON.stringify([r.id,r.revision]);
 type LocalCatalog={adventures:RevisionSummary[];characters:CharacterSummary[]};
 export function CreateLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
  const [catalog,setCatalog]=useState<LocalCatalog|null>(null),[selection,setSelection]=useState(""),[characters,setCharacters]=useState<string[]>([]),[title,setTitle]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[confirmation,setConfirmation]=useState(false);
- const active=useRef(false);
+ const active=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{
   let alive=true;let library:NativeStore|undefined,archive:CharacterStore|undefined;
   void (async()=>{try{library=await openNativeLibrary();archive=await openCharacterStore();const result={adventures:await library.list(),characters:await archive.list()};if(alive)setCatalog(result);}catch{if(alive)setError("Local archive unavailable.");}finally{library?.close();archive?.close();}})();
@@ -51,7 +52,7 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
    const created=await service.create(seed);
    // Create is already committed. Keep its identity even if the package upload fails.
    try{await service.uploadPackage(created.id,bytes);}catch{/* Director shows actual package-ready state and retry. */}
-   onCreated(created);
+   if(mounted.current)onCreated(created);
   }catch(e){setError(e instanceof Error&&e.message==="Character revision changed. Reload archive."?e.message:"Unable to create the shared session. Refresh the session list before trying again.");}
   finally{archive?.close();active.current=false;setBusy(false);setConfirmation(false);}
  }
@@ -63,6 +64,7 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
    {adventure&&<p className="sc-meta">{(adventure.bytes/1048576).toFixed(2)} MiB · exact revision {adventure.revision}</p>}
    <h3>Character revisions ({characters.length}/{LIVE_LIMITS.characters})</h3>
    {!catalog.characters.length?<p className="sc-meta">No local characters.</p>:<div className="sc-d-character-picker">{catalog.characters.map(c=><Button key={key(c)} aria-pressed={characters.includes(key(c))} disabled={busy||!characters.includes(key(c))&&characters.length>=LIVE_LIMITS.characters} onClick={()=>setCharacters(old=>old.includes(key(c))?old.filter(x=>x!==key(c)):[...old,key(c)])}>{c.name} · {c.revision}</Button>)}</div>}
+   <p className="sc-meta">Limits: {LIVE_LIMITS.packageBytes/1048576} MiB package · {LIVE_LIMITS.characters} shared characters · {LIVE_LIMITS.sessionHours} h session lifetime.</p>
    <p className="sc-d-private-warning">The selected adventure includes private DM content for approved Reader devices. Only filtered character sheets are shared. Original actor files, private notes and local archive records stay local.</p>
    <Button variant="primary" icon="upload" disabled={busy||!title.trim()||!adventure} onClick={()=>setConfirmation(true)}>Create and upload</Button>
   </div>}
@@ -72,7 +74,8 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
 
 export function RestoreLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
  const [backup,setBackup]=useState<File|null>(null),[pkg,setPkg]=useState<File|null>(null),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[error,setError]=useState(false);
- const active=useRef(false);
+ const active=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  async function restore(){
   if(!backup||!pkg||active.current)return;active.current=true;setBusy(true);setError(false);
   try{
@@ -80,14 +83,14 @@ export function RestoreLiveSession({service,onCreated}:{service:LiveService;onCr
    const bytes=new Uint8Array(await pkg.arrayBuffer());
    await validatePackageBytes(bytes);
    const result=await service.restoreBackup(new Uint8Array(await backup.arrayBuffer()),bytes);
-   onCreated(result);
+   if(mounted.current)onCreated(result);
   }catch{setError(true);}
   finally{active.current=false;setBusy(false);setConfirm(false);}
  }
  return <LivePanel title="Restore shared session">
   <FileInput label="Live backup" disabled={busy} onFile={setBackup}/>{backup&&<p className="sc-meta">Backup selected</p>}
   <FileInput label="Exact adventure package" accept=".scadventure,application/zip" disabled={busy} onFile={setPkg}/>{pkg&&<p className="sc-meta">Package selected</p>}
-  {error&&<Status tone="error">Restore rejected. Verify the backup and exact adventure package.</Status>}
+  {error&&<Status tone="error">Restore could not be confirmed. Refresh your session list before retrying, then verify the exact package.</Status>}
   <Button disabled={busy||!backup||!pkg} onClick={()=>setConfirm(true)}>Restore as new session</Button>
   {confirm&&<ConfirmDialog title="Restore as new session?" confirmLabel="Restore new session" pending={busy} onCancel={()=>setConfirm(false)} onConfirm={()=>void restore()}><p>Creates a new shared identity. Old invitations and participants do not regain access.</p></ConfirmDialog>}
  </LivePanel>;

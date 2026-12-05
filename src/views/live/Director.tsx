@@ -26,7 +26,7 @@ function MemberRow({member,snapshot,disabled,send,confirm}:{member:Member;snapsh
 }
 export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh}:{service:LiveService;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>}){
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
- const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<Confirmation|null>(null);
+ const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
  const [view,setView]=useState<"participants"|"map"|"characters">("participants");
  const [localMissing,setLocalMissing]=useState(false);
@@ -40,33 +40,34 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  useEffect(()=>{if(!invite)return;const remaining=Date.parse(invite.expiresAt)-Date.now();const timer=window.setTimeout(()=>{setInvite(null);setMatrix(undefined);},Math.max(0,remaining));return()=>window.clearTimeout(timer);},[invite]);
  useEffect(()=>{if(disabled){setInvite(null);setMatrix(undefined);}},[disabled]);
  async function perform(task:()=>Promise<void>){
-  if(active.current||disabled)return;active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
+  if(active.current||disabled||confirming)return;active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
   try{await task();}catch{if(life.current===token)setError("Operation could not be confirmed. Refresh the session before retrying.");}
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
  function generate(){void perform(async()=>{setInvite(null);setMatrix(undefined);const result=await service.invite(snapshot.id,role);if(!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw Error("Expired invitation");const link=inviteLink(result);setInvite(result);if(qrMatrix){try{setMatrix(await qrMatrix(link));}catch{setMatrix(undefined);}}await refresh();});}
  function upload(){void perform(async()=>{const {bytes,adventure:local}=await exactLocalPackage(snapshot.adventure);await service.uploadPackage(snapshot.id,bytes);setAdventure(local);setLocalMissing(false);await refresh();});}
  function exportSnapshot(){void perform(async()=>{const bytes=await service.exportBackup(snapshot.id);requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-backup.json");setNotice("Download requested. Keep the exact adventure package separately.");});}
- const locked=disabled||busy||snapshot.status!=="active";
+ const locked=disabled||busy||confirming||snapshot.status!=="active";
  const character=snapshot.characters.find(c=>c.id===selected)??snapshot.characters[0];
  function confirmAction(){
-  const target=confirmation;if(!target)return;
-  void (async()=>{if(await send(target.action)){if(target.action.kind==="rotate-invites"||target.action.kind==="end"){setInvite(null);setMatrix(undefined);}setConfirmation(null);}})();
+  const target=confirmation;if(!target||confirming||disabled)return;
+  setConfirming(true);
+  void (async()=>{try{const ok=await send(target.action);if(ok&&["rotate-invites","end","approve","deny"].includes(target.action.kind)){setInvite(null);setMatrix(undefined);}}finally{setConfirming(false);setConfirmation(null);}})();
  }
  return <div className="sc-d-shell">
   <div className="sc-d-heading"><div><h1>{snapshot.title}</h1><p className="sc-meta">{snapshot.adventure.id} · {snapshot.adventure.revision} · {snapshot.status}</p></div><div className="sc-actions"><Button icon="download" disabled={locked} onClick={exportSnapshot}>Export session</Button><Button disabled={locked} onClick={()=>setConfirmation({title:"End shared session?",description:"All guest access ends. Local adventure and character archives are unchanged.",label:"End session",action:{kind:"end"}})}>End session</Button></div></div>
   {error&&<Status tone="error">{error}</Status>}{notice&&<Status>{notice}</Status>}
   <div className="sc-d-summary"><span><strong>{snapshot.members.filter(m=>m.status==="approved").length}</strong> approved</span><span><strong>{snapshot.members.filter(m=>m.status==="pending").length}</strong> pending</span><span><strong>{snapshot.characters.filter(c=>c.assignedMemberId).length}/{snapshot.characters.length}</strong> assigned</span><span>{snapshot.projection.blackout?"Projection black":"Projection live"}</span></div>
   {!snapshot.packageReady&&<Status><p>Adventure package not yet published.</p><Button icon="upload" disabled={locked||localMissing} onClick={upload}>Upload exact adventure</Button>{localMissing&&<p>Import the matching revision into local Adventures first.</p>}</Status>}
-  <nav className="sc-d-director-tabs" aria-label="Director sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"map",label:"Projection",icon:"map"},{id:"characters",label:"Characters",icon:"heart"}] as const).map(item=><Button key={item.id} icon={item.icon} aria-current={view===item.id?"page":undefined} onClick={()=>setView(item.id)}>{item.label}</Button>)}</nav>
+  <nav className="sc-d-director-tabs" aria-label="Director sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"map",label:"Projection",icon:"map"},{id:"characters",label:"Characters",icon:"heart"}] as const).map(item=><Button key={item.id} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={busy||confirming} onClick={()=>setView(item.id)}>{item.label}</Button>)}</nav>
   {view==="participants"?<div className="sc-d-grid">
    <LivePanel title="Participants"><ul className="sc-d-member-list">{snapshot.members.map(member=><MemberRow key={member.id} member={member} snapshot={snapshot} disabled={locked} send={send} confirm={setConfirmation}/>)}</ul>{!snapshot.members.length&&<p className="sc-meta">No pairing requests.</p>}</LivePanel>
    <div className="sc-d-stack"><LivePanel title="Pair a device" action={<Button icon="reset" disabled={locked} onClick={()=>setConfirmation({title:"Rotate invitations?",description:"Outstanding invitations become invalid. Approved devices remain connected.",label:"Rotate invitations",action:{kind:"rotate-invites"}})}>Rotate</Button>}>
     <ChoiceField label="Device role" value={role} disabled={locked} options={roles} onChange={value=>setRole(value as GuestCapability)}/>
     <Button variant="primary" icon="plus" disabled={locked} onClick={generate}>Create invitation</Button>
-    {invite&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
+    {invite&&!disabled&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel><LivePanel title="Assignments">{snapshot.characters.length?snapshot.characters.map(c=><div key={c.id} className="sc-c-row"><strong>{c.sheet.name}</strong><span className="sc-meta">{snapshot.members.find(m=>m.id===c.assignedMemberId)?.name??"Unassigned"}</span></div>):<p className="sc-meta">No shared character sheets.</p>}</LivePanel></div>
   </div>:view==="map"?<DirectorProjection adventure={adventure} snapshot={snapshot} disabled={locked} send={send}/>:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
-  {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={disabled} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p></ConfirmDialog>}
+  {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p></ConfirmDialog>}
  </div>;
 }

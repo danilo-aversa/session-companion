@@ -23,7 +23,7 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
  const revealed=new Set(draft.revealed);
  const items=compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))}));
- function change(action:MapAction){try{setDraft(previous=>reduceMapState(previous,map,action));setError(null);}catch{setError("Invalid map selection.");}}
+ function change(action:MapAction){try{setDraft(reduceMapState(draft,map,action));setError(null);}catch{setError("Invalid map selection.");}}
  async function publish(){
   setConfirm(false);
   try{
@@ -43,7 +43,7 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
   <p className="sc-meta">Draft selection is private. Send explicitly to replace the shared projection.</p>
   {error&&<Status tone="error">{error}</Status>}
   <div className="sc-actions"><Button icon="reset" disabled={disabled} onClick={()=>change({kind:"reset"})}>Clear draft</Button><Button icon="project" variant="primary" disabled={disabled||!draft.revealed.length} onClick={()=>setConfirm(true)}>Send to projection</Button></div>
-  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(false)} onConfirm={()=>void publish()}><p>Only selected disclosed regions in the current camera will be published. This replaces the existing shared view.</p></ConfirmDialog>}
+  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(false)} pending={false} onConfirm={()=>{if(!disabled)void publish();else setConfirm(false);}}><p>Only selected disclosed regions in the current camera will be published. This replaces the existing shared view.</p></ConfirmDialog>}
  </div>;
 }
 export function DirectorProjection({adventure,snapshot,disabled,send}:{adventure:Adventure|null;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction}){
