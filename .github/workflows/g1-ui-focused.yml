@@ -1,0 +1,102 @@
+name: G1 focused UI corrections
+on:
+  pull_request:
+    branches: [iteration-f/base]
+permissions:
+  contents: read
+concurrency:
+  group: g1-ui-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  focused:
+    if: github.head_ref == 'iteration-f/ui-ux'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      BASE_SHA: a87d8a2d345c2383fb90044fe8a26b2487a42d5ac9350c08b97db57d6924343d
+      DEV_SHA: 98bf8ef4bd2ab5f37101e0ae10c380c783088d5cf0fe9484410411eebeed44da
+      OWNER_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Compose isolated exact UI test source (never push)
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          git checkout --detach "$BASE_SHA"
+          git restore --source "$DEV_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts
+          git restore --source "$OWNER_SHA" --staged --worktree -- \
+            src/ui/character/CharacterImportReview.tsx \
+            src/ui/character/CharacterImportReview.test.tsx \
+            src/ui/character/CharacterLibraryPrimitives.tsx \
+            src/ui/character/character.css \
+            src/views/CharacterLibrary.tsx \
+            src/views/session-tools/party-roster.ts \
+            src/views/session-tools/party-roster.test.ts \
+            src/views/session-tools/ToolPanels.tsx \
+            src/ui/map/MapRenderer.tsx \
+            src/ui/map/MapRenderer.test.tsx \
+            src/ui/primitives.tsx \
+            src/views/session-tools/SessionTools.tsx \
+            src/views/session-tools/RemoteTools.tsx \
+            src/views/live/Director.tsx \
+            src/views/live/DirectorProjection.tsx \
+            src/views/live/ConnectedSession.tsx \
+            tests/ui-ux/g1-character.browser.mjs \
+            tests/ui-ux/g1.config.mjs \
+            src/ui/confirm-dialog.test.tsx
+          git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
+          sha="$(git rev-parse HEAD)"
+          echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
+          printf '{"base":"%s","dev":"%s","ui":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$sha" > g1-source.json
+          cat g1-source.json
+          git diff --exit-code
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install exact dependencies
+        id: install
+        run: npm ci
+      - name: Focused UI typecheck and lint
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          npm run typecheck
+          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/CharacterLibrary.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/live/{Director,DirectorProjection,ConnectedSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+      - name: Focused canonical roster, import review, map batching, confirmation
+        if: always() && steps.install.outcome == 'success'
+        run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
+      - name: Build exact isolated composition
+        id: build
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - name: Install only needed browsers
+        id: browsers
+        if: always() && steps.build.outcome == 'success'
+        run: npx playwright install --with-deps chromium webkit
+      - name: Actual synthetic Foundry import review desktop and phone
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/ui-ux/g1.config.mjs
+      - name: Existing independent actual F local desktop journey (includes party)
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'original adventure from Studio to Reader, projection, character, tools and recovery desktop'
+      - name: Existing unchanged WebKit 1000-element production benchmark
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-b/production.config.mjs --project=webkit --grep '1000-element first usable render'
+      - name: Preserve focused synthetic evidence and exact provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g1-ui-focused-${{ github.run_id }}
+          path: |
+            g1-source.json
+            test-results/g1-ui-safe/
+            tests/ui-ux/test-results/g1-ui-safe/
+            tests/qa/iteration-f/test-results/qa-f-safe/
+            test-results/qa-f-safe/
+            tests/qa/iteration-b/test-results/qa-b-prod/
+            test-results/qa-b-prod/
+          if-no-files-found: warn
