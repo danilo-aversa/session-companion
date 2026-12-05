@@ -1,4 +1,4 @@
-import {test} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {authenticate,http,rpc,success,reject,assertNoAuthMaterial} from "./raw-http.mjs";import {noLeak,roleSnapshot} from "./local-env.mjs";import {fixture,black} from "./live-fixtures.mjs";import {expireInvite,expireSession} from "./local-db.mjs";
+import {test} from "@playwright/test";import assert from "node:assert/strict";import {randomUUID} from "node:crypto";import {authenticate,http,rpc,success,reject,assertNoAuthMaterial} from "./raw-http.mjs";import {noLeak,roleSnapshot} from "./local-env.mjs";import {fixture,black} from "./live-fixtures.mjs";import {expireInvite,expireSession,sql} from "./local-db.mjs";
 const command=(actor,id,v,action,requestId=randomUUID())=>rpc(actor,"sc_command",{p_command:{schemaVersion:1,sessionId:id,requestId,expectedVersion:v,action}});
 const snapshot=(actor,id,since=null)=>rpc(actor,"sc_snapshot",{p_session:id,p_since:since});
 const get=async(actor,id,role)=>{const x=success(await snapshot(actor,id),"snapshot");assert.equal(x.kind,"snapshot");assertNoAuthMaterial(x);return roleSnapshot(x.snapshot,role);};
@@ -102,8 +102,14 @@ test("D real raw HTTP Auth/RPC/Storage negative authorization matrix",async({pag
   reject(await command(dm,second,(await get(dm,second,"owner")).version,{kind:"blackout"}),"expired owner mutation");
   // Expiry is distinct from throttling: test a fresh actor's exact rate boundary.
   const limitedActor=await authenticate();
+  // Use actual DB wall-clock bucket; avoid crossing a natural minute boundary, never reset rate rows.
+  const seconds=Number(sql("select mod(extract(epoch from clock_timestamp())::numeric,60);"));
+  assert.ok(Number.isFinite(seconds)&&seconds>=0&&seconds<60,"Invalid actual DB clock");
+  if(seconds>45)await new Promise(r=>setTimeout(r,Math.ceil((60-seconds+0.25)*1000)));
+  const bucket=sql("select floor(extract(epoch from clock_timestamp())/60)::bigint;");
   for(let n=0;n<8;n++){const result=await pair(limitedActor,"0000000000","reader","Rate fixture");assert.equal(result.value?.kind,"denied");}
   const limitedResult=await pair(limitedActor,"0000000000","reader","Rate fixture");
+  assert.equal(sql("select floor(extract(epoch from clock_timestamp())/60)::bigint;"),bucket,"Rate probe crossed actual minute boundary; retest required");
   assert.equal(limitedResult.value?.kind,"rate-limited");
   checks.push("actual invitation/session expiry, explicit denial, replay, and pair rate boundary");
  }finally{if(session)try{await apply(dm,session,{kind:"end"});}catch{}if(second)try{await apply(dm,second,{kind:"end"});}catch{}await info.attach("safe-raw-matrix.json",{body:JSON.stringify({checks,candidate:process.env.QA_CANDIDATE_SHA},null,2),contentType:"application/json"});}
