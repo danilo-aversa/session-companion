@@ -30,12 +30,12 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
   const line=lineKinds.has(kind);
   const vertical=verticalKinds.has(kind);
   const fill=!shape.closed ? "none" : vertical ? palette.void : materialPaint(palette,material);
-  const stroke=kind==="window" ? palette.accent : palette.ink;
+  const stroke=item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
   const symbol=kind==="stairs" || kind==="ramp" ? symbols.steps : vertical ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
-  return <g opacity={item.undisclosed ? .42 : 1} onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
-    <path d={path} fill={fill} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}/>
-    {shape.closed && symbol && <path d={path} fill={`url(#${symbol})`} fillRule="evenodd" pointerEvents="none"/>}
+  return <g onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
+    <path d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}/>
+    {shape.closed && symbol && <path d={path} fill={`url(#${symbol})`} fillOpacity={item.undisclosed ? .5 : 1} fillRule="evenodd" pointerEvents="none"/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
 });

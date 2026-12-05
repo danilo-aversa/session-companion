@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {fitView,normalizeView,zoomView,panView,scaleBar} from "./camera";
+import {fitView,normalizeView,zoomView,panView,scaleBar,cameraInsideFloor} from "./camera";
 const fit=fitView({x:-5000,y:1000,width:20000,height:10000},{width:1000,height:500});
 describe("Map presentation camera (not geometry kernel)",()=>{
  it("fits authored bounds with equal physical units on both axes",()=>{
@@ -21,5 +21,12 @@ describe("Map presentation camera (not geometry kernel)",()=>{
  it("scale represents actual distance with no geometry mutation",()=>{
   const b=scaleBar(20000,1000)!;expect(b.mm).toBe(2000);expect(b.pixels).toBe(100);expect(b.label).toBe("2 m");
   expect(scaleBar(20000,0)).toBeNull();
+ });
+ it("rejects a wholly off-floor camera and quantizes a partially overlapping viewport",()=>{
+  const floor={x:0,y:0,width:5000,height:4000};
+  expect(cameraInsideFloor({x:-10.2,y:100.8,width:1000.4,height:1000.2},floor)).toEqual({bounds:{x:0,y:100,width:991,height:1001}});
+  expect(cameraInsideFloor({x:6000,y:0,width:1000,height:1000},floor)).toBeNull();
+  expect(cameraInsideFloor({x:NaN,y:0,width:1000,height:1000},floor)).toBeNull();
+  expect(Object.values(fitView(floor,{width:NaN,height:Infinity})).every(Number.isFinite)).toBe(true);
  });
 });

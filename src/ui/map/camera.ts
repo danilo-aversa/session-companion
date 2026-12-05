@@ -7,7 +7,7 @@ const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(
 export function fitView(bounds: ViewRect, viewport: PixelSize): ViewRect {
   const w = Math.max(1, finite(bounds.width, 1));
   const h = Math.max(1, finite(bounds.height, 1));
-  const aspect = Math.max(.05, Math.min(20, Math.max(1, viewport.width) / Math.max(1, viewport.height)));
+  const aspect = Math.max(.05, Math.min(20, Math.max(1, finite(viewport.width,1)) / Math.max(1, finite(viewport.height,1))));
   const width = Math.max(w, h * aspect) * 1.08;
   const height = width / aspect;
   return {x: finite(bounds.x, 0) + (w - width) / 2, y: finite(bounds.y, 0) + (h - height) / 2, width, height};
@@ -39,3 +39,14 @@ export function scaleBar(viewWidth: number, pixels: number): { mm: number; pixel
   const label = mm >= 1000 ? (mm / 1000).toLocaleString("en-US",{maximumFractionDigits:3})+" m" : mm >= 10 ? (mm / 10).toLocaleString("en-US",{maximumFractionDigits:3})+" cm" : mm.toLocaleString("en-US",{maximumFractionDigits:3})+" mm";
   return {mm,pixels:mm/viewWidth*pixels,label};
 }
+
+/** The camera is not geometry. Persist a bounded integer viewport intersection only.
+ * Final camera validation and public disclosure bounds remain exclusively domain-owned. */
+export function cameraInsideFloor(view:ViewRect|null,floor:ViewRect):{bounds:ViewRect}|null{
+  if(!view||![view.x,view.y,view.width,view.height].every(Number.isFinite))return null;
+  const x=Math.max(floor.x,Math.floor(view.x)),y=Math.max(floor.y,Math.floor(view.y));
+  const right=Math.min(floor.x+floor.width,Math.ceil(view.x+view.width)),bottom=Math.min(floor.y+floor.height,Math.ceil(view.y+view.height));
+  if(right<=x||bottom<=y)return null;
+  return {bounds:{x,y,width:right-x,height:bottom-y}};
+}
+

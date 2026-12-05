@@ -7,6 +7,7 @@ import { openMapStateStore } from "../data/map-state";
 import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
 import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
+import { cameraInsideFloor } from "../ui/map/camera";
 import { MapViewport, type MapViewportHandle } from "../ui/map/MapViewport";
 import { MAP_LAYERS, MapLayerControls, MapSessionPicker, MapTools } from "../ui/map/MapControls";
 import { launchProjection, publishLocalProjection, projectionStatus, projectedState, suspendLocalProjection, revokeLocalProjection, closeLocalProjection, watchProjection } from "./local-projection";
@@ -25,15 +26,6 @@ function viewRoute(route:MapRoute,mapId:string):MapRoute {
   return {page:"map",id:route.id,revision:route.revision,mapId};
 }
 function elevationText(mm:number){return (mm/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" m";}
-/** The camera is not geometry. Persist a bounded integer viewport intersection only.
- * Final camera validation and public disclosure bounds remain exclusively domain-owned. */
-export function cameraInsideFloor(view:Bounds|null,floor:Bounds):{bounds:Bounds}|null{
-  if(!view||![view.x,view.y,view.width,view.height].every(Number.isFinite))return null;
-  const x=Math.max(floor.x,Math.floor(view.x)),y=Math.max(floor.y,Math.floor(view.y));
-  const right=Math.min(floor.x+floor.width,Math.ceil(view.x+view.width)),bottom=Math.min(floor.y+floor.height,Math.ceil(view.y+view.height));
-  if(right<=x||bottom<=y)return null;
-  return {bounds:{x,y,width:right-x,height:bottom-y}};
-}
 
 function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:{map:MapDocument;route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string}){
   const scope:MapScope={id:route.id,revision:route.revision,mapId:map.id,sessionId:session};
