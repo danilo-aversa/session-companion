@@ -1,0 +1,97 @@
+import { useState, type ReactNode } from "react";
+import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
+import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
+import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
+import { CharacterDiagnostics } from "./CharacterLibraryPrimitives";
+import { formatModifier as signed, parseHpDraft, resourcePercent } from "./edit-values";
+
+export const ABILITY_LABELS={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"} as const;
+export const SKILL_LABELS:Record<Skill,string>={acr:"Acrobatics",ani:"Animal Handling",arc:"Arcana",ath:"Athletics",dec:"Deception",his:"History",ins:"Insight",itm:"Intimidation",inv:"Investigation",med:"Medicine",nat:"Nature",prc:"Perception",prf:"Performance",per:"Persuasion",rel:"Religion",slt:"Sleight of Hand",ste:"Stealth",sur:"Survival"};
+const statusLabel=(stat:Stat)=>stat.status==="derived"?undefined:stat.status==="missing"?"Missing input":stat.status==="unsupported"?"Unsupported":stat.status==="override"?"Override":"Imported";
+const display=(value:number|null,unit="")=>value===null?"—":String(value)+unit;
+function Breakdown({stat}:{stat:Stat}){
+ return <><p>{stat.reason}</p>{!!stat.terms.length&&<dl className="sc-c-terms">{stat.terms.map((term,i)=><div key={i}><dt>{term.label}</dt><dd>{term.value}</dd></div>)}</dl>}</>;
+}
+function RuleStat({label,stat,modifier=false,detail,unit="",icon}:{label:string;stat:Stat;modifier?:boolean;detail?:string;unit?:string;icon?:"shield"|"bolt"|"heart"}){
+ return <StatValue label={label} value={modifier?signed(stat.value):stat.value===null?null:display(stat.value,unit)} {...(statusLabel(stat)?{status:statusLabel(stat)!}:{})} {...(detail?{detail}:{})} {...(icon?{icon}:{})}><Breakdown stat={stat}/></StatValue>;
+}
+function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modifier?:boolean;detail?:string}){
+ const [open,setOpen]=useState(false);
+ return <li className="sc-c-stat-row">
+  <div className="sc-c-row"><div className="sc-c-row-copy"><strong>{label}</strong>{detail&&<span className="sc-meta">{detail}</span>}{statusLabel(stat)&&<span className="sc-c-stat-status">{statusLabel(stat)}</span>}</div><div className="sc-c-stat-row-end"><span className="sc-c-row-value">{modifier?signed(stat.value)??"—":display(stat.value)}</span><IconButton icon="info" label={"Calculation: "+label} aria-expanded={open} onClick={()=>setOpen(v=>!v)}/></div></div>
+  {open&&<div className="sc-c-breakdown"><Breakdown stat={stat}/></div>}
+ </li>;
+}
+function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>setOpen(v=>!v)}>{children}</Disclosure>;}
+export interface CharacterSheetProps {
+ record:CharacterRecord;derived:DerivedCharacter;session:CharacterSession|null;
+ disabled:boolean;section:SheetSection;onSection:(s:SheetSection)=>void;onAction:(a:CharacterAction)=>void|Promise<boolean>;
+ onRest:(rest:"short"|"long")=>void;onOverride:()=>void;
+}
+function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetProps,"record"|"derived"|"session"|"disabled"|"onAction">){
+ const hp=session?.hp??{...record.source.hp,max:derived.hpMax.value};
+ const editable=!!session&&!disabled;
+ const complete=hp.current!==null&&hp.max!==null&&hp.current<=hp.max;
+ const [fix,setFix]=useState(false);
+ const [max,setMax]=useState(String(hp.max??""));
+ const [current,setCurrent]=useState(String(hp.current??""));
+ const [temp,setTemp]=useState(String(hp.temp));
+ const values=parseHpDraft(current,max,temp,CHARACTER_LIMITS.number);
+ const valid=values!==null;
+ return <section className="sc-c-hp" aria-label="Hit points">
+  <div className="sc-c-resource-label"><span>Hit points</span><strong>{display(hp.current)} <span className="sc-c-hp-max">/ {display(hp.max)}</span></strong></div>
+  {complete&&<div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(hp.current!,hp.max!)+"%"}}/></div>}
+  {session&&complete?<IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={!editable} onChange={value=>onAction({kind:"hp",current:value,max:hp.max!,temp:hp.temp})}/>:null}
+  <div className="sc-c-temp"><span>Temp HP</span>{session&&complete?<IntegerControl label="temporary HP" value={hp.temp} max={CHARACTER_LIMITS.number} disabled={!editable} onChange={value=>onAction({kind:"hp",current:hp.current!,max:hp.max!,temp:value})}/>:<strong>{hp.temp}</strong>}</div>
+  {!complete&&<p className="sc-meta">HP input incomplete. {session?"Set explicit values to enable adjustments.":derived.hpMax.reason}</p>}
+  {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
+  {session&&fix&&<div className="sc-c-hp-form">{([{label:"Current HP",value:current,set:setCurrent},{label:"Maximum HP",value:max,set:setMax},{label:"Temporary HP",value:temp,set:setTemp}]).map(f=><Field key={f.label} label={f.label}><input className="sc-a-input" inputMode="numeric" value={f.value} disabled={disabled} onChange={e=>f.set(e.currentTarget.value)}/></Field>)}
+  <div className="sc-actions"><Button variant="primary" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",...values!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
+ </section>;
+}
+function Pool({resource:r,session,disabled,onAction,quick=false}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void|Promise<boolean>;quick?:boolean}){
+ const mutableMax=r.kind!=="slot"&&r.kind!=="pact";
+ return <div className="sc-c-pool">
+ {session?<ResourceControl label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>onAction({kind:"resource",id:r.id,current})} detail={(r.reset==="none"?"Manual":r.reset==="short"?"Short rest":"Long rest")+(r.visibility==="private"?" · Private":"")}/>:<div className="sc-c-row"><span>{r.name}{r.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span><strong>{r.current} / {r.max}</strong></div>}
+ {session&&mutableMax&&!quick&&<More label={"Maximum: "+r.name}><IntegerControl label={r.name+" maximum"} value={r.max} min={r.current} max={CHARACTER_LIMITS.number} disabled={disabled} onChange={max=>onAction({kind:"resource",id:r.id,current:r.current,max})}/></More>}
+ </div>;
+}
+function Conditions({record,session,disabled,onAction}:Pick<CharacterSheetProps,"record"|"session"|"disabled"|"onAction">){
+ const [name,setName]=useState("");const [visibility,setVisibility]=useState<"player"|"private">("player");
+ const entries=session?.conditions??record.source.conditions;
+ const valid=name.trim().length>0&&name.length<=256&&!/[<>\r\n\t]/.test(name);
+ return <SheetPanel title="Conditions">
+ {!entries.length?<p className="sc-meta">None</p>:<ul className="sc-c-row-list">{entries.map(condition=><li className="sc-c-row" key={condition.id}><span>{condition.name}{condition.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span>{session&&<IconButton label={"Remove condition: "+condition.name} icon="close" disabled={disabled} onClick={()=>onAction({kind:"condition",condition,active:false})}/>}</li>)}</ul>}
+ {session&&<div className="sc-c-condition-add"><Field label="Condition name"><input className="sc-a-input" value={name} maxLength={256} disabled={disabled} onChange={e=>setName(e.currentTarget.value)}/></Field><ChoiceField label="Visibility" value={visibility} disabled={disabled} options={[{value:"player",label:"Player"},{value:"private",label:"Private"}]} onChange={v=>setVisibility(v==="private"?"private":"player")}/><Button icon="plus" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"condition",condition:{id:crypto.randomUUID(),name:name.trim(),visibility},active:true})).then(ok=>{if(ok)setName("");});}}>Add condition</Button></div>}
+ <p className="sc-meta">Manual status; effects are not automatically adjudicated.</p>
+ </SheetPanel>;
+}
+export function CharacterSheet({record,derived,session,disabled,section,onSection,onAction,onRest,onOverride}:CharacterSheetProps){
+ const c=record.source;const pools=session?.resources??[...c.resources,...derived.slots];
+ const [notesDraft,setNotesDraft]=useState<string|null>(null);
+ const abilities=ABILITIES.map(key=><RuleStat key={key} label={ABILITY_LABELS[key]} stat={derived.abilities[key]} modifier detail={"Score: "+display(c.abilities[key])}/>);
+ const skills=(Object.keys(SKILLS) as Skill[]).map(key=><StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} {...(c.skills[key]===2?{detail:"Expertise"}:c.skills[key]===1?{detail:"Proficient"}:c.skills[key]===0.5?{detail:"Half proficiency"}:{})}/>);
+ return <div className="sc-c-shell">
+ <div className="sc-c-vitals"><Health record={record} derived={derived} session={session} disabled={disabled} onAction={onAction}/>
+ <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/><RuleStat label="Speed" stat={derived.speed} unit=" ft"/></div>
+ <div className="sc-c-nav-anchor"><SheetNavigation section={section} onChange={onSection}/></div>
+ {section==="overview"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
+  <SheetPanel title="Abilities"><div className="sc-c-stat-grid">{abilities}</div></SheetPanel>
+  <SheetPanel title="Checks"><More label="Skills"><ul className="sc-c-row-list">{skills}</ul></More><More label="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(key=><StatRow key={key} label={ABILITY_LABELS[key]+" save"} stat={derived.saves[key]}/>)}</ul></More></SheetPanel>
+ </div><div className="sc-c-stack">
+ {!!pools.length&&<SheetPanel title="Quick resources" action={<Button onClick={()=>onSection("resources")}>All resources</Button>}>{pools.slice(0,3).map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>)}</SheetPanel>}
+ <Conditions record={record} session={session} disabled={disabled} onAction={onAction}/>
+ <SheetPanel title="Progression"><div className="sc-c-stat-grid"><RuleStat label="Level" stat={derived.level}/><RuleStat label="Proficiency" stat={derived.proficiency} modifier/><RuleStat label="Next XP" stat={derived.nextXp} detail={"XP: "+display(c.xp)}/></div></SheetPanel>
+ <SheetPanel title="Rules and corrections"><Button icon="edit" onClick={onOverride} disabled={disabled}>Stat overrides</Button>{derived.diagnostics.length>0&&<CharacterDiagnostics diagnostics={derived.diagnostics}/>}<More label="Import diagnostics"><CharacterDiagnostics diagnostics={record.diagnostics}/></More></SheetPanel>
+ </div></div>:section==="actions"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
+ <SheetPanel title="Attacks">{derived.attacks.length?<ul className="sc-c-row-list">{derived.attacks.map(a=><StatRow key={a.id} label={a.name} stat={a.bonus}/>)}</ul>:<p className="sc-meta">No attacks supplied.</p>}</SheetPanel>
+ <SheetPanel title="Spells">{c.spells.length?<ul className="sc-c-row-list">{[...c.spells].sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)).map(spell=><li className="sc-c-row" key={spell.id}><div className="sc-c-row-copy"><strong>{spell.name}</strong><span className="sc-meta">{spell.classId?c.classes.find(cl=>cl.id===spell.classId)?.name??"Unknown class":"No class"}{spell.visibility==="private"?" · Private":""}</span></div><span className="sc-c-row-value">{spell.level===0?"Cantrip":"Level "+spell.level}</span></li>)}</ul>:<p className="sc-meta">No spells supplied.</p>}</SheetPanel>
+ </div><div className="sc-c-stack"><SheetPanel title="Spellcasting">{derived.spellcasting.length?derived.spellcasting.map(s=><div key={s.classId} className="sc-c-stack"><h3>{c.classes.find(cl=>cl.id===s.classId)?.name??s.classId}</h3><div className="sc-c-stat-grid"><RuleStat label="Spell attack" stat={s.attack} modifier/><RuleStat label="Save DC" stat={s.dc}/></div></div>):<p className="sc-meta">No supported casting class.</p>}</SheetPanel>
+ <SheetPanel title="Spell slots">{pools.filter(r=>r.kind==="slot"||r.kind==="pact").map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction}/>)}{!pools.some(r=>r.kind==="slot"||r.kind==="pact")&&<p className="sc-meta">No supported slot pools.</p>}</SheetPanel></div></div>
+ :section==="resources"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
+ <SheetPanel title="Resources">{pools.length?pools.map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction}/>):<p className="sc-meta">No resource pools.</p>}</SheetPanel>
+ </div><div className="sc-c-stack"><SheetPanel title="Rest">{session?<div className="sc-actions"><Button icon="rest" disabled={disabled} onClick={()=>onRest("short")}>Short rest</Button><Button icon="rest" disabled={disabled} onClick={()=>onRest("long")}>Long rest</Button></div>:<p className="sc-meta">Open a session copy to manage resources and rests.</p>}</SheetPanel><Conditions record={record} session={session} disabled={disabled} onAction={onAction}/></div></div>
+ :section==="inventory"?<div className="sc-c-sheet-layout"><SheetPanel title="Inventory">{c.items.length?<ul className="sc-c-row-list">{c.items.map(item=><li key={item.id} className="sc-c-row"><div className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{display(item.weightLb," lb each")}{item.visibility==="private"?" · Private":""}</span></div>{session?<IntegerControl label={item.name+" quantity"} value={session.inventory[item.id]??item.quantity} max={CHARACTER_LIMITS.quantity} disabled={disabled} onChange={quantity=>onAction({kind:"inventory",id:item.id,quantity})}/>:<strong>{item.quantity}</strong>}</li>)}</ul>:<p className="sc-meta">Empty inventory.</p>}</SheetPanel><SheetPanel title="Carrying"><div className="sc-c-stat-grid"><RuleStat label="Weight" stat={derived.weightLb} unit=" lb"/><RuleStat label="Capacity" stat={derived.capacityLb} unit=" lb"/></div></SheetPanel></div>
+ :<SheetPanel title="Private notes">{session?<TextEditor label="Notes" value={session.notes} maxLength={CHARACTER_LIMITS.text} disabled={disabled} draft={notesDraft} setDraft={setNotesDraft} onSave={text=>onAction({kind:"notes",text})}/>:<p className="sc-c-note-copy">{c.notes||"No notes."}</p>}</SheetPanel>}
+ </div>;
+}

@@ -1,0 +1,40 @@
+import type { CharacterDiagnostic, CharacterRecord, CharacterSummary, CharacterScope } from "../../domain/character/contracts";
+import { Button, IconButton, EmptyState } from "../primitives";
+import { SearchField } from "../reader-primitives";
+import { SheetPanel } from "./SheetPrimitives";
+
+export function CharacterDiagnostics({ diagnostics }: { diagnostics: readonly CharacterDiagnostic[] }) {
+ return diagnostics.length ? <div className="sc-c-diagnostics" aria-label="Import diagnostics">
+ {diagnostics.map((d,i)=><div className="sc-c-diagnostic" key={i}><strong>{d.code} · {d.severity}</strong><code>{d.path}</code><span>{d.message}</span></div>)}
+ </div> : <p className="sc-meta">No import warnings.</p>;
+}
+export function CharacterList({items,query,onQuery,selected,onSelect,disabled=false}:{
+ items:readonly CharacterSummary[];query:string;onQuery:(q:string)=>void;selected:string|null;
+ onSelect:(item:CharacterSummary)=>void;disabled?:boolean
+}){
+ const term=query.trim().toLocaleLowerCase();
+ const results=items.filter(item=>(item.name+" "+item.id+" "+item.revision).toLocaleLowerCase().includes(term));
+ return <SheetPanel title="Characters">
+ <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
+ {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
+ <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
+ <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.revision} · {item.origin==="native"?"Native JSON":"Foundry"}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
+ </Button></li>)}</ul>}
+ </SheetPanel>;
+}
+export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExport,onOriginal,onDelete,disabled=false,downloadDisabled=false}:{
+ record:CharacterRecord;sessions:readonly CharacterScope[];onOpen:()=>void;onSession:(scope:CharacterScope)=>void;onExport:()=>void;onOriginal:()=>void;onDelete:()=>void;disabled?:boolean;downloadDisabled?:boolean
+}){
+ const c=record.source;
+ return <div className="sc-c-stack">
+ <SheetPanel title={c.name} action={<IconButton label="Delete character revision" icon="trash" disabled={disabled} onClick={onDelete}/>}>
+ <div className="sc-c-row-copy"><span className="sc-c-scope">Archive · {c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
+ <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character sheet</Button>
+ <div className="sc-actions"><Button icon="download" disabled={disabled||downloadDisabled} onClick={onExport}>Native JSON</Button><Button icon="download" disabled={disabled||downloadDisabled} onClick={onOriginal}>Original</Button></div>
+ </SheetPanel>
+ <SheetPanel title="Sessions">
+ {!sessions.length?<p className="sc-meta">No session copies.</p>:<ul className="sc-c-row-list">{sessions.map(scope=><li className="sc-c-row" key={scope.sessionId}><span>{scope.sessionId}</span><Button disabled={disabled} onClick={()=>onSession(scope)}>Open</Button></li>)}</ul>}
+ </SheetPanel>
+ <SheetPanel title="Import diagnostics"><CharacterDiagnostics diagnostics={record.diagnostics}/></SheetPanel>
+ </div>;
+}
