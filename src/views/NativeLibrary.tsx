@@ -5,7 +5,7 @@ import { Button, ChoiceField, ConfirmDialog, EmptyState, IconButton, SearchField
 import { errorText } from "../ui/presentation";
 import type {DiskPreimage} from "../data/directory-repository";
 import { useMasterRepository } from "../app/master-storage";
-import {readCampaignParty,loadCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
+import {loadCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
 import { startBrowserSessionFromRevision } from "../data/browser-host";
 import { navigateLive } from "../app/live-router";
 import {readPartyRoster} from "./session-tools/party-roster";
@@ -92,10 +92,9 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     }
   }
   function startLive(item:RevisionSummary){
-    if(!repository||active.current||partyOpen&&partyAdventure===revisionKey(item)&&(!partyRows||partyLoading||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))))return;
+    if(!repository||active.current)return;
     void perform("Live session launch could not be confirmed.",async generation=>{
-        const selected=partyOpen&&partyAdventure===revisionKey(item)?party:await readCampaignParty(repository,item);
-        const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest},characters:selected.map(c=>({id:c.id,revision:c.revision,digest:c.digest,...(c.sessionId?{sessionId:c.sessionId}:{}) ,...(c.expectedVersion!==undefined?{expectedVersion:c.expectedVersion}:{})}))});
+        const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
         if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id});
     });
   }
@@ -175,7 +174,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
             </div>
             <div className="sc-actions sc-a-package-actions">
               <IconButton label="Open reader" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
-              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError||partyOpen&&partyAdventure===revisionKey(item)&&(!partyRows||partyLoading||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)))} onClick={()=>startLive(item)}>Play</Button>
+              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError} onClick={()=>startLive(item)}>Play</Button>
               <IconButton label="Choose party" icon="person" disabled={!liveReady||disabled||partyLoading} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
               <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Reference" icon="reference" disabled={disabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
