@@ -22,7 +22,7 @@ function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modif
   {open&&<div className="sc-c-breakdown"><Breakdown stat={stat}/></div>}
  </li>;
 }
-function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>setOpen(v=>!v)}>{children}</Disclosure>;}
+function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false),[visited,setVisited]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>{setVisited(true);setOpen(v=>!v);}}>{visited?children:null}</Disclosure>;}
 export interface CharacterSheetProps {
  record:CharacterRecord;derived:DerivedCharacter;session:CharacterSession|null;
  disabled:boolean;section:SheetSection;onSection:(s:SheetSection)=>void;onAction:(a:CharacterAction)=>void|Promise<boolean>;
