@@ -1,0 +1,41 @@
+import {ABILITIES,SKILLS,type Ability,type Skill,type CharacterSource,type CharacterSession,type DerivedCharacter,type Stat,type Proficiency,type SessionResource,type CharacterDiagnostic} from "./contracts.ts";
+import {invalid} from "./validate.ts";
+const XP=[0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
+const SLOTS=[[],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+const stat=(value:number|null,status:Stat["status"],reason:string,terms:Stat["terms"]=[]):Stat=>({value,status,reason,terms});
+const missing=(reason:string)=>stat(null,"missing",reason);
+const unsupported=(reason:string)=>stat(null,"unsupported",reason);
+const imported=(value:number|null,reason:string)=>value===null?missing(reason):stat(value,"imported",reason,[{label:"Source",value}]);
+function sum(terms:{label:string;value:number|null}[],reason:string):Stat{if(terms.some(t=>t.value===null))return missing(reason+": missing input");const resolved=terms as {label:string;value:number}[];return stat(resolved.reduce((n,t)=>n+t.value,0),"derived",reason,resolved);}
+export function abilityModifier(score:number):number{return Math.floor((score-10)/2);}
+export function proficiencyBonus(level:number):number{return 2+Math.floor((level-1)/4);}
+export function deriveCharacter(source:CharacterSource,session?:CharacterSession):DerivedCharacter{
+ const diagnostics:CharacterDiagnostic[]=[];
+ const warn=(path:string,message:string)=>diagnostics.push({severity:"warning",code:"RULE_UNSUPPORTED",path,message});
+ const override=(key:string,s:Stat)=>{const o=source.overrides[key];return o?stat(o.value,"override",o.reason,[...s.terms,{label:"Explicit override",value:o.value}]):s;};
+ const total=source.classes.reduce((n,c)=>n+c.level,0),level=total?stat(total,"derived","Sum of class levels",source.classes.map(c=>({label:c.name,value:c.level}))):missing("No class levels supplied");
+ const proficiency=override("proficiency",total?stat(proficiencyBonus(total),"derived","Total character level, SRD advancement table",[{label:"Level",value:total}]):missing("Level required"));
+ const abilities=Object.fromEntries(ABILITIES.map(k=>[k,override("ability:"+k,source.abilities[k]===null?missing("Ability score not supplied"):stat(abilityModifier(source.abilities[k]),"derived","floor((score - 10) / 2)",[{label:"Score",value:source.abilities[k]}]))])) as Record<Ability,Stat>;
+ function check(k:Ability,p:Proficiency|null):Stat{return p===null?missing("Proficiency not supplied"):sum([{label:"Ability modifier",value:abilities[k].value},{label:"Proficiency contribution",value:p===0?0:proficiency.value===null?null:Math.floor(p*proficiency.value)}],"Ability plus proficiency");}
+ const saves=Object.fromEntries(ABILITIES.map(k=>[k,override("save:"+k,check(k,source.saves[k]))])) as Record<Ability,Stat>;
+ const skills=Object.fromEntries((Object.keys(SKILLS) as Skill[]).map(k=>[k,override("skill:"+k,check(SKILLS[k],source.skills[k]))])) as Record<Skill,Stat>;
+ const a=source.armor;const ac=override("ac",a.kind==="unknown"?unsupported("Armor calculation not normalized"):sum([{label:"Chosen base AC",value:a.base},...a.abilities.map(k=>({label:k.toUpperCase()+" modifier",value:k==="dex"&&a.dexCap!==null&&abilities[k].value!==null?Math.min(a.dexCap,abilities[k].value):abilities[k].value})),{label:"Trained shield",value:a.shield},{label:"Explicit bonus",value:a.bonus}],"Single selected AC formula"));
+ const initiative=override("initiative",sum([{label:"DEX modifier",value:abilities.dex.value},{label:"Explicit bonus",value:source.initiativeBonus}],"Initiative modifier"));
+ const sizeFactor=source.size===null?null:({tiny:0.5,small:1,medium:1,large:2,huge:4,gargantuan:8} as const)[source.size];
+ const capacityLb=override("capacityLb",source.abilities.str===null||sizeFactor===null?missing("Strength score and size required"):stat(source.abilities.str*15*sizeFactor,"derived","Strength × 15 lb × size multiplier",[{label:"Strength",value:source.abilities.str},{label:"Size multiplier",value:sizeFactor}]));
+ const weightTerms=source.items.map(i=>({label:i.name,value:i.weightLb===null?null:i.weightLb*(session?.inventory[i.id]??i.quantity)}));
+ const weightLb=override("weightLb",sum(weightTerms,"Declared inventory weight; coins/containers not inferred"));
+ const attacks=source.attacks.map(a=>({id:a.id,name:a.name,bonus:override("attack:"+a.id,a.ability===null||a.proficient===null?missing("Attack ability and proficiency required"):sum([{label:"Ability modifier",value:abilities[a.ability].value},{label:"Proficiency",value:a.proficient?proficiency.value:0},{label:"Explicit bonus",value:a.bonus}],"Attack modifier only"))}));
+ const spellcasting=source.classes.filter(c=>c.progression!=="none").map(c=>{const base=c.ability===null?missing("Class casting ability required"):sum([{label:"Casting ability",value:abilities[c.ability].value},{label:"Proficiency",value:proficiency.value}],"Spell attack modifier");return {classId:c.id,attack:override("spellAttack:"+c.id,base),dc:override("spellDC:"+c.id,base.value===null?missing("Casting ability/proficiency required"):sum([{label:"Base DC",value:8},...base.terms],"Spell save DC"))};});
+ const slots:SessionResource[]=[];
+ const slot=(kind:"slot"|"pact",level:number,max:number)=>{const id=kind+"-"+level;const current=source.slotCurrent[id]??max;if(current>max)invalid("character/slotCurrent/"+id,"Current exceeds derived capacity");slots.push({id,name:kind==="pact"?"Pact slot "+level:"Spell slot "+level,kind,level,max,current,reset:kind==="pact"?"short":"long",visibility:"player"});};
+ const casters=source.classes.filter(c=>c.progression==="full"||c.progression==="half"||c.progression==="third");
+ if(source.classes.some(c=>c.progression==="unknown"))warn("classes","Unknown progression: ordinary slot calculation suppressed.");
+ else if(casters.length===1&&casters[0]!.progression==="third")warn("classes","Single-class one-third progression requires class-specific table; not inferred.");
+ else {const effective=casters.reduce((n,c)=>n+(c.progression==="full"?c.level:c.progression==="half"?Math.ceil(c.level/2):Math.floor(c.level/3)),0);for(const [i,n] of (SLOTS[effective]??[]).entries())if(n)slot("slot",i+1,n);}
+ const pact=source.classes.find(c=>c.progression==="pact");if(pact){const l=pact.level;slot("pact",Math.min(5,Math.ceil(l/2)),l===1?1:l<=10?2:l<=16?3:4);}
+ for(const key of Object.keys(source.slotCurrent))if(!slots.some(s=>s.id===key))invalid("character/slotCurrent/"+key,"No supported derived slot pool");
+ if(total===20&&source.xp!==null&&source.xp<XP[19]!)warn("xp","XP below declared level; level is not changed.");
+ const nextXp=total===20?stat(null,"derived","Maximum supported level"):total?stat(XP[total]??null,"derived","XP threshold for next declared level"):missing("Level required");
+ return {level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",imported(source.speedFt,"Final authored movement speed; armor and feature effects not inferred")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Authored maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
+}
