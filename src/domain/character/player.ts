@@ -1,4 +1,5 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {activityResourceId} from "./foundry-details.ts";
 import {characterViewSource} from "./importer.ts";
 import {publicPlayState} from "./public-play.ts";
 import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
@@ -28,7 +29,8 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
   resources:base.resources.map((r,i)=>{const source=resources[i]!,candidate=source.id.startsWith("uses-")?source.id.slice(5):undefined;
-   return {...r,sourceId:source.id,reset:source.reset,...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&c.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
+   const activity=c.details?.entries.flatMap(e=>e.activities.map(a=>({entry:e,activity:a}))).find(x=>x.entry.visibility==="player"&&x.activity.visibility==="player"&&activityResourceId(x.entry.id,x.activity.id)===source.id);
+   return {...r,sourceId:source.id,reset:source.reset,...(activity?{itemId:activity.entry.id,activityId:activity.activity.id}:{}),...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&c.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
   })
  };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
@@ -36,6 +38,6 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
  if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
- head.resources=head.resources.map(r=>{if(r.itemId===undefined||visible.has(r.itemId))return r;const {itemId:_id,...rest}=r;return rest;});
+ head.resources=head.resources.map(r=>{if(r.itemId===undefined)return r;const entry=details.entries.find(e=>e.id===r.itemId);if(visible.has(r.itemId)&&(r.activityId===undefined||entry?.activities.some(a=>a.id===r.activityId)))return r;const {itemId:_id,activityId:_activity,...rest}=r;return rest;});
  return {...head,details};
 }

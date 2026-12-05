@@ -34,13 +34,23 @@ function damageRows(fields:DetailField[],a:Record<string,unknown>,access:DetailV
  for(const p of parts.slice(0,12)){const x=obj(p);const dice=x.number!==null&&x.number!==undefined&&x.denomination?scalar(x.number)+"d"+scalar(x.denomination):"";field(fields,"Damage (reference)",join(dice,x.bonus,list(x.types),read(x,"custom","enabled")===true?read(x,"custom","formula"):""),access);const scaling=obj(x.scaling);field(fields,"Scaling (reference)",join(scaling.mode,scaling.number,scaling.formula),access);}
  if(Object.keys(healing).length)field(fields,"Healing (reference)",join(healing.number!==undefined&&healing.denomination?scalar(healing.number)+"d"+scalar(healing.denomination):"",healing.bonus,list(healing.types),read(healing,"custom","enabled")===true?read(healing,"custom","formula"):""),access);
 }
-function activities(s:Record<string,unknown>,access:DetailVisibility):DetailActivity[]{
+export function foundryActivityVisibility(raw:unknown,access:DetailVisibility):DetailVisibility{
+ const a=obj(raw),vis=obj(a.visibility);
+ return access==="private"||vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||Object.keys(obj(vis.level)).length>0||read(a,"save","visible")===false||read(a,"check","visible")===false?"private":"player";
+}
+export const activityResourceId=(item:string,activity:string):string|null=>{
+ const key="activity-"+item+"-"+activity;
+ return /^[A-Za-z0-9_-]{1,128}$/.test(key)?key:null;
+};
+function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=false):DetailActivity[]{
  const result:DetailActivity[]=[];
  for(const [key,raw] of Object.entries(obj(s.activities)).slice(0,DETAIL_LIMITS.activities)){
   const a=obj(raw),aid=a._id??key;if(!idOk(aid))continue;
   const vis=obj(a.visibility),restricted=vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||Object.keys(obj(vis.level)).length>0;
-  const visibility=access==="private"||restricted?"private":"player",fields:DetailField[]=[];
-  range(fields,a,visibility);damageRows(fields,a,visibility);uses(fields,a.uses,visibility);
+  const visibility=enhanced?foundryActivityVisibility(a,access):access==="private"||restricted?"private":"player",fields:DetailField[]=[];
+  const effective={...a};if(enhanced)for(const k of ["activation","duration","range","target"]){if(Object.keys(obj(s[k])).length&&read(a,k,"override")!==true)effective[k]=s[k];}
+  range(fields,effective,visibility);damageRows(fields,a,visibility);uses(fields,a.uses,visibility);
+  if(enhanced){field(fields,"Includes base weapon damage",read(a,"damage","includeBase"),visibility);field(fields,"Check ability",read(a,"check","ability"),visibility);field(fields,"Check DC (reference)",join(read(a,"check","dc","calculation"),read(a,"check","dc","formula")),visibility);field(fields,"Critical threshold",read(a,"attack","critical","threshold"),visibility);field(fields,"Scaling allowed",read(a,"consumption","scaling","allowed"),visibility);field(fields,"Scaling maximum (reference)",read(a,"consumption","scaling","max"),visibility);field(fields,"Additional effect references",Array.isArray(a.effects)?a.effects.length:undefined,visibility);}
   const targets=read(a,"consumption","targets");if(Array.isArray(targets))for(const v of targets.slice(0,8)){const t=obj(v);field(fields,"Consumption",join(t.type,t.value),visibility);}
   // Never transmit target UUIDs, effect identifiers, flags or other module data.
   field(fields,"Consumes spell slot",read(a,"consumption","spellSlot"),visibility);
@@ -50,31 +60,31 @@ function activities(s:Record<string,unknown>,access:DetailVisibility):DetailActi
  }
  return result;
 }
-function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>):DetailEntry|null{
+function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=false):DetailEntry|null{
  const o=obj(raw),s=obj(o.system),key=o._id;if(!idOk(key))return null;
  const name=scalar(o.name).slice(0,256);if(!name)return null;
  const kind=kinds[String(o.type)]??"other",visibility=foundryItemVisibility(o),fields:DetailField[]=[];
  const add=(label:string,value:unknown,access:DetailVisibility=visibility)=>field(fields,label,value,access);
  add("Type",read(s,"type","value")??s.type);add("Subtype",read(s,"type","subtype"));add("Source rules",read(s,"source","rules"));
- add("Properties",s.properties);add("Requirements",s.requirements);add("Rarity",s.rarity);
+ add("Properties",s.properties);add("Requirements",s.requirements);add("Rarity",s.rarity);if(enhanced){add("Rarities",s.rarities);add("Weapon mastery",s.mastery);add("Armor strength requirement",s.strength);add("Capacity",join(read(s,"capacity","value"),read(s,"capacity","units"),read(s,"capacity","type")));add("Ammunition (reference)",read(s,"ammunition","type"));}
  add("Equipped at import",s.equipped);add("Attunement",s.attunement);add("Attuned at import",s.attuned);add("Identified",s.identified);
  add("Price",join(read(s,"price","value"),read(s,"price","denomination")));add("Weight per item",join(read(s,"weight","value"),read(s,"weight","units")));
  if(typeof s.container==="string"){const parent=all.get(s.container);if(parent)add("Container",parent.name,foundryItemVisibility(parent)==="private"?"private":visibility);}
  if(kind==="weapon"){for(const k of ["base","versatile"]){const d=obj(read(s,"damage",k));const dice=d.number!=null&&d.denomination?scalar(d.number)+"d"+scalar(d.denomination):"";add(k==="base"?"Weapon damage (reference)":"Versatile damage (reference)",join(dice,d.bonus,list(d.types),read(d,"custom","enabled")===true?read(d,"custom","formula"):""));}add("Weapon reach / range",join(read(s,"range","reach"),read(s,"range","value"),read(s,"range","long"),read(s,"range","units")));}
- if(kind==="spell"){add("Level",s.level);add("School",s.school);add("Casting method",s.method);add("Preparation",s.prepared===2?"Always prepared":s.prepared===1?"Prepared":s.prepared===0?"Not prepared":s.prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);if(typeof s.sourceItem==="string"&&/^class:[a-z0-9-]+$/.test(s.sourceItem)){const identifier=s.sourceItem.slice(6);const cls=Array.from(all.values()).find(x=>x.type==="class"&&read(x,"system","identifier")===identifier);if(cls)add("Casting class",cls.name,foundryItemVisibility(cls)==="private"?"private":visibility);}}
+ if(kind==="spell"){if(enhanced&&Array.isArray(s.properties)){const props=s.properties;add("Components",[props.includes("vocal")?"V":"",props.includes("somatic")?"S":"",props.includes("material")?"M":""].filter(Boolean));add("Ritual",props.includes("ritual"));add("Concentration",props.includes("concentration"));}add("Level",s.level);add("School",s.school);add("Casting method",s.method);add("Preparation",s.prepared===2?"Always prepared":s.prepared===1?"Prepared":s.prepared===0?"Not prepared":s.prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);if(typeof s.sourceItem==="string"&&/^class:[a-z0-9-]+$/.test(s.sourceItem)){const identifier=s.sourceItem.slice(6);const cls=Array.from(all.values()).find(x=>x.type==="class"&&read(x,"system","identifier")===identifier);if(cls)add("Casting class",cls.name,foundryItemVisibility(cls)==="private"?"private":visibility);}}
  if(kind==="class"){add("Levels",s.levels);add("Hit die",read(s,"hd","denomination"));add("Hit dice spent at import",read(s,"hd","spent"));add("Spell progression",read(s,"spellcasting","progression"));add("Spellcasting ability",read(s,"spellcasting","ability"));}
  if(kind==="subclass")add("Class",s.classIdentifier);
  range(fields,s,visibility);uses(fields,s.uses,visibility);
  if(Array.isArray(o.effects)&&o.effects.length){add("Embedded effects",o.effects.length,"private");for(const effect of o.effects.slice(0,8)){const e=obj(effect);add("Effect",join(e.name,e.disabled===true?"(disabled)":"","— retained, not executed"),"private");for(const raw of (Array.isArray(read(e,"system","changes"))?read(e,"system","changes") as unknown[]:[]).slice(0,4)){const c=obj(raw);add("Effect change (reference)",join(c.key,c.type,c.value),"private");}}}
  const desc=read(s,"description","value");
- return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility)};
+ return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility,enhanced)};
 }
-export function extractFoundryDetails(value:unknown):SheetDetails{
+export function extractFoundryDetails(value:unknown,enhanced=false):SheetDetails{
  const o=obj(value),system=obj(o.system),attr=obj(system.attributes),traits=obj(system.traits),details=obj(system.details);
  const rawItems=Array.isArray(o.items)?o.items.slice(0,DETAIL_LIMITS.entries):[];
  const all=new Map<string,Record<string,unknown>>();
  for(const raw of rawItems){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
- const entries=rawItems.map(x=>itemEntry(x,all)).filter((x):x is DetailEntry=>x!==null);
+ const entries=rawItems.map(x=>itemEntry(x,all,enhanced)).filter((x):x is DetailEntry=>x!==null);
  const sections:DetailSection[]=[];
  function section(id:string,title:string,visibility:DetailVisibility,fields:DetailField[],description="",publicDescription=""){
   if(fields.length||description||publicDescription)sections.push({id,title,visibility,fields,description,publicDescription});
@@ -103,6 +113,7 @@ export function extractFoundryDetails(value:unknown):SheetDetails{
  section("defenses","Defenses","player",defenses);
  const currency:DetailField[]=[];for(const k of ["pp","gp","ep","sp","cp"])field(currency,k.toUpperCase(),read(system,"currency",k));
  section("currency","Currency at import","player",currency);
+ if(enhanced){const ancillary:DetailField[]=[];field(ancillary,"Attunement maximum",read(attr,"attunement","max"));field(ancillary,"Telepathy",join(read(traits,"languages","communication","telepathy","value"),read(traits,"languages","communication","telepathy","units")));field(ancillary,"Piety",read(attr,"piety","value"));section("ancillary","Other stored traits","player",ancillary);}
  const status:DetailField[]=[];field(status,"Exhaustion",attr.exhaustion);field(status,"Inspiration",attr.inspiration);field(status,"Death save successes",read(attr,"death","success"));field(status,"Death save failures",read(attr,"death","failure"));field(status,"Temporary maximum HP adjustment",read(attr,"hp","tempmax"));field(status,"Concentration limit",read(attr,"concentration","limit"));
  section("status","Imported status — reference only","player",status);
  const biography=descriptionText(read(details,"biography","value"),false),publicBio=descriptionText(read(details,"biography","public"),true);

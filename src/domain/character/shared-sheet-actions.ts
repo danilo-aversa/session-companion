@@ -19,9 +19,10 @@ export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>Play
  const itemRows=arr(x.inventory,p+"/inventory").map(v=>{const a=exact(v,["id","name","quantity"],p+"/inventory");return {id:id(a.id,p+"/inventory/id"),name:a.name,quantity:a.quantity};});
  const spellRows=arr(x.spells,p+"/spells").map(v=>{const a=exact(v,["id","name","level"],p+"/spells");return {id:id(a.id,p+"/spells/id"),name:a.name,level:a.level};});
  const attackRows=arr(x.attacks,p+"/attacks").map(v=>{const a=exact(v,["id","name","bonus"],p+"/attacks");return {id:id(a.id,p+"/attacks/id"),name:a.name,bonus:a.bonus};});
- const resourceRows=arr(x.resources,p+"/resources",522).map(v=>{const a=exact(v,["name","kind","current","max","sourceId","reset"],p+"/resource",["level","itemId"]);
+ const resourceRows=arr(x.resources,p+"/resources",522).map(v=>{const a=exact(v,["name","kind","current","max","sourceId","reset"],p+"/resource",["level","itemId","activityId"]);
   const sourceId=id(a.sourceId,p+"/resource/sourceId"),reset=choice(a.reset,RESET,p+"/resource/reset"),itemId=Object.hasOwn(a,"itemId")?id(a.itemId,p+"/resource/itemId"):undefined;
-  const {sourceId:_s,reset:_r,itemId:_i,...legacy}=a;return {sourceId,reset,itemId,legacy};});
+  const activityId=Object.hasOwn(a,"activityId")?id(a.activityId,p+"/resource/activityId"):undefined;
+  const {sourceId:_s,reset:_r,itemId:_i,activityId:_a,...legacy}=a;return {sourceId,reset,itemId,activityId,legacy};});
  const itemIds=ids(itemRows,p+"/inventory/id"),spellIds=ids(spellRows,p+"/spells/id");ids(attackRows,p+"/attacks/id");
  if(new Set(resourceRows.map(r=>r.sourceId)).size!==resourceRows.length)invalid(p,"Duplicate resource source identity");
  const {details:_d,play:_p,...base}=x;
@@ -33,8 +34,9 @@ export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>Play
   const source=legacy.resources[i]!;if(source.kind==="slot"&&r.reset!=="long"||source.kind==="pact"&&r.reset!=="short")invalid(p,"Slot recovery mismatch");
   // A resource may belong to a feature omitted by the detail budget, but a visible target must be known.
   if(r.itemId!==undefined&&!visibleIds.has(r.itemId))invalid(p,"Resource target unavailable");
+  if(r.activityId!==undefined&&!details.entries.some(e=>e.id===r.itemId&&e.activities.some(a=>a.id===r.activityId)))invalid(p,"Activity resource target unavailable");
  }
- return {...legacy,schemaVersion:2,details,...(play?{play}:{}),inventory:legacy.inventory.map((r,i)=>({...r,id:itemRows[i]!.id})),spells:legacy.spells.map((r,i)=>({...r,id:spellRows[i]!.id})),attacks:legacy.attacks.map((r,i)=>({...r,id:attackRows[i]!.id})),resources:legacy.resources.map((r,i)=>{const x=resourceRows[i]!;return {...r,sourceId:x.sourceId,reset:x.reset,...(x.itemId===undefined?{}:{itemId:x.itemId})};})};
+ return {...legacy,schemaVersion:2,details,...(play?{play}:{}),inventory:legacy.inventory.map((r,i)=>({...r,id:itemRows[i]!.id})),spells:legacy.spells.map((r,i)=>({...r,id:spellRows[i]!.id})),attacks:legacy.attacks.map((r,i)=>({...r,id:attackRows[i]!.id})),resources:legacy.resources.map((r,i)=>{const x=resourceRows[i]!;return {...r,sourceId:x.sourceId,reset:x.reset,...(x.itemId===undefined?{}:{itemId:x.itemId}),...(x.activityId===undefined?{}:{activityId:x.activityId})};})};
 }
 /** Call from live command validation; caller supplies the existing UUID validator. */
 export function validateSheetLiveAction(v:unknown,characterId:(v:unknown)=>string):SheetLiveAction{

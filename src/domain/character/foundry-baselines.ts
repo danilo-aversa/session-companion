@@ -1,6 +1,6 @@
 /** Closed, source-backed D&D 2024 normalizations. No general formula evaluator. */
 import type {CharacterSource,ResourceInput,SpellInput,CharacterDiagnostic,RecoveryPolicy} from "./contracts.ts";
-import {foundryItemVisibility} from "./foundry-details.ts";
+import {foundryItemVisibility,foundryActivityVisibility,activityResourceId} from "./foundry-details.ts";
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const read=(v:unknown,...keys:string[])=>keys.reduce<unknown>((a,k)=>obj(a)[k],v);
 const array=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
@@ -98,4 +98,23 @@ export function extendRecordedBaselines(value:unknown,source:CharacterSource,dia
   warn("foundry/items/"+index+"/uses","Maximum normalized from an explicit class level or numeric advancement scale reference; no general formula evaluation.");
  }
  return {...source,hp,spells,resources};
+}
+
+/** Independently tracked activity-use pools, never automatic activity consumption or dice. */
+export function addActivityPools(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[]):CharacterSource{
+ const items=array(read(value,"items")),resources=source.resources.map(r=>({...r}));
+ for(const [i,raw] of items.entries()){
+  const x=obj(raw),itemId=x._id;if(typeof itemId!=="string"||typeof x.name!=="string")continue;
+  for(const [key,rawActivity] of Object.entries(obj(read(x,"system","activities")))){
+   const a=obj(rawActivity),activityId=a._id??key;if(typeof activityId!=="string")continue;
+   const poolId=activityResourceId(itemId,activityId);if(!poolId||resources.some(r=>r.id===poolId)||resources.length>=512)continue;
+   const u=obj(a.uses);if(u.max==null||u.max==="")continue;
+   const max=recordedUsesMaximum(u.max,items),spent=max===null?null:integer(u.spent,0,max);
+   if(max===null||spent===null){if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_PARTIAL",path:"foundry/items/"+i+"/activities/"+activityId+"/uses",message:"Activity uses require reviewed numeric maximum and spent; formula not evaluated."});continue;}
+   const name=(x.name+" — "+(typeof a.name==="string"&&a.name.trim()?a.name:typeof a.type==="string"?a.type:"Activity")).slice(0,256);
+   if(/[<>\r\n\t]/.test(name))continue;
+   resources.push({id:poolId,name,kind:"charge",max,current:max-spent,reset:recordedRecovery(u.recovery),visibility:foundryActivityVisibility(a,foundryItemVisibility(x))});
+  }
+ }
+ return {...source,resources};
 }
