@@ -1,4 +1,4 @@
-import type {LiveService,LiveConfig,Identity,LiveSeed,OwnerSnapshot,AdventureIdentity,LiveBackup,LiveCommand} from "../domain/live/contracts.ts";
+import type {LiveService,LiveConfig,Identity,OwnerSnapshot,AdventureIdentity,LiveBackup,LiveCommand} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateLiveConfig,validateSeed,validateSnapshotResult,validateCommand,validateCommandResult,validateSummary,validatePair,validateInvite,uuid,validateAdventureIdentity,hash} from "../domain/live/validate.ts";
 import {exact,object,arr,text,invalid} from "../domain/character/validate.ts";
@@ -82,3 +82,6 @@ export function openLiveService(input:LiveConfig):LiveService{
  };
  return service;
 }
+
+export {createLiveConnection} from "./live-connection.ts";
+export {inviteQrMatrix} from "../domain/live/qr.ts";
