@@ -59,3 +59,20 @@ test("E hash route guard rejects accidental draft navigation",async({page})=>{
  await page.evaluate(()=>{location.hash="#/characters";});await expect.poll(()=>page.evaluate(()=>location.hash)).toBe(result);
  await page.evaluate(()=>{window.scRelease();location.hash="#/characters";});await expect.poll(()=>page.evaluate(()=>location.hash)).toBe("#/characters");
 });
+
+test("E approved revision ledger rejects changed bytes across restore and deletion",async({page})=>{
+ await page.goto("./");const result=await page.evaluate(async()=>{
+  const {openDraftStore}=await import(new URL("src/data/draft-store.ts",document.baseURI).href);const a=await openDraftStore();try{
+   const first=await a.create("blank","Approval ledger"),backup=await a.exportBackup(),file=b=>new File([b],"backup.zip");
+   const p=await a.approve(first.id,first.version,first.digest);
+   const again=await a.approve(first.id,first.version,first.digest);
+   const ledgerBackup=await a.exportBackup();
+   await a.restoreBackup(file(backup));const restored=await a.get(first.id);
+   const changed=await a.save(restored.id,restored.version,[{kind:"replace",path:"chapters/start.md",bytes:new TextEncoder().encode("# Start {#start}\\n\\nDifferent valid content.".replaceAll("\\n","\n"))}]);
+   let denied=false;try{await a.approve(changed.id,changed.version,changed.digest);}catch(e){denied=e.diagnostic?.code==="STUDIO_REVISION_CONFLICT";}
+   await a.remove(changed.id,changed.version);await a.restoreBackup(file(ledgerBackup));const reloaded=await a.get(first.id);
+   const same=await a.approve(reloaded.id,reloaded.version,reloaded.digest);
+   return {denied,repeat:again.digest===p.digest,restored:same.digest===p.digest};
+  }finally{a.close();}
+ });expect(result).toEqual({denied:true,repeat:true,restored:true});
+});

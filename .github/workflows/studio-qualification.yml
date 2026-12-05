@@ -70,6 +70,24 @@ jobs:
       - name: Development real Studio IndexedDB and 5 MiB budgets
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-e-engine.config.ts
+      - name: Independent E real IndexedDB browser qualification
+        if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-e/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-e/dev.config.mjs
+      - name: Independent E production Studio browser qualification
+        if: always() && steps.browsers.outcome == 'success' && steps.build.outcome == 'success' && github.head_ref == 'iteration-e/integration-candidate'
+        run: npx playwright test -c tests/qa/iteration-e/production.config.mjs
+      - name: Preserve independent E evidence
+        if: always() && github.head_ref == 'iteration-e/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e-independent-evidence-${{ github.run_id }}
+          path: |
+            tests/qa/iteration-e/test-results/qa-e-dev/
+            tests/qa/iteration-e/test-results/qa-e-prod/
+            test-results/qa-e-dev/
+            test-results/qa-e-prod/
+            qa-evidence/studio-reference/
+          if-no-files-found: warn
       - name: Verify unchanged source
         if: always()
         run: |

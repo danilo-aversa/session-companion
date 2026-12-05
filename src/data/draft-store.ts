@@ -4,7 +4,7 @@ import {STUDIO_LIMITS,type DraftStore,type DraftSource,type DraftEdit,type Draft
 import {checkMetadata,checkTarget,editFiles,forkDraft,importDraftSource,snapshotDigest,summary,validateDraft,packDraft} from "../domain/studio/source.ts";
 import {createTemplate} from "../domain/studio/templates.ts";
 import {stagePatch} from "../domain/studio/patch.ts";
-import {makeDraftBackup,parseDraftBackup} from "../domain/studio/backup.ts";
+import {makeDraftBackup,parseDraftBackupBundle,mergeApprovals,type ApprovalRecord} from "../domain/studio/backup.ts";
 const DRAFTS="drafts",META="meta";
 type Finish<T>=(v:T)=>void;type Fail=(e:unknown)=>void;
 function req<T>(r:IDBRequest<T>,fail:Fail,next:(v:T)=>void){r.onsuccess=()=>{try{next(r.result);}catch(e){fail(e);}};}
@@ -21,7 +21,7 @@ function nextVersion(raw:unknown,n=1):number{const v=raw===undefined?0:raw;if(ty
 export async function openDraftStore():Promise<DraftStore>{
  const o=indexedDB.open("session-companion-studio",1);o.onupgradeneeded=()=>{o.result.createObjectStore(DRAFTS,{keyPath:"id"});o.result.createObjectStore(META);};
  const db=await new Promise<IDBDatabase>((resolve,rejectPromise)=>{let blocked=false;o.onblocked=()=>{blocked=true;rejectPromise(Error("Studio upgrade blocked"));};o.onerror=()=>rejectPromise(o.error);o.onsuccess=()=>{if(blocked)o.result.close();else resolve(o.result);};});db.onversionchange=()=>db.close();
- const all=()=>transact<DraftSource[]>(db,"readonly",(s,_m,done,fail)=>req(s.getAll(),fail,v=>done(v as DraftSource[])));
+ const backupSnapshot=()=>transact<{drafts:DraftSource[];approvals:ApprovalRecord[]}>(db,"readonly",(s,m,done,fail)=>req(s.getAll(),fail,v=>req(m.get("approvals"),fail,a=>done({drafts:v as DraftSource[],approvals:mergeApprovals(a)}))));
  const get=(id:string)=>transact<DraftSource|undefined>(db,"readonly",(s,_m,done,fail)=>req(s.get(id),fail,v=>done(v as DraftSource|undefined)));
  const index=(v:unknown):DraftSummary[]=>{if(v===undefined)return [];if(!Array.isArray(v)||v.length>STUDIO_LIMITS.drafts||v.some(x=>!x||!Number.isSafeInteger(x.bytes)||x.bytes<0))reject("STUDIO_INTEGRITY","draft","Invalid draft index");return v as DraftSummary[];};
  const commit=(draft:DraftSource,expected:number|null)=>transact<DraftSource>(db,"readwrite",(s,m,done,fail)=>req(m.get("index"),fail,v=>{
@@ -42,9 +42,9 @@ export async function openDraftStore():Promise<DraftStore>{
  fork:async(file,targetRevision)=>commit(await forkDraft(await readBounded(file,LIMITS.archive),targetRevision),null),
  importSource:async file=>commit(await importDraftSource(await readBounded(file,LIMITS.archive)),null),
  save,validate:async id=>validateDraft(await current(id)),reviewPatch,applyPatch,
- async approve(id,expectedVersion,expectedDigest){const before=await current(id);cas(before,expectedVersion);if(before.digest!==expectedDigest||await snapshotDigest(before)!==expectedDigest)reject("STUDIO_STALE","draft","Validation snapshot changed");const p=await packDraft(before);const after=await current(id);cas(after,expectedVersion);if(after.digest!==expectedDigest)reject("STUDIO_STALE","draft","Validation snapshot changed");return p;},
- async exportBackup(){return makeDraftBackup(await all());},
- async restoreBackup(file){const rows=await parseDraftBackup(await readBounded(file,STUDIO_LIMITS.backupBytes));await transact<void>(db,"readwrite",(s,m,done,fail)=>req(m.get("sequence"),fail,raw=>{const end=nextVersion(raw,rows.length+1);req(s.clear(),fail,()=>{let cursor=0;const summaries:DraftSummary[]=[];const insert=()=>{const row=rows[cursor++];if(!row){req(m.put(end,"sequence"),fail,()=>req(m.put(summaries,"index"),fail,()=>done(undefined)));return;}const restored={...row,version:end-rows.length+cursor-1,updatedAt:new Date().toISOString()};summaries.push(summary(restored));req(s.put(restored),fail,insert);};insert();});}));},
+ async approve(id,expectedVersion,expectedDigest){const before=await current(id);cas(before,expectedVersion);if(before.digest!==expectedDigest||await snapshotDigest(before)!==expectedDigest)reject("STUDIO_STALE","draft","Validation snapshot changed");const p=await packDraft(before);return transact(db,"readwrite",(_s,m,done,fail)=>req(m.get("index"),fail,v=>{const row=index(v).find(x=>x.id===id);if(!row||row.version!==expectedVersion||row.digest!==expectedDigest)reject("STUDIO_STALE","draft","Validation snapshot changed");req(m.get("approvals"),fail,a=>{const ledger=mergeApprovals(a,[{adventureId:before.adventureId,revision:before.targetRevision,packageDigest:p.digest}]);req(m.put(ledger,"approvals"),fail,()=>done(p));});}));},
+ async exportBackup(){const {drafts,approvals}=await backupSnapshot();return makeDraftBackup(drafts,approvals);},
+ async restoreBackup(file){const {drafts:rows,approvals}=await parseDraftBackupBundle(await readBounded(file,STUDIO_LIMITS.backupBytes));await transact<void>(db,"readwrite",(s,m,done,fail)=>req(m.get("approvals"),fail,a=>{const ledger=mergeApprovals(a,approvals);req(m.get("sequence"),fail,raw=>{const end=nextVersion(raw,rows.length+1);req(s.clear(),fail,()=>{let cursor=0;const summaries:DraftSummary[]=[];const insert=()=>{const row=rows[cursor++];if(!row){req(m.put(end,"sequence"),fail,()=>req(m.put(summaries,"index"),fail,()=>req(m.put(ledger,"approvals"),fail,()=>done(undefined))));return;}const restored={...row,version:end-rows.length+cursor-1,updatedAt:new Date().toISOString()};summaries.push(summary(restored));req(s.put(restored),fail,insert);};insert();});});}));},
  async remove(id,expectedVersion){await transact<void>(db,"readwrite",(s,m,done,fail)=>req(m.get("index"),fail,v=>{const rows=index(v),d=rows.find(x=>x.id===id);if(!d||d.version!==expectedVersion)reject("STUDIO_CONFLICT","draft","Draft changed");req(s.delete(id),fail,()=>req(m.put(rows.filter(x=>x.id!==id),"index"),fail,()=>done(undefined)));}));},
  close(){db.close();}};
 }
