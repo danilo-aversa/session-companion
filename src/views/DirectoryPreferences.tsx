@@ -5,7 +5,7 @@ import {openNativeLibrary} from "../data/native-library";
 import {migrateNativeLibraryToDirectory} from "../data/directory-native-library";
 import type {NativeStore} from "../domain/adventure/contracts";
 type ArchiveStatus={generation:number;lastSave:string|null;recovered:boolean;count:number};
-type Confirmation={kind:"switch"|"migrate"|"recover";generation?:number}|{kind:"restore";generation:number;file:File};
+type Confirmation={kind:"switch"}|{kind:"migrate";generation:number}|{kind:"recover";generation:number}|{kind:"restore";generation:number;file:File};
 const namespace="adventures";
 const formatDate=(value:string|null)=>value?new Date(value).toLocaleString():"No confirmed archive save";
 async function withArchive<T>(work:(repo:DirectoryRepository,store:NativeStore)=>Promise<T>,expected?:number):Promise<T>{
@@ -41,14 +41,14 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
  function confirm(){
   const target=confirmation;if(!target)return;
   if(target.kind==="switch"){select();return;}
-  if(target.generation===undefined||archive?.generation!==target.generation){setError("Directory archive changed. Refresh and review.");setConfirmation(null);return;}
+  if(archive?.generation!==target.generation){setError("Directory archive changed. Refresh and review.");setConfirmation(null);return;}
   const expected=target.generation;
   if(target.kind==="migrate")void perform(async()=>{const legacy=await openNativeLibrary();try{const repo=await reopenDirectory();try{const result=await migrateNativeLibraryToDirectory(legacy,repo);return result.revisions+" native adventure revisions migrated and read back from disk. Legacy browser data remains untouched.";}finally{repo.close();}}finally{legacy.close();}});
   else if(target.kind==="recover")void perform(()=>withArchive(async(repo)=>{const recovered=await repo.recover(namespace,expected);return "Verified previous adventure generation recovered as generation "+recovered.generation+".";},expected));
   else if(target.kind==="restore")void perform(()=>withArchive(async(_repo,store)=>{await store.restoreBackup(target.file);return "Native adventure backup restored to the selected directory.";},expected));
  }
  const permitted=status?.state==="ready"&&!!archive;
- const writable=permitted&&!archive.recovered&&!busy;
+ const writable=!!archive&&permitted&&!archive.recovered&&!busy;
  return <section className="sc-preferences-group" aria-label="Data directory">
   <h3>Data directory</h3>
   <p className="sc-meta">Select a dedicated folder on a drive of your choice. The native adventure archive below uses real file-backed storage. Other game data and automatic host authority are still being connected to this repository in the diagnostic build.</p>

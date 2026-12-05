@@ -57,6 +57,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const [notice, setNotice] = useState<Notice | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [directoryBusy,setDirectoryBusy]=useState(false);
   const [reading, setReading] = useState(false);
   const [exportCoolingDown, setExportCoolingDown] = useState(false);
   const exportCooldown = useRef<number | null>(null);
@@ -156,7 +157,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     });
   }
   const available = !!store && !storageError;
-  const disabled = !available || pending || reading;
+  const disabled = !available || pending || reading || directoryBusy;
   const busy = pending || reading || (!storageError && (!store || (items === null && !listError)));
   const selected = route.page === "detail" ? items?.find(item => item.id === route.id) : undefined;
   const selectedId = selected?.id;
@@ -170,10 +171,10 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     <DraftingField/>
     <header className="sc-header"><div className="sc-header-inner">
       <Brand title="Session Companion"/>
-      <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending}
+      <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending||directoryBusy}
         onNavigate={id => { setNotice(null); onNavigate({ page: id === "settings" ? "settings" : "library" }); }} />
     </div></header>
-    <main className="sc-main" aria-busy={settings?pending:busy}>
+    <main className="sc-main" aria-busy={settings?pending||directoryBusy:busy}>
       <div className="sc-page-heading">
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
         {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
@@ -194,7 +195,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <p>{items ? "The visible list may be out of date. Reload the library before deleting an adventure." : "The library could not be read. Retry without deleting or resetting any data."}</p>
         <div><Button disabled={pending || reading} onClick={() => { if (store) void refresh(store); }}>Retry library load</Button></div>
       </section>}
-      {settings ? <Preferences theme={theme} onThemeChange={onThemeChange} offlineReady={offlineReady} busy={pending} legacyBackup={<>
+      {settings ? <Preferences theme={theme} onThemeChange={onThemeChange} offlineReady={offlineReady} busy={pending} onActivity={setDirectoryBusy} legacyBackup={<>
           <div><Button variant="primary" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button></div>
           <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire legacy library. Export a backup first." disabled={disabled} onFile={file => {if(!disabled&&!active.current)setConfirmation({ kind: "restore", file });}} />
         </>}/> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>

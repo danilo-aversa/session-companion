@@ -8,7 +8,7 @@ const categories=[
  {id:"about",label:"About & diagnostics",icon:"info",description:"Current browser capabilities and application readiness."},
 ] as const satisfies readonly {id:string;label:string;icon:GlyphName;description:string}[];
 type Category=typeof categories[number]["id"];
-export function Preferences({theme,onThemeChange,offlineReady,busy,legacyBackup}:{theme:Theme;onThemeChange:(theme:Theme)=>void;offlineReady:boolean|undefined;busy:boolean;legacyBackup:ReactNode}){
+export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,legacyBackup}:{theme:Theme;onThemeChange:(theme:Theme)=>void;offlineReady:boolean|undefined;busy:boolean;onActivity:(busy:boolean)=>void;legacyBackup:ReactNode}){
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
  const active=categories.find(c=>c.id===category)!;
  const locked=busy||storageBusy;
@@ -23,8 +23,8 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,legacyBackup}
     </div>
     <div className="sc-preferences-row"><div><h3>Shared materials</h3><p className="sc-meta">Frosted Glass surfaces and Satin Metal controls follow both palettes. Reduced motion and high-contrast settings follow your browser.</p></div><div className="sc-actions"><Button icon="check" variant="primary" onClick={()=>onThemeChange("light")} disabled={theme==="light"}>Reset appearance</Button></div></div>
    </div>:category==="storage"?<>
-    <DirectoryPreferences onActivity={setStorageBusy}/>
-    <section className="sc-preferences-group" aria-label="Backup and restore"><h3>Legacy browser library</h3><p className="sc-meta">These controls apply only to the original JSON manifest library, not the native adventure directory, characters or shared sessions.</p>{legacyBackup}</section>
+    <DirectoryPreferences onActivity={value=>{setStorageBusy(value);onActivity(value);}}/>
+    <section className="sc-preferences-group" aria-label="Backup and restore"><h3>Legacy browser library</h3><p className="sc-meta">These controls apply only to the original JSON manifest library, not the native adventure directory, characters or shared sessions.</p><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</section>
    </>:category==="connectivity"?<div className="sc-preferences-group">
     <dl className="sc-pref-facts"><div><dt>Browser network</dt><dd>{online?"Online reported by browser":"Offline reported by browser"}</dd></div><div><dt>Session connection</dt><dd>Checked when a live session is opened</dd></div></dl>
     <p className="sc-meta">Browser network availability is not proof of an authorized connection to the Master. Use the actual session screen for pairing, approvals and reconnect status.</p>
