@@ -16,7 +16,7 @@ const temp=await mkdtemp(join(tmpdir(),"sc-a-independent-"));
 let imported;
 try{
  const config=join(temp,"tsconfig.json");
- await writeFile(config,JSON.stringify({compilerOptions:{target:"ES2022",module:"CommonJS",moduleResolution:"Node",lib:["ES2022","DOM","DOM.Iterable"],strict:true,esModuleInterop:true,skipLibCheck:true,outDir:join(temp,"out"),rootDir:join(root,"src"),noEmitOnError:true},files:[join(root,"src/domain/adventure/package.ts"),join(root,"src/domain/adventure/reader.ts"),join(root,"src/app/native-router.ts")]}));
+ await writeFile(config,JSON.stringify({compilerOptions:{target:"ES2022",module:"CommonJS",moduleResolution:"Node",rewriteRelativeImportExtensions:true,lib:["ES2022","DOM","DOM.Iterable"],strict:true,esModuleInterop:true,skipLibCheck:true,outDir:join(temp,"out"),rootDir:join(root,"src"),noEmitOnError:true},files:[join(root,"src/domain/adventure/package.ts"),join(root,"src/domain/adventure/reader.ts"),join(root,"src/app/native-router.ts")]}));
  const tsc=process.env.QA_TSC??join(root,"node_modules/typescript/bin/tsc");
  const run=spawnSync(process.execPath,[tsc,"-p",config],{encoding:"utf8"});
  assert.equal(run.status,0,"actual independent source compilation failed\n"+run.stdout+"\n"+run.stderr);
