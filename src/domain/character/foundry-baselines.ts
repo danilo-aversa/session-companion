@@ -74,23 +74,27 @@ export function recordedSpellClass(raw:unknown,items:unknown[]):string|null{
 /** Extend v2 only; v1 normalization and its diagnostic order remain byte-compatible. */
 export function extendRecordedBaselines(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[]):CharacterSource{
  const root=obj(value),items=array(root.items),warn=(path:string,message:string)=>{if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_REVIEW_BASELINE",path,message});};
+ const removeWarnings=(...paths:string[])=>{for(let i=diagnostics.length-1;i>=0;i--)if(paths.includes(diagnostics[i]!.path))diagnostics.splice(i,1);};
+ const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Source metadata retained; supported numeric baselines normalized. Runtime effects and arbitrary formulas are not executed. Review unresolved derived values.";
  let hp=source.hp;const maximum=recordedHpMaximum(root);
  if(hp.max===null&&maximum!==null&&(hp.current===null||hp.current<=maximum)){
   hp={...hp,max:maximum};
+  removeWarnings("foundry/system/attributes/hp/max");
   warn("foundry/system/attributes/hp","Maximum HP normalized from stored class HitPoints advancement choices, Constitution and literal bonuses. Review runtime/module effects.");
  }
  const resources:ResourceInput[]=source.resources.map(r=>({...r}));
  const spells:SpellInput[]=source.spells.map(r=>({...r}));
  for(const [index,raw] of items.entries()){
   const x=obj(raw),key=x._id;if(typeof key!=="string")continue;
-  const spell=spells.find(s=>s.id===key);if(spell){const classId=recordedSpellClass(x,items);if(classId&&source.classes.some(c=>c.id===classId))spell.classId=classId;}
+  const spell=spells.find(s=>s.id===key);if(spell){const classId=recordedSpellClass(x,items);if(classId&&source.classes.some(c=>c.id===classId)){spell.classId=classId;removeWarnings("foundry/items/"+index+"/system/sourceItem");}}
   if(!["weapon","equipment","consumable","tool","loot","container","backpack","feat","spell"].includes(String(x.type)))continue;
   const u=obj(read(x,"system","uses")),max=recordedUsesMaximum(u.max,items),spent=max===null?null:integer(u.spent,0,max);
   if(max===null||spent===null||u.max===""||u.max==null)continue;
   const reset=recordedRecovery(u.recovery),id="uses-"+key,prior=resources.find(r=>r.id===id);
-  if(prior){prior.reset=reset;continue;}
+  if(prior){prior.reset=reset;if(reset!=="none")removeWarnings("foundry/items/"+index+"/uses/recovery");continue;}
   if(typeof x.name!=="string"||resources.length>=512)continue;
   resources.push({id,name:x.name,kind:"charge",max,current:max-spent,reset,visibility:foundryItemVisibility(x)});
+  removeWarnings("foundry/items/"+index+"/uses/max","foundry/items/"+index+"/uses/spent");
   warn("foundry/items/"+index+"/uses","Maximum normalized from an explicit class level or numeric advancement scale reference; no general formula evaluation.");
  }
  return {...source,hp,spells,resources};

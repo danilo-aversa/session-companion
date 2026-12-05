@@ -5,7 +5,7 @@ const voidTags=new Set("area base br col embed hr img input link meta param sour
 const allowedTags=new Set("a abbr b blockquote br caption code col colgroup dd del details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i li mark ol p pre s section small span strong sub summary sup table tbody td th thead tfoot tr u ul img".split(" "));
 const unsafeTags=new Set("script style iframe object embed template svg math form button input select textarea audio video".split(" "));
 const blockTags=new Set("p div section blockquote h1 h2 h3 h4 h5 h6 ul ol dl dt dd tr table pre figure figcaption summary details".split(" "));
-const entities:Record<string,string>={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" ",ndash:"–",mdash:"—",hellip:"…",rsquo:"’",lsquo:"‘",rdquo:"”",ldquo:"“",bull:"•"};
+const entities:Record<string,string>={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" ",tab:"\t",newline:"\n",ndash:"–",mdash:"—",hellip:"…",rsquo:"’",lsquo:"‘",rdquo:"”",ldquo:"“",bull:"•"};
 function decode(s:string):string{return s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,12});/gi,(whole,key:string)=>{
  if(key.startsWith("#")){const n=key[1]?.toLowerCase()==="x"?parseInt(key.slice(2),16):parseInt(key.slice(1),10);return n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):"�";}
  return entities[key.toLowerCase()]??whole;
@@ -46,8 +46,9 @@ export function descriptionText(input:unknown,publicOnly:boolean):string{
    const wasHidden=hidden();stack.pop();if(!wasHidden&&(blockTags.has(name)||name==="li"))add("\n");if(!wasHidden&&(name==="td"||name==="th"))add(" | ");continue;
   }
   const attrs=attributes(tag[3]!);if(!attrs)return fail();
+  if(publicOnly&&["class","style","data-visibility","aria-hidden"].some(k=>/&(?:#|[a-z])/i.test(attrs[k]??"")))return fail();
   const classes=(attrs.class??"").toLowerCase().split(/\s+/);
-  const privateTag=Object.hasOwn(attrs,"hidden")||Object.hasOwn(attrs,"data-secret")||Object.hasOwn(attrs,"data-private")||["secret","private","gm-only","dm-only"].some(x=>classes.includes(x))||/^(private|secret|gm|dm)$/i.test(attrs["data-visibility"]??"")||/display\s*:\s*none|visibility\s*:\s*hidden/i.test(attrs.style??"");
+  const privateTag=Object.hasOwn(attrs,"hidden")||Object.hasOwn(attrs,"inert")||/^true$/i.test(attrs["aria-hidden"]??"")||Object.hasOwn(attrs,"data-secret")||Object.hasOwn(attrs,"data-private")||["secret","private","gm-only","dm-only"].some(x=>classes.includes(x))||(Object.hasOwn(attrs,"data-visibility")&&!/^(public|player)$/i.test(attrs["data-visibility"]??""))||/display\s*:\s*none|visibility\s*:\s*hidden/i.test(attrs.style??"");
   const suppress=unsafeTags.has(name)||(publicOnly&&(privateTag||!allowedTags.has(name)));
   if(!suppress&&!hidden()){if(name==="li")add("\n• ");else if(blockTags.has(name)||name==="br"||name==="hr")add("\n");}
   if(!voidTags.has(name)){
