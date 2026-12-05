@@ -76,7 +76,8 @@ test("LAN preflight real browser-native direct star transport, six contexts and 
    await expect.poll(()=>host.evaluate(peer=>window.__qaLan.state(peer).channel,peer),{timeout:20000}).toBe("open");
    await expect.poll(()=>guest.evaluate(peer=>window.__qaLan.state(peer).channel,peer),{timeout:20000}).toBe("open");
    for(const [role,p] of [["host",host],["guest",guest]]){
-    const path=await p.evaluate(peer=>window.__qaLan.path(peer),peer);paths.push({peer,role,path});assert.ok(path?.selected,"Selected ICE path must be observed, not inferred");
+    // WebKit can open SCTP before its selected ICE stats report succeeded. Require actual stable stats, not an instantaneous transitional read.
+    let path;await expect.poll(async()=>{path=await p.evaluate(peer=>window.__qaLan.path(peer),peer);return Boolean(path?.selected&&path.state==="succeeded"&&path.localType&&path.remoteType);},{timeout:20000}).toBe(true);paths.push({peer,role,path});assert.ok(path?.selected,"Selected ICE path must be observed, not inferred");
     assert.equal(path.configuredServers,0);assert.equal(path.state,"succeeded");assert.ok(["host","prflx"].includes(path.localType)&&["host","prflx"].includes(path.remoteType),"No relay, external reflexive address or missing candidate evidence");
    }
   }
