@@ -1,0 +1,14 @@
+import {test,expect} from "@playwright/test";
+test("Directory actual FileSystemDirectoryHandle generation recovery and NativeStore import/edit/reopen (OPFS diagnostic, not native picker)",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","DM directory engine diagnostic is Chromium; guest cross-browser tested separately");
+ await page.goto("./");const result=await page.evaluate(async()=>{
+ const load=p=>import(new URL(p,document.baseURI).href);const {openDirectoryRepository}=await load("src/data/directory-repository.ts"),{openNativeLibrary}=await load("src/data/native-library.ts"),{interactionExample}=await load("src/domain/session-tools/example.ts"),{writeZip}=await load("src/domain/adventure/zip.ts"),{validatePackageArchive}=await load("src/domain/adventure/package.ts");
+ const handle=await navigator.storage.getDirectory();const unrelated=await handle.getFileHandle("unrelated.txt",{create:true}),writer=await unrelated.createWritable();await writer.write("leave untouched");await writer.close();
+ const a=await openDirectoryRepository(handle,true),b=await openDirectoryRepository(handle),store=await openNativeLibrary(a),pkg=await validatePackageArchive(writeZip(interactionExample())),key={id:pkg.adventure.manifest.id,revision:pkg.adventure.manifest.revision};
+ const imported=await store.importPackage(new File([pkg.bytes],"test.scadventure")),pos={chapterId:"session",sectionId:"intake"};await store.setPosition(key,pos);await store.toggleBookmark(key,pos);const before=await a.read("adventures");store.close();a.close();
+ const reopened=await openNativeLibrary(b),state=await reopened.getReaderState(key),exact=await reopened.exportPackage(key);const stale=await b.commit("adventures",before.generation-1,before.bytes).then(()=>false,()=>true);
+ const dir=await (await handle.getDirectoryHandle("SessionCompanion-v1")).getDirectoryHandle("adventures");const slot=before.generation%2===1?"a":"b";const bad=await (await dir.getFileHandle("commit-"+slot+".json")).createWritable();await bad.write("{");await bad.close();
+ const damaged=await b.read("adventures"),blocked=await b.commit("adventures",damaged.generation,damaged.bytes).then(()=>false,()=>true),recovered=await b.recover("adventures",damaged.generation);
+ const after=await reopened.getReaderState(key);reopened.close();b.close();return {imported:imported.status,exact:exact.length===pkg.bytes.length&&exact.every((v,i)=>v===pkg.bytes[i]),position:state.position,bookmark:state.bookmarks.length,stale,damaged:damaged.recovered,blocked,recovered:!recovered.recovered,after:after.position,unrelated:await (await unrelated.getFile()).text()};
+ });expect(result).toEqual({imported:"imported",exact:true,position:{chapterId:"session",sectionId:"intake"},bookmark:1,stale:true,damaged:true,blocked:true,recovered:true,after:{chapterId:"session",sectionId:"intake"},unrelated:"leave untouched"});
+});
