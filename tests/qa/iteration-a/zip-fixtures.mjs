@@ -30,8 +30,14 @@ export function hostileArchives(validEntries,limits={entries:512,entryBytes:1048
   const mutate=(id,fn)=>{const a=copyEntries(validEntries);fn(a);put(id,a);};
   for(const [id,path] of [["traversal","../escape.txt"],["nested-traversal","chapters/../../escape.txt"],["absolute","/escape.txt"],["drive","C:/escape.txt"],["backslash","chapters\\escape.txt"],["dot-segment","chapters/./escape.txt"],["empty-segment","chapters//escape.txt"],["nul-path","assets/a\0b.txt"]])put(id,add(validEntries,path));
   put("duplicate-manifest",add(validEntries,"manifest.json","{}"));
-  put("symlink", [...copyEntries(validEntries),{name:"assets/link",data:"../private",attributes:0xa1ff0000}]);
+  put("symlink", [...copyEntries(validEntries),{name:"assets/link.txt",data:"../private",attributes:0xa1ff0000}]);
+  mutate("bom-path",a=>a[0].name=Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),Buffer.from(a[0].name)]));
+  mutate("invalid-utf8-path",a=>a[0].name=Buffer.from([0xc3,0x28,0x2e,0x6a,0x73,0x6f,0x6e]));
   mutate("encrypted",a=>a[0].flags=0x801);
+  mutate("unsupported-extra",a=>a[0].centralExtra=Buffer.from([0x99,0x99,0,0]));
+  mutate("truncated-extra",a=>a[0].localExtra=Buffer.from([0x55,0x54,0x04,0]));
+  mutate("missing-data-descriptor",a=>a[0].flags=0x808);
+  mutate("overlap-offset",a=>a[1].localOffset=0);
   mutate("unsupported-method",a=>a[0].method=99);
   mutate("bad-crc",a=>a[0].crc=(crc32(Buffer.from(a[0].data??""))^1)>>>0);
   mutate("local-central-crc",a=>a[0].localCrc=(crc32(Buffer.from(a[0].data??""))^1)>>>0);
@@ -44,6 +50,7 @@ export function hostileArchives(validEntries,limits={entries:512,entryBytes:1048
   mutate("invalid-deflate",a=>{a[0].method=8;a[0].payload=Buffer.from([0xff,0xff,0xff]);});
   mutate("underreported-output",a=>{a[0].data=Buffer.alloc(limits.entryBytes+1,65);a[0].method=8;a[0].size=1;a[0].localSize=1;});
   mutate("invalid-utf8-manifest",a=>{const e=a.find(x=>x.name==="manifest.json");e.data=Buffer.from([0x7b,0xc3,0x28,0x7d]);});
+  put("total-uncompressed-limit",[...copyEntries(validEntries),...Array.from({length:9},(_,i)=>({name:"assets/large"+i+".png",data:"",method:8,size:8*1048576,localSize:8*1048576}))]);
   put("entry-count", [...copyEntries(validEntries),...Array.from({length:limits.entries+1},(_,i)=>({name:"extra/"+i+".txt",data:""}))]);
   put("split-disk",validEntries,{disk:1});
   put("central-count-mismatch",validEntries,{centralCount:validEntries.length+1});
