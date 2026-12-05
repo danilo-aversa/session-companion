@@ -59,3 +59,39 @@ test("E actual IndexedDB: draft CAS, invalid source recovery, patch approval, ro
  expect(restored).toEqual({id:result.id,digest:result.digest,version:result.version});
  await info.attach("safe-e-storage.json",{body:JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,checks:result.checks}),contentType:"application/json"});
 });
+
+test("E true two-tab same-origin CAS and stale writer recovery",async({page,context})=>{
+ await page.goto("./");const other=await context.newPage();await other.goto("./");
+ const created=await page.evaluate(async()=>{const {openDraftStore}=await import(new URL("src/data/draft-store.ts",document.baseURI).href),s=await openDraftStore();try{return await s.create("blank","QA two tabs");}finally{s.close();}});
+ const submit=(p,label)=>p.evaluate(async({id,version,label})=>{const {openDraftStore}=await import(new URL("src/data/draft-store.ts",document.baseURI).href),s=await openDraftStore();try{const d=await s.save(id,version,[],{brief:label,plan:"",review:""});return {ok:true,version:d.version,digest:d.digest};}catch(e){return {ok:false,code:e.diagnostic?.code};}finally{s.close();}},{id:created.id,version:created.version,label});
+ const results=await Promise.all([submit(page,"tab 1"),submit(other,"tab 2")]);expect(results.filter(x=>x.ok)).toHaveLength(1);expect(results.find(x=>!x.ok).code).toBe("STUDIO_CONFLICT");
+ await other.reload();const latest=await other.evaluate(async id=>{const {openDraftStore}=await import(new URL("src/data/draft-store.ts",document.baseURI).href),s=await openDraftStore();try{const d=await s.get(id);return {version:d.version,digest:d.digest};}finally{s.close();}},created.id);
+ expect(latest).toEqual({version:results.find(x=>x.ok).version,digest:results.find(x=>x.ok).digest});await other.close();
+});
+test("E representative 5 MiB real draft operations and persistence timing",async({page,browser},info)=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("./");
+ const input=archive(sourceEntries("r1",5*1024*1024)).toString("base64");
+ const metrics=await page.evaluate(async input=>{
+  const {openDraftStore}=await import(new URL("src/data/draft-store.ts",document.baseURI).href),s=await openDraftStore();
+  const raw=Uint8Array.from(atob(input),c=>c.charCodeAt(0)),file=x=>new File([x],"qa-large"),enc=x=>new TextEncoder().encode(x);
+  const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
+  const open=[],validate=[],pack=[],patch=[],persist=[];
+  const measure=async(a,fn)=>{const t=performance.now(),v=await fn();a.push(performance.now()-t);return v;};
+  try{
+   let d=await s.fork(file(raw),"r2");
+   const manifest=d.files.get("manifest.json"),m=JSON.parse(new TextDecoder().decode(manifest));m.revision="r3";
+   const p={schemaVersion:1,adventureId:d.adventureId,baseRevision:"r1",baseDigest:d.base.digest,targetRevision:"r3",operations:[{op:"replace",path:"manifest.json",expectedSha256:await sha(manifest),payload:{encoding:"utf8",data:JSON.stringify(m)}}]};
+   for(let i=0;i<5;i++){
+    d=await measure(open,()=>s.get(d.id));const v=await measure(validate,()=>s.validate(d.id));if(!v.ok)throw Error(v.diagnostic.code);
+    await measure(pack,()=>s.approve(d.id,d.version,d.digest));await measure(patch,()=>s.reviewPatch(d.id,file(JSON.stringify(p))));
+   }
+   for(let i=0;i<50;i++)d=await measure(persist,()=>s.save(d.id,d.version,[{kind:"replace",path:"chapters/repair.md",bytes:enc("# Timing {#timing}\\n\\nText "+i)}]));
+   return {bytes:raw.byteLength,open,validate,pack,patch,persist};
+  }finally{s.close();}
+ },input);
+ const median=x=>[...x].sort((a,b)=>a-b)[Math.floor(x.length/2)];
+ const p95=x=>[...x].sort((a,b)=>a-b)[Math.ceil(x.length*.95)-1];
+ const data={candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],...metrics,medianOpen:median(metrics.open),medianValidate:median(metrics.validate),medianPack:median(metrics.pack),medianPatch:median(metrics.patch),p95Persistence:p95(metrics.persist),method:"Browser monotonic wall time around actual store/API calls, 5 sequential samples per large operation, 50 confirmed persistence writes; UI response measured separately."};
+ console.log("QA_E_PERF "+JSON.stringify(data));await info.attach("safe-e-perf.json",{body:JSON.stringify(data),contentType:"application/json"});
+ for(const x of [data.medianOpen,data.medianValidate,data.medianPack,data.medianPatch])expect(x).toBeLessThanOrEqual(2000);
+});
