@@ -221,6 +221,16 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     let live=true;setLoaded(null);setError(null);
     if(!store)return;
     void (async()=>{
+      // Native store returns the exact validated, prepared immutable map references.
+      // Avoid cloning and validating the entire map package again on every entry.
+      if(store.getMapWorkspace){
+        const source=await store.getMapWorkspace({id,revision});
+        if(!live)return;
+        const map=source?.maps.find(m=>m.id===mapId);
+        if(!source||!map)throw Error("Map or adventure revision not found.");
+        setLoaded({map,maps:source.maps,title:source.title,digest:source.digest});
+        return;
+      }
       const before=(await store.list()).find(item=>item.id===id&&item.revision===revision);
       if(!before)throw Error("Adventure revision not found.");
       const adventure=await store.get({id,revision});
