@@ -20,3 +20,5 @@ All 14 product decisions were approved by the maintainer on 2026-12-04. These do
 | 14 | [Roadmap](roadmap.md) |
 
 Current implementation mandate: [Foundation](foundation.md). [Direction checkpoint](../checkpoint/direction.md). Active parallel mandate: [Iteration A — Adventure & Reader](iteration-a.md). Foundation release qualification continues separately. Active parallel mandate: [Iteration B — Map Engine](iteration-b.md). A and Foundation qualification remain independent. Active parallel mandate: [Iteration C — Character Engine](iteration-c.md). Active parallel mandate: [Iteration D — Live Session](iteration-d.md). Active parallel mandate: [Iteration E — Adventure Studio & AI Authoring Kit](iteration-e.md). Keep later detailed specifications linked here, without duplicating decisions.
+
+- [Iteration F — Interactions & Utilities](iteration-f.md) — active parallel functional increment.
