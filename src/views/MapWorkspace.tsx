@@ -4,7 +4,8 @@ import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
 import { openMapStateStore } from "../data/map-state";
-import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
+import { Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Status, type Theme } from "../ui";
+import {useDMFrameMounted,useDMNavigationLock} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
 import { cameraInsideFloor } from "../ui/map/camera";
@@ -36,6 +37,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
   const [busy,setBusy]=useState(false);
+  useDMNavigationLock(busy);
   const [selected,setSelected]=useState<string|null>(null);
   const [cameraReset,resetCamera]=useState(0);
   const [grid,setGrid]=useState(true);
@@ -251,17 +253,11 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
   useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
-  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}] as const;
-  const navigate=(page:string)=>{
-    if(page==="live")location.hash="#/live";
-    else if(page==="characters")location.hash="#/characters";
-    else if(page==="native-library")onNavigate({page:"native-library"});
-    else if(page==="reader")onNavigate({page:"reader",id,revision});
-    else if(page==="reference")onNavigate({page:"reference",id,revision});
-  };
-  return <div className="sc-theme sc-native-workspace" data-theme={theme}>
-    <DraftingField/><header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={nav} current="map" onNavigate={navigate}/></div></header>
+  const framed=useDMFrameMounted();
+  return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace"} data-theme={theme}>
+    <DraftingField/>
     <main className="sc-main" aria-label="Map workspace">
+      <div className="sc-dm-context"><div className="sc-actions"><IconButton label="Reader" icon="book" onClick={()=>onNavigate({page:"reader",id,revision})}/><IconButton label="Reference" icon="reference" onClick={()=>onNavigate({page:"reference",id,revision})}/></div></div>
       <div className="sc-b-heading">
         <div className="sc-b-title"><h1 tabIndex={-1} ref={heading}>{loaded?.map.title??"Map"}</h1>{loaded&&<p className="sc-meta">{loaded.title} · {revision}</p>}</div>
         {loaded&&loaded.maps.length>1&&<ChoiceField label="Map" value={mapId} onChange={value=>onNavigate(viewRoute(route,value))} options={loaded.maps.map(map=>({value:map.id,label:map.title}))}/>}

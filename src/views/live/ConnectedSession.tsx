@@ -1,3 +1,4 @@
+import {useDMOwnerVisibility,useDMNavigationLock} from "../../app/dm-navigation";
 import { useEffect,useRef,useState } from "react";
 import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConnection,LiveService,Invite } from "../../domain/live/contracts";
 import { Button,ConfirmDialog,Status,type Theme } from "../../ui";
@@ -72,11 +73,13 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  const snapshot=visibleSnapshot(state);
  const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
  const exitBusy=busy||(snapshot?.capability==="owner"&&toolsOperation==="busy");
+ const dm=snapshot?.capability==="owner";
+ useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=network?connectionLabel(state,conflict):"offline";
- return <LiveShell theme={theme} role={role} state={status} onExit={leave} exitDisabled={exitBusy}>
+ return <LiveShell dm={dm} theme={theme} role={role} state={status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}

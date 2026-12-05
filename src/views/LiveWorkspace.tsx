@@ -1,3 +1,4 @@
+import {useDMNavigationLock} from "../app/dm-navigation";
 import { useEffect,useRef,useState } from "react";
 import type { LiveConfig,LiveService,Identity } from "../domain/live/contracts";
 import { validateLiveConfig } from "../domain/live/validate";
@@ -35,6 +36,7 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
  const [prefill,setPrefill]=useState<JoinPrefill|null>(null);
  const [joinGeneration,setJoinGeneration]=useState(0);
  const [entryBusy,setEntryBusy]=useState(false);
+ useDMNavigationLock(route.page==="live-entry"&&entryBusy);
  const routeRef=useRef(route);routeRef.current=route;
  useEffect(()=>{
   if(route.page==="live-join"){
@@ -56,10 +58,10 @@ export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps
  function exit(){if(entryBusy)return;setPrefill(null);if(routeRef.current.page==="live-session")onNavigate({page:identity?.anonymous?"live-join":"live-entry"});else onBack();}
  const onSession=(sessionId:string)=>{setPrefill(null);onNavigate({page:"live-session",sessionId});};
  if(route.page==="live-session"&&projectionHint(route.sessionId)&&(!configured||!config||loading||!service))return <RemoteProjection dto={null} confirmed={false}/>;
- if(!configured||!config)return <LiveShell theme={theme} role="Live setup" state="unconfigured"><ConfigForm initial={config} onSave={save} onBack={onBack}/></LiveShell>;
- if(loading||!service)return <LiveShell theme={theme} role="Live session" state={error?"offline":"connecting"} onExit={onBack}>{error?<Status tone="error"><p>Unable to connect to the configured service.</p><div className="sc-actions"><Button onClick={()=>setRetry(v=>v+1)}>Retry connection</Button><Button disabled={entryBusy} onClick={()=>setConfigured(false)}>Service settings</Button></div></Status>:<Status>Connecting…</Status>}</LiveShell>;
+ if(!configured||!config)return <LiveShell dm={route.page==="live-entry"} theme={theme} role="Live setup" state="unconfigured"><ConfigForm initial={config} onSave={save} onBack={onBack}/></LiveShell>;
+ if(loading||!service)return <LiveShell dm={route.page==="live-entry"} theme={theme} role="Live session" state={error?"offline":"connecting"} onExit={onBack}>{error?<Status tone="error"><p>Unable to connect to the configured service.</p><div className="sc-actions"><Button onClick={()=>setRetry(v=>v+1)}>Retry connection</Button><Button disabled={entryBusy} onClick={()=>setConfigured(false)}>Service settings</Button></div></Status>:<Status>Connecting…</Status>}</LiveShell>;
  if(route.page==="live-session")return <ConnectedSession key={route.sessionId} service={service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exit} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
- return <LiveShell theme={theme} role={route.page==="live-join"?"Pair device":"Live sessions"} state="online" onExit={exit} exitDisabled={entryBusy}>
+ return <LiveShell dm={route.page==="live-entry"} theme={theme} role={route.page==="live-join"?"Pair device":"Live sessions"} state="online" onExit={exit} exitDisabled={entryBusy}>
   {route.page==="live-join"?<JoinSession key={joinGeneration} service={service} identity={identity} prefill={prefill} onIdentity={setIdentity} onActivity={setEntryBusy} onPaired={(sessionId,capability)=>{rememberRoleHint(sessionId,capability);onSession(sessionId);}}/>:
   <DirectorEntry service={service} identity={identity} onIdentity={setIdentity} onSession={onSession} onActivity={setEntryBusy} onJoin={()=>onNavigate({page:"live-join"})}/>}
   <footer className="sc-footer"><span>Local preparation remains available without the online service.</span>{!identity&&<Button onClick={()=>setConfigured(false)}>Service settings</Button>}</footer>
