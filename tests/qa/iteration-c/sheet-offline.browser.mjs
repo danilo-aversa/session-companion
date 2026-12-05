@@ -22,7 +22,7 @@ test("C actual stopped origin, cached character sheet and durable offline action
  const port=server.address().port,url="http://127.0.0.1:"+port+prefix;
  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
  try{
-  await page.goto(url+"#/characters");
+  await page.goto(url+"?storage=browser-diagnostic#/characters");
   await page.getByLabel("Character JSON",{exact:true}).setInputFiles({name:"caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(nativeCharacter("caster")))});
   await page.getByRole("button",{name:"Open character sheet",exact:true}).click();
   await page.getByLabel("Session ID",{exact:true}).fill(scope.sessionId);
