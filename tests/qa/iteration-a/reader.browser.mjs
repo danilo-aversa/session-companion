@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {key,start,next,packageBytes,packageCases,publicMarker} from "./adventure-fixtures.mjs";
+import {key,packageBytes,packageCases,publicMarker} from "./adventure-fixtures.mjs";
 import {original as legacy} from "../fixtures.mjs";
 const views=[["desktop",1440,900],["tablet",820,1180],["phone",390,844]];
 const title="The Clockwork Archive",raw=packageBytes();
