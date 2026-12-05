@@ -66,6 +66,16 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           if [ -d tests/qa/iteration-a ]; then node --test tests/qa/iteration-a/*.node.mjs; else echo "::notice::Independent A tests NOT_RUN on standalone Development branch."; fi
+      - name: B exact registry-generated lock and mapped authoring fixture
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          echo "6202d53d3ffde29a98b3d95a8d826e9d0b4a05c451211d7b8f473c7138672eb3  package-lock.json" | sha256sum --check
+          node scripts/adventure.mjs validate fixtures/iteration-b/meridian-observatory.scadventure
+          temp="$(mktemp -d)"
+          node scripts/adventure.mjs pack fixtures/iteration-b/meridian-observatory "$temp/meridian-observatory.scadventure"
+          cmp fixtures/iteration-b/meridian-observatory.scadventure "$temp/meridian-observatory.scadventure"
+          sha256sum fixtures/iteration-b/meridian-observatory.scadventure
       - name: Production build
         id: build
         if: always() && steps.install.outcome == 'success'
@@ -108,6 +118,9 @@ jobs:
             tests/qa/iteration-a/test-results
             tests/qa/iteration-a/playwright-report
           if-no-files-found: error
+      - name: B actual browser engine, state and local projection
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-b-engine.config.ts --output test-results/iteration-b-engine
       - name: Independent QA domain, schema, offline and UI checks
         if: always() && steps.install.outcome == 'success'
         run: node --test tests/qa/*.node.mjs
