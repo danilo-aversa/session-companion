@@ -2,6 +2,15 @@ import {LIVE_LIMITS,type LiveService,type LiveConnection,type LiveSnapshot,type 
 import {uuid,validateAction} from "../domain/live/validate.ts";
 /** A local pre-dispatch failure: no command reached the server. */
 export class LiveCommandNotSent extends Error{constructor(message:string){super(message);this.name="LiveCommandNotSent";}}
+/** D uses a single server CAS. Before first dispatch only, a player action may use a
+ * newer confirmed D version if the entire assigned-sheet preimage is identical.
+ * Never rebase changed data, owner actions or an already dispatched request. */
+export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnapshot|null,action:LiveAction):boolean{
+ if(!rendered||!current||rendered.id!==current.id||rendered.capability!==current.capability||rendered.status!==current.status)return false;
+ if(rendered.version===current.version)return true;
+ if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
+ return JSON.stringify(rendered.character)===JSON.stringify(current.character);
+}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
@@ -36,8 +45,8 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   void service.identity().then(i=>{if(closed||g!==generation)return;if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation)denied();}).finally(schedule);
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
- if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");busy=true;update({...state,pending:envelope});
- try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
+ if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;busy=true;update({...state,pending:envelope});
+ try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
@@ -48,14 +57,18 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  void service.identity().then(i=>{uid=i?.uid??null;if(!uid)denied();else return refresh(true);}).catch(stale).finally(schedule);
  },
  refresh:()=>refresh(true),
- async send(action:LiveAction){if(closed||busy||state.status!=="confirmed"||!state.snapshot||state.pending)throw new LiveCommandNotSent("Confirmed session without pending command required");if(Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs){invalidate();throw new LiveCommandNotSent("Authorization lease expired");}
- const expectedVersion=state.snapshot.version,expectedUid=uid;
+ async send(action:LiveAction,rendered?:LiveSnapshot){if(closed||busy||state.status!=="confirmed"||!state.snapshot||state.pending)throw new LiveCommandNotSent("Confirmed session without pending command required");if(Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs){invalidate();throw new LiveCommandNotSent("Authorization lease expired");}
+ const before=rendered??state.snapshot,expectedUid=uid;if(!sameCommandPreimage(before,state.snapshot,action))throw new LiveCommandNotSent("Session changed; review current state");
  if(!expectedUid){denied();throw new LiveCommandNotSent("Authentication required");}
  let validated:LiveAction;try{validated=validateAction(action);}catch{throw new LiveCommandNotSent("Invalid action; command not sent");}
- const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion,action:validated};
  let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
  if(!identity||identity.uid!==expectedUid){denied();throw new LiveCommandNotSent("Identity changed; command discarded");}
- if(closed||busy||state.status!=="confirmed"||state.pending||state.snapshot?.version!==expectedVersion||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
+ // Player data can stay identical while another role publishes a map. Obtain the
+ // latest authorized full snapshot before the first dispatch, then compare the
+ // exact assigned character preimage. Global server CAS still protects the race.
+ if(before.capability==="player"&&before.character&&["hp","resource","condition"].includes(validated.kind))await refresh(true);
+ if(closed||busy||state.status!=="confirmed"||state.pending||!state.snapshot||!sameCommandPreimage(before,state.snapshot,validated)||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
+ const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
  pendingUid=expectedUid;return issue(envelope);
  },
  async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},

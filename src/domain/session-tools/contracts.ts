@@ -33,4 +33,4 @@ export interface RemoteToolTransport {
  backup(sessionId:string,uid:string):Promise<unknown>;
  restore(sessionId:string,source:RemoteToolSource,events:RemoteToolEvent[],uid:string):Promise<unknown>;
 }
-export interface RemoteToolsStore {get():Promise<ToolSession>;apply(command:ToolCommand):Promise<ToolReceipt>;exportBackup():Promise<Uint8Array>;close():void}
+export interface RemoteToolsStore {get():Promise<ToolSession>;apply(command:ToolCommand):Promise<ToolReceipt>;pendingCommand?():ToolCommand|null;retry?():Promise<ToolReceipt>;exportBackup():Promise<Uint8Array>;close():void}
