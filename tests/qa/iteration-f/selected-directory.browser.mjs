@@ -31,6 +31,13 @@ async function selectFolder(page,path){
  const click=await changed.isVisible()?changed:page.getByRole("button",{name:"Choose data folder",exact:true});
  if(await changed.isVisible()){await changed.click();await page.getByRole("dialog",{name:"Change data folder?"}).getByRole("button",{name:"Choose folder",exact:true}).click();}
  else await click.click();
+ await completeNativePicker(path,async()=>await page.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).state==="ready"));
+ const picked=await page.evaluate(async()=>{window.repo=await window.__qaDirectoryModule.reopenDirectory();return {state:"ready",name:repo.name}});
+ assert.deepEqual(picked,{state:"ready",name:basename(path)},"Native chooser must return a real authorized folder");
+ await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Library",exact:true}).click();
+ await expect(page.getByLabel("Adventure package (.scadventure)",{exact:true})).toBeEnabled({timeout:30000});
+}
+async function completeNativePicker(path,done){
  // Enumerate visible X11 windows in the dedicated runner display. Never type
  // into a page or unrelated window; select an actual native folder dialog.
  let chooserTitle="",chooserId="",observed=[];
@@ -43,16 +50,11 @@ async function selectFolder(page,path){
  }catch(e){console.log("QA_NATIVE_PICKER_WINDOWS "+JSON.stringify(observed));throw e;}
  await os("windowactivate","--sync",chooserId);await os("key","--clearmodifiers","ctrl+l");await os("type","--clearmodifiers","--delay","1",path);await os("key","--clearmodifiers","Return");
  await expect.poll(async()=>{
-  const ready=await page.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).state);
-  if(ready==="ready")return true;
+  if(await done())return true;
   const title=await os("getwindowname",chooserId).catch(()=>"");
   if(title===chooserTitle)await os("key","--clearmodifiers","Return");
   return false;
  },{timeout:18000}).toBe(true);
- const picked=await page.evaluate(async()=>{window.repo=await window.__qaDirectoryModule.reopenDirectory();return {state:"ready",name:repo.name}});
- assert.deepEqual(picked,{state:"ready",name:basename(path)},"Native chooser must return a real authorized folder");
- await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Library",exact:true}).click();
- await expect(page.getByLabel("Adventure package (.scadventure)",{exact:true})).toBeEnabled({timeout:30000});
 }
 async function inspect(dir){
  const root=join(dir,rootName),names=(await readdir(root,{withFileTypes:true})).filter(x=>x.isDirectory()).map(x=>x.name).sort(),records=[];
@@ -61,7 +63,7 @@ async function inspect(dir){
 }
 test("G1 real selected native directory, canonical files, clean origin reselection and failed writes",async({browser},info)=>{
  test.setTimeout(240000);assert.equal(info.project.name,"chromium");
- const parent=await mkdtemp(join(tmpdir(),"sc-qa-real-folder-")),dir=join(parent,"QA-directory-A"),other=join(parent,"QA-directory-B");await mkdir(dir);await mkdir(other);await writeFile(join(dir,"unrelated.txt"),"QA sentinel unchanged");
+ const parent=await mkdtemp(join(tmpdir(),"sc-qa-real-folder-")),dir=join(parent,"QA-directory-A"),other=join(parent,"QA-directory-B"),backup=join(parent,"QA-directory-backup");await mkdir(dir);await mkdir(other);await mkdir(backup);await writeFile(join(backup,"backup-sentinel.txt"),"unrelated backup file");await writeFile(join(dir,"unrelated.txt"),"QA sentinel unchanged");
  const contexts=[],checks=[],evidence={};
  const start=async()=>{const context=await browser.newContext();contexts.push(context);const p=await context.newPage();await p.goto(info.project.use.baseURL);return p;};
  try{
@@ -94,6 +96,29 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
    return {reader:reader.position,bookmark:reader.bookmarks.length,exact:exact.length===p.length&&exact.every((v,i)=>v===p[i]),hp:character.hp.current,draft:draft.metadata.brief,reveal:map.revealed.length,clock:state.tools.find(t=>t.id==="tide").value,duplicate:duplicate.kind,theme:theme.theme};
   },{expected,p});
   assert.deepEqual(actual,{reader:{chapterId:"repair",sectionId:"loft"},bookmark:1,exact:true,hp:22,draft:"QA selected folder draft",reveal:1,clock:1,duplicate:"duplicate",theme:"dark"});checks.push("fresh origin context selected same directory and recovered exact state and receipt");
+  // Back up before the deliberately noncanonical qa-cas test namespace exists.
+  // Actual Preferences action + OS picker, with a new clean browser origin.
+  const sourceBeforeCopy=await inspect(dir);
+  await reopened.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Preferences",exact:true}).click();
+  await reopened.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();
+  const copyButton=reopened.getByRole("button",{name:"Back up entire directory",exact:true});
+  await expect(copyButton).toBeEnabled();await copyButton.click();
+  const copyNotice=reopened.getByText(/namespaces verified in QA-directory-backup\. The current directory is unchanged/);
+  await completeNativePicker(backup,()=>copyNotice.isVisible());await expect(copyNotice).toBeVisible();
+  evidence.backup=await inspect(backup);
+  const latest=rows=>rows.map(({name,slots})=>{const m=[...slots].sort((a,b)=>b.generation-a.generation)[0];return {name,generation:m.generation,digest:m.digest,bytes:m.bytes}});
+  assert.deepEqual(latest(evidence.backup),latest(sourceBeforeCopy),"Every current canonical namespace is copied with exact verified bytes");
+  assert.deepEqual(await inspect(dir),sourceBeforeCopy,"Backup must not modify source");
+  assert.equal(await readFile(join(backup,"backup-sentinel.txt"),"utf8"),"unrelated backup file");
+  assert.equal(await reopened.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).name),"QA-directory-A");
+  const restored=await start();await selectFolder(restored,backup);
+  const recoveredBackup=await restored.evaluate(async()=>{
+   const entries=await Promise.all(["adventures","characters","drafts","settings"].map(k=>repo.read(k)));
+   return {all:entries.every(x=>x.generation>0&&!x.recovered&&x.bytes?.length>0),theme:new TextDecoder().decode(entries[3].bytes)};
+  });assert.deepEqual(recoveredBackup,{all:true,theme:"dark"});
+  await expect(restored.getByRole("region",{name:"Native adventures"}).getByRole("heading",{name:"La campana e la torre di servizio",exact:true})).toBeVisible();
+  await restored.context().close();await reopened.bringToFront();
+  checks.push("actual mounted complete directory backup, exact latest generation hashes, source and sentinel unchanged, clean context selects copy");
   const cas=await reopened.evaluate(async()=>{const m=window.__qaDirectoryModule,b=await m.reopenDirectory(),enc=new TextEncoder(),one=await repo.commit("qa-cas",await repo.read("qa-cas"),enc.encode("first"));const both=await Promise.allSettled([repo.commit("qa-cas",one,enc.encode("second-a")),b.commit("qa-cas",one,enc.encode("second-b"))]);b.close();return {applied:both.filter(x=>x.status==="fulfilled").length,rejected:both.filter(x=>x.status==="rejected").length,generation:(await repo.read("qa-cas")).generation};});assert.deepEqual(cas,{applied:1,rejected:1,generation:2});
   const previousPreimage=await reopened.evaluate(()=>repo.read("qa-cas").then(({generation,token,recovered})=>({generation,token,recovered})));const ns=join(dir,rootName,"qa-cas"),slots=(await inspect(dir)).find(x=>x.name==="qa-cas").slots.sort((a,b)=>b.generation-a.generation),newest=join(ns,"commit-"+slots[0].slot+".json");await writeFile(newest,"{");
   const recovery=await reopened.evaluate(async()=>{const current=await repo.read("qa-cas"),blocked=await repo.commit("qa-cas",current,new TextEncoder().encode("unreviewed")).then(()=>false,()=>true),saved=await repo.recover("qa-cas",current);return {recovered:current.recovered,blocked,previous:new TextDecoder().decode(current.bytes),saved:new TextDecoder().decode(saved.bytes),clean:!saved.recovered};});assert.deepEqual(recovery,{recovered:true,blocked:true,previous:"first",saved:"first",clean:true});const staleToken=await reopened.evaluate(async old=>repo.commit("qa-cas",old,new TextEncoder().encode("stale generation token")).then(()=>false,()=>true),previousPreimage);assert.equal(staleToken,true,"Same generation number with old token cannot overwrite recovered commit");checks.push("real external corruption, explicit previous-generation recovery, exact token CAS");
