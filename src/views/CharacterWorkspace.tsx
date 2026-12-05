@@ -9,6 +9,7 @@ import { TextInput, Button, DraftingField, Field, IconButton, Status, ConfirmDia
 import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { CharacterLibrary } from "./CharacterLibrary";
+import {uiPhaseStart,uiPhaseEnd} from "../ui/performance-phases";
 import { CharacterSheet } from "../ui/character/CharacterSheet";
 import { OverrideEditor } from "../ui/character/OverrideEditor";
 import { type SheetSection } from "../ui/character/SheetPrimitives";
@@ -76,10 +77,11 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   const before=current.current;
   if(!scope||!before?.session||!before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))||active.current)return false;
   if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return false;}
-  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
+  const token=live.current,started=uiPhaseStart();active.current=true;setBusy(true);setError(null);setNotice(null);
   try{
    // The DB-wide monotonic token invalidates stale writers after restore/delete/open.
    const next=await store.apply(scope,before.session.version,action);
+   uiPhaseEnd("character-store",started);
    if(live.current!==token)return false;
    if(next.digest!==before.record.digest)throw Error("Session source changed. Reload the sheet.");
    const sessions=before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))?before.sessions:[...before.sessions,scope];
@@ -142,8 +144,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  return <div className="sc-c-shell" aria-busy={busy}>
   <div className="sc-c-heading"><div className="sc-c-identity"><h1 ref={heading} tabIndex={-1}>{c.name}</h1><p className="sc-meta">{c.classes.map(cl=>cl.name+" "+cl.level).join(" / ")||"D&D 2024"} · {c.revision}</p><span className="sc-c-scope">{scope?"Session · "+scope.sessionId:"Archive · Read only"}</span>{scope&&!persisted&&<span className="sc-meta">Session copy not created</span>}</div>
   <div className="sc-actions"><IconButton label="Back to characters" icon="back" disabled={busy} onClick={()=>onNavigate({page:"character-library"})}/>{scope&&<Button disabled={busy} onClick={()=>onNavigate({page:"character-sheet",...key})}>Open archive</Button>}</div></div>
-  {notice&&<p className="sc-c-save-status" role="status">{notice}</p>}
-  {busy&&<p className="sc-c-save-status" role="status">Saving…</p>}
+  <p className="sc-c-save-status" role="status">{busy?"Saving…":notice??""}</p>
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload sheet</Button></Status>}
   {!scope&&<SessionEntry sessions={loaded.sessions} disabled={busy} onOpen={id=>void openSessionCopy(id)}/>}
   {scope&&!persisted&&<Button variant="primary" icon="person" disabled={busy} onClick={()=>void openSessionCopy(scope.sessionId)}>Create session copy</Button>}

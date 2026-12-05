@@ -102,3 +102,12 @@ body:has(.sc-map-frame){overflow:hidden}
 .sc-map-tooltip:empty {display:none}
 .sc-map-inspector .sc-b-region-copy {flex:1}
 .sc-map-inspector .sc-b-regions li>.sc-icon-button {min-width:44px}
+
+/* Compact overlay rows, preserving minimum touch target and accessible state. */
+.sc-map-inspector .sc-b-regions li>.sc-button:not(.sc-icon-button) {min-height:44px;text-align:left;justify-content:flex-start;padding:4px 6px}
+.sc-map-frame .sc-map-inspector-tab {gap:8px}
+.sc-map-frame .sc-map-inspector-scroll {padding:8px}
+.sc-map-inspector .sc-b-regions {gap:1px;padding:2px}
+.sc-map-frame .sc-map-toolbar-scroll .sc-b-toolgroup {gap:3px}
+.sc-map-frame .sc-b-regions li>.sc-button:not(.sc-icon-button) {background:transparent;box-shadow:none;border-color:transparent}
+.sc-map-frame .sc-b-regions li>.sc-button[aria-current=true] {background:var(--sc-selected);border-color:var(--sc-control-line)}
