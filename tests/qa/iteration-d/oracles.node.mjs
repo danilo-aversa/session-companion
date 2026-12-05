@@ -1,0 +1,6 @@
+import test from "node:test";import assert from "node:assert/strict";import {localUrl,publicKey,noLeak,percentile,roleSnapshot} from "./local-env.mjs";
+const token=role=>"header."+Buffer.from(JSON.stringify({role})).toString("base64url")+".signature";
+test("D safety harness permits loopback only",()=>{assert.equal(localUrl("http://127.0.0.1:54321"),"http://127.0.0.1:54321");for(const v of ["https://prod.supabase.co","http://127.0.0.1.evil.invalid","http://localhost@evil.invalid","http://localhost:54321/path","http://localhost:54321/?x=1"])assert.throws(()=>localUrl(v));});
+test("D safety harness rejects privileged keys",()=>{assert.equal(publicKey(token("anon")),token("anon"));assert.throws(()=>publicKey(token("service_role")));assert.throws(()=>publicKey("sb_secret_test"));});
+test("D privacy oracle catches hidden nested marker and surplus role data",()=>{assert.throws(()=>noLeak({nested:["QA_C_DM_ONLY_906"]}));const s={id:"synthetic",version:1,status:"active",capability:"projection",projection:{}};roleSnapshot(s,"projection");assert.throws(()=>roleSnapshot({...s,adventure:{}},"projection"));});
+test("D percentile nearest rank independent of input order",()=>{assert.equal(percentile(Array.from({length:50},(_,i)=>50-i),.95),48);assert.equal(percentile([3,5,1,2,4],.5),3);});

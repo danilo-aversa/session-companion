@@ -221,6 +221,16 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     let live=true;setLoaded(null);setError(null);
     if(!store)return;
     void (async()=>{
+      // Native store returns the exact validated, prepared immutable map references.
+      // Avoid cloning and validating the entire map package again on every entry.
+      if(store.getMapWorkspace){
+        const source=await store.getMapWorkspace({id,revision});
+        if(!live)return;
+        const map=source?.maps.find(m=>m.id===mapId);
+        if(!source||!map)throw Error("Map or adventure revision not found.");
+        setLoaded({map,maps:source.maps,title:source.title,digest:source.digest});
+        return;
+      }
       const before=(await store.list()).find(item=>item.id===id&&item.revision===revision);
       if(!before)throw Error("Adventure revision not found.");
       const adventure=await store.get({id,revision});
@@ -235,9 +245,10 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
   useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
-  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"}] as const;
+  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}] as const;
   const navigate=(page:string)=>{
-    if(page==="characters")location.hash="#/characters";
+    if(page==="live")location.hash="#/live";
+    else if(page==="characters")location.hash="#/characters";
     else if(page==="native-library")onNavigate({page:"native-library"});
     else if(page==="reader")onNavigate({page:"reader",id,revision});
     else if(page==="reference")onNavigate({page:"reference",id,revision});

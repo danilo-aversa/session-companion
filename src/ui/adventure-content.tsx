@@ -2,20 +2,22 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Block, Inline, NativeStore, RevisionKey, EntityRef, Position, Visibility } from "../domain/adventure/contracts";
 import type { MapLink } from "../domain/map/contracts";
 import { nativeHash } from "../app/native-router";
-import { RouteLink, SemanticBlock, ScrollTable } from "./reader-primitives";
+import { RouteLink, ReferenceLink, SemanticBlock, ScrollTable } from "./reader-primitives";
 
+export type ReaderQueryStore=Pick<NativeStore,"getAsset"|"search"|"backlinks">;
 export interface RenderContext {
-  store: NativeStore;
+  store: ReaderQueryStore;
   revision: RevisionKey;
   onEntity: (ref: EntityRef) => void;
   onSection: (position: Position) => void;
   onMap?: (ref: MapLink) => void;
+  remote?:boolean;
 }
 
 const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 /** The store returns validated local bytes. Never use an imported asset path as src. */
 export function LocalImage({ store, revision, assetId, alt }: {
-  store: NativeStore; revision: RevisionKey; assetId: string; alt: string;
+  store: ReaderQueryStore; revision: RevisionKey; assetId: string; alt: string;
 }) {
   const [result, setResult] = useState<{ url: string; error: false } | { url: null; error: true } | null>(null);
   const { id, revision: revisionId } = revision;
@@ -51,11 +53,11 @@ function InlineItem({ item, context }: { item: Inline; context: RenderContext })
     case "code": return <code>{item.text}</code>;
     case "emphasis": return <em><InlineContent items={item.children} context={context}/></em>;
     case "strong": return <strong><InlineContent items={item.children} context={context}/></strong>;
-    case "entity": return <RouteLink href={nativeHash({ page: "reference", ...context.revision, entityType: item.ref.type, entityId: item.ref.id })}
+    case "entity": return context.remote ? <ReferenceLink onOpen={()=>context.onEntity(item.ref)}>{item.label}</ReferenceLink> : <RouteLink href={nativeHash({ page: "reference", ...context.revision, entityType: item.ref.type, entityId: item.ref.id })}
       onOpen={() => context.onEntity(item.ref)}>{item.label}</RouteLink>;
-    case "section": return <RouteLink href={nativeHash({ page: "reader", ...context.revision, chapterId: item.chapterId, sectionId: item.sectionId })}
+    case "section": return context.remote ? <ReferenceLink onOpen={()=>context.onSection({chapterId:item.chapterId,sectionId:item.sectionId})}>{item.label}</ReferenceLink> : <RouteLink href={nativeHash({ page: "reader", ...context.revision, chapterId: item.chapterId, sectionId: item.sectionId })}
       onOpen={() => context.onSection({ chapterId: item.chapterId, sectionId: item.sectionId })}>{item.label}</RouteLink>;
-    case "map": return <RouteLink href={nativeHash({page:"map",...context.revision,...item.ref})}
+    case "map": return context.remote ? <span>{item.label}</span> : <RouteLink href={nativeHash({page:"map",...context.revision,...item.ref})}
       {...(context.onMap ? {onOpen:()=>context.onMap?.(item.ref)} : {})}>{item.label}</RouteLink>;
     case "image": return <LocalImage key={item.assetId} store={context.store} revision={context.revision} assetId={item.assetId} alt={item.alt}/>;
     case "link": return <SafeExternalLink href={item.href}>{item.label}</SafeExternalLink>;

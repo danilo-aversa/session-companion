@@ -1,0 +1,10 @@
+import {createClient} from "@supabase/supabase-js";import assert from "node:assert/strict";
+const url=new URL(process.env.QA_D_SUPABASE_URL);assert.ok(url.protocol==="http:"&&["127.0.0.1","localhost","[::1]"].includes(url.hostname));
+const key=process.env.QA_D_PUBLIC_KEY;assert.ok(key&&!key.startsWith("sb_secret_"));
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const dm=createClient(url.origin,key,options),guest=createClient(url.origin,key,options);
+const login=await dm.auth.signInWithPassword({email:process.env.QA_D_OWNER_EMAIL,password:process.env.QA_D_OWNER_PASSWORD});assert.ok(!login.error&&login.data.user&&!login.data.user.is_anonymous,"SDK permanent auth failed HTTP "+(login.error?.status??0)+" code "+(["email_provider_disabled","invalid_credentials","email_not_confirmed","signup_disabled","unexpected_failure"].includes(login.error?.code)?login.error.code:"unclassified"));
+const g=await guest.auth.signInAnonymously();assert.ok(!g.error&&g.data.user?.is_anonymous,"SDK anonymous auth failed");
+const l=await dm.rpc("sc_list");assert.ok(!l.error&&Array.isArray(l.data),"SDK authenticated RPC failed");
+const forbidden=await guest.rpc("sc_snapshot",{p_session:crypto.randomUUID(),p_since:null});assert.ok(!forbidden.error&&forbidden.data?.kind==="denied","SDK denied RPC failed");
+await guest.auth.signOut({scope:"local"});await dm.auth.signOut({scope:"local"});console.log("SDK actual Auth and scoped RPC probe PASS");
