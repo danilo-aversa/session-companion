@@ -22,7 +22,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?"extended":"current");
+  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"play")?"play":"extended"):"current");
   const matches=(candidate:CharacterRecord)=>candidate.origin===o.origin&&candidate.digest===o.digest&&equal(candidate.source,o.source)&&equal(candidate.diagnostics,o.diagnostics);
   if(!matches(r)&&o.origin==="foundry")r=await importCharacterBytes(original,opts,"legacy");
   if(!matches(r))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);

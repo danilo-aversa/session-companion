@@ -1,3 +1,4 @@
+import {foundryPlay} from "./foundry-play.ts";
 import {extendRecordedBaselines} from "./foundry-baselines.ts";
 import {extractFoundryDetails,foundryItemVisibility} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
@@ -111,16 +112,17 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
  for(const [key,value] of Object.entries(obj(system.spells)))if(!recognizedPools.has(key)&&(read(value,"value")!==undefined&&read(value,"value")!==null&&read(value,"value")!==0||read(value,"override")!==undefined&&read(value,"override")!==null))warn("foundry/system/spells/"+key,"Stored pool not supported by derived progression; original retained.");
  return {source:validateCharacter(native),diagnostics};
 }
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"extended"|"current"|"legacy"="extended"):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"play"|"extended"|"current"|"legacy"="play"):Promise<CharacterRecord>{
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
  let source=base;
- if(normalization==="extended"){
+ if(normalization==="extended"||normalization==="play"){
   const details=extractFoundryDetails(value),extended=extendRecordedBaselines(value,base,diagnostics);
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
+  if(normalization==="play")source=validateCharacter({...source,play:foundryPlay(value,source)});
  }
  deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
 }
@@ -151,7 +153,7 @@ export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.origi
 export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
  if(old.digest!==next.digest||old.origin!==next.origin)return false;
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
- return old.origin==="foundry"&&old.source.schemaVersion===1&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+ return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&!old.source.play)&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
 
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
