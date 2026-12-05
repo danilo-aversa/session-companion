@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 import {describe,it,expect} from "vitest";
 import {validateCharacter} from "../../src/domain/character/validate.ts";
 import {deriveCharacter,abilityModifier,proficiencyBonus} from "../../src/domain/character/rules.ts";
-import {importCharacterBytes,nativeBytes,originalBytes,parseCharacterJson,groupCharacterDiagnostics} from "../../src/domain/character/importer.ts";
+import {importCharacterBytes,nativeBytes,originalBytes,parseCharacterJson,groupCharacterDiagnostics,resourceReviewDiagnostics} from "../../src/domain/character/importer.ts";
 import {initialCharacterSession,reduceCharacterSession,previewRest,validateCharacterSession} from "../../src/domain/character/session.ts";
 import {playerSheet} from "../../src/domain/character/player.ts";
 import {makeCharacterBackup,parseCharacterBackup} from "../../src/data/character-store.ts";
@@ -39,6 +39,17 @@ describe("C-01 import, privacy and state",()=>{
   x.system.attributes.movement.speeds.walk="30";expect(deriveCharacter((await importCharacterBytes(encode(x),options)).source).speed.value).toBe(30);
   x.system.attributes.movement.speeds.walk="@evil";expect(deriveCharacter((await importCharacterBytes(encode(x),options)).source).speed.value).toBeNull();
   x.items.push({_id:"SecondArmor",name:"Synthetic ambiguous armor",type:"equipment",system:{quantity:1,weight:{value:1,units:"lb"},equipped:true,type:{value:"heavy"},armor:{value:16,magicalBonus:"@evil"}}});expect(deriveCharacter((await importCharacterBytes(encode(x),options)).source).ac.value).toBeNull();
+ });
+ it("G.1 malformed optional resource fields do not discard otherwise valid actor; bounded numeric counters and review candidates",async()=>{
+ const x=raw(foundryName);x.items.push(
+ {_id:"NumericPool",name:"Numeric pool",type:"feat",system:{uses:{max:"4",spent:"2",recovery:[{period:"sr",type:"recoverAll"}]}}},
+ {_id:"OverSpent",name:"Invalid spent",type:"feat",system:{uses:{max:2,spent:3}}},
+ {_id:"Overflow",name:"Overflow",type:"feat",system:{uses:{max:1000001,spent:0}}},
+ {_id:"MissingSpent",name:"Missing spent",type:"feat",system:{uses:{max:2}}},
+ {_id:"FormulaPool",name:"Formula pool",type:"feat",system:{uses:{max:"@prof",spent:1}}});
+ x.system.resources={primary:{label:"Literal pool",max:"3",value:"1"},secondary:{label:"Unsupported",max:"@prof",value:0},tertiary:{label:"Invalid",max:2,value:3}};
+ const r=await importCharacterBytes(encode(x),options);expect(r.source.resources.find(v=>v.id==="uses-NumericPool")).toMatchObject({max:4,current:2,reset:"short"});expect(r.source.resources.find(v=>v.id==="resource-primary")).toMatchObject({max:3,current:1});expect(r.source.resources.some(v=>["uses-OverSpent","uses-Overflow","uses-MissingSpent","uses-FormulaPool","resource-secondary","resource-tertiary"].includes(v.id))).toBe(false);expect(resourceReviewDiagnostics(r).filter(d=>d.path.includes("/resources/"))).toHaveLength(2);expect(resourceReviewDiagnostics(r).filter(d=>d.path.includes("/uses/")).length).toBeGreaterThanOrEqual(4);
+ expect(originalBytes(r)).toEqual(encode(x));
  });
  it("#43 alternate skill ability and check formula fail closed",async()=>{const x=raw(foundryName);x.system.skills.ath={value:1,ability:"dex",bonuses:{check:""}};x.system.skills.acr={value:1,ability:"dex",bonuses:{check:"@evil"}};const r=await importCharacterBytes(encode(x),options),d=deriveCharacter(r.source);expect(d.skills.ath.value).toBeNull();expect(d.skills.acr.value).toBeNull();expect(r.diagnostics.some(x=>x.path.endsWith("/ath/ability"))).toBe(true);expect(r.diagnostics.some(x=>x.path.endsWith("/acr/bonuses/check"))).toBe(true);});
  it("#44 unsupported macro cannot normalize a player charge",async()=>{const x=raw(foundryName);x.items.push({_id:"macro-id",name:"PRIVATE_MACRO_CANARY",type:"macro",command:"globalThis.evil=true",system:{uses:{max:"1",spent:0,recovery:[]}}});const r=await importCharacterBytes(encode(x),options),s=initialCharacterSession(r,{id:options.id,revision:options.revision,sessionId:"session-a"});expect(r.original).toContain("PRIVATE_MACRO_CANARY");expect(JSON.stringify(r.source)).not.toContain("PRIVATE_MACRO_CANARY");expect(JSON.stringify(playerSheet(r,s))).not.toContain("PRIVATE_MACRO_CANARY");});

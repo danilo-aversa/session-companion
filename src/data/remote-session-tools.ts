@@ -62,13 +62,30 @@ export async function openRemoteSessionTools(service:LiveService,raw:ToolContext
  }
  return {async get(){active();const v=await tools.snapshot(c.sessionId,uid);active();return ownerState(v,c);},apply,pendingCommand(){return pending?structuredClone(pending):null;},async retry(){if(!pending)throw new RemoteToolNotSent("No unresolved shared request.");return apply(pending);},async exportBackup(){active();const v=await tools.backup(c.sessionId,uid);active();if(resultKind(v)!=="backup")fail("remote",String(resultKind(v)));const o=obj(v,["kind","sourceDigest","events"],"backup");if(o.sourceDigest!==c.sourceDigest)fail("backup","Wrong source");const body={format:"session-companion-live-tools",schemaVersion:1,sourceDigest:c.sourceDigest,events:eventsFrom(o.events,c)};const digest=await digestBytes(enc.encode(JSON.stringify(body)));active();return enc.encode(JSON.stringify({...body,digest}));},close(){closed=true;pending=null;}};
 }
+/** Restore is never automatically repeated. An ambiguous response may be resolved
+ * by an exact authoritative replay readback of the newly initialized target. */
+export class RemoteRestoreUnknown extends Error{constructor(){super("Shared restore result unknown. Reconnect and inspect the target session before retrying; no restore was replayed.");this.name="RemoteRestoreUnknown";}}
 export async function restoreRemoteSessionTools(service:LiveService,raw:ToolContext,bytes:Uint8Array):Promise<ToolSession>{
  const c=normalizedContext(raw);if(!bytes.length||bytes.length>MAX)fail("backup","Invalid size");
  const o=obj(parseStrictJson(bytes,"live-tools-backup"),["format","schemaVersion","sourceDigest","events","digest"],"backup");
  if(o.format!=="session-companion-live-tools"||o.schemaVersion!==1||o.sourceDigest!==c.sourceDigest)fail("backup","Wrong format or source");
  const events=eventsFrom(o.events,c),body={format:o.format,schemaVersion:1,sourceDigest:c.sourceDigest,events};
  if(await digestBytes(enc.encode(JSON.stringify(body)))!==o.digest)fail("backup","Digest mismatch");
- const {uid,tools}=await ownerAccess(service,c);return ownerState(await tools.restore(c.sessionId,remoteToolSource(c),events,uid),c);
+ const {uid,tools}=await ownerAccess(service,c),source=remoteToolSource(c);
+ const before=await tools.snapshot(c.sessionId,uid);if(resultKind(before)!=="uninitialized")fail("restore","Fresh uninitialized target required");
+ let response:unknown;
+ try{response=await tools.restore(c.sessionId,source,events,uid);}
+ catch{
+  // Lost response: read, do not mutate. A different replay or changed version
+  // is not a confirmation. All reads remain bound to the original owner UID.
+  try{
+   const backup=await tools.backup(c.sessionId,uid);if(resultKind(backup)!=="backup")throw Error("No replay");
+   const q=obj(backup,["kind","sourceDigest","events"],"restore/readback");
+   if(q.sourceDigest!==c.sourceDigest||JSON.stringify(eventsFrom(q.events,c))!==JSON.stringify(events))throw Error("Different replay");
+   const state=ownerState(await tools.snapshot(c.sessionId,uid),c);if(state.version!==events.length)throw Error("Replay changed");return state;
+  }catch{throw new RemoteRestoreUnknown();}
+ }
+ return ownerState(response,c);
 }
 
 export type RemoteDisclosureState={status:"connecting"|"confirmed"|"unavailable"|"closed";disclosure:Disclosure|null};
