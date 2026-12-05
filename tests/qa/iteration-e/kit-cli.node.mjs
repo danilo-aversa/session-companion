@@ -46,3 +46,39 @@ test("E patch schema path constraints agree with runtime on canonical and reject
  assert.deepEqual(parsePatch(Buffer.from(JSON.stringify(envelope))),envelope);
  assert.equal(schema.properties.operations.maxItems,512);assert.deepEqual(schema.$defs.payload.properties.encoding.enum,["utf8","base64"]);
 });
+
+test("E independently inspect actual generated kit, exact inventory, published examples and source parity",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"sc-qa-e-kit-"));
+ try{
+  const path=join(root,"kit.zip"),second=join(root,"second.zip");
+  for(const out of [path,second]){
+   const run=spawnSync(process.execPath,["scripts/authoring-kit.mjs",out],{encoding:"utf8",timeout:120000});
+   assert.equal(run.status,0,run.stderr);
+  }
+  const raw=await readFile(path);assert.deepEqual(raw,await readFile(second));
+  // Independent system ZIP reader rather than trusting generator's own checksum verification.
+  const entries=spawnSync("unzip",["-Z1",path],{encoding:"utf8"});assert.equal(entries.status,0);
+  const names=entries.stdout.trim().split("\n");assert.equal(new Set(names.map(n=>n.toLowerCase())).size,names.length);
+  for(const n of names)assert.ok(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.[a-z0-9]+$/.test(n)&&!/(?:^|\/)(?:private|secrets|credentials|node_modules)(?:\/|\.)/i.test(n),"Unexpected kit path "+n);
+  const get=n=>{const x=spawnSync("unzip",["-p",path,n],{maxBuffer:16*1024*1024});assert.equal(x.status,0,"Missing kit entry "+n);return x.stdout;};
+  const m=parse(get("kit-manifest.json"));
+  const sha=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});assert.equal(sha.status,0);assert.equal(m.commit,sha.stdout.trim());assert.equal(m.node,(await readFile(".nvmrc","utf8")).trim());
+  assert.deepEqual(m.schemas,{package:[1,2],map:[1],character:[1],patch:[1]});
+  assert.deepEqual(m.files.map(x=>x.path).sort(),names.filter(n=>n!=="kit-manifest.json").sort());
+  for(const x of m.files){const data=get(x.path);assert.equal(data.length,x.bytes);assert.equal(hash(data),x.sha256);}
+  for(const n of names.filter(n=>n.startsWith("src/")&&n.endsWith(".json")))assert.deepEqual(get(n),await readFile(n));
+  const reg=parse(get("catalog/registry.json"));assert.deepEqual(reg.elements,REGISTRY);assert.deepEqual(reg.layers,LAYERS);assert.deepEqual(reg.materials,MATERIALS);assert.deepEqual(reg.limits,MAP_LIMITS);
+  for(const kind of KINDS)validateMap(parse(get("catalog/components/"+kind+".json")));
+  for(const n of names.filter(n=>n.endsWith(".scadventure")))await validatePackageArchive(get(n));
+  const d=await forkDraft(get("examples/last-sluice/adventure.scadventure"),"r2");
+  const {stagePatch}=await import("../../../src/domain/studio/patch.ts");
+  const staged=await stagePatch(d,get("examples/last-sluice/revision-patch.json"));assert.equal(staged.review.targetRevision,"r2");
+  const diagnostics=parse(get("negative/diagnostics.json"));assert.equal(diagnostics.length,KINDS.length+6);
+  for(const row of diagnostics){
+   const code=row.diagnostic.code,match=e=>e.diagnostic?.code===code;
+   if(row.path==="negative/stale-patch.json")await assert.rejects(stagePatch(d,get(row.path)),match);
+   else if(row.path.startsWith("negative/components/"))assert.throws(()=>validateMap(parse(get(row.path))),match);
+   else {const {geometryValue}=await import("../../../src/domain/map/curves.ts");assert.throws(()=>geometryValue(parse(get(row.path)),"geometry"),match);}
+  }
+ }finally{await rm(root,{recursive:true,force:true});}
+});
