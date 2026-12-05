@@ -63,7 +63,7 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
       if(amount===null||!emptyBonus(magical)){shields.push(null);warn(p+"/system/armor","Shield value or conditional magical bonus requires review; no expression evaluated.");}
       else if(s.proficient===0){shields.push(0);warn(p+"/system/proficient","Explicit lack of shield training: native contribution set to zero; review Foundry displayed AC.");}
       else if(s.proficient===1){shields.push(amount);}
-      else{shields.push(amount);warn(p+"/system/proficient","Equipped shield supplies a stored base contribution of "+amount+"; verify training and conditional effects before play. This is equipment baseline, not final Foundry AC.");}
+      else{shields.push(null);warn(p+"/system/proficient","Equipped shield has stored base value "+amount+", but training is not stored. Enter reviewed Armor class correction; no shield contribution inferred.");}
      }
     }
     else if(type==="light"||type==="medium"||type==="heavy"){if((legacy?typeof base==="number"&&magical==="":literal(base,0,100)!==null&&emptyBonus(magical))){const cap=type==="medium"?numeric(read(s,"armor","dex"),p+"/armor/dex",0,10):null;if(type!=="medium"||cap!==null)armorRows.push({kind:type,base:legacy?num(base,p+"/armor/value",0,100):literal(base,0,100)!,cap,bonus:0});else warn(p,"Missing medium armor dex cap.");}else warn(p,"Armor formula or missing base not interpreted.");}
