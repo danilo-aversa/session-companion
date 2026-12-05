@@ -1,0 +1,119 @@
+name: Pages diagnostic preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pages-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: session-companion-pages
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      index_sha: ${{ steps.stage.outputs.index_sha }}
+    steps:
+      - name: Checkout Direction-pinned exact candidate
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" candidate
+          git -C candidate remote add origin "https://github.com/$SOURCE_REPO.git"
+          git -C candidate fetch --no-tags --depth=1 origin "$CANDIDATE_SHA"
+          git -C candidate checkout --detach FETCH_HEAD
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: candidate/.nvmrc
+      - name: Build and verify exact public candidate
+        working-directory: candidate
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
+      - name: Production browser smoke
+        working-directory: candidate
+        run: |
+          npx playwright install --with-deps chromium
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {chromium} from "@playwright/test";
+          import {startPreview} from "./scripts/preview-local.mjs";
+          const {server,url}=await startPreview(process.env.RUNNER_TEMP+"/sc-public",0);
+          let browser;
+          try {
+            browser=await chromium.launch();
+            const page=await browser.newPage();
+            const errors=[];
+            page.on("pageerror",error=>errors.push(String(error)));
+            await page.goto(url+"#/characters");
+            await page.getByRole("heading",{name:"Characters",exact:true,level:1}).waitFor({timeout:15000});
+            await page.reload();
+            await page.getByRole("heading",{name:"Characters",exact:true,level:1}).waitFor({timeout:15000});
+            assert.deepEqual(errors,[]);
+          } finally {
+            await browser?.close();
+            await new Promise((ok,fail)=>server.close(e=>e?fail(e):ok()));
+          }
+          JS
+      - name: Stage allowlisted verified static app only
+        id: stage
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git diff --exit-code
+          cp -a "$RUNNER_TEMP/sc-public/dist" "$RUNNER_TEMP/pages-site"
+          touch "$RUNNER_TEMP/pages-site/.nojekyll"
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
+          const root=process.env.RUNNER_TEMP, m=JSON.parse(readFileSync(root+"/sc-public/candidate.json"));
+          if(m.commit!==process.env.CANDIDATE_SHA)throw Error("Candidate mismatch");
+          const digest=createHash("sha256").update(readFileSync(root+"/pages-site/index.html")).digest("hex");
+          if(digest!==m.files.find(f=>f.path==="dist/index.html").sha256)throw Error("Index mismatch");
+          writeFileSync(root+"/pages-site/preview-info.json",JSON.stringify({commit:m.commit,classification:"diagnostic-preview-not-release",kitVersion:m.kitVersion,indexSha256:digest,hostedService:"not-configured"},null,2)+"\n");
+          JS
+          echo "index_sha=$(sha256sum "$RUNNER_TEMP/pages-site/index.html" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/pages-site
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Deploy exact diagnostic preview
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify published HTTPS identity and index bytes
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          INDEX_SHA: ${{ needs.build.outputs.index_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PAGE_URL" == https://* ]]
+          base="${PAGE_URL%/}"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$base/preview-info.json?candidate=$CANDIDATE_SHA" -o /tmp/sc-preview-info.json
+          jq -e --arg sha "$CANDIDATE_SHA" --arg digest "$INDEX_SHA" '.commit==$sha and .indexSha256==$digest and .classification=="diagnostic-preview-not-release"' /tmp/sc-preview-info.json
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$base/index.html?candidate=$CANDIDATE_SHA" -o /tmp/sc-index.html
+          test "$(sha256sum /tmp/sc-index.html | cut -d' ' -f1)" = "$INDEX_SHA"
+          echo "Published diagnostic candidate: $base/"
