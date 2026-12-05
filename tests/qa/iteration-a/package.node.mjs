@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFile,mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {spawnSync} from "node:child_process";
-import {key,start,next,entries,packageBytes,packageFile,packageCases,privateMarkers,publicMarker,performancePackage,alter} from "./adventure-fixtures.mjs";
-import {zip} from "./zip-fixtures.mjs";
+import {key,start,next,packageBytes,packageFile,packageCases,privateMarkers,publicMarker,performancePackage} from "./adventure-fixtures.mjs";
 
 // Exact candidate source compiled by its pinned TypeScript. Do not silently
 // skip missing runtime modules: the A qualification gate requires them.
