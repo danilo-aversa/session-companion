@@ -20,7 +20,7 @@ export function StudioReview({draft,validation,review,disabled,dirty,onValidate,
  const oldText=impact&&isTextPath(impact.path)?readText(draft.files.get(impact.path)):null;
  const afterText=impact&&isTextPath(impact.path)?readText(review?.review.candidateFiles.get(impact.path)):null;
  const valid=validation?.ok?validation:null;
- const prior:Adventure|null=valid?.package.adventure??null;
+ const prior:Adventure|null=review?.review.priorAdventure??valid?.package.adventure??null;
  return <div className="sc-e-stack">
   <StudioPanel title="Validation" action={<Button variant="primary" icon="check" disabled={disabled||dirty} onClick={onValidate}>Validate draft</Button>}>
    {dirty?<Status>Unsaved edits. Save changes before validating.</Status>:!validation?<Status>Current saved snapshot not validated. No current preview or approval.</Status>:validation.ok?<Status tone="success"><p>Exact saved snapshot validated.</p><p className="sc-e-digest">{validation.digest}</p><p className="sc-meta">Package digest {validation.package.digest}</p></Status>:<StudioDiagnostic diagnostic={validation.diagnostic} onOpen={onOpen}/>}
