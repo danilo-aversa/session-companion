@@ -82,12 +82,12 @@ $$;
 create function sc_private.summary(s sc_private.sessions) returns jsonb language sql stable set search_path='' as $$
  select jsonb_build_object('id',s.id,'title',s.title,'version',s.version,'status',case when sc_private.active(s) then 'active' else 'ended' end,'expiresAt',s.expires_at)
 $$;
-create function sc_private.limited(u uuid,scope text,cap int) returns boolean language plpgsql set search_path='' as $$
+create function sc_private.limited(p_uid uuid,p_scope text,p_cap int) returns boolean language plpgsql set search_path='' as $$
  declare n int; b bigint:=floor(extract(epoch from clock_timestamp())/60);
  begin
- insert into sc_private.rate as r(uid,scope,bucket,count) values(u,scope,b,1)
+ insert into sc_private.rate as r(uid,scope,bucket,count) values(p_uid,p_scope,b,1)
  on conflict(uid,scope,bucket) do update set count=least(r.count+1,1000000) returning count into n;
- return n>cap;
+ return n>p_cap;
  end $$;
 create function sc_private.adventure(v jsonb) returns boolean language sql immutable set search_path='' as $$
  select sc_private.keys(v,array['id','revision','digest','bytes']) and (v->>'id') ~ '^[A-Za-z0-9_-]{1,128}$'
@@ -365,7 +365,7 @@ create function sc_private.run_command(p_command jsonb) returns jsonb language p
  else select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) into res from jsonb_array_elements(res) with ordinality where value<>a->'name';end if;
  changed:=jsonb_set(changed,'{conditions}',res);
  end if;
- if octet_length(changed::text)>73728 then return '{"kind":"invalid"}';end if;
+ if octet_length(changed::text)>98304 or not sc_private.sheet(jsonb_set(changed,'{resources}',(select coalesce(jsonb_agg(value-'id' order by ordinality),'[]'::jsonb) from jsonb_array_elements(changed->'resources') with ordinality))) then return '{"kind":"invalid"}';end if;
  update sc_private.characters set sheet=changed where id=c.id;
  else return '{"kind":"invalid"}';end if;
  update sc_private.sessions set version=version+1 where id=s.id returning version into v;
