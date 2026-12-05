@@ -150,7 +150,11 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   }
   function send(){
     if(!floor)return;
-    void apply({kind:"send",floorId:floor.id,camera:cameraInsideFloor(viewport.current?.currentView()??null,floor.bounds)});
+    const camera=cameraInsideFloor(viewport.current?.currentView()??null,floor.bounds);
+    // null is the domain fit-floor sentinel, not an empty viewport. Never
+    // replace an entirely off-floor DM view with a full projected view.
+    if(!camera){setNotice("Fit the floor or pan back to the map before sending.");return;}
+    void apply({kind:"send",floorId:floor.id,camera});
   }
   if(!state||!floor||!compiled)return <div className="sc-b-shell">
     {error?<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(value=>value+1)}>Retry map state</Button></Status>:<Status>Opening map state…</Status>}
