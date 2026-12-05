@@ -95,7 +95,12 @@ const ElementLayer=memo(function ElementLayer({items,palette,symbols,gap}:{items
  return <>{batches.map((batch,index)=>batch.hatch!==null?<g key={index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={index} item={batch.items[0]!} palette={palette} symbols={symbols}/>)}</>;
 });
 const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
- return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} pointerEvents="none"/>)}</>;
+});
+/* Hit geometry is painted last and remains transparent. Furnishings and
+ walls can never intercept a room selection. This layer is private DM only. */
+const RegionHitLayer=memo(function RegionHitLayer({regions}:{regions:readonly RegionItem[]}){
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill="transparent" fillRule="evenodd" pointerEvents="fill" onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
 });
 const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
@@ -142,6 +147,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
       {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=><text key={i} x={region.shape.bounds.x+region.shape.bounds.width/2} y={region.shape.bounds.y+region.shape.bounds.height/2}>{region.label}</text>)}</g>}
 
+    {!projection && regions && <RegionHitLayer regions={regions}/>}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;

@@ -11,7 +11,7 @@ function read(key:string,first:string):Preference{
 }
 /** The canvas and inspector are siblings. Inspector resizing never changes the
  * measured viewport or remounts its camera. Stored values are UI only. */
-export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}:{scope:"local"|"director";title:string;toolbar:ReactNode;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
+export function MapFrame({scope,title,mapChoice,toolbar,tabs,children,status,locked=false}:{scope:"local"|"director";title:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
  const key="session-companion:map-inspector:v1:"+scope;
  const diagnostic=useMasterDiagnostic();
  const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??""));
@@ -38,7 +38,7 @@ export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}
   <div className="sc-map-canvas">{children}</div>
   <div className="sc-map-top">
    <div className="sc-map-toolbar" role="group" aria-label="Map controls toolbar">
-    <strong className="sc-map-title" title={title}>{title}</strong>{diagnostic&&<span className="sc-map-diagnostic" title="Browser diagnostics — no disk save">Diagnostic</span>}
+    {mapChoice?<label className="sc-map-title" title={title}><select aria-label="Map" value={mapChoice.value} disabled={locked||mapChoice.options.length<2} onChange={e=>mapChoice.onChange(e.currentTarget.value)}>{mapChoice.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>:<strong className="sc-map-title" title={title}>{title}</strong>}{diagnostic&&<span className="sc-map-diagnostic" title="Browser diagnostics — no disk save">Diagnostic</span>}
     <div className="sc-map-toolbar-scroll">{toolbar}</div>
     <div ref={toggle} className="sc-map-fixed-actions">
      <IconButton label={immersive?"Exit immersive map":"Enter immersive map"} icon="fit" aria-pressed={immersive} onClick={()=>setImmersive(v=>!v)}/>
@@ -51,7 +51,7 @@ export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}
   <aside ref={panel} className="sc-b-inspector sc-map-inspector" aria-label="Map controls" hidden={!prefs.open} inert={!prefs.open}>
    <div className="sc-map-resize" role="separator" aria-label="Map inspector width" aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={prefs.width} tabIndex={0} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={keyboard}/>
    <div className="sc-map-inspector-head"><nav aria-label="Map inspector sections">{tabs.map(t=><IconButton key={t.id} label={t.label} icon={t.icon} aria-current={tab===t.id?"page":undefined} aria-pressed={tab===t.id} disabled={locked&&tab!==t.id} onClick={()=>setPrefs(p=>({...p,tab:t.id}))}/>)}</nav><IconButton label="Close map inspector" icon="close" disabled={locked} onClick={close}/></div>
-   <div className="sc-map-inspector-scroll">{tabs.map(t=>(t.id===tab||t.keepMounted)&&<div key={t.id} hidden={t.id!==tab} className="sc-map-inspector-tab"><h2>{t.label}</h2>{t.content}</div>)}</div>
+   <div className="sc-map-inspector-scroll">{tabs.map(t=>(t.id===tab||t.keepMounted)&&<div key={t.id} hidden={t.id!==tab} className="sc-map-inspector-tab">{t.content}</div>)}</div>
   </aside>
  </div>;
 }

@@ -1,10 +1,10 @@
-import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,type ReactNode} from "react";
-import {Brand,Nav,type NavItem,type Theme} from "../ui";
+import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,useLayoutEffect,useRef,type ReactNode} from "react";
+import {Glyph,type Theme,type GlyphName} from "../ui";
 export type DMSection="library"|"characters"|"studio"|"live"|"settings";
 type Mode="dm"|"guest"|"session";
 type Context={reportLock:(id:string,locked:boolean)=>void;reportOwner:(sessionId:string|null)=>void};
 const Frame=createContext<Context|null>(null);
-const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"studio",label:"Studio",icon:"edit"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings",iconOnly:true}] as const satisfies readonly NavItem[];
+const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"studio",label:"Studio",icon:"edit"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings"}] as const satisfies readonly {id:DMSection;label:string;icon:GlyphName}[];
 const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",studio:"#/studio",live:"#/live",settings:"#/settings"};
 export function useDMFrameMounted(){return useContext(Frame)!==null}
 export function useDMNavigationLock(locked:boolean){
@@ -15,14 +15,35 @@ export function useDMOwnerVisibility(sessionId:string,confirmedOwner:boolean){
  const report=useContext(Frame)?.reportOwner;
  useEffect(()=>{if(!report)return;report(confirmedOwner?sessionId:null);return()=>report(null);},[report,sessionId,confirmedOwner]);
 }
-export function DMNavigationFrame({theme,active,mode,sessionId,children}:{theme:Theme;active:DMSection;mode:Mode;sessionId:string|undefined;children:ReactNode}){
+export function DMNavigationFrame({theme,active,mode,sessionId,children,onOwnerSession}:{theme:Theme;active:DMSection;mode:Mode;sessionId:string|undefined;children:ReactNode;onOwnerSession?:(id:string)=>void}){
  const [locks,setLocks]=useState<ReadonlySet<string>>(()=>new Set()),[owner,setOwner]=useState<string|null>(null);
  const reportLock=useCallback((id:string,locked:boolean)=>setLocks(old=>{if(old.has(id)===locked)return old;const next=new Set(old);if(locked)next.add(id);else next.delete(id);return next;}),[]);
- const reportOwner=useCallback((id:string|null)=>setOwner(id),[]);
+ const lastSession=useRef<string|null>(null);
+ const reportOwner=useCallback((id:string|null)=>{if(id){lastSession.current=id;onOwnerSession?.(id)}setOwner(id);},[onOwnerSession]);
  const context=useMemo(()=>({reportLock,reportOwner}),[reportLock,reportOwner]);
  const visible=mode==="dm"||mode==="session"&&sessionId!==undefined&&owner===sessionId;
+ const header=useRef<HTMLElement>(null),strip=useRef<HTMLElement>(null);
+ const maskId="sc-tab-cut-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
+ const [mask,setMask]=useState<{w:number;h:number;path:string}>({w:1,h:1,path:""});
+ useLayoutEffect(()=>{
+   const bar=header.current,nav=strip.current;if(!bar||!nav)return;
+   function measure(){if(!bar||!nav)return;const b=bar.getBoundingClientRect(),n=nav.getBoundingClientRect(),a=nav.querySelector<HTMLElement>('[data-active="true"]')?.getBoundingClientRect();if(!a)return;
+    const l=a.left-b.left,r=a.right-b.left,y=a.top-b.top,h=b.height,rad=10;
+    const left=Math.max(0,n.left-b.left),right=Math.min(b.width,n.right-b.left);
+    const d="M"+(l-rad)+" "+h+"Q"+l+" "+h+" "+l+" "+(h-rad)+"V"+(y+rad)+"Q"+l+" "+y+" "+(l+rad)+" "+y+"H"+(r-rad)+"Q"+r+" "+y+" "+r+" "+(y+rad)+"V"+(h-rad)+"Q"+r+" "+h+" "+(r+rad)+" "+h+"Z";
+    setMask({w:b.width,h,path:r>left&&l<right?d:""});
+   }
+   measure();const ro=new ResizeObserver(measure);ro.observe(bar);ro.observe(nav);nav.addEventListener("scroll",measure,{passive:true});return()=>{ro.disconnect();nav.removeEventListener("scroll",measure)};
+ },[visible,active]);
+ const navigationTicket=useRef(0);
+ function navigate(id:DMSection){if(locks.size)return;const ticket=++navigationTicket.current;const session=lastSession.current;if(id==="live"&&session){void import("../data/browser-host").then(m=>{if(navigationTicket.current===ticket)location.hash=m.currentBrowserHost()?"#/live/session/"+session:hashes.live;});return}location.hash=hashes[id];}
  return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible}>
-  {visible&&<header className="sc-header sc-dm-chrome"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={items} current={active} disabled={locks.size>0} onNavigate={id=>{if(!locks.size&&Object.hasOwn(hashes,id))location.hash=hashes[id as DMSection];}}/></div></header>}
+  {visible&&<header ref={header} className="sc-header sc-dm-chrome"><svg className="sc-browser-tab-background" aria-hidden="true" focusable="false" viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none"><defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={mask.w} height={mask.h}><rect width={mask.w} height={mask.h} fill="white"/><path d={mask.path} fill="black"/></mask></defs><rect width={mask.w} height={mask.h} fill="var(--sc-tab-sunken)" mask={`url(#${maskId})`}/></svg><nav ref={strip} className="sc-browser-tabs" aria-label="Main navigation">
+    {items.map(item=><div key={item.id} className="sc-browser-tab" data-active={active===item.id}>
+      <button type="button" className="sc-browser-tab-label" aria-current={active===item.id?"page":undefined} disabled={locks.size>0} onClick={()=>navigate(item.id)}><Glyph name={item.icon}/><span>{item.label}</span></button>
+      <span className="sc-browser-tab-separator" aria-hidden="true"/>
+    </div>)}
+  </nav></header>}
   {children}
  </div></Frame.Provider>;
 }
