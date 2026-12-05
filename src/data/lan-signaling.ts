@@ -3,7 +3,8 @@ import type {LanHostService,LanGuest} from "./lan-service.ts";
 import {prepareLanGuest} from "./lan-service.ts";
 import {secret} from "./lan-channel.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
-import {exact} from "../domain/character/validate.ts";
+import {exact,text} from "../domain/character/validate.ts";
+import {uuid} from "../domain/live/validate.ts";
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 const MAX=128*1024;
 function origin(raw:string){const u=new URL(raw);if((u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)))||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("Invalid signaling endpoint");return u.origin}
@@ -12,7 +13,7 @@ async function guestAuth(key:string){return digestBytes(enc.encode("sc-signal-gu
 async function aes(key:string){return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("sc-signal-encryption-v1:"+key)),{name:"AES-GCM"},false,["encrypt","decrypt"])}
 function b64(bytes:Uint8Array){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}
 function unb64(value:unknown){if(typeof value!=="string"||value.length>120000||!/^[A-Za-z0-9_-]+$/.test(value))throw Error("Invalid encrypted signaling data");return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")),x=>x.charCodeAt(0))}
-async function seal(key:string,room:string,kind:"offer"|"answer",value:string){const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(room+":"+kind)},await aes(key),enc.encode(value))),data=new Uint8Array(iv.length+cipher.length);data.set(iv);data.set(cipher,iv.length);return b64(data)}
+async function seal(key:string,room:string,kind:"offer"|"answer"|"request"|"request",value:string){const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(room+":"+kind)},await aes(key),enc.encode(value))),data=new Uint8Array(iv.length+cipher.length);data.set(iv);data.set(cipher,iv.length);return b64(data)}
 async function unseal(key:string,room:string,kind:"offer"|"answer",raw:unknown){const data=unb64(raw);if(data.length<28)throw Error("Invalid signaling ciphertext");return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12),additionalData:enc.encode(room+":"+kind)},await aes(key),data.slice(12)))}
 class SignalingHttpError extends Error{constructor(readonly status:number){super(status===429?"Signaling rate limit reached":`Signaling unavailable (${status})`)}}
 const retryable=(e:unknown)=>!(e instanceof SignalingHttpError)||[408,502,503,504].includes(e.status);
@@ -44,3 +45,91 @@ export async function joinOnlineLanInvitation(token:string,name:string,rawEndpoi
  const raw=exact(await rpc(endpoint,"/rooms/"+room+"/offer",auth),["value"],"signal").value,guest=await prepareLanGuest(await unseal(key,room,"offer",raw),name);
  try{if(expectedRole&&guest.capability!==expectedRole)throw Error("Invitation role mismatch");const response=exact(await rpc(endpoint,"/rooms/"+room+"/answer",auth,"PUT",{answer:await seal(key,room,"answer",guest.answer)}),["ok"],"signal");if(response.ok!==true)throw Error("Invitation unavailable");await guest.ready;return guest}catch(e){guest.close();throw e}
 }
+
+/** Table credentials are fragment-only. Each device establishes a fresh ECDH
+ * secret with the host's public key, read via HTTPS from its host-owned lobby.
+ * Shared QR holders cannot decrypt other claims or publish a host offer. */
+const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+function fromHex(raw:unknown,length:number){if(typeof raw!=="string"||raw.length!==length*2||! /^[a-f0-9]+$/.test(raw))throw Error("Invalid table credential");return Uint8Array.from(raw.match(/../g)!,x=>parseInt(x,16))}
+async function tableKeys(){const keys=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);return {privateKey:keys.privateKey,publicKey:hex(new Uint8Array(await crypto.subtle.exportKey("raw",keys.publicKey)))}}
+async function claimKey(privateKey:CryptoKey,publicKey:unknown,scope:string){const raw=fromHex(publicKey,65);if(raw[0]!==4)throw Error("Invalid table public key");const pub=await crypto.subtle.importKey("raw",raw.buffer as ArrayBuffer,{name:"ECDH",namedCurve:"P-256"},false,[]);const shared=await crypto.subtle.deriveBits({name:"ECDH",public:pub},privateKey,256);return digestBytes(enc.encode("sc-table-ecdh-v1:"+scope+":"+hex(new Uint8Array(shared))))}
+function approvedRole(value:unknown):GuestCapability{if(value!=="player"&&value!=="projection"&&value!=="reader")throw Error("Invalid table role");return value}
+function expiry(value:unknown){if(typeof value!=="number"||!Number.isSafeInteger(value)||value<=Date.now()||value>Date.now()+660000)throw Error("Invalid table expiry");return value}
+function tableParts(token:string){if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table QR");return {room:token.slice(0,32),key:token.slice(32)}}
+const equalProof=(a:unknown,b:string)=>typeof a==="string"&&/^[a-f0-9]{32}$/.test(a)&&a===b;
+export interface TableLobbyStatus {token:string;expiresAt:string;readerProof:string}
+export interface TableLobby {status:TableLobbyStatus;stop():void}
+type ClaimJob={controller:AbortController;offerId?:string};
+export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string):Promise<TableLobby>{
+ const endpoint=rawEndpoint?origin(rawEndpoint):await verifyConfiguredSignaling();if(signal.aborted)throw Error("Table closed");
+ const room=secret().slice(0,32),key=secret().slice(0,32),hostAuth=secret(),keys=await tableKeys(),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
+ const base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
+ const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
+ function stop(){if(stopped)return;stopped=true;controller.abort();signal.removeEventListener("abort",stop);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();void rpc(endpoint,base,hostAuth,"DELETE").catch(()=>undefined)}
+ signal.addEventListener("abort",stop,{once:true});if(signal.aborted){stop();throw Error("Table closed")}
+ async function register(){const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",{table:room,guestHash,publicKey:keys.publicKey},controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable");const renewal=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"table expiry");expires=expiry(renewal.expires)}
+ try{await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){stop();throw e}
+ async function process(raw:unknown,id:string,job:ClaimJob){
+  const path=base+"/claims/"+id,scope=room+":"+id;
+  try{
+   const row=exact(raw,["id","publicKey","request","phase"],"table claim"),shared=await claimKey(keys.privateKey,row.publicKey,scope);
+   const request=exact(JSON.parse(await unseal(shared,scope,"request",row.request)),["role","name","readerProof","resume","resumeHash"],"table request");
+   const role=approvedRole(request.role),name=text(request.name,"device name",80);void name;
+   fromHex(request.resumeHash,32);const resumeHash=request.resumeHash as string;let memberId:string|undefined,resumeSecret:string|undefined;
+   if(request.resume!==null){const resume=exact(request.resume,["memberId","secret"],"resume proof");memberId=uuid(resume.memberId);fromHex(resume.secret,32);resumeSecret=resume.secret as string;if(!await host.checkTableResume(sid,memberId,role,resumeSecret))throw Error("Rejoin denied")}
+   else if(role==="reader"&&(Date.now()>=readerExpires||!equalProof(request.readerProof,readerProof)))throw Error("Reader proof required");
+   if(stopped||job.controller.signal.aborted)throw Error("Table closed");
+   const offer=await host.createOffer(sid,role,{resumeHash,...(memberId&&resumeSecret?{memberId,resumeSecret}:{})});job.offerId=offer.inviteId;
+   if(stopped||job.controller.signal.aborted)throw Error("Table closed");
+   const response=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",offer.offer)},job.controller.signal),["ok"],"table offer");if(response.ok!==true)throw Error("Offer denied");
+   const deadline=Date.now()+65000;
+   while(!stopped&&!job.controller.signal.aborted&&Date.now()<deadline){
+    const value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value;
+    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value));job.offerId=undefined;return}await delay(750,job.controller.signal)
+   }
+  }catch{/* Failed/expired claim never produces an approved member. Guest receives claim removal or timeout. */}
+  finally{if(job.offerId)host.cancelOffer(job.offerId);jobs.delete(id);await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}
+ }
+ const loop=(async()=>{let failures=0;while(!stopped){try{
+   if(Date.now()>=readerExpires){readerProof=secret().slice(0,32);readerExpires=Date.now()+600000;onStatus(info())}
+   if(expires-Date.now()<300000){const reply=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"renew table");expires=expiry(reply.expires);onStatus(info())}
+   const response=exact(await rpc(endpoint,base+"/claims",hostAuth,"GET",undefined,controller.signal),["claims"],"table claims");
+   if(!Array.isArray(response.claims)||response.claims.length>12)throw Error("Table claim limit");
+   for(const raw of response.claims){const claim=exact(raw,["id","publicKey","request","phase"],"table claim");fromHex(claim.id,16);const id=claim.id as string;if(claim.phase!=="requested"||jobs.has(id)||jobs.size>=5)continue;const job={controller:new AbortController()};jobs.set(id,job);void process(raw,id,job)}
+   failures=0;await delay(1000,controller.signal)
+  }catch(e){if(stopped)return;if(e instanceof SignalingHttpError&&e.status===404){try{for(const job of jobs.values()){job.controller.abort();if(job.offerId)host.cancelOffer(job.offerId)}jobs.clear();await register();onStatus(info());failures=0;continue}catch{/* bounded retry below */}}
+   if(++failures>=5||Date.now()>=expires){stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(2500,controller.signal)}catch{return}}
+ }})();void loop.catch(e=>{if(!stopped){stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
+ return {status:info(),stop};
+}
+type ResumeRecord={token:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string};
+const RESUME_KEY="sc-table-resume-v1";
+function readResume():ResumeRecord|null{try{const raw=sessionStorage.getItem(RESUME_KEY);if(!raw)return null;const x=exact(JSON.parse(raw),["token","role","memberId","sessionId","secret","name"],"resume");tableParts(x.token as string);fromHex(x.secret,32);return {token:x.token as string,role:approvedRole(x.role),memberId:uuid(x.memberId),sessionId:uuid(x.sessionId),secret:x.secret as string,name:text(x.name,"device name",80)}}catch{return null}}
+export function clearTableResume(){try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
+export function hasTableResume(sessionId:string){return readResume()?.sessionId===sessionId}
+/** A role selection is encrypted per claim. Reader proof is never part of shared QR.
+ * Rejoin only with the same locally retained credential; never fall back to new admission
+ * after a denied resume. A fresh explicit scan after expiry is a separate choice. */
+export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal):Promise<LanGuest>{
+ if(!rawEndpoint)throw Error("Online pairing is not configured");const endpoint=origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,auth=await guestAuth(key),id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController(),abort=()=>controller.abort();
+ signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();
+ let guest:LanGuest|null=null,confirmed=false;
+ try{
+  const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","expires"],"table");expiry(table.expires);
+  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved?.token===token&&saved.role===role?saved:null;
+  const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
+  if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
+  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret}:null,resumeHash:await digestBytes(enc.encode(resumeSecret))};
+  const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
+  const deadline=Date.now()+65000;let offer:unknown=null;
+  while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
+  if(offer===null)throw Error("Table connection timed out");
+  guest=await prepareLanGuest(await unseal(shared,scope,"offer",offer),name);
+  if(guest.capability!==role||resume&&(guest.memberId!==resume.memberId||guest.sessionId!==resume.sessionId))throw Error("Table identity differs");
+  const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
+  const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted)throw Error("Table admission not confirmed");
+  const record:ResumeRecord={token,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name};try{sessionStorage.setItem(RESUME_KEY,JSON.stringify(record))}catch{/* Join remains confirmed; automatic reload rejoin unavailable. */}
+  confirmed=true;return guest;
+ }finally{signal?.removeEventListener("abort",abort);if(!confirmed){guest?.close();void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
+}
+export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal){const saved=readResume();if(!saved||saved.sessionId!==sessionId)throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal)}
