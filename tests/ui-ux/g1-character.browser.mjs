@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {packageBytes,key,title} from "../qa/iteration-f/playable-fixture.mjs";
+import {nativeCharacter} from "../qa/iteration-c/character-fixtures.mjs";
 const btn=(page,name)=>page.getByRole("button",{name,exact:true});
 test("G1 actual partial Foundry import review, immutable original, corrected session and persisted HP",async({page},info)=>{
  await page.setViewportSize(info.project.name==="webkit"?{width:390,height:844}:info.project.name==="tablet"?{width:820,height:1180}:{width:1440,height:900});
@@ -108,4 +109,23 @@ test("G1 long Foundry warnings and exact same-name archive selection",async({pag
  await expect(page).toHaveURL(/\/long-a\/r1$/);await expect(page.getByRole("heading",{name:source.name,level:1,exact:true})).toBeVisible();
  for(const name of ["Actions","Resources","Inventory","Notes","Overview"])await btn(page.getByRole("navigation",{name:"Character sheet sections"}),name).click();
  const width=await page.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));expect(width.s).toBeLessThanOrEqual(width.w+2);
+});
+
+test("G1 stale full HP editor and concurrent manual HP drafts cannot overwrite confirmed state",async({page,context})=>{
+ await page.goto("./#/characters");
+ const file=page.getByLabel("Character JSON",{exact:true});await expect(file).toBeEnabled();
+ const source=nativeCharacter("caster");await file.setInputFiles({name:"synthetic-native.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(source))});
+ await btn(page,"Open character sheet").click();
+ await page.getByRole("textbox",{name:"Session ID",exact:true}).fill("local");await btn(page,"Open session copy").click();
+ const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");
+ await btn(page,"Set HP and maximum").click();await btn(page,"Decrease HP").click();await expect(hp).toHaveValue("22");
+ await expect(btn(page,"Save HP")).toBeDisabled();await expect(page.getByText("Confirmed HP changed. Cancel and reopen the editor before saving.",{exact:true})).toBeVisible();await btn(page,"Cancel").click();
+ const second=await context.newPage();await second.goto(page.url());
+ const otherHP=second.getByRole("textbox",{name:"HP",exact:true});await expect(otherHP).toHaveValue("22");
+ await hp.fill("19");await btn(second,"Decrease HP").click();await expect(otherHP).toHaveValue("21");
+ await btn(page,"Set HP").click();
+ await expect(page.getByText("Confirmed value changed to 21. Cancel this edit and review the current value.",{exact:true})).toBeVisible({timeout:15000});
+ await expect(btn(page,"Set HP")).toBeDisabled();await btn(page,"Cancel HP edit").click();await expect(hp).toHaveValue("21");
+ await hp.fill("20");await btn(page,"Set HP").click();await expect(page.getByText("Session saved.",{exact:true})).toBeVisible();
+ await second.reload();await expect(otherHP).toHaveValue("20");await second.close();
 });
