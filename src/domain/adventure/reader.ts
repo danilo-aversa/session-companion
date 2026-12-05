@@ -59,7 +59,7 @@ export function publicContent(a:Adventure):PublicAdventure{
   if(n.kind==="image"){if(!assets.has(n.assetId))return [];used.add(n.assetId);return [{kind:"image",assetId:n.assetId,alt:n.alt}];}
   if(n.kind==="link")return []; // external destinations/labels never part of projection eligibility.
   if(n.kind==="strong"||n.kind==="emphasis"){const children=inline(n.children);return children.length?[{kind:n.kind,children}]:[];}
-  return [{kind:n.kind,text:n.text}];
+  return "text" in n?[{kind:n.kind,text:n.text}]:[];
  });
  const blocks=(items:Block[]):Block[]=>items.flatMap((b):Block[]=>{
   if(b.kind==="semantic"){if(b.visibility!=="public"||b.semantic==="dm-note"||b.semantic==="secret")return [];return [{kind:"semantic",semantic:b.semantic,visibility:"public",blocks:blocks(b.blocks)}];}

@@ -54,5 +54,12 @@
       "path": "entities/tide.json"
     }
   ],
-  "assets": []
+  "assets": [
+    {
+      "id": "copper-seal",
+      "path": "assets/copper-seal.png",
+      "mediaType": "image/png",
+      "visibility": "public"
+    }
+  ]
 }
