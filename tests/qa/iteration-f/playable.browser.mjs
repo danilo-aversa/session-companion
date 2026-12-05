@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {validatePackageArchive} from "../../../src/domain/adventure/package.ts";
 import {packageBytes,key,title,secret,publicHandout,hiddenHandout,hash,source,forbidden} from "./playable-fixture.mjs";
 import {nativeCharacter} from "../iteration-c/character-fixtures.mjs";
+import {towerBytes,key as towerKey,title as towerTitle,privateMarkers as towerMarkers} from "./multifloor-fixture.mjs";
 const btn=(p,name)=>p.getByRole("button",{name,exact:true});
 const dialog=(p,name)=>btn(p.getByRole("dialog"),name).click();
 const nav=p=>p.getByRole("navigation",{name:"Session utility sections"});
@@ -146,4 +147,41 @@ test("G1 local Party reads canonical persisted HP only from matching character s
  const party=page.getByRole("region",{name:"Party overview"});await expect(party.getByText("QA matching actor",{exact:true})).toBeVisible();await expect(party.getByText(/^22 \/ /)).toBeVisible();await expect(party.getByText("QA unrelated revision",{exact:true})).toHaveCount(0);await expect(party.getByRole("alert")).toHaveCount(0);
  await btn(party,"Refresh party").click();await expect(party.getByText("QA matching actor",{exact:true})).toBeVisible();await expect(party.getByText("QA unrelated revision",{exact:true})).toHaveCount(0);
  await btn(party,"Open sheet").click();await expect(page).toHaveURL(/\/qa-g1-party\/r1\/local$/);await expect(page.getByRole("textbox",{name:"HP",exact:true})).toHaveValue("22");
+});
+
+
+test("G1 practical two-floor adventure from native import to Reader, floor projection, character and manual signal",async({page},info)=>{
+ await page.setViewportSize({width:1280,height:900});const bytes=towerBytes(),route="./#/adventures/"+towerKey.id+"/r1",errors=[];page.on("pageerror",()=>errors.push("uncaught"));
+ await page.addInitScript(()=>{const Native=window.BroadcastChannel;window.__qaTowerWire=[];window.BroadcastChannel=class extends Native{postMessage(data){if(this.name.startsWith("session-companion:projection:v1:")&&data?.kind==="snapshot")window.__qaTowerWire.push(structuredClone(data.dto));return super.postMessage(data);}};});
+ const lastPublic=()=>page.evaluate(()=>window.__qaTowerWire.filter(x=>x&&!x.blackout).at(-1));
+ const clean=x=>{const json=JSON.stringify(x);for(const marker of towerMarkers)assert.ok(!json.includes(marker),"Tower private marker leaked");};
+ await importFreshAdventure(page,bytes,"qa-tower.scadventure",towerTitle);
+ assert.deepEqual(await download(page,()=>btn(page,"Export adventure").click()),Buffer.from(bytes));
+ // Reader navigation from real native library, then linked map; no direct state injection.
+ await btn(page,"Open reader").click();await expect(page.getByRole("heading",{name:"La campana muta",exact:true})).toBeVisible();
+ await page.getByRole("link",{name:"sala pompe",exact:true}).click();await expect(page.getByRole("img",{name:"Map plan",exact:true})).toBeVisible();
+ const floor=page.getByRole("combobox",{name:/^Floor/}),regions=page.getByRole("region",{name:"Reveal regions"});
+ await expect(floor).toHaveValue("ground");await btn(regions,"Reveal region").click();await expect(btn(regions,"Hide region")).toBeEnabled();
+ const opening=page.waitForEvent("popup");await btn(page,"Open projection").click();const popup=await opening;
+ try{
+  await expect(popup.getByText("Projection blacked out",{exact:true})).toBeAttached();await expect(popup.getByRole("img",{name:"Projected map"})).toHaveCount(0);
+  await btn(page,"Send to projection").click();await btn(page,"Show projection").click();const projected=popup.getByRole("img",{name:"Projected map",exact:true});await expect(projected).toBeVisible();
+  const lower=await lastPublic();assert.ok(lower);assert.ok(!lower.shapes.some(x=>x.kind==="stairs"||x.kind==="door"));clean(lower);
+  const oldView=await projected.getAttribute("viewBox");await floor.selectOption("loft");await expect(floor).toHaveValue("loft");await expect(projected).toHaveAttribute("viewBox",oldView);
+  await regions.getByRole("button",{name:/^Sala segnali/}).click();await btn(regions,"Reveal region").click();await expect(btn(regions,"Hide region")).toBeEnabled();await expect(projected).toHaveAttribute("viewBox",oldView);
+  await btn(page,"Send to projection").click();await expect(projected).not.toHaveAttribute("viewBox",oldView);await expect.poll(async()=> (await lastPublic())?.shapes.some(x=>x.kind==="room"&&x.shape.holes.length===1)).toBe(true);
+  const upper=await lastPublic();assert.ok(upper.shapes.some(x=>x.kind==="vertical-opening"));assert.ok(upper.shapes.some(x=>x.kind==="wall"&&x.shape.outer.length===3));clean(upper);clean(await popup.locator("body").innerHTML());
+  await capture(popup,info,"tower-upper-projection");await btn(regions,"Hide region").click();await expect(projected).toHaveCount(0);
+ }finally{await popup.close();}
+ // Real character import and durable local session, then exact roster.
+ await page.goto("./#/characters");await btn(page,"Import character").click();const input=page.getByLabel("Character JSON",{exact:true});await expect(input).toBeEnabled();const actor=nativeCharacter("caster");await input.setInputFiles({name:"qa-tower-caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});await expect(page.getByText("Character imported.",{exact:true})).toBeVisible();await btn(page,"Open character sheet").click();
+ await page.getByLabel("Session ID",{exact:true}).fill("local");await btn(page,"Open session copy").click();const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");await btn(page,"Decrease HP").click();await expect(hp).toHaveValue("22");
+ await page.goto(route+"/reader/repair/loft");await expect(page.getByRole("heading",{name:"Torre di servizio",exact:true})).toBeVisible();await openTools(page);
+ await action(page,"Signal the village");await current(page,"Village signal sent",false);await btn(page,"Show all interactions").click();
+ for(const label of ["Prime pump","Prime pump","Unlock service gate","Open manual bypass","Restore flow","Signal the village"]){await action(page,label);await saved(page);}
+ await current(page,"Village signal sent",true);await tab(page,"Crew · Party overview").click();const party=page.getByRole("region",{name:"Party overview"});await expect(party.getByText(actor.name,{exact:true})).toBeVisible();await expect(party.getByText(/^22 \/ /)).toBeVisible();
+ await tab(page,"Disclosure preview").click();const preview=page.getByLabel("Local disclosure preview",{exact:true});await expect(preview.getByText("Nothing published.",{exact:true})).toBeVisible();
+ await tab(page,"Public notices · Handouts").click();await field(page,"Public handout").selectOption("evacuation");await btn(page,"Publish handout").click();await dialog(page,"Publish handout");await saved(page);await tab(page,"Disclosure preview").click();await expect(preview.getByText(publicHandout,{exact:true})).toBeVisible();clean(await preview.innerText());
+ await page.reload();await openTools(page);await current(page,"Village signal sent",true);await tab(page,"Disclosure preview").click();await expect(preview.getByText(publicHandout,{exact:true})).toBeVisible();clean(await preview.innerText());await capture(page,info,"tower-session-complete");
+ await page.getByRole("link",{name:"sala segnali",exact:true}).click();await expect(floor).toHaveValue("loft");await regions.getByRole("button",{name:/^Sala segnali/}).click();await expect(btn(regions,"Reveal region")).toBeEnabled();assert.deepEqual(errors,[]);
 });
