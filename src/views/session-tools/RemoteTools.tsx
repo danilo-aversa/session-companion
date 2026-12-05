@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import type {Adventure} from "../../domain/adventure/contracts";
 import {LIVE_LIMITS,type LiveService} from "../../domain/live/contracts";
 import type {ContextRef,RemoteToolsStore,ToolCommand,ToolContext,ToolSession} from "../../domain/session-tools/contracts";
@@ -6,6 +6,7 @@ import {definition,validateCommand} from "../../domain/session-tools/engine";
 import {openRemoteSessionTools,restoreRemoteSessionTools,createRemoteDisclosureConnection,RemoteToolRejection,RemoteToolNotSent,RemoteToolUnknown,type RemoteDisclosureState} from "../../data/remote-session-tools";
 import {Button,ChoiceField,ConfirmDialog,FileInput,Status,requestDownload} from "../../ui";
 import {DisclosurePreview,ToolsContent} from "./SessionTools";
+import {supportsPublishedImages,createPublishedImageLoader} from "./published-assets";
 import type {PartyMember,SendToolAction} from "./ToolPanels";
 import "../../ui/session-tools/session-tools.css";
 
@@ -27,6 +28,13 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  useEffect(()=>{onOperationState?.(operationState);},[operationState,onOperationState]);
  const targets=useMemo(()=>Array.from(new Map(definition(adventure).actions.flatMap(a=>a.context?[[JSON.stringify(a.context),a.context] as const]:[])).entries()),[adventure]);
  const locationContext=targets.find(([key])=>key===selection)?.[1];
+ const imageSupport=supportsPublishedImages(service);
+ const ownerImages=useMemo(()=>createPublishedImageLoader(service,sessionId),[service,sessionId]);
+ const loadOwnerAsset=useCallback((id:string)=>{
+  const generation=life.current,actor=uid.current,asset=adventure.assets.find(a=>a.id===id&&a.visibility==="public");
+  if(!actor||!asset)return Promise.reject(Error("Image not authorized"));
+  return ownerImages(id,actor,()=>generation===life.current&&uid.current===actor&&available.current&&foreground(),asset.mediaType);
+ },[ownerImages,adventure]);
  async function run(task:(generation:number)=>Promise<void>){if(active.current)return false;if(!available.current||!foreground()||!service.tools){setError("Command not sent. Confirm the shared connection and return to session tools.");return false;}const generation=life.current;commandEpoch.current++;active.current=true;setBusy(true);setError(null);setNotice(null);try{const identity=await service.identity();if(life.current!==generation)return false;if(!identity||identity.anonymous||(uid.current&&uid.current!==identity.uid)){current.current?.close();current.current=null;setStore(null);setState(null);setUnknown(null);setFresh(false);throw Error("Owner authority changed. Reopen this session.");}if(life.current!==generation)return false;if(!available.current||!foreground()){setError("Command not sent: shared connection changed before dispatch.");return false;}uid.current=identity.uid;await task(generation);return life.current===generation;}catch(e){if(life.current===generation)setError(e instanceof Error?e.message:"Shared operation could not be confirmed.");return false;}finally{if(life.current===generation){active.current=false;setBusy(false);}}}
  async function open(restore?:File){await run(async generation=>{if(restore){if(restore.size>1024*1024)throw Error("Shared tools backup exceeds size limit.");const bytes=new Uint8Array(await restore.arrayBuffer());const identity=await service.identity();if(life.current!==generation||!available.current||!foreground()||!identity||identity.uid!==uid.current)throw Error("Restore cancelled: authority changed before dispatch.");await restoreRemoteSessionTools(service,context,bytes);if(life.current!==generation)return;setFile(null);setNotice("Shared backup restored. Opening confirmed shared tools…");}if(life.current!==generation||!available.current||!foreground())throw Error("Shared tools not opened: connection changed. Reconnect and open this session.");const connection=await openRemoteSessionTools(service,context);try{const next=await connection.get();if(life.current!==generation){connection.close();return;}current.current?.close();current.current=connection;setStore(connection);setState(next);setFresh(true);setUnknown(connection.pendingCommand?.()??null);setFile(null);}catch(e){connection.close();throw e;}});}
  async function execute(command?:ToolCommand){
@@ -73,24 +81,37 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
   void poll();
   return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",clear);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",visibility);};
  },[store,disabled]);
- return <section className="sc-f-shell" aria-label="Shared session tools"><div className="sc-f-row"><div><h2>Shared session tools</h2><p className="sc-meta">Server-authoritative · {state?"v"+state.version:"not opened"} · text-only disclosure</p></div>{store&&<Button disabled={busy||disabled} onClick={refresh}>Refresh session tools</Button>}</div>
+ return <section className="sc-f-shell" aria-label="Shared session tools"><div className="sc-f-row"><div><h2>Shared session tools</h2><p className="sc-meta">{service.transport==="lan"?"Master-authoritative":"Server-authoritative"} · {state?"v"+state.version:"not opened"} · {imageSupport?"explicit text and image disclosure":"text-only disclosure"}</p></div>{store&&<Button disabled={busy||disabled} onClick={refresh}>Refresh session tools</Button>}</div>
  {!service.tools?<Status>Shared tools are not supported by this service.</Status>:null}{error&&<Status tone="error">{error}</Status>}{notice&&<p role="status">{notice}</p>}
  {!store||!state?<><p>Open the shared tools on this exact approved adventure, or restore a tools backup into a fresh session before opening.</p><Button variant="primary" disabled={busy||disabled||!service.tools} onClick={()=>void open()}>Open shared session tools</Button><FileInput label="Restore shared tools backup" accept=".json,application/json" disabled={busy||disabled||!service.tools} onFile={setFile}/></>:<>
  {(disabled||!fresh)&&<Status>Shared tools not confirmed · read only. Reconnect or refresh.</Status>}{unknown&&<Status tone="error"><p>Command result unknown. Resolve the same request before making new changes.</p><Button disabled={busy||disabled} onClick={()=>void execute()}>Retry exact command</Button><p className="sc-meta">The original request ID and version are retained; retrying never creates a second command.</p></Status>}
  <ChoiceField label="Interaction context" value={selection} options={[{value:"",label:"Global actions"},...targets.map(([value,c])=>({value,label:contextLabel(adventure,c)}))]} disabled={busy||disabled} onChange={setSelection}/>
- <ToolsContent adventure={adventure} state={state} context={locationContext} disabled={disabled||busy||!!unknown||!fresh} send={send} party={party} remote/>
+ <ToolsContent adventure={adventure} state={state} context={locationContext} disabled={disabled||busy||!!unknown||!fresh} send={send} party={party} remote allowRemoteAssets={imageSupport} loadAsset={imageSupport&&!disabled&&fresh?loadOwnerAsset:undefined}/>
  <Button icon="download" disabled={busy||disabled} onClick={()=>void run(async generation=>{const bytes=await store.exportBackup();if(life.current!==generation)return;requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-tools-backup.json");setNotice("Tools backup download requested. Keep the D session backup and exact adventure separately.");})}>Export shared tools backup</Button></>}
- {file&&<ConfirmDialog title="Restore shared tools into this fresh session?" confirmLabel="Restore shared tools" pending={busy} confirmDisabled={disabled} onCancel={()=>setFile(null)} onConfirm={()=>void open(file)}><p>The server checks the exact source digest and requires an uninitialized session. Existing shared tools are never replaced.</p></ConfirmDialog>}
+ {file&&<ConfirmDialog title="Restore shared tools into this fresh session?" confirmLabel="Restore shared tools" pending={busy} confirmDisabled={disabled} onCancel={()=>setFile(null)} onConfirm={()=>void open(file)}><p>The authority checks the exact source digest and requires an uninitialized session. Existing shared tools are never replaced.</p></ConfirmDialog>}
  </section>;
 }
 /** A guest receives only the validated disclosure DTO, never the source or private state. */
 export function RemoteGuestDisclosure({service,sessionId}:{service:LiveService;sessionId:string}){
- const [state,setState]=useState<RemoteDisclosureState>({status:"connecting",disclosure:null});
- useEffect(()=>{let alive=true;let connection:ReturnType<typeof createRemoteDisclosureConnection>|undefined;let unsub:(()=>void)|undefined;setState({status:"connecting",disclosure:null});
- const clear=()=>{if(alive)setState({status:"unavailable",disclosure:null});};
- void service.identity().then(identity=>{if(!alive)return;if(!identity||!identity.anonymous||!service.tools){clear();return;}connection=createRemoteDisclosureConnection(service,sessionId,identity.uid);unsub=connection.subscribe(next=>{if(alive)setState(next);});connection.start();}).catch(clear);
- return()=>{alive=false;unsub?.();connection?.close();};
+ const initial:RemoteDisclosureState={status:"connecting",disclosure:null};
+ const [state,setState]=useState<RemoteDisclosureState>(initial);
+ const latest=useRef<RemoteDisclosureState>(initial),actor=useRef<string|null>(null),generation=useRef(0);
+ const imageSupport=supportsPublishedImages(service);
+ const images=useMemo(()=>createPublishedImageLoader(service,sessionId),[service,sessionId]);
+ const loadGuestAsset=useCallback((id:string)=>{
+  const token=generation.current,uid=actor.current;
+  if(!uid)return Promise.reject(Error("Image not authorized"));
+  return images(id,uid,()=>generation.current===token&&actor.current===uid&&foreground()&&latest.current.status==="confirmed"&&latest.current.disclosure?.handouts.some(h=>h.assetIds.includes(id))===true);
+ },[images]);
+ useEffect(()=>{
+  let alive=true;const token=++generation.current;actor.current=null;
+  let connection:ReturnType<typeof createRemoteDisclosureConnection>|undefined;let unsub:(()=>void)|undefined;
+  const update=(next:RemoteDisclosureState)=>{if(alive&&token===generation.current){latest.current=next;setState(next);}};
+  update({status:"connecting",disclosure:null});
+  const clear=()=>update({status:"unavailable",disclosure:null});
+  void service.identity().then(identity=>{if(!alive)return;if(!identity||!identity.anonymous||!service.tools){clear();return;}actor.current=identity.uid;connection=createRemoteDisclosureConnection(service,sessionId,identity.uid);unsub=connection.subscribe(update);connection.start();}).catch(clear);
+  return()=>{alive=false;generation.current++;actor.current=null;latest.current={status:"closed",disclosure:null};unsub?.();connection?.close();};
  },[service,sessionId]);
  if(state.status!=="confirmed"||!state.disclosure||(!state.disclosure.handouts.length&&!state.disclosure.clocks.length))return null;
- return <section className="sc-f-shared-disclosure" aria-label="Published session tools"><h2>Published session tools</h2><DisclosurePreview data={state.disclosure} remote/></section>;
+ return <section className="sc-f-shared-disclosure" aria-label="Published session tools"><h2>Published session tools</h2><DisclosurePreview data={state.disclosure} remote loadAsset={imageSupport?loadGuestAsset:undefined}/></section>;
 }
