@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
+import {packageBytes,key,title} from "../qa/iteration-f/playable-fixture.mjs";
 const btn=(page,name)=>page.getByRole("button",{name,exact:true});
 test("G1 actual partial Foundry import review, immutable original, corrected session and persisted HP",async({page},info)=>{
  await page.setViewportSize(info.project.name==="webkit"?{width:390,height:844}:{width:1440,height:900});
@@ -8,6 +9,12 @@ test("G1 actual partial Foundry import review, immutable original, corrected ses
  raw.system.attributes.hp.max=null;raw.system.attributes.ac.override=null;raw.system.attributes.movement={units:"ft"};raw.items[2].system.uses.max="@classes.wizard.levels";
  const bytes=Buffer.from(JSON.stringify(raw));
  await page.goto("./#/characters");
+ // The primary action must open, never toggle a panel which auto-opens after the async archive read.
+ const input=page.getByLabel("Character JSON",{exact:true});
+ await btn(page,"Import character").click();await expect(input).toBeVisible();
+ await btn(page,"Import character").click();await expect(input).toBeVisible();
+ await btn(page,"Close import").click();await expect(input).toHaveCount(0);
+ await btn(page,"Import character").click();await expect(input).toBeVisible();
  await page.getByRole("combobox",{name:"Import format"}).selectOption("foundry");
  await page.getByRole("textbox",{name:"Archive ID",exact:true}).fill("g1-synthetic");
  await page.getByRole("textbox",{name:"Revision ID",exact:true}).fill("r1");
@@ -38,4 +45,30 @@ test("G1 actual partial Foundry import review, immutable original, corrected ses
  const wait=page.waitForEvent("download");await btn(page,"Original").click();const download=await wait;
  expect(await readFile(await download.path())).toEqual(bytes);
  expect(await page.locator("body").innerText()).not.toContain("PRIVATE SOURCE ONLY");
+});
+
+test("G1 lifecycle completion and restore replaces changed local clock state",async({page},info)=>{
+ await page.setViewportSize(info.project.name==="webkit"?{width:820,height:1180}:{width:1440,height:900});
+ const raw=packageBytes(),root="./#/adventures/"+key.id+"/r1/reader/arrival/pump";
+ await page.goto("./#/adventures");
+ const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true});
+ await expect(pkg).toBeEnabled();await pkg.setInputFiles({name:"synthetic-f.scadventure",mimeType:"application/zip",buffer:raw});
+ await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});
+ const tools=page.getByRole("region",{name:"Session tools",exact:true});
+ async function openClock(){await page.getByRole("button",{name:/^Session tools(?: · \d+ available actions)?$/}).click();await expect(tools).toBeVisible();await btn(tools.getByRole("navigation",{name:"Session utility sections"}),"Rising tide · Clock / counter").click();}
+ const value=n=>expect(tools.getByRole("img",{name:n+" of 6 segments filled",exact:true})).toBeVisible();
+ async function backup(){const download=page.waitForEvent("download");await btn(tools,"Export tools backup").click();return readFile(await (await download).path());}
+ async function lifecycle(action,confirm){await btn(tools,action).click();const modal=page.getByRole("dialog");await expect(modal).toBeVisible();await btn(modal,confirm).click();await expect(modal).toHaveCount(0);await expect(tools.getByText("Session state saved.",{exact:true})).toBeVisible();}
+ await page.goto(root);await openClock();await value(0);
+ await btn(tools,"Advance clock").click();await value(1);const original=await backup();const before=JSON.parse(original.toString("utf8")).state;
+ await btn(tools,"Advance clock").click();await value(2);
+ await lifecycle("Archive tools session","Archive session");await expect(btn(tools,"Advance clock")).toBeDisabled();
+ await lifecycle("Reopen tools session","Reopen session");await expect(btn(tools,"Advance clock")).toBeEnabled();
+ const restore=tools.getByLabel("Restore tools backup",{exact:true});await expect(restore).toBeEnabled();
+ await restore.setInputFiles({name:"synthetic-tools-backup.json",mimeType:"application/json",buffer:original});
+ const modal=page.getByRole("dialog");await expect(modal).toBeVisible();await btn(modal,"Restore session").click();await expect(modal).toHaveCount(0);
+ await expect(tools.getByText("Session state saved.",{exact:true})).toBeVisible();await value(1);
+ const restored=JSON.parse((await backup()).toString("utf8")).state;
+ expect(restored.scope).toEqual(before.scope);expect(restored.sourceDigest).toEqual(before.sourceDigest);expect(restored.version).toBeGreaterThan(before.version);expect(restored.tools).toEqual(before.tools);expect(restored.archived).toBe(false);
+ await page.reload();await openClock();await value(1);
 });
