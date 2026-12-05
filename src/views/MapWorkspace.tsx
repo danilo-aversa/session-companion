@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { validId, type NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
-import { regionKey, scopeKey, type Bounds, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
+import { regionKey, scopeKey, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
 import { openMapStateStore } from "../data/map-state";
 import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
@@ -37,7 +37,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   const [retry,setRetry]=useState(0);
   const [busy,setBusy]=useState(false);
   const [selected,setSelected]=useState<string|null>(null);
-  const [view,setView]=useState<Bounds|null>(null);
+  const [cameraReset,resetCamera]=useState(0);
   const [grid,setGrid]=useState(true);
   const [mapTheme,setMapTheme]=useState<MapTheme>("blueprint");
   const [visibleLayers,setVisibleLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(layer=>layer.id)));
@@ -55,7 +55,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
     let disposed=false;
     const token=++generation.current;
     let connection:MapStateStore|undefined;
-    currentState.current=null;setState(null);setService(null);setError(null);setBusy(true);setSelected(null);setView(null);
+    currentState.current=null;setState(null);setService(null);setError(null);setBusy(true);setSelected(null);resetCamera(n=>n+1);
     active.current=true;
     void (async()=>{
       try{
@@ -133,21 +133,21 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
       setError(errorText(reason));
       try{
         const latest=await service.get(scope,map);
-        if(generation.current===token){currentState.current=latest;setState(latest);setView(null);setSelected(null);}
+        if(generation.current===token){currentState.current=latest;setState(latest);resetCamera(n=>n+1);setSelected(null);}
       }catch{if(generation.current===token){currentState.current=null;setState(null);}}
     }finally{if(generation.current===token){active.current=false;setBusy(false);setConfirmReset(false);}}
   }
   function selectFloor(floorId:string){
     if(floorId===floor?.id)return;
     void apply({kind:"select-floor",floorId},()=>{
-      setView(null);setSelected(null);
+      resetCamera(n=>n+1);setSelected(null);
       if(route.floorId)onNavigate(viewRoute(route,map.id));
     });
   }
   function toggleLayer(layer:Layer){setVisibleLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;});}
   function openProjection(){
     if(!currentState.current)return;
-    try{launchProjection(scope,map,nativeStore,digest);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
+    try{const wasOpen=projectionStatus(scope).open;launchProjection(scope,map,nativeStore,digest);if(!wasOpen)suspendLocalProjection(scope,currentState.current);setProjection(projectionStatus(scope));setNotice(wasOpen?"Projection window focused.":"Projection window opened blacked out. Send a view explicitly.");}
     catch(reason){setError(errorText(reason));}
   }
   function send(){
@@ -168,7 +168,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
       <section className="sc-b-map-panel" aria-label="Map workspace">
         <MapTools grid={grid} onGrid={()=>setGrid(value=>!value)} theme={mapTheme} onTheme={setMapTheme}
           onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>{viewport.current?.fit();}}/>
-        <MapViewport key={floor.id} bounds={compiled.bounds} view={view} onView={setView} controls={viewport}>
+        <MapViewport key={floor.id+":"+cameraReset} bounds={compiled.bounds} controls={viewport}>
           {(camera,size)=><MapRenderer items={items} regions={regions} view={camera} theme={mapTheme} gridMm={map.gridMm} grid={grid} width={size.width} height={size.height}/>}
         </MapViewport>
         <div className="sc-b-map-footer"><p className="sc-meta">{floor.label} · {elevationText(floor.elevation)} · Grid {elevationText(map.gridMm)}</p>

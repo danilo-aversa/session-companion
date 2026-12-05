@@ -8,7 +8,7 @@ const identity:Identity={uid,anonymous:true};
 const snapshot=(version:number):SnapshotResult=>({kind:"snapshot",snapshot:{id:sessionId,version,status:"active",capability:"player",character:null} satisfies PlayerSnapshot});
 function setup(){
  let version=1;
- const command=vi.fn(async()=>({kind:"applied" as const,version:2}));
+ const command=vi.fn(async()=>{version=2;return {kind:"applied" as const,version:2};});
  const read=vi.fn(async()=>snapshot(version));
  const who=vi.fn(async():Promise<Identity|null>=>identity);
  const service={identity:who,snapshot:read,command} as unknown as LiveService;
@@ -24,6 +24,17 @@ describe("Live connection identity and compare-and-swap binding",()=>{
    await connection.send({kind:"blackout"});
    expect(command).toHaveBeenCalledWith(expect.objectContaining({expectedVersion:1}),uid);
   }finally{connection.close();}
+ });
+ it("after confirmed receipt obtains a new snapshot rather than reusing pre-command poll",async()=>{
+ const {connection,read,command,setVersion}=setup();try{
+ await vi.waitFor(()=>expect(connection.getState().status).toBe("confirmed"));
+ let resolveOld!:(r:SnapshotResult)=>void;read.mockImplementationOnce(()=>new Promise(r=>{resolveOld=r;}));
+ const old=connection.refresh();await vi.waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
+ command.mockImplementationOnce(async()=>{setVersion(2);return {kind:"applied" as const,version:2};});
+ const p=connection.send({kind:"blackout"});await vi.waitFor(()=>expect(command).toHaveBeenCalled());
+ resolveOld(snapshot(1));await old;await p;
+ expect(connection.getState().snapshot?.version).toBe(2);expect(connection.getState().pending).toBeNull();expect(read).toHaveBeenCalledTimes(3);
+ }finally{connection.close();}
  });
  it("refuses a stale rendered action when a newer snapshot arrives during identity check",async()=>{
   const {connection,who,command,setVersion}=setup();

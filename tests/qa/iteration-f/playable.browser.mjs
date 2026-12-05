@@ -56,9 +56,9 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   const regions=page.getByRole("region",{name:"Reveal regions"});await expect(btn(regions,"Reveal region")).toBeEnabled();
   const popupWait=page.waitForEvent("popup",{timeout:20000});await btn(page,"Open projection").click();const popup=await popupWait;
   try{
-   await expect(popup.getByText("Projection blacked out",{exact:true})).toBeVisible();await btn(regions,"Reveal region").click();await expect(btn(regions,"Hide region")).toBeEnabled();
+   await expect(popup.getByRole("main",{name:"Player projection"})).toBeVisible();await expect(popup.getByRole("img",{name:"Projected map"})).toHaveCount(0);await expect(popup.getByText("Projection blacked out",{exact:true})).toBeAttached();await btn(regions,"Reveal region").click();await expect(btn(regions,"Hide region")).toBeEnabled();
    await btn(page,"Send to projection").click();await btn(page,"Show projection").click();await expect(popup.getByRole("img",{name:"Projected map",exact:true})).toBeVisible();await noLeak(popup);
-   await capture(popup,info,"projection-explicit");await btn(page,"Blackout projection").click();await expect(popup.getByText("Projection blacked out",{exact:true})).toBeVisible();
+   await capture(popup,info,"projection-explicit");await btn(page,"Blackout projection").click();await expect(popup.getByText("Projection blacked out",{exact:true})).toBeAttached();await expect(popup.getByRole("img",{name:"Projected map"})).toHaveCount(0);
   }finally{await popup.close();}
   await page.goto(root+"/reader/repair/filter");await expect(page.getByRole("heading",{name:"Camera filtri",exact:true})).toBeVisible();await openTools(page);
   await current(page,"Service gate open",true);await current(page,"Pump pressure",2);
@@ -87,8 +87,8 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
 
 test("F actual 50 local utility commands to confirmed painted state, persisted timer and reload",async({page,browser},info)=>{
  await page.setViewportSize({width:1440,height:900});await page.goto("./#/adventures");
- await page.getByLabel("Adventure package (.scadventure)",{exact:true}).setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});
- await expect(btn(page,"Open reader")).toBeEnabled();await page.goto(root+"/reader/arrival/pump");await openTools(page);
+ const importInput=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(importInput).toBeEnabled();await importInput.setInputFiles({name:"qa-f.scadventure",mimeType:"application/zip",buffer:raw});
+ await expect(page.getByText(title,{exact:true}).first()).toBeVisible({timeout:30000});await expect(btn(page,"Open reader")).toBeEnabled();await page.goto(root+"/reader/arrival/pump");await openTools(page);
  await tab(page,"Rising tide · Clock / counter").click();const samples=[];
  for(let i=0;i<50;i++){
   const label=i%2?"Reduce clock":"Advance clock",target=i%2?"0 of 6 segments filled":"1 of 6 segments filled";

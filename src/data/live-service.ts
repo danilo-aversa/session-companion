@@ -30,11 +30,12 @@ export async function parseLiveBackup(bytes:Uint8Array):Promise<LiveBackup>{if(b
  * SDK candidate is qualified separately; registry lock unavailable in the authoring environment. */
 export function openLiveService(input:LiveConfig):LiveService{
  const config=validateLiveConfig(input),key="session-companion:live-auth:v1:"+config.url;
- let closed=false,memory:AuthSession|null=null,refreshing:Promise<AuthSession>|null=null;
+ let closed=false,memory:AuthSession|null=null,refreshing:Promise<AuthSession>|null=null,authIntent=0;
  const controllers=new Set<AbortController>();
  const load=()=>{try{const raw=localStorage.getItem(key);return raw?parseStored(JSON.parse(raw)):null;}catch{return memory;}};
  const save=(value:AuthSession|null)=>{memory=value;try{if(value)localStorage.setItem(key,json(value));else localStorage.removeItem(key);}catch{/* ephemeral fallback; never log auth */}};
  const sameSession=(a:AuthSession|null,b:AuthSession|null)=>!!a&&!!b&&a.identity.uid===b.identity.uid&&a.refresh===b.refresh;
+ const ensureIntent=(intent:number,prior:AuthSession|null)=>{const current=load();if(closed||intent!==authIntent||!(prior===null&&current===null||sameSession(current,prior)))throw new LiveError("AUTH_IDENTITY");};
  const clearIfSame=(prior:AuthSession|null)=>{if(sameSession(load(),prior))save(null);};
  const currentUid=()=>{const uid=load()?.identity.uid;if(!uid)throw new LiveError("AUTH_REQUIRED",401);return uid;};
  const requireUid=(uid:string)=>{if(closed||load()?.identity.uid!==uid)throw new LiveError("AUTH_REQUIRED",401);};
@@ -71,9 +72,9 @@ export function openLiveService(input:LiveConfig):LiveService{
  const service:LiveService={
  tools:{snapshot:(sid,uid)=>rpc("sc_f_snapshot",{p_session:uuid(sid)},uid),init:(sid,source,uid)=>rpc("sc_f_init",{p_session:uuid(sid),p_source:source},uid),command:(sid,command,uid)=>rpc("sc_f_command",{p_session:uuid(sid),p_command:command},uid),backup:(sid,uid)=>rpc("sc_f_backup",{p_session:uuid(sid)},uid),restore:(sid,source,events,uid)=>rpc("sc_f_restore",{p_session:uuid(sid),p_source:source,p_events:events},uid)},
  async identity(){const prior=load();if(!prior)return null;let attempted=prior;try{const s=await authFor(prior.identity.uid);attempted=s;const i=parseIdentity(await requestJson("/auth/v1/user",undefined,s.access));if(i.uid!==s.identity.uid||load()?.identity.uid!==s.identity.uid)throw new LiveError("AUTH_IDENTITY");return i;}catch(e){if(e instanceof LiveError&&e.status===401){clearIfSame(attempted);if(!load())return null;throw new LiveError("AUTH_IDENTITY");}throw e;}},
- async signIn(email,password){if(typeof email!=="string"||!email.trim()||email.length>320||typeof password!=="string"||!password||password.length>1024)throw new LiveError("AUTH_INPUT");const s=parseAuth(await requestJson("/auth/v1/token?grant_type=password",{email,password}));if(s.identity.anonymous)throw new LiveError("OWNER_IDENTITY");abortAll();save(s);return s.identity;},
- async signInGuest(captchaToken){const current=await service.identity();if(current){if(!current.anonymous)throw new LiveError("SIGN_OUT_OWNER_FIRST");return current;}const s=parseAuth(await requestJson("/auth/v1/signup",{data:{},...(captchaToken?{gotrue_meta_security:{captcha_token:captchaToken}}:{})}));if(!s.identity.anonymous)throw new LiveError("GUEST_IDENTITY");save(s);return s.identity;},
- async signOut(){const prior=load();if(!prior)return;const uid=prior.identity.uid;try{const s=await authFor(uid);await requestJson("/auth/v1/logout?scope=local",{},s.access,"POST");}finally{if(load()?.identity.uid===uid){abortAll();save(null);}}},
+ async signIn(email,password){if(typeof email!=="string"||!email.trim()||email.length>320||typeof password!=="string"||!password||password.length>1024)throw new LiveError("AUTH_INPUT");const intent=++authIntent,prior=load();const s=parseAuth(await requestJson("/auth/v1/token?grant_type=password",{email,password}));if(s.identity.anonymous)throw new LiveError("OWNER_IDENTITY");ensureIntent(intent,prior);abortAll();save(s);return s.identity;},
+ async signInGuest(captchaToken){const intent=++authIntent,current=await service.identity();if(closed||intent!==authIntent)throw new LiveError("AUTH_IDENTITY");if(current){if(load()?.identity.uid!==current.uid)throw new LiveError("AUTH_IDENTITY");if(!current.anonymous)throw new LiveError("SIGN_OUT_OWNER_FIRST");return current;}ensureIntent(intent,null);const s=parseAuth(await requestJson("/auth/v1/signup",{data:{},...(captchaToken?{gotrue_meta_security:{captcha_token:captchaToken}}:{})}));if(!s.identity.anonymous)throw new LiveError("GUEST_IDENTITY");ensureIntent(intent,null);save(s);return s.identity;},
+ async signOut(){const intent=++authIntent,prior=load();if(!prior)return;const uid=prior.identity.uid;try{const s=await authFor(uid);await requestJson("/auth/v1/logout?scope=local",{},s.access,"POST");}finally{if(intent===authIntent&&load()?.identity.uid===uid){abortAll();save(null);}}},
  async list(){return arr(await rpc("sc_list"),"sessions",12).map(validateSummary);},
  async create(seed){return createFor(seed,currentUid());},
  async invite(sessionId,capability){if(!["reader","projection","player"].includes(capability))throw new LiveError("INVITE_INPUT");const value=await rpc("sc_invite",{p_session:uuid(sessionId),p_capability:capability});failResult(value);return validateInvite(value);},

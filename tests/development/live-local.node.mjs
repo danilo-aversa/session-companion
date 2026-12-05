@@ -16,7 +16,10 @@ test("D real isolated Auth/Postgres/Storage, approval, CAS, receipt and privacy"
  const bytes=new Uint8Array(await readFile("fixtures/iteration-b/meridian-observatory.scadventure")),pkg=await validatePackageBytes(bytes),record=await importCharacterBytes(new Uint8Array(await readFile("fixtures/iteration-c/martial.json")));
  const sheet=playerSheet(record,initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"live-test"}));
  const seed={title:"Synthetic D qualification",adventure:{id:pkg.adventure.manifest.id,revision:pkg.adventure.manifest.revision,digest:pkg.digest,bytes:bytes.length},characters:[sheet]};
- denied(await rpc(player,"sc_create",{p_seed:seed}));const created=ok(await rpc(dm,"sc_create",{p_seed:seed}),"snapshot").snapshot,id=created.id;
+ denied(await rpc(player,"sc_create",{p_seed:seed}));
+ // A verified durable account is not an authorized Director without the trusted app_metadata marker.
+ const nonOwnerLogin=await request("/auth/v1/token?grant_type=password",{body:{email:process.env.QA_D_NONOWNER_EMAIL,password:process.env.QA_D_NONOWNER_PASSWORD}});assert.ok(nonOwnerLogin.ok&&nonOwnerLogin.value?.access_token&&nonOwnerLogin.value.user.is_anonymous===false,"Real unapproved durable login required");
+ const unauthorized=nonOwnerLogin.value.access_token;denied(await rpc(unauthorized,"sc_create",{p_seed:seed}));assert.deepEqual(ok(await rpc(unauthorized,"sc_list")),[]);const created=ok(await rpc(dm,"sc_create",{p_seed:seed}),"snapshot").snapshot,id=created.id;
  const snapshot=async token=>ok(await rpc(token,"sc_snapshot",{p_session:id,p_since:null}),"snapshot").snapshot;
  const command=async(token,version,action,requestId=crypto.randomUUID())=>rpc(token,"sc_command",{p_command:{schemaVersion:1,sessionId:id,requestId,expectedVersion:version,action}});
  const join=async(token,capability)=>{const i=ok(await rpc(dm,"sc_invite",{p_session:id,p_capability:capability}));const p=ok(await rpc(token,"sc_pair",{p_secret:i.nonce,p_capability:capability,p_name:"Synthetic "+capability}));assert.equal(p.status,"pending");denied(await rpc(token,"sc_snapshot",{p_session:id,p_since:null}));ok(await command(dm,(await snapshot(dm)).version,{kind:"approve",memberId:p.memberId}),"applied");return p.memberId;};
