@@ -2,7 +2,7 @@
 import {readFile,writeFile,mkdir,readdir} from "node:fs/promises";
 import {execFileSync} from "node:child_process";
 import {dirname,join,resolve} from "node:path";
-import {KIT_VERSION,STUDIO_LIMITS} from "../src/domain/studio/contracts.ts";
+import {KIT_VERSION} from "../src/domain/studio/contracts.ts";
 import {componentRegistry,componentExample,geometryExamples} from "../src/domain/studio/catalog.ts";
 import {originalExample} from "../src/domain/studio/example.ts";
 import {templateFiles} from "../src/domain/studio/templates.ts";
@@ -18,7 +18,8 @@ const root=resolve(import.meta.dirname,".."),files=new Map(),output=process.argv
 const commit=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit))throw Error("Exact source commit required");
 const dirty=execFileSync("git",["status","--porcelain","--untracked-files=no"],{cwd:root,encoding:"utf8"}).trim();if(dirty)throw Error("Commit tracked source before generating exact kit");
 const add=(path,bytes)=>{if(files.has(path))throw Error("Repeated kit path");files.set(path,bytes instanceof Uint8Array?bytes:utf8(bytes));};
-const copy=async path=>add(path,new Uint8Array(await readFile(join(root,path))));
+const kitPath=path=>path.replace(/\.schema\.json$/,"-schema.json");
+const copy=async path=>{const b=new Uint8Array(await readFile(join(root,path)));if(path.startsWith("docs/")&&path.endsWith(".md"))add(kitPath(path),new TextDecoder().decode(b).replaceAll(".schema.json","-schema.json"));else add(kitPath(path),b);};
 async function copyTree(path){for(const e of (await readdir(join(root,path),{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){const p=path+"/"+e.name;if(e.isDirectory())await copyTree(p);else if(e.isFile())await copy(p);else throw Error("Unsupported kit entry");}}
 async function sample(prefix,source){for(const [p,b] of ordered(source))add(prefix+"/source/"+p,b);const bytes=writeZip(ordered(source));const p=await validatePackageArchive(bytes);add(prefix+"/adventure.scadventure",bytes);return p;}
 async function expectNegative(fn){try{await fn();}catch(e){if(e instanceof PackageError)return e.diagnostic;throw e;}throw Error("Negative fixture unexpectedly validated");}
@@ -26,12 +27,12 @@ for(const p of ["docs/authoring/ai-workflow.md","docs/authoring/narrative-standa
  // ZIP canonical paths reject dot-leading files; portable node-version alias.
  if(p===".nvmrc")add("node-version.txt",new Uint8Array(await readFile(join(root,p))));else await copy(p);
 }
-const registry=componentRegistry(),mapSchema=JSON.parse(new TextDecoder().decode(files.get("src/domain/map/map.schema.json")));
+const registry=componentRegistry(),mapSchema=JSON.parse(new TextDecoder().decode(files.get("src/domain/map/map-schema.json")));
 add("catalog/registry.json",jsonBytes({...registry,geometryParameters:mapSchema.$defs.geometry,segmentParameters:mapSchema.$defs.segment,elementParameters:mapSchema.$defs.element,regionParameters:mapSchema.$defs.region,connectionParameters:mapSchema.$defs.connection}));
 const negatives=[];
 for(const [kind,g] of Object.entries(geometryExamples())){compileGeometry(g,"geometry/"+kind,newBudget());add("catalog/geometry/"+kind+".json",jsonBytes(g));const bad={...g,kind:"unsupported"};const {geometryValue}=await import("../src/domain/map/curves.ts");const diagnostic=await expectNegative(()=>geometryValue(bad,"geometry/"+kind));add("negative/geometry/"+kind+".json",jsonBytes(bad));negatives.push({path:"negative/geometry/"+kind+".json",diagnostic});}
 for(const kind of Object.keys(registry.elements)){const example=componentExample(kind);validateMap(example,"catalog/"+kind);add("catalog/components/"+kind+".json",jsonBytes(example));const bad=structuredClone(example);bad.floors[0].elements.find(e=>e.id==="example").height=0;const diagnostic=await expectNegative(()=>validateMap(bad,"catalog/"+kind));add("negative/components/"+kind+".json",jsonBytes(bad));negatives.push({path:"negative/components/"+kind+".json",diagnostic});}
-const reference=["# Supported component catalog","Generated from runtime REGISTRY, LAYERS and exact map schema. All positive complete-map examples pass validateMap; negative examples deliberately fail. Actual production preview requires Studio; not executed by this CLI.","","| Kind | Layer | Closed | Geometry | Validated example |","| --- | --- | --- | --- | --- |",...Object.entries(registry.elements).map(([k,v])=>"| "+k+" | "+v.layer+" | "+v.closed+" | "+v.geometries.join(", ")+" | [source](components/"+k+".json) |"),"","## Geometry kinds",...Object.keys(geometryExamples()).map(k=>"- ["+k+"](geometry/"+k+".json)"),"","Exact field definitions: [map schema](../src/domain/map/map.schema.json), [machine-readable registry](registry.json). Door/window require a straight host with exact interval; door, stairs, ramp, bridge, shaft and lift require topology connections. Vertical connector rise must match floors and an upper aperture. No arbitrary CSG, CAD or active behaviors. See [Spatial Standard](../docs/authoring/spatial-standard.md)."];
+const reference=["# Supported component catalog","Generated from runtime REGISTRY, LAYERS and exact map schema. All positive complete-map examples pass validateMap; negative examples deliberately fail. Actual production preview requires Studio; not executed by this CLI.","","| Kind | Layer | Closed | Geometry | Validated example |","| --- | --- | --- | --- | --- |",...Object.entries(registry.elements).map(([k,v])=>"| "+k+" | "+v.layer+" | "+v.closed+" | "+v.geometries.join(", ")+" | [source](components/"+k+".json) |"),"","## Geometry kinds",...Object.keys(geometryExamples()).map(k=>"- ["+k+"](geometry/"+k+".json)"),"","Exact field definitions: [map schema](../src/domain/map/map-schema.json), [machine-readable registry](registry.json). Door/window require a straight host with exact interval; door, stairs, ramp, bridge, shaft and lift require topology connections. Vertical connector rise must match floors and an upper aperture. No arbitrary CSG, CAD or active behaviors. See [Spatial Standard](../docs/authoring/spatial-standard.md)."];
 add("catalog/README.md",reference.join("\n")+"\n");
 await sample("templates/blank",templateFiles("blank","template-blank","Blank adventure"));
 await sample("templates/mapped",templateFiles("mapped","template-mapped","Mapped adventure"));

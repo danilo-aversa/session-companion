@@ -13,6 +13,6 @@ try{
  else if((command==="review"||command==="apply")&&base&&patch&&target&&!rest.length&&(command==="review"?!output:!!output)){
   const d=await forkDraft(await bounded(base,LIMITS.archive),target),s=await stagePatch(d,await bounded(patch,STUDIO_LIMITS.patchBytes));const p=await packDraft(s.draft);
   if(command==="apply")await writeFile(resolve(output),p.bytes,{flag:"wx"});
-  const {adventure,...review}=s.review;void adventure;console.log(JSON.stringify({ok:true,review,packageDigest:p.digest,exported:command==="apply"},null,2));
+  const {adventure,candidateFiles,...review}=s.review;void adventure;void candidateFiles;console.log(JSON.stringify({ok:true,review,packageDigest:p.digest,exported:command==="apply"},null,2));
  }else throw Error("Usage: node scripts/studio.mjs validate package | review base.scadventure patch.json targetRevision | apply base.scadventure patch.json targetRevision new.scadventure");
 }catch(e){console.error(JSON.stringify({ok:false,diagnostic:e instanceof PackageError?e.diagnostic:{code:"CLI",path:"studio",message:e instanceof Error?e.message:String(e)}}));process.exitCode=1;}

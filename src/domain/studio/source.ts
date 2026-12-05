@@ -1,5 +1,6 @@
 import {LIMITS,PackageError,reject,validId,type Adventure,type ValidatedPackage} from "../adventure/contracts.ts";
-import {canonicalPath,digestBytes,packageZipLimits,writeZip} from "../adventure/zip.ts";
+import {canonicalPath,digestBytes,packageZipLimits,writeZip,unzip} from "../adventure/zip.ts";
+import {parseStrictJson} from "../adventure/json.ts";
 import {validatePackageArchive} from "../adventure/package.ts";
 import {STUDIO_LIMITS,type DraftBase,type DraftEdit,type DraftMetadata,type DraftSource,type DraftSummary,type DraftValidation} from "./contracts.ts";
 export const utf8=(s:string)=>new TextEncoder().encode(s);
@@ -71,3 +72,6 @@ export async function forkDraft(bytes:Uint8Array,targetRevision:string):Promise<
  // must explicitly declare the new revision in manifest.json before final approval.
  return makeDraft(m.id,base,targetRevision,p.files);
 }
+
+/** Explicit external source import, never an approved library revision. */
+export async function importDraftSource(bytes:Uint8Array):Promise<DraftSource>{const files=await unzip(bytes);checkFiles(files);const o=parseStrictJson(files.get("manifest.json")!,"manifest.json");if(!o||typeof o!=="object"||Array.isArray(o))reject("STUDIO_SCHEMA","manifest.json","Expected manifest object");const m=o as Record<string,unknown>;if(m.format!=="session-companion-adventure"||(m.schemaVersion!==1&&m.schemaVersion!==2))reject("STUDIO_SCHEMA","manifest.json","Unsupported source format");return makeDraft(stableId(m.id,"manifest.json"),null,stableId(m.revision,"manifest.json"),files);}
