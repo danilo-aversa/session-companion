@@ -121,9 +121,13 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   catch(e){setError(errorText(e));}
  }
  async function saveCorrection(source:CharacterSource){
-  if(active.current)return;
+  const before=current.current;
+  if(active.current||!before)return;
   const token=live.current;active.current=true;setBusy(true);setError(null);
   try{
+   if(source.id!==before.record.source.id||source.revision===before.record.source.revision)throw Error("Choose a new revision of the selected archive.");
+   const exact=await store.get(key);if(!exact||exact.digest!==before.record.digest)throw Error("Archive revision changed. Reload the sheet.");
+   if(await store.get({id:source.id,revision:source.revision}))throw Error("Revision already exists. Choose a new revision ID.");
    const bytes=Uint8Array.from(nativeBytes(source));
    const result=await store.importCharacter(new Blob([bytes],{type:"application/json"}));
    if(live.current===token){setOverride(false);onNavigate({page:"character-sheet",id:result.record.source.id,revision:result.record.source.revision});}
