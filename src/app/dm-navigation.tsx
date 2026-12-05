@@ -1,10 +1,10 @@
 import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,type ReactNode} from "react";
-import {Brand,Nav,type NavItem,type Theme} from "../ui";
+import type {Theme} from "../ui";
 export type DMSection="library"|"characters"|"studio"|"live"|"settings";
 type Mode="dm"|"guest"|"session";
 type Context={reportLock:(id:string,locked:boolean)=>void;reportOwner:(sessionId:string|null)=>void};
 const Frame=createContext<Context|null>(null);
-const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"studio",label:"Studio",icon:"edit"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings",iconOnly:true}] as const satisfies readonly NavItem[];
+const items=[{id:"library",label:"Library"},{id:"characters",label:"Characters"},{id:"studio",label:"Studio"},{id:"live",label:"Live session"},{id:"settings",label:"Preferences"}] as const;
 const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",studio:"#/studio",live:"#/live",settings:"#/settings"};
 export function useDMFrameMounted(){return useContext(Frame)!==null}
 export function useDMNavigationLock(locked:boolean){
@@ -22,7 +22,12 @@ export function DMNavigationFrame({theme,active,mode,sessionId,children}:{theme:
  const context=useMemo(()=>({reportLock,reportOwner}),[reportLock,reportOwner]);
  const visible=mode==="dm"||mode==="session"&&sessionId!==undefined&&owner===sessionId;
  return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible}>
-  {visible&&<header className="sc-header sc-dm-chrome"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={items} current={active} disabled={locks.size>0} onNavigate={id=>{if(!locks.size&&Object.hasOwn(hashes,id))location.hash=hashes[id as DMSection];}}/></div></header>}
+  {visible&&<header className="sc-header sc-dm-chrome"><nav className="sc-browser-tabs" aria-label="Main navigation">
+    {items.map(item=><div key={item.id} className="sc-browser-tab" data-active={active===item.id}>
+      <button type="button" className="sc-browser-tab-label" aria-current={active===item.id?"page":undefined} disabled={locks.size>0} onClick={()=>{if(!locks.size)location.hash=hashes[item.id];}}>{item.label}</button>
+      <span className="sc-browser-tab-separator" aria-hidden="true"/>
+    </div>)}
+  </nav></header>}
   {children}
  </div></Frame.Provider>;
 }
