@@ -83,6 +83,10 @@ export function packageCases(){
  put("broken-relationship",alter(base,"entities/warden.json",s=>json({...JSON.parse(s),relationships:[{type:"npc",id:"missing"}]})));
  put("malformed-entity",alter(base,"entities/warden.json",()=>"{"));
  put("asset-signature-mismatch",alter(base,"assets/seal.png",()=>Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")));
+ put("corrupt-png-no-idat",alter(base,"assets/seal.png",()=>{
+  const header=Buffer.alloc(13);header.writeUInt32BE(2,0);header.writeUInt32BE(2,4);header[8]=8;header[9]=2;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk("IHDR",header),pngChunk("IEND",Buffer.alloc(0))]);
+ }));
  put("invalid-utf8-chapter",alter(base,"chapters/arrival.md",()=>Buffer.from([0x23,0x20,0xc3,0x28])));
  markdown("broken-entity-reference","[missing](entity:npc/absent)");
  markdown("broken-section-reference","[missing](section:vault/absent)");

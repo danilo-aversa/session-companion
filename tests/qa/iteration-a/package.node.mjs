@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFile,mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {spawnSync} from "node:child_process";
-import {key,start,next,entries,packageBytes,packageFile,packageCases,privateMarkers,publicMarker,performancePackage,alter} from "./adventure-fixtures.mjs";
 import {zip} from "./zip-fixtures.mjs";
+import {key,start,next,packageBytes,packageFile,packageCases,privateMarkers,publicMarker,performancePackage} from "./adventure-fixtures.mjs";
 
 // Exact candidate source compiled by its pinned TypeScript. Do not silently
 // skip missing runtime modules: the A qualification gate requires them.
@@ -110,4 +110,14 @@ test("A05 secret explicitly marked public must be rejected or remain private",as
 test("A06 exact 5 MiB fixture validates and preserves bytes, not a performance assertion",async()=>{
  const bytes=performancePackage();assert.equal(bytes.length,5*1024*1024);
  const result=await validatePackage(packageFile(bytes));assert.equal(result.digest,digest(bytes));assert.deepEqual(Buffer.from(result.bytes),bytes);
+});
+
+test("A02 exact source line for a multiline paragraph reference (#28)",async()=>{
+ const manifest={format:"session-companion-adventure",schemaVersion:1,id:"qa-line",revision:"r1",title:"Line check",summary:"QA",chapters:[{id:"one",title:"One",path:"chapters/one.md"}],entities:[],assets:[]};
+ for(const newline of ["\n","\r\n"]){
+  const bytes=zip([{name:"manifest.json",data:JSON.stringify(manifest)},{name:"chapters/one.md",data:["# One {#one}","","first line","[missing](entity:npc/nope)"].join(newline)}]).bytes;
+  await assert.rejects(validatePackage(packageFile(bytes)),e=>{
+   assert.ok(diagnostic(e));assert.equal(e.diagnostic.code,"REFERENCE");assert.equal(e.diagnostic.path,"chapters/one.md");assert.equal(e.diagnostic.line,4);return true;
+  });
+ }
 });

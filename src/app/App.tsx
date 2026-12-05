@@ -22,6 +22,7 @@ export function App(){
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
   const nativeRoute=readNativeRoute(hash);
+  const nativePage=Boolean(nativeRoute);
   const [nativeRequested,setNativeRequested]=useState(()=>Boolean(NativeWorkspace&&nativeRoute));
   const [nativeStore,setNativeStore]=useState<NativeStore|null>(null);
   const [nativeError,setNativeError]=useState<string|null>(null);
@@ -31,7 +32,7 @@ export function App(){
     const update=()=>setHash(location.hash); window.addEventListener("hashchange",update);
     return()=>{disposed=true;active?.close();window.removeEventListener("hashchange",update);};
   },[]);
-  useEffect(()=>{if(NativeWorkspace&&nativeRoute)setNativeRequested(true);},[nativeRoute]);
+  useEffect(()=>{if(NativeWorkspace&&nativePage)setNativeRequested(true);},[nativePage]);
   useEffect(()=>{
     if(!nativeRequested)return;
     let disposed=false;let active:NativeStore|undefined;

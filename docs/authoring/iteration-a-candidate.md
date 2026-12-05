@@ -1,2 +1,10 @@
-# Iteration A isolated composition
-Exact Dev 71b541de6f629f09d0ace2ce974ca5e9ef8f75a43939e5e699dd99e5153bcf3b, UI dff566ea604151356029adf621f3fcbd853a7b32ca33009621d49adadf02e186, QA 288c752938b83d31c626c1bc36c6aeef6e6a205d34e1724d685a84d9d65ace0b; shared base d999cdccb11ee6ae50705104e693ac2e18860688a44f4e99af6a886af26a537f. Source blobs in role-owned paths copied unchanged. App mount and tooling Dev-owned. No main merge or deployment. Run CLI/fixture comparison, unit tests, real native engine, production Reader, independent A Node/browser/performance/offline suites, inherited Foundation regression and A→B. Capture evidence not automatically approved. Foundation qualification remains separate under Direction.
+# Iteration A integration candidate
+
+Non-merge qualification only. Base d999cdccb11ee6ae50705104e693ac2e18860688a44f4e99af6a886af26a537f.
+
+- Development 196081a38f623ff435586da3738ed965ed3ae4bf2a7e314ff95fbb9545c69380
+- UI/UX cedad6f6bc32e303cf7480cdafbb69674bc4eb74e726fe783b9e50ce8c361722
+- QA b58de70f715ab3ed96ae333f8a9f21f9067e02ad9b8f91c5c6933ea5a7b0fa7e
+- Prior composition fbdc2e85d5611972d6018d7302444c89852bad1a20f3cf4e8643fb5a670e63af
+
+Preserves independent ownership. Automatic CI is the qualification gate; no main merge or deploy. Includes raster hardening, source line diagnostics and QA/UI latest owned changes.
