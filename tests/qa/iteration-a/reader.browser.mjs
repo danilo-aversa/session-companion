@@ -81,13 +81,13 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
    await capture(page,info,evidence,"entity-backlinks");
    await btn(page,"Close reference panel").click();await expect(link).toBeFocused();
    await btn(actions(page),"Search adventure").click();
-   await page.getByLabel("Search adventure",{exact:true}).fill("copper");
+   await page.getByRole("searchbox",{name:"Search adventure",exact:true}).fill("copper");
    await page.getByLabel("Search scope",{exact:true}).selectOption("entity");
    await page.getByLabel("Entity type",{exact:true}).selectOption("clue");
    const results=page.getByRole("list",{name:"Search results",exact:true});
    await expect(results.getByRole("listitem")).toHaveCount(1);await expect(results).toContainText("Copper seal");
    await capture(page,info,evidence,"search");
-   await page.getByLabel("Search adventure",{exact:true}).fill("unmatched-qa-zzzz");
+   await page.getByRole("searchbox",{name:"Search adventure",exact:true}).fill("unmatched-qa-zzzz");
    await expect(page.getByText("No results.",{exact:true})).toBeVisible();
    await btn(page,"Close reference panel").click();
    await doc(page).getByRole("link",{name:"Gate",exact:true}).click();await heading(page,"Gate");
