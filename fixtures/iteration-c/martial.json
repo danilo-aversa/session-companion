@@ -1,0 +1,135 @@
+{
+  "format": "session-companion-character",
+  "schemaVersion": 1,
+  "system": "dnd-2024",
+  "id": "brann",
+  "revision": "r1",
+  "name": "Brann Vale",
+  "classes": [
+    {
+      "id": "fighter",
+      "name": "Fighter",
+      "level": 5,
+      "progression": "none",
+      "ability": null
+    }
+  ],
+  "abilities": {
+    "str": 18,
+    "dex": 12,
+    "con": 16,
+    "int": 10,
+    "wis": 14,
+    "cha": 8
+  },
+  "saves": {
+    "str": 1,
+    "dex": 0,
+    "con": 1,
+    "int": 0,
+    "wis": 0,
+    "cha": 0
+  },
+  "skills": {
+    "acr": 0,
+    "ani": 0,
+    "arc": 0,
+    "ath": 2,
+    "dec": 0,
+    "his": 0,
+    "ins": 0,
+    "itm": 0,
+    "inv": 0,
+    "med": 0,
+    "nat": 0,
+    "prc": 1,
+    "prf": 0,
+    "per": 0,
+    "rel": 0,
+    "slt": 0,
+    "ste": 0,
+    "sur": 0
+  },
+  "armor": {
+    "kind": "heavy",
+    "base": 16,
+    "abilities": [],
+    "dexCap": null,
+    "shield": 2,
+    "bonus": 0
+  },
+  "initiativeBonus": 0,
+  "speedFt": 30,
+  "size": "medium",
+  "xp": 6500,
+  "hp": {
+    "max": 49,
+    "current": 32,
+    "temp": 3
+  },
+  "items": [
+    {
+      "id": "sword",
+      "name": "Sword",
+      "quantity": 1,
+      "weightLb": 3,
+      "visibility": "player"
+    },
+    {
+      "id": "secret",
+      "name": "PRIVATE FIXTURE ITEM",
+      "quantity": 1,
+      "weightLb": 1,
+      "visibility": "private"
+    },
+    {
+      "id": "pack",
+      "name": "Pack",
+      "quantity": 1,
+      "weightLb": 15,
+      "visibility": "player"
+    }
+  ],
+  "attacks": [
+    {
+      "id": "sword-hit",
+      "name": "Sword",
+      "ability": "str",
+      "proficient": true,
+      "bonus": 1,
+      "itemId": "sword",
+      "visibility": "player"
+    }
+  ],
+  "spells": [],
+  "resources": [
+    {
+      "id": "surge",
+      "name": "Action Surge",
+      "kind": "charge",
+      "max": 1,
+      "current": 0,
+      "reset": "short",
+      "visibility": "player"
+    },
+    {
+      "id": "dm-resource",
+      "name": "PRIVATE FIXTURE RESOURCE",
+      "kind": "custom",
+      "max": 3,
+      "current": 1,
+      "reset": "none",
+      "visibility": "private"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "poisoned",
+      "name": "Poisoned",
+      "visibility": "player"
+    }
+  ],
+  "slotCurrent": {},
+  "overrides": {},
+  "notes": "PRIVATE FIXTURE NOTE"
+}
