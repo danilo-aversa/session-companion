@@ -14,7 +14,7 @@ export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}
  const key="session-companion:map-inspector:v1:"+scope;
  const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??""));
  const [immersive,setImmersive]=useState(false);
- const drag=useRef<{id:number;x:number;width:number}|null>(null),panel=useRef<HTMLElement>(null),toggle=useRef<HTMLButtonElement>(null);
+ const drag=useRef<{id:number;x:number;width:number}|null>(null),panel=useRef<HTMLElement>(null),toggle=useRef<HTMLDivElement>(null);
  const tab=tabs.some(t=>t.id===prefs.tab)?prefs.tab:tabs[0]?.id;
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{/* no claim of persistence when browser refuses */}},[key,prefs]);
  useEffect(()=>{if(!immersive)return;const escape=(e:globalThis.KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector("dialog[open]"))setImmersive(false);};window.addEventListener("keydown",escape);return()=>window.removeEventListener("keydown",escape);},[immersive]);
@@ -30,16 +30,16 @@ export function MapFrame({scope,title,toolbar,tabs,children,status,locked=false}
   if(!delta&&e.key!=="Home"&&e.key!=="End")return;
   e.preventDefault();setPrefs(p=>({...p,width:e.key==="Home"?min:e.key==="End"?max:clamp(p.width+delta)}));
  }
- function close(){setPrefs(p=>({...p,open:false}));toggle.current?.focus();}
+ function close(){setPrefs(p=>({...p,open:false}));toggle.current?.querySelector("button:last-child")?.focus();}
  return <div className="sc-map-frame" data-immersive={immersive} data-sidebar={prefs.open} data-scope={scope} style={{"--sc-map-inspector-width":prefs.width+"px"} as CSSProperties}>
   <div className="sc-map-canvas">{children}</div>
   <div className="sc-map-top">
    <div className="sc-map-toolbar" role="group" aria-label="Map controls toolbar">
     <strong className="sc-map-title" title={title}>{title}</strong>
     <div className="sc-map-toolbar-scroll">{toolbar}</div>
-    <div className="sc-map-fixed-actions">
+    <div ref={toggle} className="sc-map-fixed-actions">
      <IconButton label={immersive?"Exit immersive map":"Enter immersive map"} icon="fit" aria-pressed={immersive} onClick={()=>setImmersive(v=>!v)}/>
-     <IconButton ref={toggle} label={prefs.open?"Collapse map inspector":"Open map inspector"} icon="layers" aria-expanded={prefs.open} onClick={()=>prefs.open?close():setPrefs(p=>({...p,open:true}))}/>
+     <IconButton label={prefs.open?"Collapse map inspector":"Open map inspector"} icon="layers" aria-expanded={prefs.open} onClick={()=>prefs.open?close():setPrefs(p=>({...p,open:true}))}/>
     </div>
    </div>
    {status&&<div className="sc-map-alerts">{status}</div>}

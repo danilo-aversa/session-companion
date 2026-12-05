@@ -101,13 +101,13 @@ const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:rea
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
 });
 interface SharedMapRendererProps {
-  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;
+  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;
 }
 export type MapRendererProps=SharedMapRendererProps & (
   {projection:true;items:readonly ProjectionShape[];regions?:never} |
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
-export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions}:MapRendererProps) {
+export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false}:MapRendererProps) {
   const p=palettes[theme];
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
@@ -140,6 +140,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap}/>
       {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
+      {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=><text key={i} x={region.shape.bounds.x+region.shape.bounds.width/2} y={region.shape.bounds.y+region.shape.bounds.height/2}>{region.label}</text>)}</g>}
 
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
