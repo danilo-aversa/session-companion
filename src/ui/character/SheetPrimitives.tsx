@@ -19,7 +19,7 @@ export function StatValue({label,value,detail,icon,status,children}:{label:strin
   <div className="sc-c-stat-label">{icon&&<Glyph name={icon}/>}<span>{label}</span></div>
   <div className="sc-c-stat-number">{value??"—"}</div>
   {detail&&<span className="sc-meta">{detail}</span>}{status&&<span className="sc-c-stat-status">{status}</span>}
-  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{children}</div></>}
+  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{expanded?children:null}</div></>}
  </div>;
 }
 /** Explicit integer editing. The parent owns limits and commits; never coerce a blank input to zero. */
