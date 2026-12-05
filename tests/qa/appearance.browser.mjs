@@ -33,7 +33,7 @@ async function sample(page){
     for(const e of elements){
       const style=getComputedStyle(e),label=describe(e);
       const muted=!!e.closest(":disabled,[aria-disabled=true]");
-      if(e.matches("svg.sc-sigil,svg.sc-glyph"))art.push({label,hidden:e.getAttribute("aria-hidden"),focusable:e.getAttribute("focusable"),pointerEvents:style.pointerEvents});
+      if(e.matches("svg")&&!e.parentElement.closest("svg"))art.push({label,hidden:e.getAttribute("aria-hidden"),focusable:e.getAttribute("focusable"),pointerEvents:style.pointerEvents});
       if(!muted&&(!modal||modal.contains(e))&&!e.closest('[aria-hidden=true]')){
         const text=[...e.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent.trim()).filter(Boolean).join(" ");
         if(text){
@@ -45,7 +45,8 @@ async function sample(page){
         const r=e.getBoundingClientRect(),outside=paintLayers(e.parentElement);
         const lineTops=[];if(e.closest("nav"))for(const n of e.childNodes){if(n.nodeType!==Node.TEXT_NODE||!n.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(n);for(const rect of range.getClientRects())if(rect.width>0)lineTops.push(Math.round(rect.top));}
         const focusVisible=e.matches(":focus-visible");
-        controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,navLabelLines:e.closest("nav")?new Set(lineTops).size:null,focusVisible,focused:document.activeElement===e});
+        const ariaLabel=e.getAttribute("aria-label"),title=e.getAttribute("title");
+        controls.push({label,text:e.textContent.trim().slice(0,80),width:r.width,height:r.height,outline:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor,background:style.backgroundColor,ariaLabel,title,navLabelLines:e.closest("nav")?new Set(lineTops).size:null,focusVisible,focused:document.activeElement===e});
         // Control edge against its actual surrounding surface; a filled
         // control may be sufficiently distinct even if its border is subtle.
         // Inactive nav labels are intentionally link-like within a visibly
@@ -85,7 +86,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
       soft(data.theme===theme,state+": wrong theme");
       soft(data.media===reduced,state+": wrong motion preference");
       soft(data.documentWidth<=width+1,state+": horizontal overflow");
-      for(const c of data.controls){soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);if(c.navLabelLines!==null)soft(c.navLabelLines===1,state+": fragmented nav label "+c.text+" lines="+c.navLabelLines);}
+      for(const c of data.controls){soft(c.width>=44&&c.height>=44,state+": undersized "+c.label);if(c.navLabelLines!==null){const iconOnly=c.ariaLabel==="Preferences";soft(c.navLabelLines===(iconOnly?0:1),state+": incorrect nav label geometry "+(c.ariaLabel??c.text)+" lines="+c.navLabelLines);if(iconOnly)soft(c.title==="Preferences",state+": missing Preferences tooltip fallback");}}
       soft(data.art.length>0,state+": original decorative artwork missing");
       for(const a of data.art)soft(a.hidden==="true"&&a.focusable==="false"&&a.pointerEvents==="none",state+": decorative artwork accessible/focusable/intercepts pointer "+a.label);
       for(const t of data.texts){
@@ -130,7 +131,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
             const s=getComputedStyle(e);
             const layers=[];
             for(let p=e;p;p=p.parentElement){const cs=getComputedStyle(p);layers.push({background:cs.backgroundColor,complex:cs.backgroundImage!=="none",group:Number(cs.opacity)<.999999||cs.filter!=="none"||cs.mixBlendMode!=="normal"});}
-            return {text:e.textContent.trim(),color:s.color,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),layers,current:e.getAttribute("aria-current"),pressed:e.getAttribute("aria-pressed")};
+            return {text:e.getAttribute("aria-label")??e.textContent.trim(),color:s.color,fontSize:parseFloat(s.fontSize),fontWeight:Number(s.fontWeight),layers,current:e.getAttribute("aria-current"),pressed:e.getAttribute("aria-pressed")};
           });
           const transitions=document.getAnimations().map(a=>a.transitionProperty).filter(Boolean);
           q.frames.push({time,theme:document.querySelector(".sc-theme")?.getAttribute("data-theme"),controls,transitions});
@@ -145,7 +146,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
         const frames=await page.evaluate(()=>{window.__qaPolarity.stop=true;return window.__qaPolarity.frames;});
         const failures=[],unsafe=[];
         for(const frame of frames){
-          for(const property of frame.transitions)if(["color","background-color","all"].includes(property))unsafe.push({time:frame.time,property});
+          for(const property of frame.transitions)if(["color","background-color","border-color","border-top-color","border-right-color","border-bottom-color","border-left-color","all"].includes(property))unsafe.push({time:frame.time,property});
           for(const t of frame.controls){const result=textContrast(t);if(result.status==="FAIL")failures.push({time:frame.time,text:t.text,color:t.color,layers:t.layers,...result});}
         }
         evidence.semanticTransitions.push({label,frames:frames.length,failures,unsafe,samples:frames});
