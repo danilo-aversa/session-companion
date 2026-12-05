@@ -22,12 +22,14 @@ export function reviewedSource(record:CharacterRecord,revision:string,values:Sta
  for(const [path,row] of Object.entries(manual)){
   if(!allowed.has(path))throw Error("Resource does not match an unresolved import diagnostic.");
   const max=integer(row.max),current=integer(row.current);if(!row.name.trim()||!Number.isSafeInteger(max)||!Number.isSafeInteger(current)||!reason.trim())throw Error("Supply an explicit resource name, capacity, current value and review reason.");
-  let id="reviewed-"+path.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,100);
+  const id="reviewed-"+path.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,100);
   if(resources.some(r=>r.id===id))throw Error("Resource already exists in this revision.");
   resources.push({id,name:row.name.trim(),kind:"custom",max,current,reset:row.reset,visibility:row.visibility});changed=true;
  }
  if(!changed)throw Error("Enter at least one reviewed correction.");
- const next=validateCharacter({...source,revision,overrides,resources});
+ const resourceNotes=Object.entries(manual).map(([path,row])=>"Reviewed resource "+row.name.trim()+" ("+path+"): "+reason.trim());
+ const notes=resourceNotes.length?[source.notes,...resourceNotes].filter(Boolean).join("\n"):source.notes;
+ const next=validateCharacter({...source,revision,overrides,resources,notes});
  // The normal native import performs the same initial-session check.
  initialCharacterSession({...record,source:next},{id:next.id,revision:next.revision,sessionId:"review"});
  return next;
@@ -54,7 +56,7 @@ export function CharacterImportReview({record,disabled,onSave}:{record:Character
   </div>}</div>)}</div>}
   {onSave&&!editing&&<Button disabled={disabled} onClick={()=>setEditing(true)}>Review and correct import</Button>}
   {editing&&<div className="sc-c-stack"><p className="sc-meta">Blank values preserve the original normalized value. Corrections are explicit final statistics, not bonuses. Existing HP current must not exceed the reviewed maximum.</p>
-   <div className="sc-c-review-grid">{critical.map(({key,label})=><Field key={key} label={"Reviewed "+label}><TextInput inputMode="numeric" value={values[key]??""} placeholder={derived[key].value===null?"Unresolved":String(derived[key].value)} disabled={disabled} onChange={e=>setValues(old=>({...old,[key]:e.currentTarget.value}))}/></Field>)}</div>
+   <div className="sc-c-review-grid">{critical.map(({key,label})=><Field key={key} label={"Reviewed "+label}><TextInput inputMode="numeric" value={values[key]??""} placeholder={derived[key].value===null?"Unresolved":String(derived[key].value)} disabled={disabled} onChange={e=>{const value=e.currentTarget.value;setValues(old=>({...old,[key]:value}));}}/></Field>)}</div>
    <Field label="Review reason"><TextInput maxLength={1024} value={reason} disabled={disabled} onChange={e=>setReason(e.currentTarget.value)}/></Field>
    <Field label="Corrected revision ID"><TextInput maxLength={128} value={revision} disabled={disabled} onChange={e=>setRevision(e.currentTarget.value)}/></Field>
    {error&&<Status tone="error">{error}</Status>}<div className="sc-actions"><Button variant="primary" disabled={disabled||!revision.trim()||!reason.trim()} onClick={stage}>Review corrected revision</Button><Button disabled={disabled} onClick={()=>{setEditing(false);setValues({});setManual({});setError(null);}}>Cancel review</Button></div>
