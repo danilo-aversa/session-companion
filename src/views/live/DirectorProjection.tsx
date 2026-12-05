@@ -18,6 +18,7 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
  const [error,setError]=useState<string|null>(null);
  const [confirm,setConfirm]=useState(false);
  const viewport=useRef<MapViewportHandle>(null);
+ const [view,setView]=useState<import("../../domain/map/contracts").Bounds|null>(null);
  const floor=map.floors.find(f=>f.id===draft.selectedFloorId)!;
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
  const revealed=new Set(draft.revealed);
@@ -26,7 +27,7 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
  async function publish(){
   setConfirm(false);
   try{
-   const camera=cameraInsideFloor(viewport.current?.getView()??null,floor.bounds);
+   const camera=cameraInsideFloor(viewport.current?.currentView()??null,floor.bounds);
    if(!camera)throw Error("Fit or pan to the floor before sending.");
    const candidate=reduceMapState(reduceMapState(draft,map,{kind:"send",floorId:floor.id,camera}),map,{kind:"blackout",value:false});
    const projection=projectMap(map,candidate);
@@ -35,8 +36,9 @@ function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSn
   }catch(e){setError(e instanceof Error?e.message:"Projection rejected.");}
  }
  return <div className="sc-d-stack">
-  <ChoiceField label="Floor" value={floor.id} disabled={disabled} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>change({kind:"select-floor",floorId})}/>
-  <div className="sc-d-map-surface"><MapViewport ref={viewport} key={floor.id} bounds={floor.bounds} ariaLabel="Director map preview" render={(view,size)=><MapRenderer items={items} view={view} theme="blueprint" gridMm={map.gridMm} grid width={size.width} height={size.height}/>}/></div>
+  <ChoiceField label="Floor" value={floor.id} disabled={disabled} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>{setView(null);change({kind:"select-floor",floorId});}}/>
+  <div className="sc-d-map-surface"><MapViewport controls={viewport} key={floor.id} bounds={floor.bounds} view={view} onView={setView}>{(view,size)=><MapRenderer items={items} view={view} theme="blueprint" gridMm={map.gridMm} grid width={size.width} height={size.height}/>}</MapViewport></div>
+  <div className="sc-actions"><Button icon="zoom-in" onClick={()=>viewport.current?.zoom(1.25)}>Zoom in</Button><Button icon="zoom-out" onClick={()=>viewport.current?.zoom(.8)}>Zoom out</Button><Button icon="fit" onClick={()=>viewport.current?.fit()}>Fit floor</Button></div>
   <div className="sc-d-reveal-list" aria-label="Draft disclosed regions">{floor.regions.map(region=>{const shown=revealed.has(regionKey(floor.id,region.id));return <Button key={region.id} icon={shown?"eye":"eye-off"} aria-pressed={shown} disabled={disabled} onClick={()=>change({kind:shown?"hide":"reveal",floorId:floor.id,regionId:region.id})}>{region.label}</Button>;})}</div>
   <p className="sc-meta">Draft selection is private. Send explicitly to replace the shared projection.</p>
   {error&&<Status tone="error">{error}</Status>}
