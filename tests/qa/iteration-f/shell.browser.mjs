@@ -14,14 +14,15 @@ for(const [profile,width,height] of [["desktop",1440,900],["tablet",820,1180],["
   await page.goto("./");const imported=page.getByRole("region",{name:"Native adventures",exact:true});
   await expect(imported.getByRole("heading",{name:"No adventure packages",exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByLabel("Adventure manifest (JSON)",{exact:true})).toHaveCount(0);
+  const dir=join("test-results","qa-shell-safe",info.project.name,profile);await mkdir(dir,{recursive:true});
   const measure=async(label,active)=>{
    await expect(nav(page)).toHaveCount(1);await expect(nav(page).getByRole("button")).toHaveCount(names.length);for(let i=0;i<names.length;i++)await expect(nav(page).getByRole("button").nth(i)).toHaveAccessibleName(names[i]);
    await expect(btn(nav(page),active)).toHaveAttribute("aria-current","page");await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
    const box=await nav(page).evaluate(n=>{const rect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};return {header:rect(n.closest("header")),nav:rect(n),buttons:[...n.querySelectorAll("button")].map(rect),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};});
+   samples.push({label,active,box});await writeFile(join(dir,"geometry.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,profile,samples},null,2));
    assert.ok(box.overflow<=2,"Horizontal document overflow "+label);for(const b of box.buttons)assert.ok(b[2]>=44&&b[3]>=44,"Touch target below 44px "+label);
-   if(samples.length){const prior=samples[0].box;for(const [a,b] of [[box.header,prior.header],[box.nav,prior.nav],...box.buttons.map((b,i)=>[b,prior.buttons[i]])])for(let i=0;i<4;i++)assert.ok(Math.abs(a[i]-b[i])<=2,"Global chrome geometry changed at "+label);}
-   samples.push({label,active,box});
+   if(samples.length>1){const prior=samples[0].box;for(const [a,b] of [[box.header,prior.header],[box.nav,prior.nav],...box.buttons.map((b,i)=>[b,prior.buttons[i]])])for(let i=0;i<4;i++)assert.ok(Math.abs(a[i]-b[i])<=2,"Global chrome geometry changed at "+label+": "+JSON.stringify({baseline:b,current:a,axis:i}));}
   };
   await measure("native-default","Library");
   const field=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(field).toBeEnabled();await field.setInputFiles({name:"qa-tower.scadventure",mimeType:"application/zip",buffer:towerBytes()});await expect(imported.getByRole("heading",{name:title,exact:true})).toBeVisible({timeout:30000});
@@ -48,14 +49,14 @@ for(const [profile,width,height] of [["desktop",1440,900],["tablet",820,1180],["
   // Guest routes cannot expose the DM navigation, even before service readiness.
   const guest=await page.context().newPage();try{await guest.goto("./#/live/join");await expect(guest.locator("main")).toBeAttached();await expect(nav(guest)).toHaveCount(0);await guest.goto("./#/projection/qa-shell-projection");await expect(guest.getByRole("main",{name:"Player projection"})).toBeVisible();await expect(nav(guest)).toHaveCount(0);await expect(guest.getByRole("img",{name:"Projected map"})).toHaveCount(0);}finally{await guest.close();}
   assert.deepEqual(errors,[]);
-  const dir=join("test-results","qa-shell-safe",info.project.name,profile);await mkdir(dir,{recursive:true});await writeFile(join(dir,"geometry.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,profile,samples},null,2));
+  await writeFile(join(dir,"geometry.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,profile,samples},null,2));
   await writeFile(join(dir,"shell.png"),await page.screenshot({animations:"disabled",fullPage:false}));
  });
 }
 test("G1 normal live entry does not require legacy service credentials",async({page})=>{
- await page.goto("./#/live");await expect(page.locator("main")).toBeAttached();
+ await page.goto("./#/live");await expect(page.getByRole("heading",{name:"Start or resume as Director",exact:true})).toBeVisible();
  await expect(page.getByLabel("Service URL",{exact:true})).toHaveCount(0);await expect(page.getByLabel("Publishable key",{exact:true})).toHaveCount(0);
  await expect(page.getByLabel("Email",{exact:true})).toHaveCount(0);await expect(page.getByLabel("Password",{exact:true})).toHaveCount(0);
  // A real unready state must not claim connection or write success.
- await expect(page.locator("main").getByText(/(?:directory|folder|signaling|pairing|session)/i).first()).toBeVisible();
+ await expect(btn(page,"Start browser host")).toBeDisabled();await expect(page.getByText(/Automatic online pairing is not configured in this build/)).toBeVisible();
 });

@@ -135,10 +135,10 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
     }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
-      await page.goto("./#/library");await ready(page);await expect(file(page)).toBeEnabled();
+      await page.goto("./?storage=browser-diagnostic#/library");await ready(page);await expect(file(page)).toBeEnabled();
       if(theme==="dark"){await prefs(page).click();await icon(page,"Slate · Dark").click();await library(page);}
       await expect(page.locator("footer")).toContainText("Offline assets ready");
-      await expect(page.getByRole("heading",{level:1,name:"Library",exact:true})).toHaveCount(1);
+      await expect(page.getByRole("heading",{level:1,name:"Legacy library",exact:true})).toHaveCount(1);
       await expect(page.getByText("Your library is empty.",{exact:true})).toHaveCount(1);
       await expect(page.getByRole("heading",{name:"Start your library",exact:true})).toHaveCount(0);
       await expect(page.locator(".sc-eyebrow,.sc-intro")).toHaveCount(0);

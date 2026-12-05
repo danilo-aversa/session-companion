@@ -1,4 +1,4 @@
-import { useEffect,useState,type ReactNode } from "react";
+import { useCallback,useEffect,useState,type ReactNode } from "react";
 import {Button,type Theme,type GlyphName} from "../ui";
 import {DirectoryPreferences} from "./DirectoryPreferences";
 import {configuredSignaling} from "../data/lan-signaling";
@@ -14,6 +14,7 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
  const active=categories.find(c=>c.id===category)!;
  const locked=busy||storageBusy;
+ const storageActivity=useCallback((value:boolean)=>{setStorageBusy(value);onActivity(value);},[onActivity]);
  useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener("online",update);window.addEventListener("offline",update);return()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);}},[]);
  return <div className="sc-preferences">
   <nav className="sc-preferences-nav" aria-label="Preference categories">{categories.map(c=><Button key={c.id} icon={c.icon} variant={category===c.id?"primary":"secondary"} aria-current={category===c.id?"page":undefined} disabled={locked} onClick={()=>setCategory(c.id)}>{c.label}</Button>)}</nav>
@@ -25,13 +26,13 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
     </div>
     <div className="sc-preferences-row"><div><h3>Shared materials</h3><p className="sc-meta">Frosted Glass surfaces and Satin Metal controls follow both palettes. Reduced motion and high-contrast settings follow your browser.</p></div><div className="sc-actions"><Button icon="check" variant="primary" onClick={()=>onThemeChange("light")} disabled={theme==="light"}>Reset appearance</Button></div></div>
    </div>:category==="storage"?<>
-    <DirectoryPreferences onActivity={value=>{setStorageBusy(value);onActivity(value);}}/>
+    <DirectoryPreferences onActivity={storageActivity}/>
     <section className="sc-preferences-group" aria-label="Backup and restore"><h3>Legacy browser library</h3><p className="sc-meta">These controls apply only to the original JSON manifest library, not the native adventure directory, characters or shared sessions.</p><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</section>
    </>:category==="connectivity"?<div className="sc-preferences-group">
     <dl className="sc-pref-facts"><div><dt>Browser network</dt><dd>{online?"Online reported by browser":"Offline reported by browser"}</dd></div><div><dt>Session connection</dt><dd>Checked when a live session is opened</dd></div></dl>
     <p className="sc-meta">Browser network availability is not proof of an authorized connection to the Master. Use the actual session screen for pairing, approvals and reconnect status.</p>
     <div className="sc-actions"><Button variant="primary" icon="project" onClick={()=>{location.hash="#/live";}}>Open live sessions</Button><Button icon="person" onClick={()=>{location.hash="#/live/join";}}>Join a session</Button></div>
-    <p className="sc-meta">{signalingConfigured()?"An automatic rendezvous endpoint is configured for this build. Actual availability is checked when starting the host.":"Automatic browser-host invitations are unavailable until an approved rendezvous endpoint is configured for this build."} No URL, key or account is required from the Master.</p>
+    <p className="sc-meta">{signalingConfigured()?"An automatic rendezvous endpoint is configured for this build. Actual availability is checked when starting the host.":"Local sessions can start; guest invitations are unavailable until an approved rendezvous endpoint is configured for this build."} No URL, key or account is required from the Master.</p>
    </div>:<div className="sc-preferences-group"><h3>Application readiness</h3>
     <dl className="sc-pref-facts"><div><dt>Application</dt><dd>Session Companion</dd></div><div><dt>Secure context</dt><dd>{window.isSecureContext?"Available":"Unavailable"}</dd></div><div><dt>Offline app assets</dt><dd>{offlineReady===true?"Ready":"Not confirmed"}</dd></div><div><dt>Folder picker</dt><dd>{window.isSecureContext&&typeof (window as Window&{showDirectoryPicker?:unknown}).showDirectoryPicker==="function"&&!!navigator.locks?"Supported":"Unavailable"}</dd></div><div><dt>Browser connection</dt><dd>{online?"Online":"Offline"}</dd></div></dl>
     <p className="sc-meta">Offline app assets do not imply offline multiplayer or that game data is saved to disk. Check Storage for the actual directory and confirmed save state.</p>

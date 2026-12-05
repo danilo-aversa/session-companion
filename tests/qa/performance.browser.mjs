@@ -21,7 +21,7 @@ async function armMeasure(p,event,name,kind){
         const start=performance.now();
         const sample=()=>{
           const heading=kind==="import"?document.querySelector('[aria-label="Adventure detail"] h2'):document.querySelector("main h1");
-          if(heading?.textContent?.trim()===(kind==="navigation"&&name==="Library"?"Adventures":name)&&document.querySelector("main")?.getAttribute("aria-busy")==="false")requestAnimationFrame(()=>resolve(performance.now()-start));
+          if(heading?.textContent?.trim()===(kind==="navigation"&&name==="Library"?"Library":name)&&document.querySelector("main")?.getAttribute("aria-busy")==="false")requestAnimationFrame(()=>resolve(performance.now()-start));
           else if(performance.now()-start>15000)reject(Error("QA measurement state did not settle"));
           else requestAnimationFrame(sample);
         };
@@ -41,7 +41,7 @@ test("F11 raw warm-load/import/50 action performance samples",async({page,browse
   await page.setViewportSize({width:1440,height:900});
   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
   const loads=[],imports=[],interactions=[];
-  await page.goto("./#/library");await waitReady(page);
+  await page.goto("./?storage=browser-diagnostic#/library");await waitReady(page);
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   for(let i=0;i<5;i++){
@@ -68,7 +68,7 @@ test("F11 raw warm-load/import/50 action performance samples",async({page,browse
     const name=i%2===0?"Preferences":"Library";
     await armMeasure(page,"click",name,"navigation");
     await nav(page,name).click();
-    await page.getByRole("heading",{name:name==="Library"?"Adventures":name,exact:true,level:1}).waitFor();
+    await page.getByRole("heading",{name,exact:true,level:1}).waitFor();
     interactions.push(await readMeasurement(page));
   }
   const result={candidate:process.env.QA_CANDIDATE_SHA??"UNDECLARED",host:{platform:platform(),arch:arch(),release:release(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,ramBytes:totalmem(),node:process.version},browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],cache:"warm, controlled service worker",method:"Browser monotonic performance.now: navigation start to settled Library; actual change/click event capture to next animation frame after expected heading and settled state. Import uses exact byte fixture and actual IDB readback outside timing. No Playwright call overhead in action timings; frame boundary approximates rendered completion.",actions:"50 alternating Preferences/native Library navigation clicks; legacy import benchmark on explicit legacy route",loads,imports,interactions,medianLoad:median(loads),medianImport:median(imports),p95Interaction:p95(interactions),errors};

@@ -33,11 +33,11 @@ async function arm(page,label,target){
  },{label,target});
 }
 test("B production 1000-element first usable render and 50 pan/zoom/projection actions",async({page,browser},info)=>{
- await page.setViewportSize({width:1440,height:900});await page.goto("./#/adventures");
+ await page.setViewportSize({width:1440,height:900});await page.goto("./?storage=browser-diagnostic#/adventures");
  const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(input).toBeEnabled();
  const raw=mappedPerformancePackage();await input.setInputFiles({name:"qa-map-perf.scadventure",mimeType:"application/zip",buffer:raw});
  await expect(button(page,"Open reader")).toBeEnabled();
- const route="./#/adventures/"+key.id+"/perf/map/qa-perf/floor/hall",loads=[],interactions=[],projectionSamples=[],cameraPhases=[];
+ const route="./?storage=browser-diagnostic#/adventures/"+key.id+"/perf/map/qa-perf/floor/hall",loads=[],interactions=[],projectionSamples=[],cameraPhases=[];
  for(let i=0;i<5;i++){
   await page.goto(route);await page.reload();await expect(plan(page)).toBeVisible();
   await page.waitForFunction(()=>document.querySelector('[aria-label="Map plan"]')?.querySelectorAll("path").length>=1000);

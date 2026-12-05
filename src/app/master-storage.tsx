@@ -23,10 +23,10 @@ export function useMasterAccess():Control{
     if(status.state!=="ready"){
      current.current?.repo.close();current.current=null;
      const diagnostic=diagnosticRequested()&&!status.name&&(status.state==="unselected"||status.state==="unsupported");
-     setAccess({mode:diagnostic?"diagnostic":"required",repository:null,status,epoch,error:status.message??null});return;
+     setAccess(old=>{const mode=diagnostic?"diagnostic":"required",error=status.message??null;return old.mode===mode&&old.epoch===epoch&&old.error===error&&old.status?.state===status.state&&old.status?.name===status.name&&old.status?.lastSave===status.lastSave?old:{mode,repository:null,status,epoch,error};});return;
     }
     if(!current.current){const repo=await reopenDirectory();if(!mounted.current||ticket!==life.current||epoch!==directorySelectionEpoch()){repo.close();return;}current.current={repo,epoch};}
-    setAccess({mode:"directory",repository:current.current.repo,status,epoch,error:null});
+    const repo=current.current.repo;setAccess(old=>old.mode==="directory"&&old.repository===repo&&old.epoch===epoch&&old.status?.state===status.state&&old.status?.name===status.name&&old.status?.lastSave===status.lastSave?old:{mode:"directory",repository:repo,status,epoch,error:null});
    }catch(e){if(!mounted.current||ticket!==life.current)return;current.current?.repo.close();current.current=null;setAccess({mode:"required",repository:null,status:null,epoch,error:e instanceof Error?e.message:"Directory access not confirmed."});}
   })();
  },[]);

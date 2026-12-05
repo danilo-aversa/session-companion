@@ -7,6 +7,7 @@ import { Button,ChoiceField,ConfirmDialog,Status,requestDownload } from "../../u
 import { InviteSecret,LivePanel } from "../../ui/live/LivePrimitives";
 import { exactLocalPackage,exactSessionPackage } from "./SessionSetup";
 import {hostDirectory} from "../../data/lan-service";
+import {configuredSignaling} from "../../data/lan-signaling";
 import { DirectorProjection } from "./DirectorProjection";
 import { SharedCharacterSheet,type SendAction } from "./SharedCharacterSheet";
 
@@ -48,7 +49,8 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   try{await task();}catch{if(life.current===token)setError("Operation could not be confirmed. Refresh the session before retrying.");}
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
- function generate(){void perform(async()=>{setInvite(null);setMatrix(undefined);const result=await service.invite(snapshot.id,role);if(!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw Error("Expired invitation");const link=inviteLink(result);setInvite(result);if(qrMatrix){try{setMatrix(await qrMatrix(link));}catch{setMatrix(undefined);}}await refresh();});}
+ const pairingConfigured=service.transport!=="lan"||(()=>{try{return !!configuredSignaling()}catch{return false}})();
+ function generate(){if(!pairingConfigured)return;void perform(async()=>{setInvite(null);setMatrix(undefined);const result=await service.invite(snapshot.id,role);if(!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw Error("Expired invitation");const link=inviteLink(result);setInvite(result);if(qrMatrix){try{setMatrix(await qrMatrix(link));}catch{setMatrix(undefined);}}await refresh();});}
  function upload(){void perform(async()=>{const {bytes,adventure:local}=await exactLocalPackage(snapshot.adventure,hostDirectory(service));await service.uploadPackage(snapshot.id,bytes);setAdventure(local);setLocalMissing(false);await refresh();});}
  function exportSnapshot(){void perform(async()=>{const bytes=await service.exportBackup(snapshot.id);requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-backup.json");setNotice("Download requested. Keep the exact adventure package separately.");});}
  const toolsLocked=disabled||busy||confirming||snapshot.status!=="active";
@@ -74,7 +76,8 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
    <LivePanel title="Participants"><ul className="sc-d-member-list">{snapshot.members.map(member=><MemberRow key={member.id} member={member} snapshot={snapshot} disabled={locked} send={send} confirm={stageConfirmation}/>)}</ul>{!snapshot.members.length&&<p className="sc-meta">No pairing requests.</p>}</LivePanel>
    <div className="sc-d-stack"><LivePanel title="Pair a device" action={<Button icon="reset" disabled={locked} onClick={()=>stageConfirmation({title:"Rotate invitations?",description:"Outstanding invitations become invalid. Approved devices remain connected.",label:"Rotate invitations",action:{kind:"rotate-invites"}})}>Rotate</Button>}>
     <ChoiceField label="Device role" value={role} disabled={locked} options={roles} onChange={value=>setRole(value as GuestCapability)}/>
-    <Button variant="primary" icon="plus" disabled={locked} onClick={generate}>Create invitation</Button>
+    {!pairingConfigured?<Status>Local session active. Guest invitations are unavailable until an approved rendezvous endpoint is configured.</Status>:<p className="sc-meta">{service.transport==="lan"?"Online pairing is checked when you create an invitation.":"Diagnostic hosted transport."}</p>}
+    <Button variant="primary" icon="plus" disabled={locked||!pairingConfigured} onClick={generate}>Create invitation</Button>
     {invite&&!disabled&&snapshot.status==="active"&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel><LivePanel title="Assignments">{snapshot.characters.length?snapshot.characters.map(c=><div key={c.id} className="sc-c-row"><strong>{c.sheet.name}</strong><span className="sc-meta">{snapshot.members.find(m=>m.id===c.assignedMemberId)?.name??"Unassigned"}</span></div>):<p className="sc-meta">No shared character sheets.</p>}</LivePanel></div>
   </div>:view==="party"?<PartyOverview {...partyProps}/>:view==="tools"?null:view==="map"?<DirectorProjection adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={busy||confirming||toolsStatus==="busy"}/>:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}

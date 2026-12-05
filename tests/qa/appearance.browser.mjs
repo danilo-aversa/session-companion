@@ -165,7 +165,7 @@ for(const [viewport,width,height] of viewports)for(const theme of ["light","dark
     }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"no-preference"});
-      await page.goto("./#/library");await ready(page);await expect(input(page)).toBeEnabled();
+      await page.goto("./?storage=browser-diagnostic#/library");await ready(page);await expect(input(page)).toBeEnabled();
       await page.evaluate(()=>{
         window.__qaArcaneEvents=[];
         for(const type of ["animationstart","animationend","animationcancel"])document.addEventListener(type,e=>window.__qaArcaneEvents.push({type,name:e.animationName,elapsed:e.elapsedTime,target:e.target.className,time:performance.now()}),true);

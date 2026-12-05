@@ -24,7 +24,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
  test("E original mapped adventure production workflow "+profile.name,async({page},info)=>{
   await page.setViewportSize({width:profile.width,height:profile.height});await page.emulateMedia({reducedMotion:"reduce"});
   const errors=[];page.on("pageerror",()=>errors.push("uncaught"));
-  await page.goto("./#/studio");await expect(page.getByRole("heading",{name:"Adventure Studio",exact:true,level:1})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/studio");await expect(page.getByRole("heading",{name:"Adventure Studio",exact:true,level:1})).toBeVisible();
   await btn(page,"Authoring kit").click();const kit=await download(page,()=>btn(page,"Download authoring kit").click());assert.equal(kit.subarray(0,4).toString("hex"),"504b0304");
   assert.deepEqual(kit,await readFile("dist/authoring-kit.zip"));
   await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
@@ -63,8 +63,8 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   assert.equal(next.adventure.manifest.revision,"r3");assert.notEqual(next.digest,prior.digest);assert.deepEqual(next.adventure.maps,prior.adventure.maps);
   assert.deepEqual(Object.keys(hashes(prior.files)).filter(p=>hash(prior.files.get(p))!==hash(next.files.get(p))).sort(),[chapter,manifest].sort());
   await btn(page,"Import approved revision into Library").click();await confirmed(page,"Import revision");await expect(page.getByText("New approved revision imported into Library.",{exact:true})).toBeVisible();
-  await page.goto("./#/adventures/"+identity.id+"/r3/reader");await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();
-  await page.goto("./#/adventures/"+identity.id+"/r3/map/tideworks");await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/adventures/"+identity.id+"/r3/reader");await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/adventures/"+identity.id+"/r3/map/tideworks");await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
   await page.goto(draftUrl);await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();assert.deepEqual(errors,[]);
  });
 }
@@ -79,7 +79,7 @@ test("E production Studio survives actual stopped origin, offline edit and resta
  server.listen(0,"127.0.0.1");await once(server,"listening");const port=server.address().port,url="http://127.0.0.1:"+port+prefix;
  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
  try{
-  await page.goto(url+"#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
+  await page.goto(url+"?storage=browser-diagnostic#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
   await page.getByRole("combobox",{name:"Draft template",exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
   await expect(page.getByRole("heading",{name:"QA offline mapped",exact:true,level:1})).toBeVisible();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -94,7 +94,7 @@ test("E production Studio survives actual stopped origin, offline edit and resta
 });
 
 test("E production UI response and preview budgets, 50 real text/property edits",async({page,browser},info)=>{
- await page.setViewportSize({width:1440,height:900});await page.goto("./#/studio");
+ await page.setViewportSize({width:1440,height:900});await page.goto("./?storage=browser-diagnostic#/studio");
  await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
  await page.getByLabel("Import draft from native package",{exact:true}).setInputFiles({name:"qa-large.scadventure",mimeType:"application/zip",buffer:archive(sourceEntries("r1",5*1024*1024))});
  await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();

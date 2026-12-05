@@ -11,7 +11,7 @@ const dialog=(p,name)=>btn(p.getByRole("dialog"),name).click();
 const nav=p=>p.getByRole("navigation",{name:"Session utility sections"});
 const tab=(p,name)=>btn(nav(p),name);
 const field=(p,name)=>p.getByRole("combobox",{name,exact:true});
-const root="./#/adventures/"+key.id+"/r1",raw=packageBytes();
+const root="./?storage=browser-diagnostic#/adventures/"+key.id+"/r1",raw=packageBytes();
 const saved=p=>expect(p.getByText("Saved session state.",{exact:true})).toBeVisible({timeout:15000});
 const current=(p,label,value)=>expect(p.locator(".sc-f-form .sc-f-row").filter({has:p.getByText(label,{exact:true})}).getByText(String(value),{exact:true})).toBeVisible();
 const openTools=async p=>{await p.getByRole("button",{name:/^Session tools(?: · \d+ available actions)?$/}).click();await expect(p.getByRole("region",{name:"Session tools",exact:true})).toBeVisible();};
@@ -20,7 +20,7 @@ async function download(page,fn){const wait=page.waitForEvent("download",{timeou
 async function capture(p,info,name){const size=await p.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));assert.ok(size.s<=size.w+2,"Horizontal page overflow");const dir=join("test-results","qa-f-safe",info.project.name,info.title.replace(/[^A-Za-z0-9_-]+/g,"-"));await mkdir(dir,{recursive:true});await writeFile(join(dir,name+".png"),await p.screenshot({animations:"disabled",fullPage:false}));}
 const noLeak=async p=>{const s=await p.locator("body").innerText();for(const x of forbidden)assert.ok(!s.includes(x),"Unauthorized private marker");};
 async function importFreshAdventure(page,bytes,name,expectedTitle){
- await page.goto("./#/adventures");const library=page.getByRole("region",{name:"Native adventures",exact:true});
+ await page.goto("./?storage=browser-diagnostic#/adventures");const library=page.getByRole("region",{name:"Native adventures",exact:true});
  await expect(library.getByRole("heading",{name:"No adventure packages",exact:true})).toBeVisible({timeout:30000});
  const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});await expect(input).toBeEnabled();
  // Observe actual browser change dispatch; only fixed safe metadata, no file content.
@@ -40,7 +40,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
  test("F original adventure from Studio to Reader, projection, character, tools and recovery "+profile.name,async({page},info)=>{
   await page.setViewportSize({width:profile.width,height:profile.height});await page.emulateMedia({reducedMotion:"reduce"});const errors=[];page.on("pageerror",()=>errors.push("uncaught"));
   // Actual E source import, F document edit, validation, production preview and explicit approval.
-  await page.goto("./#/studio");await btn(page,"Fork revision").click();
+  await page.goto("./?storage=browser-diagnostic#/studio");await btn(page,"Fork revision").click();
   await page.getByLabel("Import declarative source ZIP",{exact:true}).setInputFiles({name:"qa-f-source.zip",mimeType:"application/zip",buffer:raw});
   await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
   await btn(page.getByRole("navigation",{name:"Draft work modes"}),"Interactions").click();
@@ -56,7 +56,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   const old=source();for(const [path,bytes] of old)if(path!=="interactions/session.json")assert.equal(hash(p.files.get(path)),hash(bytes),"Unrelated source bytes changed "+path);
   await btn(page,"Import approved revision into Library").click();await dialog(page,"Import revision");await expect(page.getByText("New approved revision imported into Library.",{exact:true})).toBeVisible();
   // Actual C character import and session resource, no duplicated HP in tools.
-  await page.goto("./#/characters");const character=nativeCharacter("caster");
+  await page.goto("./?storage=browser-diagnostic#/characters");const character=nativeCharacter("caster");
   await page.getByLabel("Character JSON",{exact:true}).setInputFiles({name:"qa-caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(character))});await btn(page,"Open character sheet").click();
   await page.getByLabel("Session ID",{exact:true}).fill("local");await btn(page,"Open session copy").click();const hp=page.getByRole("textbox",{name:"HP",exact:true});const before=Number(await hp.inputValue());assert.ok(before>0);await btn(page,"Decrease HP").click();await expect(hp).toHaveValue(String(before-1));
   // Actual Reader opening and contextual interaction panel.
@@ -135,7 +135,7 @@ test("G1 local Party reads canonical persisted HP only from matching character s
  await page.setViewportSize({width:1280,height:900});await importFreshAdventure(page,raw,"qa-f.scadventure",title);
  const first={...nativeCharacter("caster"),id:"qa-g1-party",revision:"r1",name:"QA matching actor"},second={...nativeCharacter("martial"),id:"qa-g1-party",revision:"r2",name:"QA unrelated revision"};
  async function make(actor,sessionId,changeHP){
-  await page.goto("./#/characters");
+  await page.goto("./?storage=browser-diagnostic#/characters");
   const input=page.getByLabel("Character JSON",{exact:true});const openImport=btn(page,"Import character");await expect(openImport).toBeEnabled();await openImport.click();await expect(openImport).toHaveAttribute("aria-expanded","true");
   await expect(input).toBeEnabled();await input.setInputFiles({name:actor.revision+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});
   await expect(page.getByText(actor.name,{exact:true}).first()).toBeVisible({timeout:30000});await btn(page,"Open character sheet").click();
@@ -151,7 +151,7 @@ test("G1 local Party reads canonical persisted HP only from matching character s
 
 
 test("G1 practical two-floor adventure from native import to Reader, floor projection, character and manual signal",async({page},info)=>{
- await page.setViewportSize({width:1280,height:900});const bytes=towerBytes(),route="./#/adventures/"+towerKey.id+"/r1",errors=[];page.on("pageerror",()=>errors.push("uncaught"));
+ await page.setViewportSize({width:1280,height:900});const bytes=towerBytes(),route="./?storage=browser-diagnostic#/adventures/"+towerKey.id+"/r1",errors=[];page.on("pageerror",()=>errors.push("uncaught"));
  await page.addInitScript(()=>{const Native=window.BroadcastChannel;window.__qaTowerWire=[];window.BroadcastChannel=class extends Native{postMessage(data){if(this.name.startsWith("session-companion:projection:v1:")&&data?.kind==="snapshot")window.__qaTowerWire.push(structuredClone(data.dto));return super.postMessage(data);}};});
  const lastPublic=()=>page.evaluate(()=>window.__qaTowerWire.filter(x=>x&&!x.blackout).at(-1));
  const clean=x=>{const json=JSON.stringify(x);for(const marker of towerMarkers)assert.ok(!json.includes(marker),"Tower private marker leaked");};
@@ -174,7 +174,7 @@ test("G1 practical two-floor adventure from native import to Reader, floor proje
   await capture(popup,info,"tower-upper-projection");await btn(regions,"Hide region").click();await expect(projected).toHaveCount(0);
  }finally{await popup.close();}
  // Real character import and durable local session, then exact roster.
- await page.goto("./#/characters");await btn(page,"Import character").click();const input=page.getByLabel("Character JSON",{exact:true});await expect(input).toBeEnabled();const actor=nativeCharacter("caster");await input.setInputFiles({name:"qa-tower-caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});await expect(page.getByText("Character imported.",{exact:true})).toBeVisible();await btn(page,"Open character sheet").click();
+ await page.goto("./?storage=browser-diagnostic#/characters");await btn(page,"Import character").click();const input=page.getByLabel("Character JSON",{exact:true});await expect(input).toBeEnabled();const actor=nativeCharacter("caster");await input.setInputFiles({name:"qa-tower-caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});await expect(page.getByText("Character imported.",{exact:true})).toBeVisible();await btn(page,"Open character sheet").click();
  await page.getByLabel("Session ID",{exact:true}).fill("local");await btn(page,"Open session copy").click();const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");await btn(page,"Decrease HP").click();await expect(hp).toHaveValue("22");
  await page.goto(route+"/reader/repair/loft");await expect(page.getByRole("heading",{name:"Torre di servizio",exact:true})).toBeVisible();await openTools(page);
  await action(page,"Signal the village");await current(page,"Village signal sent",false);await btn(page,"Show all interactions").click();

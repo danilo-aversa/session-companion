@@ -44,13 +44,13 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
   });
   try{
    await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
-   await page.goto("./#/library");
+   await page.goto("./?storage=browser-diagnostic#/library");
    const legacyInput=page.getByLabel("Adventure manifest (JSON)",{exact:true});
    await expect(legacyInput).toBeEnabled();
    await legacyInput.setInputFiles({name:"qa-legacy.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(legacy))});
    await expect(page.getByRole("article",{name:"Adventure detail",exact:true})).toContainText(legacy.title);
    if(theme==="dark"){await btn(nav(page),"Preferences").click();await btn(page,"Slate · Dark").click();}
-   await page.goto("./#/adventures");await expect(input(page)).toBeEnabled();
+   await page.goto("./?storage=browser-diagnostic#/adventures");await expect(input(page)).toBeEnabled();
    await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",theme);
    await expect(page.getByRole("heading",{name:"No adventure packages",exact:true})).toBeVisible();await capture(page,info,evidence,"empty");
    await uploaded(page,invalid,"broken.scadventure");

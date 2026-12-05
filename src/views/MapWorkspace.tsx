@@ -191,7 +191,7 @@ function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,dig
       <div className="sc-b-panel-heading"><span className="sc-meta">{revealedBounds.length}/{compiled.regions.length} revealed</span></div>
       <SearchField label="Search regions" value={query} onChange={setQuery}/>
       <ul className="sc-b-regions">{compiled.regions.filter(r=>r.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(region=>{const visible=revealed.has(regionKey(floor.id,region.id));return <li key={region.id}>
-       <Button aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}><span className="sc-b-region-copy">{region.label}<span className="sc-b-state">{visible?"Revealed":"Hidden"}</span></span></Button>
+       <Button aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}><span className="sc-b-region-copy">{region.label}<span className="sc-visually-hidden">{visible?" · Revealed":" · Hidden"}</span></span></Button>
        <IconButton label={(visible?"Hide ":"Reveal ")+region.label} icon={visible?"eye-off":"eye"} aria-pressed={visible} disabled={locked} onClick={()=>void apply({kind:visible?"hide":"reveal",floorId:floor.id,regionId:region.id})}/>
       </li>;})}</ul>
       {selectedRegion&&<div className="sc-b-panel-heading"><strong>{selectedRegion.label}</strong><IconButton label={isRevealed?"Hide region":"Reveal region"} icon={isRevealed?"eye-off":"eye"} variant="primary" disabled={locked} onClick={()=>void apply({kind:isRevealed?"hide":"reveal",floorId:floor.id,regionId:selectedRegion.id})}/></div>}

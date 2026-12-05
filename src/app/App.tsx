@@ -41,7 +41,12 @@ export function App(){
  const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
 
  useEffect(()=>{const update=()=>{const next=location.hash;if(!acceptStudioHash(accepted.current,next)){history.replaceState(history.state,"",location.pathname+location.search+accepted.current);return;}accepted.current=next;setHash(next);};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
- const effectiveHash=NativeWorkspace&&["","#","#/"].includes(hash)?"#/adventures":hash;
+ // Only an explicit legacy path opens the old JSON archive. An invalid
+ // invitation remains a guest route and never reveals the Master shell.
+ const known=hash==="#/settings"||hash==="#/library"||readRoute(hash).page==="detail"||readNativeRoute(hash)||readCharacterRoute(hash)||readStudioRoute(hash)||readLiveRoute(hash)||hash.startsWith("#/projection")||hash==="#/gallery";
+ const malformedJoin=hash.startsWith("#/live/join/")&&readLiveRoute(hash)?.page!=="live-join";
+ const effectiveHash=malformedJoin?"#/live/join":NativeWorkspace&&!known?"#/adventures":hash;
+ useEffect(()=>{if(malformedJoin){history.replaceState(null,"",location.pathname+"#/live/join");accepted.current="#/live/join";setHash("#/live/join");}},[malformedJoin]);
  const liveRoute=readLiveRoute(effectiveHash),projection=effectiveHash.startsWith("#/projection"),gallery=effectiveHash==="#/gallery";
  const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readStudioRoute(effectiveHash)?"studio":readRoute(effectiveHash).page==="settings"?"settings":"library";
  const mode=projection||gallery||liveRoute?.page==="live-join"?"guest":liveRoute?.page==="live-session"?"session":"dm";
