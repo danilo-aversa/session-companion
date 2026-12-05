@@ -1,0 +1,18 @@
+# Prepared only. Do not apply without maintainer approval.
+# One free ephemeral Node service; no database, disk, jobs or paid resources.
+services:
+  - type: web
+    name: session-companion-pairing
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: iteration-f/integration-candidate
+    autoDeployTrigger: 'off'
+    buildCommand: node --check scripts/lan-signal-server.mjs
+    startCommand: node scripts/lan-signal-server.mjs
+    healthCheckPath: /health/table-v1
+    envVars:
+      - key: SC_SIGNAL_BIND
+        value: 0.0.0.0
+      - key: SC_SIGNAL_ALLOWED_ORIGIN
+        value: https://danilo-aversa.github.io
