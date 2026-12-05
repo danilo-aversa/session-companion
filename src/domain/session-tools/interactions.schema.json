@@ -1,0 +1,624 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "variables",
+    "actions",
+    "utilities"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/variable"
+      },
+      "minItems": 0,
+      "maxItems": 128
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      },
+      "minItems": 0,
+      "maxItems": 128
+    },
+    "utilities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/utility"
+      },
+      "minItems": 0,
+      "maxItems": 32
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        {
+          "type": "string",
+          "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+        }
+      ]
+    },
+    "context": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "position"
+          ],
+          "properties": {
+            "kind": {
+              "const": "section"
+            },
+            "position": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "chapterId",
+                "sectionId"
+              ],
+              "properties": {
+                "chapterId": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                },
+                "sectionId": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "entity"
+            },
+            "ref": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                },
+                "type": {
+                  "enum": [
+                    "location",
+                    "npc",
+                    "encounter",
+                    "clue",
+                    "objective",
+                    "handout",
+                    "lore"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "region"
+            },
+            "ref": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mapId",
+                "floorId",
+                "regionId"
+              ],
+              "properties": {
+                "mapId": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                },
+                "floorId": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                },
+                "regionId": {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "mapId",
+            "floorId",
+            "elementId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "element"
+            },
+            "mapId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "elementId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        }
+      ]
+    },
+    "variable": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "initial"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "const": "boolean"
+            },
+            "initial": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "min",
+            "max",
+            "initial"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "const": "integer"
+            },
+            "min": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "initial": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "values",
+            "initial"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "const": "enum"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "initial": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        }
+      ]
+    },
+    "predicate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "variableId",
+            "value"
+          ],
+          "properties": {
+            "op": {
+              "const": "eq"
+            },
+            "variableId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "value": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "variableId",
+            "value"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "lt",
+                "lte",
+                "gt",
+                "gte"
+              ]
+            },
+            "variableId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "conditions"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/predicate"
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "condition"
+          ],
+          "properties": {
+            "op": {
+              "const": "not"
+            },
+            "condition": {
+              "$ref": "#/$defs/predicate"
+            }
+          }
+        }
+      ]
+    },
+    "effect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "variableId",
+            "value"
+          ],
+          "properties": {
+            "op": {
+              "const": "set"
+            },
+            "variableId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "value": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "variableId",
+            "delta"
+          ],
+          "properties": {
+            "op": {
+              "const": "increment"
+            },
+            "variableId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "delta": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "handoutId"
+          ],
+          "properties": {
+            "op": {
+              "const": "request-disclosure"
+            },
+            "handoutId": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        }
+      ]
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "effects"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "context": {
+          "$ref": "#/$defs/context"
+        },
+        "condition": {
+          "$ref": "#/$defs/predicate"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      }
+    },
+    "utility": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "enum": [
+                "initiative",
+                "journal",
+                "handout",
+                "party"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "segments"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "const": "clock"
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "durationMs"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "kind": {
+              "const": "timer"
+            },
+            "durationMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 86400000
+            }
+          }
+        }
+      ]
+    }
+  }
+}

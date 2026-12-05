@@ -50,7 +50,7 @@ export type Transition={kind:"applied";state:ToolSession;undo:Undo|null}|{kind:"
 export function transition(c:ToolContext,before:ToolSession,command:ToolCommand,undo:Undo|null,now=Date.now()):Transition{
  if(before.archived||command.expectedVersion!==before.version)fail("session","Archived or stale session");
  integer(now,"time",0,Number.MAX_SAFE_INTEGER-TOOL_LIMITS.timerMs);
- const a=command.action,s=structuredClone(before),d=definition(c.adventure);let nextUndo:Undo|null=null,label:string=a.kind,requests:string[]=[],override=false;
+ const a=command.action,s=structuredClone(before),d=definition(c.adventure);let nextUndo:Undo|null=null,label:string=a.kind,override=false;const requests:string[]=[];
  const config=(key:string)=>{const x=s.configs.find(x=>x.id===key);if(!x)fail("tool","Unknown utility");return x;};
  const get=<K extends ToolState["kind"]>(key:string,kind:K)=>{const x=s.tools.find(x=>x.id===key);if(!x||x.kind!==kind)fail("tool","Wrong utility kind");return x as Extract<ToolState,{kind:K}>;};
  switch(a.kind){
@@ -98,3 +98,5 @@ export function validateState(raw:unknown,c:ToolContext):ToolSession{
  const state:ToolSession={...initial,version,values,configs,tools,pinned:keys(o.pinned),publishedHandouts,publishedClocks:keys(o.publishedClocks,true),history,archived:bool(o.archived,p)};
  if(new TextEncoder().encode(JSON.stringify(state)).length>TOOL_LIMITS.stateBytes)fail(p,"State exceeds byte limit");return state;
 }
+
+export function canUndo(s:ToolSession):boolean{const h=s.history.at(-1);return !s.archived&&!!h&&h.version===s.version&&h.kind==="trigger"&&h.requests.length===0;}
