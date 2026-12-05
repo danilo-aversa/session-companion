@@ -1,0 +1,13 @@
+{
+  "id": "rescue",
+  "type": "objective",
+  "title": "Rescue the keeper",
+  "description": "Bring Iona back before the tide rises.",
+  "visibility": "private",
+  "relationships": [
+    {
+      "type": "npc",
+      "id": "keeper"
+    }
+  ]
+}
