@@ -35,7 +35,7 @@ test("B production 1000-element first usable render and 50 pan/zoom/projection a
  await expect(button(page,"Open reader")).toBeEnabled();
  const route="./#/adventures/"+key.id+"/perf/map/qa-perf/floor/hall",loads=[],interactions=[],projectionSamples=[];
  for(let i=0;i<5;i++){
-  await page.goto(route);await expect(plan(page)).toBeVisible();
+  await page.goto(route);await page.reload();await expect(plan(page)).toBeVisible();
   await page.waitForFunction(()=>document.querySelector('[aria-label="Map plan"]')?.querySelectorAll("path").length>=1000);
   loads.push(await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>r(performance.now())))));
  }
