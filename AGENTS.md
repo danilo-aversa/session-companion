@@ -11,3 +11,6 @@ UI uses shared components and tokens. Pure domain engines remain testable indepe
 ## Execution standard
 
 Read and follow [autonomous execution](docs/core/workflow.md#autonomous-execution--mandatory-direction-clarification-2026-12-04). Work through implementation, diagnosis, correction, regression and polish autonomously. A progress report or first blocker is not a stopping condition. Latest mandate amendments on GitHub apply immediately; routine in-scope fixes and draft PRs need no separate authorization. Preserve all security, ownership and acceptance boundaries.
+
+## CI policy (maintainer override, 2026-12-05)
+Follow docs/core/ci-policy.md: no automatic test triggers, only targeted tests on explicit need; do not restore automatic workflows. Pages publication is build and delivery, not cumulative qualification.

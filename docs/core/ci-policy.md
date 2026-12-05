@@ -1,0 +1,9 @@
+# CI and delivery policy — maintainer instruction, 2026-12-05
+
+Effective immediately: no automatic test/qualification workflows on commits, pushes, PR updates, or scheduled events. Functional-first. Run tests only for a concrete need (reproduce a defect, verify a fix, exercise a requested feature or release acceptance); choose the smallest relevant suite. A build/deploy is not permission to run unrelated tests. No automatic cumulative Foundation, D/F Supabase, geometry, Studio or UI/QA suite. No dummy commits or reopening PRs to start tests. Do not restore automatic triggers without explicit maintainer approval.
+
+The active iteration-f base and four working branches archive previous workflow definitions in docs/ci/archived outside .github/workflows. Preserve test source, prior results and performance/security requirements; archived definitions are reference recipes, not executable workflows. Older iteration branches are frozen historical work; do not push/reopen their PRs to trigger legacy CI. Main offers an explicit workflow_dispatch-only Test on demand workflow for a chosen exact commit and suite. Local targeted npm/Playwright tests remain available. No blanket qualification claim from a successful build.
+
+Pages retains only intentional candidate publication, required build/type compilation, public artifact integrity and HTTPS identity verification. No automatic lint/unit/Playwright qualification as a publication prerequisite. Keep diagnostic preview clearly distinct from release acceptance; no private data or automatic hosted provisioning. The candidate pin changes only on Direction's explicit publication decision. The newest publication supersedes older runs.
+
+Previously queued/running runs do not necessarily stop merely because workflow definitions were moved. GitHub connector cannot cancel or disable runs administratively; maintainer may cancel obsolete runs in Actions. Do not start new automatic ones.

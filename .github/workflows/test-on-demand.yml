@@ -1,0 +1,74 @@
+name: Test on demand
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Exact trusted repository commit SHA
+        required: true
+        type: string
+      suite:
+        description: Run only the selected check
+        required: true
+        type: choice
+        options: [unit, static, browser]
+      browser_config:
+        description: Playwright config path (browser only)
+        required: false
+        default: playwright.config.ts
+        type: string
+      browser_project:
+        description: Playwright project (browser only, optional)
+        required: false
+        type: string
+      browser_grep:
+        description: Optional test name filter
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  selected:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANDIDATE: ${{ inputs.candidate }}
+      SUITE: ${{ inputs.suite }}
+      CONFIG: ${{ inputs.browser_config }}
+      PROJECT: ${{ inputs.browser_project }}
+      GREP: ${{ inputs.browser_grep }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout exact candidate
+        run: |
+          set -euo pipefail
+          if [[ "$CANDIDATE" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" .
+          git remote add origin "https://github.com/$REPO.git"
+          git fetch --no-tags --depth=1 origin "$CANDIDATE"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Explicit unit test request
+        if: inputs.suite == 'unit'
+        run: npm test
+      - name: Explicit static check request
+        if: inputs.suite == 'static'
+        run: |
+          npm run lint
+          npm run typecheck
+      - name: Explicit browser test request
+        if: inputs.suite == 'browser'
+        run: |
+          set -euo pipefail
+          [[ "$CONFIG" =~ ^(playwright[A-Za-z0-9._-]*\.config\.(ts|mjs)|tests/[A-Za-z0-9_/-]+/[A-Za-z0-9._-]+\.config\.(ts|mjs))$ ]]
+          test -f "$CONFIG"
+          npm run build
+          npx playwright install --with-deps chromium firefox webkit
+          args=(--config "$CONFIG")
+          if [[ -n "$PROJECT" ]]; then args+=(--project "$PROJECT"); fi
+          if [[ -n "$GREP" ]]; then args+=(--grep "$GREP"); fi
+          npx playwright test "${args[@]}"
