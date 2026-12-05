@@ -1,4 +1,5 @@
 import { useEffect,useMemo,useRef,useState } from "react";
+import { registerStudioLeaveGuard } from "../app/studio-router";
 import { LIMITS,validId,type NativeStore,type RevisionSummary,type Diagnostic,type ValidatedPackage } from "../domain/adventure/contracts";
 import { STUDIO_LIMITS,type DraftStore,type DraftSource,type DraftSummary,type DraftEdit,type DraftMetadata,type DraftValidation,type StudioRoute } from "../domain/studio/contracts";
 import { Brand,Button,ChoiceField,ConfirmDialog,DraftingField,FileInput,Status,EmptyState,requestDownload,type Theme } from "../ui";
@@ -61,6 +62,7 @@ function DraftEditor({store,nativeStore,id,onExit}:{store:DraftStore;nativeStore
  const manifest=editableManifest(files);
  function accept(next:DraftSource){setDraft(next);setPending(new Map());setMetadata(next.metadata);setTarget(next.targetRevision);setValidation(null);setReview(null);setApproved(null);}
  useEffect(()=>{const generation=++life.current;setLoading(true);setError(null);setNotice(null);setDraft(null);void store.get(id).then(next=>{if(life.current===generation){if(next)accept(next);else setError({message:"Draft not found.",diagnostic:null});}}).catch(e=>{if(life.current===generation)setError(failure(e,"Draft could not be opened."));}).finally(()=>{if(life.current===generation)setLoading(false);});return()=>{life.current++;};},[store,id,reload]);
+ useEffect(()=>registerStudioLeaveGuard(()=>!active.current&&(!dirty||window.confirm("Discard unsaved Studio edits? The last confirmed draft remains."))),[dirty]);
  useEffect(()=>{if(!dirty&&!busy)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty,busy]);
  function stage(edits:readonly DraftEdit[]){if(!draft||active.current)return;setPending(old=>stageEdits(draft.files,old,edits));setValidation(null);setReview(null);setApproved(null);setNotice(null);}
  function openSource(next:string,line?:number){if(files.has(next)){setPath(next);setFocusLine(line);setFocusRequest(n=>n+1);setMode("write");}else setNotice("Diagnostic does not identify a current source file: "+next);}
