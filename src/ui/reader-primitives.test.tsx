@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChoiceField, Disclosure, ReferenceLink, RouteLink, SearchField, SemanticBlock, ScrollTable } from "./reader-primitives";
+import { TextInput, ChoiceField, Disclosure, ReferenceLink, RouteLink, SearchField, SemanticBlock, ScrollTable } from "./reader-primitives";
+import { Field } from "./primitives";
 const noop=()=>undefined;
 describe("Iteration A shared presentation primitives",()=>{
   it("uses named native search and selection controls",()=>{
@@ -8,6 +9,13 @@ describe("Iteration A shared presentation primitives",()=>{
     expect(s).toContain('type="search"');expect(s).toContain("Search adventure");expect(s).toContain('value="gate"');
     const f=renderToStaticMarkup(<ChoiceField label="Entity type" value="npc" options={[{value:"npc",label:"NPC"}]} onChange={noop}/>);
     expect(f).toContain("<select");expect(f).toContain("Entity type");expect(f).toContain('selected=""');
+  });
+  it("preserves native text input semantics and shared appearance",()=>{
+    const markup=renderToStaticMarkup(<Field label="Revision ID"><TextInput className="custom" value="rev-1" maxLength={128} autoComplete="off" disabled aria-invalid onChange={noop}/></Field>);
+    expect(markup).toContain("<label");expect(markup).toContain("Revision ID");expect(markup).toContain("<input");
+    for(const attribute of ['class="sc-a-input custom"','value="rev-1"','maxLength="128"','autoComplete="off"','disabled=""','aria-invalid="true"'])expect(markup.toLowerCase()).toContain(attribute.toLowerCase());
+    const password=renderToStaticMarkup(<Field label="Password"><TextInput type="password" autoComplete="current-password" value="" onChange={noop}/></Field>);
+    expect(password).toContain('type="password"');expect(password.toLowerCase()).toContain('autocomplete="current-password"');
   });
   it("renders explicit DM-only labels and escapes all authored text",()=>{
     const html=renderToStaticMarkup(<SemanticBlock kind="secret" privateContent title="<script>">{"<img src=x>"}</SemanticBlock>);

@@ -5,7 +5,7 @@ import { previewRest } from "../domain/character/session";
 import { nativeBytes } from "../domain/character/importer";
 import { validId } from "../domain/adventure/contracts";
 import { type CharacterRoute } from "../app/character-router";
-import { Brand, Button, DraftingField, Field, IconButton, Nav, Status, ConfirmDialog, type Theme } from "../ui";
+import { TextInput, Brand, Button, DraftingField, Field, IconButton, Nav, Status, ConfirmDialog, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
 import { CharacterLibrary } from "./CharacterLibrary";
 import { CharacterSheet } from "../ui/character/CharacterSheet";
@@ -23,7 +23,7 @@ function SessionEntry({sessions,onOpen,disabled}:{sessions:CharacterScope[];onOp
  const valid=validId(id)&&!["__proto__","constructor","prototype"].includes(id);
  const existing=sessions.some(s=>s.sessionId===id);
  return <div className="sc-c-stack">
-  <div className="sc-c-session-entry"><Field label="Session ID"><input className="sc-a-input" value={id} placeholder="e.g. session-1" maxLength={128} autoComplete="off" disabled={disabled} onChange={event=>setId(event.currentTarget.value)}/></Field>
+  <div className="sc-c-session-entry"><Field label="Session ID"><TextInput value={id} placeholder="e.g. session-1" maxLength={128} autoComplete="off" disabled={disabled} onChange={event=>setId(event.currentTarget.value)}/></Field>
   <Button icon="person" variant="primary" disabled={!valid||disabled} onClick={()=>onOpen(id)}>{existing?"Resume session":"Open session copy"}</Button></div>
   {!!sessions.length&&<div className="sc-actions">{sessions.map(scope=><Button key={scope.sessionId} disabled={disabled} onClick={()=>onOpen(scope.sessionId)}>{scope.sessionId}</Button>)}</div>}
  </div>;
@@ -159,7 +159,7 @@ export function CharacterWorkspace({store,storageError,route,onNavigate,onBack,t
  const onActivity=useCallback((busy:boolean)=>setActivity(busy),[]);
  const viewKey=route.page==="character-library"?"library":route.sessionId?characterScopeKey({id:route.id,revision:route.revision,sessionId:route.sessionId}):characterKey(route);
  return <div className="sc-theme sc-native-workspace sc-character-workspace" data-theme={theme}>
- <DraftingField/><header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={[{id:"adventures",label:"Adventures",icon:"library"},{id:"characters",label:"Characters",icon:"person"}]} current="characters" disabled={activity} onNavigate={id=>id==="adventures"?onBack():onNavigate({page:"character-library"})}/></div></header>
+ <DraftingField/><header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={[{id:"adventures",label:"Adventures",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}]} current="characters" disabled={activity} onNavigate={id=>id==="live"?void(location.hash="#/live"):id==="adventures"?onBack():onNavigate({page:"character-library"})}/></div></header>
  <main className="sc-main sc-a-main" aria-label="Character workspace">
  {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>:!store?<Status>Opening character archive…</Status>:route.page==="character-library"?<CharacterLibrary key={viewKey} store={store} onNavigate={onNavigate} onActivity={onActivity}/>:<SheetWorkspace key={viewKey} store={store} route={route} onNavigate={onNavigate} onActivity={onActivity}/>}
  <footer className="sc-footer"><span>Local character archive · Keep a backup</span><span>{offlineReady?"Offline assets ready":"Offline readiness not confirmed"}</span></footer>
