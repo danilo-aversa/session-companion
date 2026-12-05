@@ -11,7 +11,7 @@ export type PatchOperation={op:"add";path:string;payload:PatchPayload}|{op:"repl
 export interface RevisionPatch {schemaVersion:1;adventureId:string;baseRevision:string;baseDigest:string;expectedDraftDigest?:string;targetRevision:string;operations:PatchOperation[]}
 export interface FileImpact {path:string;kind:"added"|"removed"|"changed";before:string|null;after:string|null;beforeBytes:number;afterBytes:number}
 export interface IdImpact {scope:string;id:string;kind:"added"|"removed"|"changed"}
-export interface PatchReview {draftId:string;version:number;digest:string;targetRevision:string;candidateDigest:string;files:FileImpact[];ids:IdImpact[];referencesChanged:boolean;visibilityChanged:boolean;geometryChanged:boolean;adventure:Adventure;candidateFiles:Map<string,Uint8Array>}
+export interface PatchReview {draftId:string;version:number;digest:string;targetRevision:string;candidateDigest:string;files:FileImpact[];ids:IdImpact[];referencesChanged:boolean;visibilityChanged:boolean;geometryChanged:boolean;priorAdventure:Adventure;adventure:Adventure;candidateFiles:Map<string,Uint8Array>}
 export type DraftValidation={ok:true;draftId:string;version:number;digest:string;package:ValidatedPackage;advisories:Diagnostic[]}|{ok:false;draftId:string;version:number;digest:string;diagnostic:Diagnostic};
 export interface DraftStore {
  list():Promise<DraftSummary[]>;get(id:string):Promise<DraftSource|undefined>;
