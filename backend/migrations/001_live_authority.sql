@@ -24,7 +24,7 @@ create table sc_private.members (
  id uuid primary key default gen_random_uuid(),session_id uuid not null references sc_private.sessions on delete cascade,
  uid uuid not null references auth.users(id) on delete cascade,invite_id uuid not null references sc_private.invites,
  name text not null, capability text not null check(capability in ('reader','projection','player')),
- status text not null check(status in ('pending','approved','denied','revoked')),
+ status text not null check(status in ('pending','approved','denied','revoked','expired')),
  created_at timestamptz not null default now()
 );
 create unique index sc_members_active_identity on sc_private.members(session_id,uid) where status in ('pending','approved');
@@ -129,7 +129,7 @@ $$;
 create function sc_private.ring(v jsonb,closed boolean) returns boolean language plpgsql immutable set search_path='' as $$
  declare p jsonb; n int; a numeric:=0; x numeric;y numeric;px numeric;py numeric;fx numeric;fy numeric;
  begin
- if jsonb_typeof(v)<>'array' then return false;end if;n:=jsonb_array_length(v);if n<case when closed then 3 else 2 end or n>512 then return false;end if;
+ if jsonb_typeof(v)<>'array' then return false;end if;n:=jsonb_array_length(v);if n<(case when closed then 3 else 2 end) or n>512 then return false;end if;
  for p in select value from jsonb_array_elements(v) loop
  if not sc_private.keys(p,array['x','y']) or not sc_private.integer(p->'x',-1000000,1000000) or not sc_private.integer(p->'y',-1000000,1000000) then return false;end if;
  x:=(p->>'x')::numeric;y:=(p->>'y')::numeric;
@@ -144,7 +144,7 @@ create function sc_private.projection(v jsonb) returns boolean language plpgsql 
  if v->'blackout'='true'::jsonb then return v->'bounds'='null'::jsonb and jsonb_array_length(v->'shapes')=0;end if;
  b:=v->'bounds';if not sc_private.bounds(b) or (b->>'width')::numeric<=0 or (b->>'height')::numeric<=0 or jsonb_array_length(v->'shapes') not between 1 and 4096 then return false;end if;
  for r in select value from jsonb_array_elements(v->'shapes') loop
- if not sc_private.keys(r,array['kind','layer','shape','material']) or r->>'material' not in ('stone','wood','metal','glass','neutral') then return false;end if;
+ if not sc_private.keys(r,array['kind','layer','shape','material']) or jsonb_typeof(r->'material')<>'string' or r->>'material' not in ('stone','wood','metal','glass','neutral') then return false;end if;
  if r->>'layer' is distinct from (case when r->>'kind' in ('room','wall','column') then 'architecture' when r->>'kind' in ('door','window') then 'openings' when r->>'kind' in ('table','crate','bed') then 'furnishing' when r->>'kind' in ('stairs','ramp','bridge','shaft','lift','vertical-opening') then 'infrastructure' else null end) or r->>'layer' is null then return false;end if;
  g:=r->'shape';if not sc_private.keys(g,array['closed','outer','holes','bounds']) or jsonb_typeof(g->'closed')<>'boolean' or not sc_private.ring(g->'outer',(g->>'closed')::boolean) or not sc_private.bounds(g->'bounds') or jsonb_typeof(g->'holes')<>'array' or jsonb_array_length(g->'holes')>16 then return false;end if;
  gx:=(g->'bounds'->>'x')::numeric;gy:=(g->'bounds'->>'y')::numeric;gw:=(g->'bounds'->>'width')::numeric;gh:=(g->'bounds'->>'height')::numeric;
@@ -168,7 +168,7 @@ create function sc_private.read_snapshot(p_session uuid,p_since bigint default n
  declare u uuid:=sc_private.uid();s sc_private.sessions;m sc_private.members;c sc_private.characters;result jsonb;cap text;
  begin
  if u is null then return '{"kind":"denied"}';end if;
- select * into s from sc_private.sessions where id=p_session;
+ select * into s from sc_private.sessions where id=p_session for share;
  if not found then return '{"kind":"denied"}';end if;
  if s.owner_uid=u and sc_private.permanent() then cap:='owner';
  else select * into m from sc_private.members where session_id=s.id and uid=u and status='approved';
@@ -209,7 +209,7 @@ create function sc_private.issue_invite(p_session uuid,p_capability text) return
  select * into s from sc_private.sessions where id=p_session for update;
  if u is null or not found or s.owner_uid<>u or not sc_private.permanent() or not sc_private.active(s) then return '{"kind":"denied"}';end if;
  if sc_private.limited(u,'invite',12) then return '{"kind":"rate-limited"}';end if;
- if p_capability not in ('reader','projection','player') or (select count(*) from sc_private.invites where session_id=s.id)>=48 or (select count(*) from sc_private.invites where session_id=s.id and not consumed and expires_at>now())>=12 then return '{"kind":"invalid"}';end if;
+ if p_capability is null or p_capability not in ('reader','projection','player') or (select count(*) from sc_private.invites where session_id=s.id)>=48 or (select count(*) from sc_private.invites where session_id=s.id and not consumed and expires_at>now())>=12 then return '{"kind":"invalid"}';end if;
  n:=encode(extensions.gen_random_bytes(32),'hex');c:=encode(extensions.gen_random_bytes(5),'hex');
  insert into sc_private.invites(session_id,capability,nonce_hash,code_hash,expires_at) values(s.id,p_capability,extensions.digest(n,'sha256'),extensions.digest(c,'sha256'),now()+interval '10 minutes') returning * into i;
  return jsonb_build_object('id',i.id,'nonce',n,'code',c,'expiresAt',i.expires_at,'capability',i.capability);
@@ -219,12 +219,13 @@ create function sc_private.request_pair(p_secret text,p_capability text,p_name t
  begin
  if u is null then return '{"kind":"denied"}';end if;
  if sc_private.limited(u,'pair',8) or sc_private.limited(global_uid,'pair',120) then return '{"kind":"rate-limited"}';end if;
- if p_secret is null or p_secret !~ '^([0-9a-f]{10}|[0-9a-f]{64})$' or p_capability not in ('reader','projection','player') or not sc_private.label(to_jsonb(p_name),80) then return '{"kind":"denied"}';end if;
+ if p_secret is null or p_secret !~ '^([0-9a-f]{10}|[0-9a-f]{64})$' or p_capability is null or p_capability not in ('reader','projection','player') or not sc_private.label(to_jsonb(p_name),80) then return '{"kind":"denied"}';end if;
  h:=extensions.digest(p_secret,'sha256');select * into i from sc_private.invites where nonce_hash=h or code_hash=h;
  if not found then return '{"kind":"denied"}';end if;
  select * into s from sc_private.sessions where id=i.session_id for update;
  select * into i from sc_private.invites where id=i.id for update;
- if not sc_private.active(s) or i.consumed or i.expires_at<=now() or i.capability<>p_capability or u=s.owner_uid then return '{"kind":"denied"}';end if;
+ if s.id is null or i.id is null or not sc_private.active(s) or i.consumed or i.expires_at<=now() or i.capability<>p_capability or u=s.owner_uid then return '{"kind":"denied"}';end if;
+ update sc_private.members m0 set status='expired' from sc_private.invites i0 where m0.session_id=s.id and m0.invite_id=i0.id and m0.status='pending' and (i0.expires_at<=now() or i0.consumed);
  select * into m from sc_private.members where session_id=s.id and uid=u and status in ('pending','approved');
  if found then
  if m.status='pending' and m.invite_id=i.id then return jsonb_build_object('memberId',m.id,'sessionId',s.id,'status','pending');end if;
@@ -251,3 +252,152 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) v
 create policy sc_package_download on storage.objects for select to authenticated using (bucket_id='sc-adventures' and sc_private.can_read_package(name) and storage.allow_any_operation(array['object.get_authenticated','object.get_authenticated_info']));
 create policy sc_package_insert on storage.objects for insert to authenticated with check (bucket_id='sc-adventures' and sc_private.can_upload_package(name));
 create policy sc_package_delete_pending on storage.objects for delete to authenticated using (bucket_id='sc-adventures' and sc_private.can_upload_package(name));
+
+-- Only authenticated owner or the *currently* assigned approved player may mutate.
+create function sc_private.run_command(p_command jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
+ declare u uuid:=sc_private.uid();s sc_private.sessions;m sc_private.members;target sc_private.members;c sc_private.characters;
+ a jsonb;k text;owner boolean;req uuid;cid uuid;mid uuid;fp bytea;receipt sc_private.receipts;v bigint;
+ res jsonb;idx int;changed jsonb;currentmax numeric;rid text;
+ begin
+ if u is null then return '{"kind":"denied"}';end if;
+ if not sc_private.keys(p_command,array['schemaVersion','sessionId','requestId','expectedVersion','action']) or octet_length(p_command::text)>614400 or p_command->'schemaVersion'<>'1'::jsonb or not sc_private.uuidtext(p_command->'sessionId') or not sc_private.uuidtext(p_command->'requestId') or not sc_private.integer(p_command->'expectedVersion',1,9007199254740991) then return '{"kind":"invalid"}';end if;
+ select * into s from sc_private.sessions where id=(p_command->>'sessionId')::uuid for update;
+ if not found then return '{"kind":"denied"}';end if;
+ owner:=s.owner_uid=u and sc_private.permanent();
+ if not owner then
+ select * into m from sc_private.members where session_id=s.id and uid=u and status='approved' and capability='player';
+ if not found or not sc_private.active(s) then return '{"kind":"denied"}';end if;
+ end if;
+ if sc_private.limited(u,'command',120) then return '{"kind":"rate-limited"}';end if;
+ a:=p_command->'action';k:=a->>'kind';req:=(p_command->>'requestId')::uuid;
+ if k is null or jsonb_typeof(a)<>'object' then return '{"kind":"invalid"}';end if;
+ if not owner then
+ if k not in ('hp','resource','condition') or not sc_private.uuidtext(a->'characterId') then return '{"kind":"denied"}';end if;
+ if not exists(select 1 from sc_private.characters where id=(a->>'characterId')::uuid and session_id=s.id and assigned_member=m.id) then return '{"kind":"denied"}';end if;
+ end if;
+ fp:=extensions.digest(p_command::text,'sha256');
+ select * into receipt from sc_private.receipts where session_id=s.id and uid=u and request_id=req;
+ if found then
+ if receipt.fingerprint<>fp then return '{"kind":"invalid"}';end if;
+ return jsonb_build_object('kind','duplicate','version',receipt.version);
+ end if;
+ if not sc_private.active(s) then return '{"kind":"denied"}';end if;
+ if s.version<>(p_command->>'expectedVersion')::bigint then return jsonb_build_object('kind','conflict','version',s.version,'snapshot',(sc_private.read_snapshot(s.id,null)->'snapshot'));end if;
+ if (select count(*) from sc_private.receipts where session_id=s.id)>=20000 then return '{"kind":"rate-limited"}';end if;
+ -- All mutations and receipt are in one DB transaction. Invalid input returns before writes.
+ if k in ('approve','deny','revoke') then
+ if not owner or not sc_private.keys(a,array['kind','memberId']) or not sc_private.uuidtext(a->'memberId') then return '{"kind":"invalid"}';end if;
+ select * into target from sc_private.members where id=(a->>'memberId')::uuid and session_id=s.id for update;
+ if not found then return '{"kind":"invalid"}';end if;
+ if k='approve' then
+ if target.status<>'pending' or not exists(select 1 from sc_private.invites i where i.id=target.invite_id and i.session_id=s.id and not i.consumed and i.expires_at>now() and i.capability=target.capability) then return '{"kind":"invalid"}';end if;
+ update sc_private.invites set consumed=true where id=target.invite_id;
+ update sc_private.members set status='approved' where id=target.id;
+ elsif k='deny' then
+ if target.status<>'pending' then return '{"kind":"invalid"}';end if;
+ update sc_private.members set status='denied' where id=target.id;
+ update sc_private.invites set consumed=true where id=target.invite_id;
+ else
+ if target.status not in ('pending','approved') then return '{"kind":"invalid"}';end if;
+ update sc_private.characters set assigned_member=null where assigned_member=target.id and session_id=s.id;
+ update sc_private.members set status='revoked' where id=target.id;
+ update sc_private.invites set consumed=true where id=target.invite_id;
+ end if;
+ elsif k='assign' then
+ if not owner or not sc_private.keys(a,array['kind','memberId','characterId']) or not sc_private.uuidtext(a->'memberId') or (a->'characterId'<>'null'::jsonb and not sc_private.uuidtext(a->'characterId')) then return '{"kind":"invalid"}';end if;
+ mid:=(a->>'memberId')::uuid;cid:=(a->>'characterId')::uuid;
+ if not exists(select 1 from sc_private.members where id=mid and session_id=s.id and capability='player' and status='approved') then return '{"kind":"invalid"}';end if;
+ if cid is not null then
+ select * into c from sc_private.characters where id=cid and session_id=s.id for update;
+ if not found or (c.assigned_member is not null and c.assigned_member<>mid) then return '{"kind":"invalid"}';end if;end if;
+ update sc_private.characters set assigned_member=null where session_id=s.id and assigned_member=mid;
+ if cid is not null then update sc_private.characters set assigned_member=mid where id=cid and session_id=s.id;end if;
+ elsif k='rotate-invites' then
+ if not owner or not sc_private.keys(a,array['kind']) then return '{"kind":"invalid"}';end if;
+ update sc_private.invites set consumed=true where session_id=s.id and not consumed;
+ update sc_private.members set status='expired' where session_id=s.id and status='pending';
+ elsif k='package-ready' then
+ if not owner or not sc_private.keys(a,array['kind']) or s.package_ready then return '{"kind":"invalid"}';end if;
+ if not exists(select 1 from storage.objects o where bucket_id='sc-adventures' and name=s.id::text||'/adventure.scadventure' and (o.metadata->>'size') ~ '^[0-9]+$' and (o.metadata->>'size')::numeric=(s.adventure->>'bytes')::numeric) then return '{"kind":"invalid"}';end if;
+ update sc_private.sessions set package_ready=true where id=s.id;
+ elsif k='publish' then
+ if not owner or not sc_private.keys(a,array['kind','projection']) or not sc_private.projection(a->'projection') then return '{"kind":"invalid"}';end if;
+ update sc_private.sessions set projection=jsonb_set(a->'projection','{version}',to_jsonb(s.version+1)) where id=s.id;
+ elsif k in ('blackout','end') then
+ if not owner or not sc_private.keys(a,array['kind']) then return '{"kind":"invalid"}';end if;
+ update sc_private.sessions set projection=jsonb_build_object('schemaVersion',1,'version',s.version+1,'blackout',true,'bounds',null,'gridMm',1000,'shapes','[]'::jsonb),status=case when k='end' then 'ended' else status end where id=s.id;
+ if k='end' then
+ update sc_private.invites set consumed=true where session_id=s.id;
+ update sc_private.members set status='revoked' where session_id=s.id and status in ('approved','pending');
+ update sc_private.characters set assigned_member=null where session_id=s.id;
+ end if;
+ elsif k in ('hp','resource','condition') then
+ if not sc_private.uuidtext(a->'characterId') then return '{"kind":"invalid"}';end if;
+ select * into c from sc_private.characters where id=(a->>'characterId')::uuid and session_id=s.id for update;
+ if not found or (not owner and c.assigned_member is distinct from m.id) then return '{"kind":"denied"}';end if;
+ changed:=c.sheet;
+ if k='hp' then
+ if not sc_private.keys(a,array['kind','characterId','current','temp']) or c.sheet->'hp'->'max'='null'::jsonb then return '{"kind":"invalid"}';end if;
+ currentmax:=(c.sheet->'hp'->>'max')::numeric;
+ if not sc_private.integer(a->'current',0,currentmax) or not sc_private.integer(a->'temp',0,1000000) then return '{"kind":"invalid"}';end if;
+ changed:=jsonb_set(jsonb_set(changed,'{hp,current}',a->'current'),'{hp,temp}',a->'temp');
+ elsif k='resource' then
+ if not sc_private.keys(a,array['kind','characterId','resourceId','current']) or not sc_private.uuidtext(a->'resourceId') then return '{"kind":"invalid"}';end if;
+ rid:=a->>'resourceId';select value,(ordinality-1)::int into res,idx from jsonb_array_elements(c.sheet->'resources') with ordinality where value->>'id'=rid;
+ if not found or not sc_private.integer(a->'current',0,(res->>'max')::numeric) then return '{"kind":"invalid"}';end if;
+ changed:=jsonb_set(changed,array['resources',idx::text,'current'],a->'current');
+ else
+ if not sc_private.keys(a,array['kind','characterId','name','active']) or not sc_private.label(a->'name') or jsonb_typeof(a->'active')<>'boolean' then return '{"kind":"invalid"}';end if;
+ res:=c.sheet->'conditions';
+ if a->'active'='true'::jsonb then
+ if not res @> jsonb_build_array(a->'name') then if jsonb_array_length(res)>=512 then return '{"kind":"invalid"}';end if;res:=res||jsonb_build_array(a->'name');end if;
+ else select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) into res from jsonb_array_elements(res) with ordinality where value<>a->'name';end if;
+ changed:=jsonb_set(changed,'{conditions}',res);
+ end if;
+ if octet_length(changed::text)>73728 then return '{"kind":"invalid"}';end if;
+ update sc_private.characters set sheet=changed where id=c.id;
+ else return '{"kind":"invalid"}';end if;
+ update sc_private.sessions set version=version+1 where id=s.id returning version into v;
+ insert into sc_private.receipts(session_id,uid,request_id,fingerprint,version) values(s.id,u,req,fp,v);
+ return jsonb_build_object('kind','applied','version',v);
+ end $$;
+-- Public exposed API wrappers are invokers; private helpers alone have elevation.
+create function public.sc_create(p_seed jsonb) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.create_session(p_seed) $$;
+revoke all on function public.sc_create(jsonb) from public,anon,authenticated;
+grant execute on function public.sc_create(jsonb) to authenticated;
+revoke all on function sc_private.create_session(jsonb) from public,anon,authenticated;
+grant execute on function sc_private.create_session(jsonb) to authenticated;
+create function public.sc_list() returns jsonb language sql security invoker set search_path='' as $$ select sc_private.list_sessions() $$;
+revoke all on function public.sc_list() from public,anon,authenticated;
+grant execute on function public.sc_list() to authenticated;
+revoke all on function sc_private.list_sessions() from public,anon,authenticated;
+grant execute on function sc_private.list_sessions() to authenticated;
+create function public.sc_invite(p_session uuid,p_capability text) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.issue_invite(p_session,p_capability) $$;
+revoke all on function public.sc_invite(uuid,text) from public,anon,authenticated;
+grant execute on function public.sc_invite(uuid,text) to authenticated;
+revoke all on function sc_private.issue_invite(uuid,text) from public,anon,authenticated;
+grant execute on function sc_private.issue_invite(uuid,text) to authenticated;
+create function public.sc_pair(p_secret text,p_capability text,p_name text) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.request_pair(p_secret,p_capability,p_name) $$;
+revoke all on function public.sc_pair(text,text,text) from public,anon,authenticated;
+grant execute on function public.sc_pair(text,text,text) to authenticated;
+revoke all on function sc_private.request_pair(text,text,text) from public,anon,authenticated;
+grant execute on function sc_private.request_pair(text,text,text) to authenticated;
+create function public.sc_pairing(p_member uuid) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.pair_status(p_member) $$;
+revoke all on function public.sc_pairing(uuid) from public,anon,authenticated;
+grant execute on function public.sc_pairing(uuid) to authenticated;
+revoke all on function sc_private.pair_status(uuid) from public,anon,authenticated;
+grant execute on function sc_private.pair_status(uuid) to authenticated;
+create function public.sc_snapshot(p_session uuid,p_since bigint default null) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.read_snapshot(p_session,p_since) $$;
+revoke all on function public.sc_snapshot(uuid,bigint) from public,anon,authenticated;
+grant execute on function public.sc_snapshot(uuid,bigint) to authenticated;
+revoke all on function sc_private.read_snapshot(uuid,bigint) from public,anon,authenticated;
+grant execute on function sc_private.read_snapshot(uuid,bigint) to authenticated;
+create function public.sc_command(p_command jsonb) returns jsonb language sql security invoker set search_path='' as $$ select sc_private.run_command(p_command) $$;
+revoke all on function public.sc_command(jsonb) from public,anon,authenticated;
+grant execute on function public.sc_command(jsonb) to authenticated;
+revoke all on function sc_private.run_command(jsonb) from public,anon,authenticated;
+grant execute on function sc_private.run_command(jsonb) to authenticated;
+revoke all on all functions in schema sc_private from public,anon;
+grant execute on function sc_private.can_read_package(text),sc_private.can_upload_package(text) to authenticated;
+-- No public Realtime channels used; prevent accidental authorization policy on this local stack.
+alter table realtime.messages enable row level security;

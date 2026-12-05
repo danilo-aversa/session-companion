@@ -29,7 +29,7 @@ export type LiveAction=
  {kind:"resource";characterId:string;resourceId:string;current:number}|
  {kind:"condition";characterId:string;name:string;active:boolean};
 export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction}
-export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
+export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number;snapshot?:LiveSnapshot}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
 export interface LiveService {
@@ -43,4 +43,4 @@ export interface LiveService {
  close():void;
 }
 export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
-export const LIVE_LIMITS={characters:6,members:12,invites:12,sessionHours:24,inviteMinutes:10,leaseMs:8000,activePollMs:1000,idlePollMs:5000,packageBytes:32*1024*1024,sheetBytes:64*1024,projectionBytes:512*1024,commandBytes:600*1024,backupBytes:1024*1024} as const;
+export const LIVE_LIMITS={characters:6,members:12,invites:12,sessionHours:24,inviteMinutes:10,leaseMs:8000,activePollMs:750,idlePollMs:5000,packageBytes:32*1024*1024,sheetBytes:64*1024,projectionBytes:512*1024,commandBytes:600*1024,backupBytes:1024*1024} as const;
