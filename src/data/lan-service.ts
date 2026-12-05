@@ -29,7 +29,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const authority=await openLanAuthority(repository).catch(e=>{if(ownsRepository)repository?.close();throw e}),uid=authority.uid,rawTools=lanTools(authority,repository);
  const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string}>();
  let closed=false,shutdown:Promise<void>|null=null,tail:Promise<unknown>=Promise.resolve();const cancellation=new Map<string,()=>void>();
- const queue=<T>(fn:()=>Promise<T>):Promise<T>=>{if(closed)return Promise.reject(Error("LAN host closed"));const job=tail.then(fn);tail=job.catch(()=>undefined);return job};
+ const queue=<T>(fn:()=>Promise<T>):Promise<T>=>{if(closed)return Promise.reject(Error("LAN host closed"));const job=tail.then(()=>{if(closed)throw Error("LAN host closed");return fn()});tail=job.catch(()=>undefined);return job};
  const tools:NonNullable<LiveService["tools"]>={native:true,snapshot:(sid,uid)=>queue(()=>rawTools.snapshot(sid,uid)),init:(sid,source,uid)=>queue(()=>rawTools.init(sid,source,uid)),command:(sid,cmd,uid)=>queue(()=>rawTools.command(sid,cmd,uid)),backup:(sid,uid)=>queue(()=>rawTools.backup(sid,uid)),restore:(sid,source,events,uid)=>queue(()=>rawTools.restore(sid,source,events,uid)),nativeBackup:(sid,uid)=>queue(()=>rawTools.nativeBackup!(sid,uid)),restoreNative:(sid,bytes,uid)=>queue(()=>rawTools.restoreNative!(sid,bytes,uid)),asset:(sid,asset,uid)=>queue(()=>rawTools.asset!(sid,asset,uid))};
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
  const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
@@ -62,6 +62,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  await pc.setRemoteDescription(answer.description);await opened(dc);requireHost();if(peers.size>=LIVE_LIMITS.members)throw Error("Peer capacity");
  let outstanding=0;
  const pending=await queue(()=>authority.pending(sid,actor,answer.name,offer.capability,Date.parse(offer.expiresAt)));
+ requireHost();
  const dispatch=async(value:unknown)=>{
  const req=exact(value,["method","args"],"request");const args=req.args;if(!Array.isArray(args))throw Error("Invalid arguments");
  switch(req.method){
@@ -75,6 +76,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  }};
  wire=channel(dc,1024*1024,(id,value)=>{if(closed||++outstanding>8){wire?.close();return}void dispatch(value).then(value=>wire?.send(id,value instanceof Uint8Array?value:{ok:true,value}),()=>wire?.send(id,{ok:false})).catch(()=>wire?.close()).finally(()=>outstanding--)},()=>{pc.close();peers.delete(actor)});
  peers.set(actor,{pc,sid,close:()=>{wire?.close();pc.close()}});
+ pc.addEventListener("connectionstatechange",()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")wire?.close()});
  await wire.send(actor,{ok:true,value:pending});return pending;
  }catch(e){wire?.close();pc.close();throw e}
  },
@@ -98,7 +100,8 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  if(value instanceof Uint8Array){request.resolve(value);return}
  const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("LAN request denied"))}else throw Error("Invalid response")
  }catch{close()}}
- pc.addEventListener("datachannel",event=>{const dc=event.channel;if(wire||dc.label!=="sc-lan-v1"||!dc.ordered){close();return}wire=channel(dc,LIVE_LIMITS.packageBytes,receive,close)});
+ pc.addEventListener("connectionstatechange",()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")close()});
+ pc.addEventListener("datachannel",event=>{const dc=event.channel;if(closed||wire||dc.label!=="sc-lan-v1"||!dc.ordered){close();return}wire=channel(dc,LIVE_LIMITS.packageBytes,receive,close)});
  async function call(method:string,args:unknown[],ms=10000){await ready;if(closed||!wire||requests.size>=8)throw Error("LAN peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("LAN request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
  try{await pc.setRemoteDescription(offer.description);const d=await gathered(pc,await pc.createAnswer());const bare:Omit<Answer,"proof">={schemaVersion:1,sessionId:sid,inviteId:uid,name,description:d};const answer=encodeToken({...bare,proof:await proof(offer,bare)});
  const service:LiveService={transport:"lan",tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},

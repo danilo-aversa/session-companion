@@ -24,14 +24,14 @@ export async function selectedIcePath(pc:RTCPeerConnection){const stats=await pc
 type Payload=unknown|Uint8Array;
 export function channel(dc:RTCDataChannel,maxIncoming:number,onFrame:(id:string,value:Payload)=>void,onClose:()=>void){
  dc.binaryType="arraybuffer";dc.bufferedAmountLowThreshold=65536;let closed=false,queue=0,tail:Promise<unknown>=Promise.resolve(),incoming:{id:string;binary:boolean;data:Uint8Array;offset:number;timer:ReturnType<typeof setTimeout>}|null=null;
- function close(){if(closed)return;closed=true;if(incoming)clearTimeout(incoming.timer);incoming=null;dc.close();onClose()}
+ function close(){if(closed)return;closed=true;if(incoming)clearTimeout(incoming.timer);incoming=null;try{dc.close()}finally{onClose()}}
  dc.addEventListener("close",close);dc.addEventListener("error",close);
- function complete(){const frame=incoming;if(!frame)return;clearTimeout(frame.timer);incoming=null;onFrame(frame.id,frame.binary?frame.data:parseStrictJson(frame.data,"LAN frame"))}
- dc.addEventListener("message",e=>{try{
+ function complete(){const frame=incoming;if(closed||!frame)return;clearTimeout(frame.timer);incoming=null;onFrame(frame.id,frame.binary?frame.data:parseStrictJson(frame.data,"LAN frame"))}
+ dc.addEventListener("message",e=>{if(closed)return;try{
  if(typeof e.data==="string"){if(incoming||e.data.length>512)throw Error("Unexpected frame");const h=exact(JSON.parse(e.data),["id","binary","length"],"frame");if(typeof h.binary!=="boolean"||typeof h.length!=="number"||!Number.isSafeInteger(h.length)||h.length<0||h.length>maxIncoming||(!h.binary&&h.length===0))throw Error("Frame limit");incoming={id:uuid(h.id),binary:h.binary,data:new Uint8Array(h.length),offset:0,timer:setTimeout(close,60000)};if(!h.length)complete()}
  else{if(!incoming||!(e.data instanceof ArrayBuffer)||e.data.byteLength===0||e.data.byteLength>CHUNK||incoming.offset+e.data.byteLength>incoming.data.length)throw Error("Invalid chunk");incoming.data.set(new Uint8Array(e.data),incoming.offset);incoming.offset+=e.data.byteLength;if(incoming.offset===incoming.data.length)complete()}
  }catch{close()}});
- async function drain(){const start=Date.now();while(dc.bufferedAmount>262144){if(closed||dc.readyState!=="open"||Date.now()-start>20000)throw Error("Peer backpressure timeout");await new Promise(r=>setTimeout(r,10))}}
+ async function drain(){const start=Date.now();while(dc.bufferedAmount>262144){if(closed||dc.readyState!=="open"||Date.now()-start>20000)throw Error("Peer backpressure timeout");await new Promise(r=>setTimeout(r,10))}if(closed||dc.readyState!=="open")throw Error("Peer unavailable")}
  function send(id:string,value:Payload){if(closed||queue>=16)return Promise.reject(Error("Peer queue unavailable"));const binary=value instanceof Uint8Array,data=binary?value:encoder.encode(JSON.stringify(value));if(data.length>MAX)throw Error("Frame limit");queue++;
  const job=tail.then(async()=>{if(closed||dc.readyState!=="open")throw Error("Peer unavailable");await drain();dc.send(JSON.stringify({id:uuid(id),binary,length:data.length}));for(let i=0;i<data.length;i+=CHUNK){await drain();dc.send(Uint8Array.from(data.subarray(i,i+CHUNK)).buffer)}});tail=job.catch(()=>close()).finally(()=>queue--);return job}
  return {send,close};

@@ -34,7 +34,9 @@ function HostEntry({service,onSession}:{service:LanHostService;onSession:(id:str
 export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
  const [host,setHost]=useState(currentBrowserHost),[guest,setGuest]=useState(currentBrowserGuest),[directory,setDirectory]=useState<DirectoryStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[prefill,setPrefill]=useState<Prefill|null>(null),[joinVersion,setJoinVersion]=useState(0);
  const mounted=useRef(false),active=useRef(false);
- useEffect(()=>{mounted.current=true;let serial=0;const update=()=>{const token=++serial;void directoryStatus().then(value=>{if(mounted.current&&token===serial)setDirectory(value)})};update();const a=subscribeDirectory(update),b=subscribeBrowserHost(()=>{setHost(currentBrowserHost());setGuest(currentBrowserGuest())});return()=>{mounted.current=false;serial++;a();b()}},[]);
+ useEffect(()=>{mounted.current=true;const stop=subscribeBrowserHost(()=>{setHost(currentBrowserHost());setGuest(currentBrowserGuest())});return()=>{mounted.current=false;stop()}},[]);
+ const guestRoute=route.page==="live-join"||(route.page==="live-session"&&(guest?.sessionId===route.sessionId||guestHint(route.sessionId)));
+ useEffect(()=>{if(guestRoute)return;let serial=0,alive=true;const update=()=>{const token=++serial;void directoryStatus().then(value=>{if(alive&&token===serial)setDirectory(value)})};update();const stop=subscribeDirectory(update);return()=>{alive=false;stop()}},[guestRoute]);
  useEffect(()=>{if(route.page==="live-join"){const invitation=takeInviteFragment();if(invitation){setPrefill(invitation);setJoinVersion(v=>v+1)}}else setPrefill(null)},[route]);
  async function perform(task:()=>Promise<unknown>){if(active.current)return;active.current=true;setBusy(true);setError(null);try{await task()}catch(e){if(mounted.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(message(e))}finally{active.current=false;if(mounted.current)setBusy(false)}}
  function navigateSession(id:string){onNavigate({page:"live-session",sessionId:id})}
