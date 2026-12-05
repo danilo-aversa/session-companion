@@ -416,7 +416,13 @@ test("F05 service worker cache contains app assets only, not imported content",a
     const result=[];
     for(const key of await caches.keys()){
       const cache=await caches.open(key);
-      for(const request of await cache.keys())result.push({key,url:request.url,text:await (await cache.match(request)).text()});
+      for(const request of await cache.keys()){
+        const response=await cache.match(request);
+        if(new URL(request.url).pathname==="/session-companion/authoring-kit.zip"){
+          const bytes=await response.arrayBuffer(),digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+          result.push({key,url:request.url,digest,bytes:bytes.byteLength});
+        }else result.push({key,url:request.url,text:await response.text()});
+      }
     }
     return result;
   });
@@ -424,6 +430,12 @@ test("F05 service worker cache contains app assets only, not imported content",a
   for(const item of items){
     const u=new URL(item.url);
     expect(u.origin).toBe(new URL(page.url()).origin);
+    if(u.pathname==="/session-companion/authoring-kit.zip"){
+      // The exact generated public kit is a build asset, never a user import.
+      const built=await readFile(resolve("dist/authoring-kit.zip"));
+      expect(u.search).toBe("");expect(item.bytes).toBe(built.byteLength);expect(item.digest).toBe(createHash("sha256").update(built).digest("hex"));
+      continue;
+    }
     expect(u.pathname).toMatch(/^\/session-companion\/(?:index\.html|assets\/[^?]+)$/);
     expect(item.text).not.toContain(original.summary);
     expect(item.text).not.toContain(original.id);
