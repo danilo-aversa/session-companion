@@ -150,7 +150,7 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, onB
       <Brand title="Session Companion"/>
       <div className="sc-a-header-actions">
         <Nav items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/>
-        <Button icon="back" onClick={onBack} disabled={mutating}>Legacy library</Button>
+        <IconButton label="Preferences" icon="settings" disabled={mutating} onClick={()=>{location.hash="#/settings";}}/><Button icon="back" onClick={onBack} disabled={mutating}>Legacy library</Button>
       </div>
     </div></header>
     <main className="sc-main sc-a-main" aria-busy={!storageError && (!store || childBusy)}>

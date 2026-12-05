@@ -3,6 +3,7 @@ import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
 import { BACKUP_BYTES, MANIFEST_BYTES, readJsonFile, type AdventureManifest } from "../domain/manifest";
 import { Brand, Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Nav, Status, type Theme } from "../ui";
+import { Preferences } from "./Preferences";
 import { errorText, previewSummary } from "../ui/presentation";
 import "../ui/styles.css";
 
@@ -172,7 +173,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
       <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending}
         onNavigate={id => { setNotice(null); onNavigate({ page: id === "settings" ? "settings" : "library" }); }} />
     </div></header>
-    <main className="sc-main" aria-busy={busy}>
+    <main className="sc-main" aria-busy={settings?pending:busy}>
       <div className="sc-page-heading">
         <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
         {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
@@ -183,7 +184,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         {notice?.tone === "error" && <p>{notice.message}</p>}
         {showError && <p>{showError}</p>}
       </Status>}
-      {!showError && (!store || items === null) && <Status>Opening local library…</Status>}
+      {!settings && !showError && (!store || items === null) && <Status>Opening local library…</Status>}
       {pending && <Status>Working with local storage…</Status>}
       {storageError && <section className="sc-recovery" aria-label="Storage recovery">
         <p>Local storage could not be opened. Check browser permissions, then reload. This action does not reset or delete your library.</p>
@@ -193,21 +194,10 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <p>{items ? "The visible list may be out of date. Reload the library before deleting an adventure." : "The library could not be read. Retry without deleting or resetting any data."}</p>
         <div><Button disabled={pending || reading} onClick={() => { if (store) void refresh(store); }}>Retry library load</Button></div>
       </section>}
-      {settings ? <div className="sc-settings">
-        <section className="sc-panel" aria-label="Appearance">
-          <h2>Appearance</h2>
-          <div className="sc-actions sc-theme-options">
-            <Button className="sc-theme-choice sc-theme-choice--light" aria-pressed={theme === "light"} variant={theme === "light" ? "primary" : "secondary"} onClick={() => onThemeChange("light")}>Paper · Light</Button>
-            <Button className="sc-theme-choice sc-theme-choice--dark" aria-pressed={theme === "dark"} variant={theme === "dark" ? "primary" : "secondary"} onClick={() => onThemeChange("dark")}>Slate · Dark</Button>
-          </div>
-        </section>
-        <section className="sc-panel" aria-label="Backup and restore">
-          <h2>Backup and restore</h2>
+      {settings ? <Preferences theme={theme} onThemeChange={onThemeChange} offlineReady={offlineReady} busy={pending} legacyBackup={<>
           <div><Button variant="primary" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button></div>
-          <hr className="sc-rule"/>
-          <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire library. Export a backup first." disabled={disabled} onFile={file => setConfirmation({ kind: "restore", file })} />
-        </section>
-      </div> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>
+          <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire legacy library. Export a backup first." disabled={disabled} onFile={file => {if(!disabled&&!active.current)setConfirmation({ kind: "restore", file });}} />
+        </>}/> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>
         <div className="sc-stack sc-sidebar">
           <section className="sc-import" aria-label="Import adventure">
             <h2>Import adventure</h2>

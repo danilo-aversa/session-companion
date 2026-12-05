@@ -128,7 +128,7 @@
 .sc-nav .sc-icon-button:not([aria-current="page"]) {border-color:var(--sc-control-line);background:var(--sc-surface)}
 .sc-nav .sc-button:not([aria-current="page"]):hover:not(:disabled) {border-color:var(--sc-control-line);background:var(--sc-surface-hover)}
 .sc-nav .sc-button[aria-current="page"] {font-weight:700}
-.sc-nav .sc-button[aria-current="page"]::before {content:"";position:absolute;inset:auto 10px 4px;height:2px;border-radius:1px;background:currentColor;opacity:.72;pointer-events:none}
+.sc-nav .sc-button[aria-current="page"]::before {content:none}
 .sc-nav .sc-button {position:relative}
 .sc-dialog {
   color:var(--sc-text);background:var(--sc-elevated);border:1px solid var(--sc-control-line);
@@ -255,17 +255,15 @@
   .sc-theme *, .sc-theme *::before,.sc-theme *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
 
-/* Borderless button affordances; preserve field boundaries and keyboard focus. */
-.sc-theme .sc-button {border:0}
-.sc-theme .sc-button--secondary {background:transparent}
-.sc-theme .sc-button--secondary:hover:not(:disabled) {background:var(--sc-surface-hover);box-shadow:none}
+/* Shared Satin Metal controls and Frosted Glass surface tokens. */
+.sc-theme .sc-button {border:1px solid var(--sc-metal-edge)}
 .sc-theme .sc-nav .sc-button[aria-current="page"] {background-color:var(--sc-accent);color:var(--sc-on-accent)}
 .sc-theme .sc-list-item[aria-current="true"] {background:var(--sc-selected)}
 .sc-theme .sc-list-item[aria-current="true"]:hover:not(:disabled) {background:var(--sc-selected)}
 .sc-theme .sc-theme-choice[aria-pressed="false"] {background:var(--sc-surface-hover)}
 .sc-theme .sc-page-heading>.sc-icon-button,
 .sc-theme .sc-page-heading>.sc-icon-button:hover:not(:disabled) {color:var(--sc-focus)}
-.sc-theme .sc-icon-button.sc-button--danger {background:transparent;color:var(--sc-error-text)}
+.sc-theme .sc-icon-button.sc-button--danger {color:var(--sc-error-text)}
 .sc-theme .sc-icon-button.sc-button--danger:hover:not(:disabled) {background:var(--sc-error-bg)}
 @media (forced-colors:active) {
   .sc-theme .sc-button {border:1px solid ButtonText;background:ButtonFace;color:ButtonText}
@@ -274,3 +272,118 @@
 /* Native adventure entry retains the established legacy toolbar contrast. */
 .sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button,.sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button:hover:not(:disabled) {color:var(--sc-focus)}
 @media (forced-colors:active) {.sc-theme .sc-page-heading .sc-a-legacy-actions>.sc-icon-button {color:ButtonText}}
+
+/* Materials remain palette-independent. Opaque defaults are the fallback.
+   No backdrop-filter on map surfaces, lists, SVG, repeated stats or utility rows. */
+.sc-theme {
+  --sc-metal-base:#eef1f7;--sc-metal-top:#ffffff;--sc-metal-bottom:#e2e7f0;
+  --sc-metal-edge:#9ca8bd;--sc-metal-highlight:#ffffffcc;--sc-metal-bevel:#29375026;
+  --sc-metal-depth:#25324e25;--sc-metal-pressed:#34426130;
+  --sc-glass-tint:rgba(255,255,255,.88);--sc-glass-highlight:#ffffffc9;
+  --sc-glass-edge:#c8d1df;--sc-glass-depth:#25324e0e;
+  --sc-accent-highlight:rgba(255,255,255,.19);--sc-accent-shade:rgba(0,0,0,.13);
+}
+.sc-theme[data-theme="dark"] {
+  --sc-metal-base:#263046;--sc-metal-top:#303c55;--sc-metal-bottom:#1d2639;
+  --sc-metal-edge:#53617c;--sc-metal-highlight:#c4d2ff30;--sc-metal-bevel:#0007;
+  --sc-metal-depth:#0005;--sc-metal-pressed:#0007;
+  --sc-glass-tint:rgba(20,26,44,.91);--sc-glass-highlight:#9cadd323;
+  --sc-glass-edge:#37445e;--sc-glass-depth:#0003;
+  --sc-accent-highlight:rgba(255,255,255,.16);--sc-accent-shade:rgba(15,21,40,.12);
+}
+@media (forced-colors:none) {
+  .sc-theme .sc-button {
+    background-color:var(--sc-metal-base);
+    background-image:linear-gradient(180deg,var(--sc-metal-top),var(--sc-metal-bottom));
+    background-size:100% 100%;background-position:0 0;
+    border-color:var(--sc-metal-edge);
+    box-shadow:inset 0 1px 0 var(--sc-metal-highlight),inset 0 -1px 0 var(--sc-metal-bevel),0 2px 2px var(--sc-metal-depth);
+    transition:none;
+  }
+  .sc-theme .sc-button:hover:not(:disabled) {
+    background-color:var(--sc-surface-hover);border-color:var(--sc-control-line);
+    background-image:linear-gradient(180deg,var(--sc-metal-top),var(--sc-surface-hover));
+    box-shadow:inset 0 1px 0 var(--sc-metal-highlight),inset 0 -1px 0 var(--sc-metal-bevel),0 2px 4px var(--sc-metal-depth);
+  }
+  .sc-theme .sc-button--primary,.sc-theme .sc-nav .sc-button[aria-current="page"] {
+    background-color:var(--sc-accent);color:var(--sc-on-accent);border-color:var(--sc-accent);
+    background-image:linear-gradient(180deg,var(--sc-accent-highlight),transparent 42%,var(--sc-accent-shade));
+  }
+  .sc-theme .sc-button--primary:hover:not(:disabled),.sc-theme .sc-nav .sc-button[aria-current="page"]:hover:not(:disabled) {
+    background-color:var(--sc-accent);border-color:var(--sc-accent);
+    background-image:linear-gradient(180deg,var(--sc-accent-highlight),transparent 60%,var(--sc-accent-shade));
+    animation:none;
+  }
+  .sc-theme .sc-button--danger,.sc-theme .sc-button--danger:hover:not(:disabled) {
+    background-color:var(--sc-danger);color:var(--sc-on-danger);border-color:var(--sc-danger);
+    background-image:linear-gradient(180deg,var(--sc-accent-highlight),transparent 45%,var(--sc-accent-shade));text-decoration:none;
+  }
+  .sc-theme .sc-icon-button.sc-button--danger,.sc-theme .sc-icon-button.sc-button--danger:hover:not(:disabled) {
+    background-color:var(--sc-error-bg);color:var(--sc-error-text);border-color:var(--sc-metal-edge);
+    background-image:linear-gradient(180deg,var(--sc-metal-highlight),transparent);
+  }
+  /* Repeated list/TOC rows stay quiet rather than rendering raised chrome hundreds of times. */
+  .sc-theme .sc-list-item,.sc-theme .sc-a-toc-nav .sc-button {
+    background:transparent;border-color:transparent;box-shadow:none;
+  }
+  .sc-theme .sc-list-item[aria-current="true"],.sc-theme .sc-a-toc-nav .sc-button[aria-current="location"] {
+    background:var(--sc-selected);border-color:var(--sc-control-line);box-shadow:inset 2px 0 var(--sc-accent);
+  }
+  .sc-theme .sc-list-item:hover:not(:disabled),.sc-theme .sc-a-toc-nav .sc-button:hover:not(:disabled) {
+    background:var(--sc-surface-hover);box-shadow:none;
+  }
+  .sc-theme .sc-list-item[aria-current="true"]:hover:not(:disabled),.sc-theme .sc-a-toc-nav .sc-button[aria-current="location"]:hover:not(:disabled) {background:var(--sc-selected)}
+  .sc-theme .sc-button:active:not(:disabled) {
+    box-shadow:inset 0 2px 3px var(--sc-metal-pressed),inset 0 -1px 0 var(--sc-metal-highlight);
+  }
+  .sc-theme .sc-button:disabled {box-shadow:none;background-image:none}
+  .sc-theme .sc-button[aria-pressed="true"]:not(.sc-button--primary) {border-color:var(--sc-accent);box-shadow:inset 0 0 0 1px var(--sc-accent)}
+  .sc-theme :is(.sc-header,.sc-panel,.sc-sidebar,.sc-recovery,.sc-empty,.sc-dialog,.sc-a-toc,.sc-a-reference-panel,.sc-a-document,.sc-a-reference-index,.sc-a-entity-detail,.sc-b-inspector,.sc-c-panel,.sc-c-hp,.sc-d-panel,.sc-f-shared-disclosure,.sc-preferences-nav,.sc-preferences-content) {
+    background-color:var(--sc-surface);background-color:var(--sc-glass-tint);
+    border-color:var(--sc-glass-edge);
+    box-shadow:inset 0 1px 0 var(--sc-glass-highlight),0 3px 12px var(--sc-glass-depth);
+  }
+  /* Blur only two bounded, non-repeated chrome surfaces. Documents and moving maps remain unfiltered. */
+  @supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))) {
+    .sc-theme :is(.sc-header,.sc-dialog) {-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  }
+}
+.sc-preferences {display:grid;grid-template-columns:minmax(210px,250px) minmax(0,1fr);gap:20px;align-items:start;min-width:0}
+.sc-preferences-nav,.sc-preferences-content {border:1px solid var(--sc-line);border-radius:var(--sc-panel-radius);padding:16px;background:var(--sc-surface);min-width:0}
+.sc-preferences-nav {display:grid;gap:6px;align-content:start}
+.sc-preferences-nav .sc-button {width:100%;justify-content:flex-start;text-align:left;min-width:0}
+.sc-preferences-content {display:grid;gap:20px;padding:clamp(16px,2.6vw,32px);align-content:start}
+.sc-preferences-title {display:grid;gap:5px;border-bottom:1px solid var(--sc-line);padding-bottom:16px}
+.sc-preferences-title h2 {font-size:clamp(1.25rem,2.2vw,1.65rem)}
+.sc-preferences-group {display:grid;gap:12px;min-width:0}
+.sc-preferences-group+.sc-preferences-group {border-top:1px solid var(--sc-line);padding-top:18px}
+.sc-preferences-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;padding-block:6px}
+.sc-preferences-row>div {display:grid;gap:4px;min-width:0}
+.sc-preferences-theme {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-preferences-theme .sc-theme-choice {min-width:0;justify-content:center;flex-direction:column;align-items:stretch;padding:10px;text-align:left;gap:9px}
+.sc-preferences-theme .sc-theme-choice::before {display:none}
+.sc-pref-preview {display:grid;grid-template-columns:28% 1fr;gap:4px;height:68px;border:1px solid #8692a8;border-radius:5px;padding:6px;background:#f5f7fb;pointer-events:none}
+.sc-pref-preview[data-preview="dark"] {background:#0c1020}
+.sc-pref-preview>span {border-radius:3px;background:#dce1eb}
+.sc-pref-preview[data-preview="dark"]>span {background:#303b54}
+.sc-pref-preview>span:first-child {grid-row:span 2}
+.sc-pref-preview>span:nth-child(2) {background:#494bb0}
+.sc-pref-preview[data-preview="dark"]>span:nth-child(2) {background:#b4b9ff}
+.sc-pref-preview>span:nth-child(3) {background:#ffffff}
+.sc-pref-preview[data-preview="dark"]>span:nth-child(3) {background:#1b2337}
+.sc-pref-facts {margin:0;display:grid;gap:0;min-width:0}
+.sc-pref-facts>div {display:grid;grid-template-columns:minmax(110px,.75fr) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--sc-line)}
+.sc-pref-facts dt {color:var(--sc-muted);font-size:.875rem}
+.sc-pref-facts dd {margin:0;overflow-wrap:anywhere;font-weight:600}
+@media(max-width:700px) {
+  .sc-preferences {grid-template-columns:minmax(0,1fr);gap:12px}
+  .sc-preferences-nav {grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;gap:6px}
+  .sc-preferences-nav .sc-button {font-size:.88rem;padding:8px;gap:6px;justify-content:flex-start;white-space:normal}
+  .sc-preferences-row {grid-template-columns:minmax(0,1fr);gap:8px}
+  .sc-preferences-content {padding:16px;gap:18px}
+}
+@media(forced-colors:active) {
+  .sc-theme :is(.sc-preferences-nav,.sc-preferences-content) {background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
+  .sc-theme .sc-nav .sc-button[aria-current="page"],.sc-theme .sc-preferences-nav .sc-button[aria-current="page"] {outline:2px solid Highlight;outline-offset:-3px;text-decoration:none}
+  .sc-pref-preview {display:none}
+}
