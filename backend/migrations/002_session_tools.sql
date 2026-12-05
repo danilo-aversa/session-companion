@@ -118,10 +118,11 @@ create function sc_private.f_initial(s jsonb,scope jsonb) returns jsonb language
  'configs',s->'definition'->'utilities','tools',coalesce((select jsonb_agg(sc_private.f_initial_tool(v) order by ordinality) from jsonb_array_elements(s->'definition'->'utilities') with ordinality q(v,ordinality)),'[]'::jsonb),
  'pinned','[]'::jsonb,'publishedHandouts','[]'::jsonb,'publishedClocks','[]'::jsonb,'history','[]'::jsonb,'archived',false)
 $$;
-create function sc_private.f_disclosure(src jsonb,s jsonb) returns jsonb language sql immutable set search_path='' as $$
- select jsonb_build_object('handouts',coalesce((select jsonb_agg(h||jsonb_build_object('assetIds','[]'::jsonb) order by h->>'id') from jsonb_array_elements(src->'handouts') h where exists(select 1 from jsonb_array_elements(s->'publishedHandouts') p where p->'id'=h->'id')),'[]'::jsonb),
- 'clocks',coalesce((select jsonb_agg(jsonb_build_object('id',c->'id','label',c->'label','segments',c->'segments','value',t->'value') order by c->>'id') from jsonb_array_elements(s->'configs') c join lateral jsonb_array_elements(s->'tools') t on t->'id'=c->'id' where c->>'kind'='clock' and (s->'publishedClocks') @> jsonb_build_array(c->'id')),'[]'::jsonb))
-$$;
+create function sc_private.f_disclosure(src jsonb,s jsonb) returns jsonb language sql immutable set search_path='' as $
+ select jsonb_build_object('handouts',coalesce((select jsonb_agg(h||jsonb_build_object('assetIds','[]'::jsonb) order by p.ordinality) from jsonb_array_elements(s->'publishedHandouts') with ordinality p(v,ordinality) join lateral jsonb_array_elements(src->'handouts') h on p.v->'id'=h->'id'),'[]'::jsonb),
+ 'clocks',coalesce((select jsonb_agg(jsonb_build_object('id',c->'id','label',c->'label','segments',c->'segments','value',t->'value') order by p.ordinality) from jsonb_array_elements(s->'publishedClocks') with ordinality p(v,ordinality) join lateral jsonb_array_elements(s->'configs') c on c->'id'=p.v join lateral jsonb_array_elements(s->'tools') t on t->'id'=c->'id' where c->>'kind'='clock'),'[]'::jsonb))
+$;
+
 -- Private pure transition. No database writes before every condition/effect is checked.
 create function sc_private.f_reduce(src jsonb,s jsonb,a jsonb,prior_undo jsonb,at_ms bigint) returns jsonb language plpgsql immutable set search_path='' as $$
 declare k text:=a->>'kind';key text:=a->>'id';d jsonb;defs jsonb;act jsonb;e jsonb;v jsonb;cfg jsonb;t jsonb;idx int;idx2 int;n bigint;turn_no int;round_no int;remaining bigint;entry jsonb;old_entry jsonb;entries jsonb;history jsonb;requests jsonb:='[]';undo jsonb:=null;label text:=k;overridden boolean:=false;version_no bigint:=(s->>'version')::bigint+1;seen text[]:='{}';
@@ -162,11 +163,11 @@ begin
    select coalesce(jsonb_agg(value order by ordinality),'[]'::jsonb) into entries from jsonb_array_elements(s->'configs') with ordinality where value->>'id'<>key;
    s:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(s,'{configs}',entries),'{tools}',(s->'tools')-idx),'{pinned}',(s->'pinned')-key),'{publishedClocks}',(s->'publishedClocks')-key);idx:=null;
   elsif k in ('pin','unpin') then
-   entries:=(s->'pinned')-key;if k='pin' then entries:=entries||jsonb_build_array(key);end if;s:=jsonb_set(s,'{pinned}',entries);
+   entries:=s->'pinned';if k='unpin' then entries:=entries-key;elsif not entries @> jsonb_build_array(key) then entries:=entries||jsonb_build_array(key);end if;s:=jsonb_set(s,'{pinned}',entries);
   elsif k in ('clock-step','clock-reset','clock-publish','clock-revoke') and cfg->>'kind'='clock' then
    if k='clock-step' then if not sc_private.keys(a,array['kind','id','delta']) or not sc_private.integer(a->'delta',-100,100) then return null;end if;n:=(t->>'value')::bigint+(a->>'delta')::bigint;if n<0 or n>(cfg->>'segments')::bigint then return null;end if;t:=jsonb_set(t,'{value}',to_jsonb(n));
    elsif k='clock-reset' then t:=jsonb_set(t,'{value}','0'::jsonb);
-   else entries:=(s->'publishedClocks')-key;if k='clock-publish' then entries:=entries||jsonb_build_array(key);end if;s:=jsonb_set(s,'{publishedClocks}',entries);end if;
+   else entries:=s->'publishedClocks';if k='clock-revoke' then entries:=entries-key;elsif not entries @> jsonb_build_array(key) then entries:=entries||jsonb_build_array(key);end if;s:=jsonb_set(s,'{publishedClocks}',entries);end if;
   elsif k in ('timer-start','timer-pause','timer-reset') and cfg->>'kind'='timer' then
    remaining:=(t->>'remainingMs')::bigint;if t->'deadline'<>'null'::jsonb then remaining:=greatest(0,least(remaining,(t->>'deadline')::bigint-at_ms));end if;
    if k='timer-start' then if remaining=0 or t->'deadline'<>'null'::jsonb then return null;end if;t:=jsonb_set(jsonb_set(t,'{remainingMs}',to_jsonb(remaining)),'{deadline}',to_jsonb(at_ms+remaining));
@@ -223,7 +224,7 @@ declare u uuid:=sc_private.uid();s sc_private.sessions;t sc_private.session_tool
 begin
  if u is null then return '{"kind":"denied"}';end if;select * into s from sc_private.sessions where id=p_session for update;
  if not found or s.owner_uid<>u or not sc_private.permanent() or not sc_private.active(s) then return '{"kind":"denied"}';end if;
- if not s.package_ready or p_source->'sourceDigest'<>s.adventure->'digest' or not sc_private.f_source(p_source) then return '{"kind":"invalid"}';end if;
+ if not s.package_ready or p_source->'sourceDigest' is distinct from s.adventure->'digest' or not sc_private.f_source(p_source) then return '{"kind":"invalid"}';end if;
  select * into t from sc_private.session_tools where session_id=s.id;
  if found then if t.source<>p_source then return '{"kind":"invalid"}';end if;return jsonb_build_object('kind','owner','state',t.state);end if;
  st:=sc_private.f_initial(p_source,jsonb_build_object('id',s.adventure->'id','revision',s.adventure->'revision','sessionId',s.id));
