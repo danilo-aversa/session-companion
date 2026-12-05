@@ -1,7 +1,9 @@
 import {test,expect} from "@playwright/test";
 import assert from "node:assert/strict";
-import {readFile,mkdir,writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {readFile,mkdir,writeFile,realpath} from "node:fs/promises";
+import {join,resolve,relative,isAbsolute,extname} from "node:path";
+import {createServer} from "node:http";
+import {once} from "node:events";
 import {validatePackageArchive} from "../../../src/domain/adventure/package.ts";
 import {archive,sourceEntries,hash,hashes,brief,identity} from "./original-adventure.mjs";
 const raw=archive(sourceEntries()),title="La campana di salamoia";
@@ -65,3 +67,27 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await page.goto(draftUrl);await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();assert.deepEqual(errors,[]);
  });
 }
+
+test("E production Studio survives actual stopped origin, offline edit and restart",async({page,browser},info)=>{
+ const root=await realpath("dist"),prefix="/session-companion/",types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json"};
+ const server=createServer(async(req,res)=>{try{
+  const path=new URL(req.url,"http://127.0.0.1").pathname;if(!path.startsWith(prefix))throw Error("outside");
+  const file=await realpath(resolve(root,decodeURIComponent(path.slice(prefix.length))||"index.html")),rel=relative(root,file);if(rel.startsWith("..")||isAbsolute(rel))throw Error("outside");
+  res.writeHead(200,{"content-type":types[extname(file)]??"application/octet-stream","cache-control":"no-store"});res.end(await readFile(file));
+ }catch{res.writeHead(404);res.end();}});
+ server.listen(0,"127.0.0.1");await once(server,"listening");const port=server.address().port,url="http://127.0.0.1:"+port+prefix;
+ const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
+ try{
+  await page.goto(url+"#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
+  await page.getByLabel("Draft template",{exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
+  await expect(page.getByRole("heading",{name:"QA offline mapped",exact:true,level:1})).toBeVisible();
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await stop();const fresh=await browser.newContext();try{const p=await fresh.newPage();await expect(p.goto(url,{timeout:10000})).rejects.toThrow();}finally{await fresh.close();}
+  const response=await page.reload();expect(response?.fromServiceWorker()).toBe(true);
+  await fileButton(page,"chapters/start.md").click();const field=page.getByLabel("Source text",{exact:true});
+  await field.fill("# Start {#start}\\n\\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  await review(page);await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
+  server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  await capture(page,info,"offline-recovered");
+ }finally{await page.close();await stop();}
+});
