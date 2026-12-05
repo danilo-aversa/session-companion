@@ -1,27 +1,31 @@
 import { useState } from "react";
 import type { Adventure } from "../../domain/adventure/contracts";
 import { validId } from "../../domain/adventure/contracts";
-import type { Bounds,Geometry,MapDocument,MapElement,MapFloor,Region,ElementKind,Material } from "../../domain/map/contracts";
+import type { Bounds,Geometry,MapDocument,MapElement,MapFloor,Region,ElementKind,Material,Point,CurveSegment } from "../../domain/map/contracts";
 import { KINDS,MATERIALS,REGISTRY } from "../../domain/map/registry";
 import type { DraftEdit } from "../../domain/studio/contracts";
 import { Button,ChoiceField,ConfirmDialog,Status } from "../../ui";
-import { StudioInteger,StudioPanel,StudioText,StudioToggle,SourceArea } from "../../ui/studio/StudioPrimitives";
+import { StudioInteger,StudioPanel,StudioText,StudioToggle } from "../../ui/studio/StudioPrimitives";
 import { editableManifest } from "./StudioStructure";
 import { jsonSource,replaceJson } from "./source-tools";
 import { StudioMapPreview } from "./StudioPreview";
 const opts=(values:readonly string[])=>values.map(value=>({value,label:value}));
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const finite=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
-const point=(v:unknown)=>object(v)&&finite(v.x)&&finite(v.y);
+const point=(v:unknown):v is Point=>object(v)&&finite(v.x)&&finite(v.y);
 const bounds=(v:unknown):v is Bounds=>object(v)&&point(v)&&finite(v.width)&&finite(v.height);
+function segmentShape(v:unknown):v is CurveSegment{
+ if(!object(v)||!point(v.to))return false;
+ return v.kind==="line"||v.kind==="quadratic"&&point(v.control)||v.kind==="cubic"&&point(v.control1)&&point(v.control2)||v.kind==="arc"&&point(v.center)&&typeof v.clockwise==="boolean";
+}
 function geometry(value:unknown):value is Geometry{
  if(!object(value))return false;
  switch(value.kind){
   case "rectangle":return bounds(value.bounds);
   case "circle":return point(value.center)&&finite(value.radius);
   case "arc":return point(value.start)&&point(value.center)&&point(value.end)&&typeof value.clockwise==="boolean";
-  case "polygon":return Array.isArray(value.outer)&&Array.isArray(value.holes);
-  case "path":return point(value.start)&&Array.isArray(value.segments)&&typeof value.closed==="boolean";
+  case "polygon":return Array.isArray(value.outer)&&value.outer.every(point)&&Array.isArray(value.holes)&&value.holes.every(r=>Array.isArray(r)&&r.every(point));
+  case "path":return point(value.start)&&Array.isArray(value.segments)&&value.segments.every(segmentShape)&&typeof value.closed==="boolean";
   default:return false;
  }
 }
@@ -32,11 +36,34 @@ function BoundsFields({value,disabled,onChange}:{value:Bounds;disabled:boolean;o
  return <div className="sc-e-fields">{(["x","y","width","height"] as const).map(key=><StudioInteger key={key} label={key+" (mm)"} value={value[key]} disabled={disabled} onChange={n=>onChange({...value,[key]:n})}/>)}</div>;
 }
 function GeometryFields({value,disabled,onChange}:{value:Geometry;disabled:boolean;onChange:(value:Geometry)=>void}){
- const [raw,setRaw]=useState<string|null>(null),[error,setError]=useState(false);
+ const [ringIndex,setRingIndex]=useState(-1),[index,setIndex]=useState(0);
  if(value.kind==="rectangle")return <BoundsFields value={value.bounds} disabled={disabled} onChange={bounds=>onChange({...value,bounds})}/>;
  if(value.kind==="circle")return <div className="sc-e-fields"><StudioInteger label="Center x (mm)" value={value.center.x} disabled={disabled} onChange={x=>onChange({...value,center:{...value.center,x}})}/><StudioInteger label="Center y (mm)" value={value.center.y} disabled={disabled} onChange={y=>onChange({...value,center:{...value.center,y}})}/><StudioInteger label="Radius (mm)" value={value.radius} disabled={disabled} onChange={radius=>onChange({...value,radius})}/></div>;
  if(value.kind==="arc")return <div className="sc-e-stack"><div className="sc-e-fields">{(["start","center","end"] as const).flatMap(name=>(["x","y"] as const).map(axis=><StudioInteger key={name+axis} label={name+" "+axis+" (mm)"} value={value[name][axis]} disabled={disabled} onChange={n=>onChange({...value,[name]:{...value[name],[axis]:n}})}/>))}</div><StudioToggle label="Clockwise" value={value.clockwise} disabled={disabled} onChange={clockwise=>onChange({...value,clockwise})}/></div>;
- return <div className="sc-e-stack"><p className="sc-meta">Canonical {value.kind} coordinates and segments in integer millimetres. Edit the existing shape; the engine validates topology.</p><SourceArea label="Geometry JSON" rows={8} value={raw??JSON.stringify(value,null,2)} disabled={disabled} onChange={e=>setRaw(e.currentTarget.value)}/><Button disabled={disabled||raw===null} onClick={()=>{try{const next:unknown=JSON.parse(raw!);if(!geometry(next)||next.kind!==value.kind)throw Error("Shape");onChange(next);setRaw(null);setError(false);}catch{setError(true);}}}>Stage geometry properties</Button>{error&&<Status tone="error">Enter the selected canonical geometry object. Use the source editor to change geometry kind.</Status>}</div>;
+ if(value.kind==="polygon"){
+  const ring=value.holes[ringIndex]??value.outer,current=index<ring.length?index:0,p=ring[current];
+  const change=(next:Point[])=>onChange(ring===value.outer?{...value,outer:next}:{...value,holes:value.holes.map((r,i)=>i===ringIndex?next:r)});
+  return <div className="sc-e-stack"><ChoiceField label="Polygon ring" value={ring===value.outer?"-1":String(ringIndex)} options={[{value:"-1",label:"Outer ring"},...value.holes.map((_,i)=>({value:String(i),label:"Hole "+(i+1)}))]} disabled={disabled} onChange={v=>{setRingIndex(Number(v));setIndex(0);}}/><ChoiceField label="Vertex" value={String(current)} options={ring.map((_,i)=>({value:String(i),label:"Vertex "+(i+1)}))} disabled={disabled||!p} onChange={v=>setIndex(Number(v))}/>
+   {p&&<PointFields label="Vertex" value={p} disabled={disabled} onChange={next=>change(ring.map((v,i)=>i===current?next:v))}/>}
+   <div className="sc-e-inline"><Button disabled={disabled||ring.length>=512} onClick={()=>{change([...ring,{...(ring.at(-1)??{x:0,y:0})}]);setIndex(ring.length);}}>Add vertex</Button><Button disabled={disabled||!p} onClick={()=>{change(ring.filter((_,i)=>i!==current));setIndex(0);}}>Remove vertex</Button><Button disabled={disabled||value.holes.length>=16} onClick={()=>{const p=value.outer[0]??{x:0,y:0};onChange({...value,holes:[...value.holes,[{...p},{...p},{...p}]]});setRingIndex(value.holes.length);setIndex(0);}}>Add hole</Button><Button disabled={disabled||ring===value.outer} onClick={()=>{onChange({...value,holes:value.holes.filter((_,i)=>i!==ringIndex)});setRingIndex(-1);setIndex(0);}}>Remove hole</Button></div><p className="sc-meta">Position new points before validating. The engine checks topology.</p></div>;
+ }
+ const current=index<value.segments.length?index:0,seg=value.segments[current];
+ const change=(next:CurveSegment)=>onChange({...value,segments:value.segments.map((v,i)=>i===current?next:v)});
+ return <div className="sc-e-stack"><PointFields label="Path start" value={value.start} disabled={disabled} onChange={start=>onChange({...value,start})}/><StudioToggle label="Closed path" value={value.closed} disabled={disabled} onChange={closed=>onChange({...value,closed})}/><ChoiceField label="Path segment" value={String(current)} options={value.segments.map((v,i)=>({value:String(i),label:(i+1)+". "+v.kind}))} disabled={disabled||!seg} onChange={v=>setIndex(Number(v))}/>
+  {seg&&<><ChoiceField label="Segment kind" value={seg.kind} options={opts(["line","quadratic","cubic","arc"])} disabled={disabled} onChange={kind=>change(seedSegment(kind as CurveSegment["kind"],seg.to))}/><PointFields label="End" value={seg.to} disabled={disabled} onChange={to=>change({...seg,to})}/>{seg.kind==="quadratic"&&<PointFields label="Control" value={seg.control} disabled={disabled} onChange={control=>change({...seg,control})}/>}
+  {seg.kind==="cubic"&&<><PointFields label="Control 1" value={seg.control1} disabled={disabled} onChange={control1=>change({...seg,control1})}/><PointFields label="Control 2" value={seg.control2} disabled={disabled} onChange={control2=>change({...seg,control2})}/></>}
+  {seg.kind==="arc"&&<><PointFields label="Arc center" value={seg.center} disabled={disabled} onChange={center=>change({...seg,center})}/><StudioToggle label="Clockwise" value={seg.clockwise} disabled={disabled} onChange={clockwise=>change({...seg,clockwise})}/></>}</>}
+  <div className="sc-e-inline"><Button disabled={disabled||value.segments.length>=128} onClick={()=>{onChange({...value,segments:[...value.segments,{kind:"line",to:{...(value.segments.at(-1)?.to??value.start)}}]});setIndex(value.segments.length);}}>Add segment</Button><Button disabled={disabled||!seg} onClick={()=>{onChange({...value,segments:value.segments.filter((_,i)=>i!==current)});setIndex(0);}}>Remove segment</Button></div><p className="sc-meta">Closed paths must return exactly to their start. Engine validation checks the actual curve.</p></div>;
+
+}
+function PointFields({label,value,disabled,onChange}:{label:string;value:Point;disabled:boolean;onChange:(point:Point)=>void}){
+ return <div className="sc-e-fields"><StudioInteger label={label+" x (mm)"} value={value.x} disabled={disabled} onChange={x=>onChange({...value,x})}/><StudioInteger label={label+" y (mm)"} value={value.y} disabled={disabled} onChange={y=>onChange({...value,y})}/></div>;
+}
+function seedSegment(kind:CurveSegment["kind"],to:Point):CurveSegment{
+ if(kind==="quadratic")return {kind,to,control:{...to}};
+ if(kind==="cubic")return {kind,to,control1:{...to},control2:{...to}};
+ if(kind==="arc")return {kind,to,center:{...to},clockwise:true};
+ return {kind:"line",to};
 }
 function seedGeometry(kind:Geometry["kind"],floor:MapFloor,closed:boolean):Geometry{
  const x=floor.bounds.x,y=floor.bounds.y,w=Math.min(1000,floor.bounds.width),h=Math.min(1000,floor.bounds.height);
