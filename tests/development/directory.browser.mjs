@@ -48,3 +48,13 @@ test("Whole directory backup copies verified current namespaces to a fresh folde
  });
  expect(result).toEqual({namespaces:8,values:["settings","adventures","characters","drafts","live-authority","map-"+"a".repeat(64),"tools-"+"b".repeat(64),"package-"+"c".repeat(64)].map(key=>key+"-two"),blocked:true,original:"settings-two",after:"settings-two",unrelated:"keep"});
 });
+
+test("Changing Master folder in a second tab fences the first tab's selected repository and restores the original folder intact",async({context},info)=>{
+ test.skip(info.project.name!=="chromium","OPFS diagnostic directory handles");
+ await context.addInitScript(()=>{Object.defineProperty(window,"showDirectoryPicker",{configurable:true,value:async()=>{const root=await navigator.storage.getDirectory();return root.getDirectoryHandle(window.testDirectory||"first",{create:true})}});Object.defineProperty(FileSystemDirectoryHandle.prototype,"queryPermission",{configurable:true,value:async()=>"granted"});Object.defineProperty(FileSystemDirectoryHandle.prototype,"requestPermission",{configurable:true,value:async()=>"granted"})});
+ const first=await context.newPage(),second=await context.newPage();await first.goto(info.project.use.baseURL);await second.goto(info.project.use.baseURL);
+ await first.evaluate(async()=>{window.testDirectory="first";const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);window.oldRepo=await m.chooseDirectory();const before=await oldRepo.read("settings");await oldRepo.commit("settings",before,new TextEncoder().encode("light"));window.oldPreimage=await oldRepo.read("settings")});
+ await second.evaluate(async()=>{window.testDirectory="second";const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);const repo=await m.chooseDirectory();const before=await repo.read("settings");await repo.commit("settings",before,new TextEncoder().encode("dark"));repo.close()});
+ const result=await first.evaluate(async()=>{const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);const stale=await oldRepo.commit("settings",oldPreimage,new TextEncoder().encode("bad")).then(()=>false,()=>true);const current=await m.reopenDirectory(),currentValue=new TextDecoder().decode((await current.read("settings")).bytes);current.close();const root=await navigator.storage.getDirectory(),original=await m.openDirectoryRepository(await root.getDirectoryHandle("first")),originalValue=new TextDecoder().decode((await original.read("settings")).bytes);original.close();return {stale,currentValue,originalValue}});
+ expect(result).toEqual({stale:true,currentValue:"dark",originalValue:"light"});
+});

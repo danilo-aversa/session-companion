@@ -28,8 +28,8 @@ async function write(dir:FileSystemDirectoryHandle,name:string,bytes:Uint8Array)
 function marker(bytes:Uint8Array):Marker{const o=exact(parseStrictJson(bytes,"disk marker"),["schemaVersion","generation","token","digest","bytes","at"],"marker");if(o.schemaVersion!==1||typeof o.generation!=="number"||!Number.isSafeInteger(o.generation)||o.generation<1||typeof o.token!=="string"||! /^[0-9a-f-]{36}$/.test(o.token)||typeof o.digest!=="string"||!/^[a-f0-9]{64}$/.test(o.digest)||typeof o.bytes!=="number"||!Number.isSafeInteger(o.bytes)||o.bytes<0||o.bytes>MAX||typeof o.at!=="string"||!Number.isFinite(Date.parse(o.at)))throw Error("Invalid disk marker");return {schemaVersion:1,generation:o.generation,token:o.token,digest:o.digest,bytes:o.bytes,at:o.at}}
 async function readRoot(root:FileSystemDirectoryHandle){const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");const o=exact(parseStrictJson(bytes,"repository"),["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==scope())throw Error("Repository belongs to a different application origin or channel")}
 async function openRoot(handle:FileSystemDirectoryHandle,initialize:boolean){let root:FileSystemDirectoryHandle;try{root=await handle.getDirectoryHandle(ROOT)}catch(e){if(!missing(e)||!initialize)throw e;root=await handle.getDirectoryHandle(ROOT,{create:true});await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})))}await readRoot(root);return root}
-export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false):Promise<DirectoryRepository>{
- if(!navigator.locks)throw Error("Exclusive directory writes unavailable");const root=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},()=>openRoot(handle,initialize));let closed=false;
+export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false,selectionGuard?:()=>Promise<void>):Promise<DirectoryRepository>{
+ if(!navigator.locks)throw Error("Exclusive directory writes unavailable");const root=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{await selectionGuard?.();return openRoot(handle,initialize)});let closed=false;
  function active(){if(closed)throw Error("Directory repository closed")}
  async function readInternal(key:string){active();await readRoot(root);let dir:FileSystemDirectoryHandle;try{dir=await root.getDirectoryHandle(validKey(key))}catch(e){if(missing(e))return {dir:null,marker:null,slot:null,other:null,bytes:null,recovered:false};throw e}
  const valid:{marker:Marker;slot:"a"|"b";bytes:Uint8Array}[]=[];let damaged=0;
@@ -37,7 +37,7 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  valid.sort((a,b)=>b.marker.generation-a.marker.generation);if(!valid.length&&damaged)throw Error("No verified generation available");if(valid.length===2&&valid[0]!.marker.generation===valid[1]!.marker.generation)throw Error("Conflicting disk generations");const best=valid[0];return {dir,marker:best?.marker??null,slot:best?.slot??null,other:valid[1]?.marker??null,bytes:best?.bytes??null,recovered:damaged>0};
  }
  const snapshot=(x:Awaited<ReturnType<typeof readInternal>>):DiskSnapshot=>({generation:x.marker?.generation??0,token:x.marker?.token??null,bytes:x.bytes,lastSave:x.marker?.at??null,recovered:x.recovered});
- const lock=<T>(fn:()=>Promise<T>)=>navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},fn);
+ const lock=<T>(fn:()=>Promise<T>)=>navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{active();await selectionGuard?.();return fn()});
  async function commitInternal(key:string,expected:DiskPreimage,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
  active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes),preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};
  return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
@@ -69,7 +69,7 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
   keys.sort();
   // Preflight all current generations, then stream one namespace at a time under the same-origin writer lock.
   const reviewed=new Map<string,DiskPreimage>();let bytes=0;
-  for(const key of keys){const current=snapshot(await readInternal(key));if(current.recovered)throw Error("Recover "+key+" before copying the directory");if(current.bytes){bytes+=current.bytes.length;if(bytes>512*1024*1024)throw Error("Directory backup exceeds 512 MiB");reviewed.set(key,current)}}
+  for(const key of keys){const current=snapshot(await readInternal(key));if(current.recovered)throw Error("Recover "+key+" before copying the directory");if(current.bytes){bytes+=current.bytes.length;if(bytes>512*1024*1024)throw Error("Directory backup exceeds 512 MiB");reviewed.set(key,{generation:current.generation,token:current.token,recovered:current.recovered})}}
   const target=await destination.getDirectoryHandle(ROOT,{create:true});
   // No repository marker exists in the destination until every generation has been written and verified.
   try{
@@ -96,24 +96,79 @@ export async function backupSelectedDirectory():Promise<DirectoryCopyResult>{
  const repository=await reopenDirectory();
  try{if(epoch!==directorySelectionEpoch())throw Error("Source directory changed; retry backup");return await copyDirectoryRepository(repository,destination)}finally{repository.close()}
 }
-let selected:PermissionHandle|null=null,lastSave:string|null=null,selectionEpoch=0,selectionIntent=0;const opened=new Set<DirectoryRepository>();
+let selected:PermissionHandle|null=null,selectedRevision="",selectionLoaded=false,lastSave:string|null=null,selectionEpoch=0,selectionIntent=0;
+const opened=new Set<DirectoryRepository>();
 function invalidateOpened(){for(const repo of opened)repo.close();opened.clear()}
-function track(repo:DirectoryRepository){opened.add(repo);const close=repo.close;repo.close=()=>{opened.delete(repo);close()};return repo}const listeners=new Set<()=>void>();const notify=()=>{for(const listener of listeners)try{listener()}catch{/* observers do not own commits */}};
+function track(repo:DirectoryRepository){opened.add(repo);const close=repo.close;repo.close=()=>{opened.delete(repo);close()};return repo}
+const listeners=new Set<()=>void>();const notify=()=>{for(const listener of listeners)try{listener()}catch{/* observers do not own commits */}};
 export const directorySelectionEpoch=()=>selectionEpoch;
 export const subscribeDirectory=(fn:()=>void)=>{listeners.add(fn);return ()=>listeners.delete(fn)};
-async function handleCache(value?:PermissionHandle|null):Promise<PermissionHandle|null>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open("session-companion-directory-handle",1);r.onupgradeneeded=()=>r.result.createObjectStore("handle");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Handle cache blocked"))});try{return await new Promise((resolve,reject)=>{const tx=db.transaction("handle",value===undefined?"readonly":"readwrite"),store=tx.objectStore("handle");let result:PermissionHandle|null=value??null;if(value===undefined){const r=store.get("selected");r.onsuccess=()=>{result=r.result??null}}else if(value===null)store.delete("selected");else store.put(value,"selected");tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error??Error("Handle cache failed"))})}finally{db.close()}}
+type Selection={handle:PermissionHandle|null;revision:string};
+const selectionChannel=typeof window!=="undefined"&&typeof BroadcastChannel!=="undefined"?new BroadcastChannel("session-companion-directory-selection-v1"):null;
+function forgetSelection(){invalidateOpened();selected=null;selectedRevision="";selectionLoaded=false;selectionEpoch++;selectionIntent++;lastSave=null;notify()}
+selectionChannel?.addEventListener("message",e=>{if(typeof e.data==="string"&&/^[a-f0-9-]{36}$/.test(e.data)&&e.data!==selectedRevision)forgetSelection()});
+async function handleCache(value?:PermissionHandle|null):Promise<Selection>{
+ const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open("session-companion-directory-handle",1);r.onupgradeneeded=()=>r.result.createObjectStore("handle");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Handle cache blocked"))});
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction("handle",value===undefined?"readonly":"readwrite"),store=tx.objectStore("handle");
+  const result:Selection={handle:value??null,revision:""};
+  if(value===undefined){
+   const h=store.get("selected"),r=store.get("selection-revision");
+   h.onsuccess=()=>{result.handle=h.result??null};
+   r.onsuccess=()=>{result.revision=typeof r.result==="string"?r.result:""};
+  }else{
+   result.revision=crypto.randomUUID();if(value===null)store.delete("selected");else store.put(value,"selected");store.put(result.revision,"selection-revision");
+  }
+  tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error??Error("Handle cache failed"));
+ })}finally{db.close()}
+}
 export function supportsDirectory(){return isSecureContext&&typeof (window as Picker).showDirectoryPicker==="function"&&!!navigator.locks}
 export async function directoryStatus():Promise<DirectoryStatus>{
  if(!supportsDirectory())return {state:"unsupported",name:null,lastSave};
- try{const epoch=selectionEpoch;const handle=selected??await handleCache();if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};selected??=handle;const current=selected;if(!current)return {state:"unselected",name:null,lastSave};const state=await current.queryPermission(permission)==="granted"?"ready":"permission";if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};return {state,name:current.name,lastSave}}catch{return {state:"error",name:selected?.name??null,lastSave,message:"Directory handle unavailable"}}
+ try{
+  const epoch=selectionEpoch,cached=await handleCache();
+  if(epoch!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};
+  if(selectionLoaded&&cached.revision!==selectedRevision){invalidateOpened();selectionEpoch++;selectionIntent++;lastSave=null;selected=cached.handle;selectedRevision=cached.revision;notify()}
+  else{selected=cached.handle;selectedRevision=cached.revision}
+  selectionLoaded=true;const observed=selectionEpoch,current=selected;
+  if(!current)return {state:"unselected",name:null,lastSave};
+  const state=await current.queryPermission(permission)==="granted"?"ready":"permission";
+  if(observed!==selectionEpoch)return {state:"error",name:selected?.name??null,lastSave,message:"Directory selection changed; refresh"};
+  return {state,name:current.name,lastSave};
+ }catch{return {state:"error",name:selected?.name??null,lastSave,message:"Directory handle unavailable"}}
 }
 async function replaceSelection(handle:PermissionHandle|null,intent:number){
- await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{if(intent!==selectionIntent)throw Error("Directory selection superseded");await handleCache(handle);invalidateOpened();selected=handle;selectionEpoch++;lastSave=null;notify()});
+ await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  if(intent!==selectionIntent)throw Error("Directory selection superseded");
+  const saved=await handleCache(handle);invalidateOpened();selected=handle;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify()
+ });
 }
 export async function chooseDirectory():Promise<DirectoryRepository>{
- const picker=(window as Picker).showDirectoryPicker;if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");const intent=++selectionIntent;const handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});if(intent!==selectionIntent)throw Error("Directory selection superseded");const repo=await openDirectoryRepository(handle,true);try{await replaceSelection(handle,intent);if(intent!==selectionIntent||selected!==handle)throw Error("Directory selection superseded");return track(repo)}catch(e){repo.close();throw e}
+ const picker=(window as Picker).showDirectoryPicker;
+ if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");
+ const intent=++selectionIntent,handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});
+ if(intent!==selectionIntent)throw Error("Directory selection superseded");
+ const probe=await openDirectoryRepository(handle,true);probe.close();
+ await replaceSelection(handle,intent);
+ if(intent!==selectionIntent||selected!==handle)throw Error("Directory selection superseded");
+ return openSelected(handle,selectionEpoch,selectedRevision)
 }
-async function openSelected(handle:PermissionHandle,epoch:number){const repo=await openDirectoryRepository(handle);if(epoch!==selectionEpoch||selected!==handle){repo.close();throw Error("Directory selection changed")}return track(repo)}
-export async function reopenDirectory():Promise<DirectoryRepository>{const epoch=selectionEpoch,status=await directoryStatus();if(status.state!=="ready"||!selected||epoch!==selectionEpoch)throw Error("Authorize a data directory first");return openSelected(selected,epoch)}
-export async function requestDirectoryAccess():Promise<DirectoryRepository>{const handle=selected,epoch=selectionEpoch;if(!handle||await handle.requestPermission(permission)!=="granted")throw Error("Directory permission denied");const repo=await openSelected(handle,epoch);notify();return repo}
+async function openSelected(handle:PermissionHandle,epoch:number,revision:string){
+ // Check the persisted selection under the same-origin directory writer lock.
+ // Broadcast is an immediate UX hint, not the authority for fencing writes.
+ const guard=async()=>{const cached=await handleCache();if(!cached.handle||cached.revision!==revision||!await handle.isSameEntry(cached.handle))throw Error("Data directory selection changed in another tab; reopen the selected directory")};
+ const repo=await openDirectoryRepository(handle,false,guard);
+ if(epoch!==selectionEpoch||revision!==selectedRevision){repo.close();throw Error("Directory selection changed")}
+ return track(repo)
+}
+export async function reopenDirectory():Promise<DirectoryRepository>{
+ const status=await directoryStatus();
+ if(status.state!=="ready"||!selected)throw Error("Authorize a data directory first");
+ return openSelected(selected,selectionEpoch,selectedRevision)
+}
+export async function requestDirectoryAccess():Promise<DirectoryRepository>{
+ const handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(!handle||await handle.requestPermission(permission)!=="granted")throw Error("Directory permission denied");
+ const repo=await openSelected(handle,epoch,revision);notify();return repo
+}
 export async function disconnectDirectory(){await replaceSelection(null,++selectionIntent)}

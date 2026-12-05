@@ -23,7 +23,7 @@ export function startBrowserHost():Promise<LanHostService>{
 /** Exact selected revisions, not a global archive selection or implicit party. */
 export interface BrowserSessionSelection{
  adventure:{id:string;revision:string;digest:string};
- characters:readonly {id:string;revision:string;digest:string;sessionId?:string}[];
+ characters:readonly {id:string;revision:string;digest:string;sessionId?:string;expectedVersion?:number}[];
  title?:string;
 }
 /** Single validated local create path shared by Live setup and the selected-adventure action. */
@@ -43,7 +43,7 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  const sheets=[];
  for(const selected of chosen.characters){
  const key={id:selected.id,revision:selected.revision};const record=await archive.get(key);if(!record||record.digest!==selected.digest)throw Error("Character revision changed. Reload archive.");
- const state=selected.sessionId!==undefined?await archive.getSession({...key,sessionId:selected.sessionId}):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");sheets.push(playerSheet(record,state));
+ const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");sheets.push(playerSheet(record,state));
  }
  return await service.createWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length},characters:sheets},bytes);
  }finally{archive.close()}
