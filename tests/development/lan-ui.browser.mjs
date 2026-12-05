@@ -41,7 +41,8 @@ test("Mounted browser host: selected OPFS diagnostic directory, QR invite, playe
  await expect(guest.getByRole("heading",{name,exact:true})).toBeVisible();
  await guest.getByRole("button",{name:"Decrease HP",exact:true}).click();
  await expect(guest.getByLabel("HP",{exact:true})).toHaveValue("31");
- await dm.evaluate(()=>{location.hash="#/native-library"});
+ await dm.evaluate(()=>{location.hash="#/adventures"});
+ await expect(dm.locator(".sc-live-workspace")).toHaveCount(0);
  // Hash navigation only, not document reload; a module-owned host survives this.
  await dm.evaluate(url=>{location.hash=new URL(url).hash},sessionUrl);
  await expect(member.getByRole("button",{name:"Revoke",exact:true})).toBeVisible();

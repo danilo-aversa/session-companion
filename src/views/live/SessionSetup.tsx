@@ -11,6 +11,7 @@ import { openNativeLibrary } from "../../data/native-library";
 import { openCharacterStore } from "../../data/character-store";
 import type {DirectoryRepository} from "../../data/directory-repository";
 import {hostDirectory,type LanHostService} from "../../data/lan-service";
+import {createBrowserSessionFromRevision} from "../../data/browser-host";
 
 export async function exactLocalPackage(identity:LiveSeed["adventure"],repository?:DirectoryRepository):Promise<{bytes:Uint8Array;adventure:Adventure}>{
  const store=await openNativeLibrary(repository);
@@ -39,6 +40,10 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
   active.current=true;setBusy(true);setError(null);
   let archive:CharacterStore|undefined;
   try{
+   if(service.transport==="lan"){
+    const selected=characters.map(value=>{const found=catalog!.characters.find(c=>key(c)===value);if(!found)throw Error("Character revision unavailable.");return found});
+    const created=await createBrowserSessionFromRevision(service as LanHostService,{adventure,characters:selected,title});if(mounted.current)onCreated(created);return;
+   }
    const identity={id:adventure.id,revision:adventure.revision,digest:adventure.digest,bytes:adventure.bytes};
    const repository=hostDirectory(service),{bytes}=await exactLocalPackage(identity,repository);
    archive=await openCharacterStore(repository);
@@ -52,9 +57,9 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
     sheets.push(playerSheet(record,state));
    }
    const seed:LiveSeed={title:title.trim()||adventure.title,adventure:identity,characters:sheets};
-   const created=service.transport==="lan"?await (service as LanHostService).createWithPackage(seed,bytes):await service.create(seed);
+   const created=await service.create(seed);
    // Legacy diagnostic transport only: its existing two-stage upload remains explicit.
-   if(service.transport!=="lan")try{await service.uploadPackage(created.id,bytes);}catch{/* Director shows actual package-ready state and retry. */}
+   try{await service.uploadPackage(created.id,bytes);}catch{/* Director shows actual package-ready state and retry. */}
    if(mounted.current)onCreated(created);
   }catch(e){setError(e instanceof Error&&e.message==="Character revision changed. Reload archive."?e.message:"Unable to create the shared session. Refresh the session list before trying again.");}
   finally{archive?.close();active.current=false;setBusy(false);setConfirmation(false);}
