@@ -1,5 +1,7 @@
 import {lazy,Suspense,useEffect,useState,type ComponentType} from "react";
 import {openLibrary,type LibraryStore} from "../data/library";
+import type {CharacterStore} from "../domain/character/contracts";
+import {readCharacterRoute,navigateCharacter,type CharacterRoute} from "./character-router";
 import type {NativeStore} from "../domain/adventure/contracts";
 import {navigate,readRoute} from "./router";
 import {readNativeRoute,navigateNative,type NativeRoute,type MapRoute} from "./native-router";
@@ -20,6 +22,9 @@ const mapModule=import.meta.glob<{MapWorkspace:ComponentType<MapProps>}>("../vie
 const MapWorkspace=mapModule?lazy(()=>mapModule().then(m=>({default:m.MapWorkspace}))):null;
 const projectionModule=import.meta.glob<{ProjectionWorkspace:ComponentType<{channelId:string}>}>("../views/ProjectionWorkspace.tsx")["../views/ProjectionWorkspace.tsx"];
 const ProjectionWorkspace=projectionModule?lazy(()=>projectionModule().then(m=>({default:m.ProjectionWorkspace}))):null;
+interface CharacterProps {store:CharacterStore|null;storageError:string|null;route:CharacterRoute;onNavigate:(r:CharacterRoute)=>void;onBack:()=>void;theme:"light"|"dark";offlineReady:boolean}
+const characterModule=import.meta.glob<{CharacterWorkspace:ComponentType<CharacterProps>}>("../views/CharacterWorkspace.tsx")["../views/CharacterWorkspace.tsx"];
+const CharacterWorkspace=characterModule?lazy(()=>characterModule().then(m=>({default:m.CharacterWorkspace}))):null;
 export function App(){
  const [hash,setHash]=useState(()=>location.hash);useEffect(()=>{const update=()=>setHash(location.hash);window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update);},[]);
  if(hash.startsWith("#/projection")){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(hash);return m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
@@ -31,7 +36,14 @@ function DMApp(){
   const [hash,setHash]=useState(()=>location.hash);
   const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
   const offlineReady=useOfflineReady();
-  const nativeRoute=readNativeRoute(hash);
+  const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash);
+  const [characterRequested,setCharacterRequested]=useState(()=>Boolean(characterRoute));
+  const [characterStore,setCharacterStore]=useState<CharacterStore|null>(null);
+  const [characterError,setCharacterError]=useState<string|null>(null);
+  useEffect(()=>{if(characterRoute)setCharacterRequested(true);},[characterRoute]);
+  useEffect(()=>{if(!characterRequested)return;let disposed=false;let active:CharacterStore|undefined;
+   void import("../data/character-store").then(m=>m.openCharacterStore()).then(s=>{if(disposed)s.close();else{active=s;setCharacterStore(s);}},e=>{if(!disposed)setCharacterError(e instanceof Error?e.message:String(e));});
+   return()=>{disposed=true;active?.close();};},[characterRequested]);
   const nativePage=Boolean(nativeRoute);
   const [nativeRequested,setNativeRequested]=useState(()=>Boolean(NativeWorkspace&&nativeRoute));
   const [nativeStore,setNativeStore]=useState<NativeStore|null>(null);
@@ -49,6 +61,7 @@ function DMApp(){
     void import("../data/native-library").then(m=>m.openNativeLibrary()).then(s=>{if(disposed)s.close();else{active=s;setNativeStore(s);}},e=>{if(!disposed)setNativeError(e instanceof Error?e.message:String(e));});
     return()=>{disposed=true;active?.close();};
   },[nativeRequested]);
+  if(characterRoute)return CharacterWorkspace?<Suspense fallback={<p role="status">Opening characters…</p>}><CharacterWorkspace store={characterStore} storageError={characterError} route={characterRoute} onNavigate={navigateCharacter} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Character workspace not yet composed.</main>;
   if(Gallery&&hash==="#/gallery")return <Suspense fallback={<p role="status">Loading component gallery…</p>}><Gallery/></Suspense>;
   if(nativeRoute?.page==="map")return MapWorkspace?<Suspense fallback={<p role="status">Opening map…</p>}><MapWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} theme={preference.theme} offlineReady={offlineReady}/></Suspense>:<main role="status">Map workspace not yet composed. Return through browser history.</main>;
   if(NativeWorkspace&&nativeRoute)return <Suspense fallback={<p role="status">Opening adventure workspace…</p>}><NativeWorkspace store={nativeStore} storageError={nativeError} route={nativeRoute} onNavigate={navigateNative} onBack={()=>navigate({page:"library"})} theme={preference.theme} offlineReady={offlineReady}/></Suspense>;
