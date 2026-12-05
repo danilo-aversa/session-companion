@@ -6,6 +6,7 @@ import { Director } from "./Director";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
+import { confirmedOnline,visibleSnapshot,sameRenderedSnapshot,confirmedReceipt } from "./session-ui-state";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
@@ -40,12 +41,13 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
   return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
  },[service,sessionId,createConnection]);
- const online=network&&fresh&&state.status==="confirmed";
+ const online=confirmedOnline(state,network,fresh);
  const locked=!online||busy||!!state.pending||conflict;
  async function refresh(){const c=connection.current;if(!c)return;setNotice(null);try{await c.refresh();if(c.getState().status==="confirmed"){setError(null);setConflict(false);}else setError("Unable to refresh the confirmed session.");}catch{setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
   const c=connection.current;
   if(!c||!online||active.current||conflict||action&&c.getState().pending)return false;
+  if(action&&!sameRenderedSnapshot(state.snapshot,c.getState())){setConflict(true);setError("A newer snapshot arrived. Refresh and review before changing a value.");return false;}
   active.current=true;const token=life.current;setBusy(true);setError(null);setNotice(null);
   try{
    const result=action?await c.send(action):await c.retry();
@@ -54,7 +56,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
     await c.refresh();
     if(life.current!==token)return false;
     const confirmed=c.getState();
-    if(confirmed.status==="confirmed"&&confirmed.snapshot&&confirmed.snapshot.version>=result.version){setNotice("Change confirmed.");return true;}
+    if(confirmedReceipt(result,confirmed,sessionId)){setNotice("Change confirmed.");return true;}
     setError("Receipt received; waiting for a confirmed snapshot.");return false;
    }
    setError(resultMessage(result));
@@ -63,7 +65,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
   }catch{if(life.current===token)setError("Result unknown. Reconnect and verify before retrying the same request.");return false;}
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
- const snapshot=state.status==="denied"?null:state.snapshot;
+ const snapshot=visibleSnapshot(state);
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=network?connectionLabel(state,conflict):"offline";
