@@ -1,0 +1,47 @@
+import { useId, useState, type ReactNode } from "react";
+import { Button, IconButton, Field } from "../primitives";
+import { Glyph, type GlyphName } from "../artwork";
+
+export type SheetSection = "overview" | "actions" | "resources" | "inventory" | "notes";
+export const SHEET_SECTIONS:readonly {id:SheetSection;label:string;icon:GlyphName}[]=[
+ {id:"overview",label:"Overview",icon:"person"},{id:"actions",label:"Actions",icon:"bolt"},{id:"resources",label:"Resources",icon:"heart"},{id:"inventory",label:"Inventory",icon:"bag"},{id:"notes",label:"Notes",icon:"notes"}
+];
+export function SheetNavigation({section,onChange}:{section:SheetSection;onChange:(value:SheetSection)=>void}){
+ return <nav className="sc-c-sheet-nav" aria-label="Character sheet sections">{SHEET_SECTIONS.map(item=><Button key={item.id} icon={item.icon} aria-current={item.id===section?"page":undefined} onClick={()=>onChange(item.id)}>{item.label}</Button>)}</nav>;
+}
+export function SheetPanel({title,children,action}:{title:string;children:ReactNode;action?:ReactNode}){
+ const id=useId();return <section className="sc-c-panel" aria-labelledby={id}><div className="sc-c-panel-heading"><h2 id={id}>{title}</h2>{action}</div>{children}</section>;
+}
+export function StatValue({label,value,detail,icon,status,children}:{label:string;value:string|number|null;detail?:string;icon?:GlyphName;status?:string;children?:ReactNode}){
+ const [expanded,setExpanded]=useState(false);const id=useId();
+ return <div className="sc-c-stat">
+  <div className="sc-c-stat-label">{icon&&<Glyph name={icon}/>}<span>{label}</span></div>
+  <div className="sc-c-stat-number">{value??"—"}</div>
+  {detail&&<span className="sc-meta">{detail}</span>}{status&&<span className="sc-c-stat-status">{status}</span>}
+  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{children}</div></>}
+ </div>;
+}
+/** Explicit integer editing. The parent owns limits and commits; never coerce a blank input to zero. */
+export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{label:string;value:number;min?:number;max:number;disabled?:boolean;onChange:(value:number)=>void}){
+ const [draft,setDraft]=useState<string|null>(null);const number=draft===null?value:/^-?\d+$/.test(draft)?Number(draft):NaN;
+ const valid=Number.isSafeInteger(number)&&number>=min&&number<=max;
+ return <div className="sc-c-number-control">
+  <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
+  <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled}
+   aria-invalid={draft!==null&&!valid} onChange={event=>setDraft(event.currentTarget.value)}
+   onKeyDown={event=>{if(event.key==="Enter"&&valid){event.preventDefault();onChange(number);setDraft(null);}else if(event.key==="Escape"){setDraft(null);}}}
+   onBlur={()=>{if(draft===String(value))setDraft(null);}}/></Field>
+  <IconButton label={"Increase "+label} icon="plus" disabled={disabled||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
+  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||!valid||number===value} variant="primary" onClick={()=>{onChange(number);setDraft(null);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
+ </div>;
+}
+export function ResourceControl({label,current,max,disabled,onChange,detail}:{label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string}){
+ return <div className="sc-c-resource"><div className="sc-c-resource-label"><strong>{label}</strong><span className="sc-meta">{current} / {max}{detail?" · "+detail:""}</span></div>
+ <div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:Math.max(0,Math.min(100,max>0?current/max*100:0))+"%"}}/></div>
+ <IntegerControl label={label} value={current} max={max} disabled={disabled} onChange={onChange}/></div>;
+}
+export function TextEditor({label,value,maxLength,disabled,onSave}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void}){
+ const [draft,setDraft]=useState<string|null>(null);const shown=draft??value;
+ return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled} onChange={event=>setDraft(event.currentTarget.value)}/></Field>
+ {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);setDraft(null);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
+}
