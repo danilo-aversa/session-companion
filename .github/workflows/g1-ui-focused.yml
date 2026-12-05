@@ -16,7 +16,8 @@ jobs:
       BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
       DEV_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
       QA_SHA: 432f17968a79eee2ee5c59d2daafa8f50cdd1cbb40d2196b27c78b3b4d586c26
-      DIR_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
+      DIR_SHA: b13c715a89c12908a1b77425bbcc02c042aad321e0ac0e78bbdad461f0a18138
+      VITE_SC_DIAGNOSTIC_STORAGE: browser
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Compose isolated exact UI test source (never push)
@@ -31,9 +32,10 @@ jobs:
           for sha in "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
           git restore --source "$DEV_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
-          git restore --source "$DIR_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
+          git restore --source "$DIR_SHA" --staged --worktree -- src/app/preferences.ts src/data/browser-host.ts src/data/character-store.ts src/data/directory-character-store.ts src/data/directory-draft-store.ts src/data/directory-native-library.ts src/data/directory-repository.ts src/data/draft-store.ts src/data/lan-authority.ts src/data/lan-channel.ts src/data/lan-service.ts src/data/lan-signaling.ts src/data/lan-tools.ts src/data/map-state.ts src/data/native-library.ts src/data/remote-session-tools.ts src/data/session-tools.ts src/domain/live/contracts.ts src/domain/session-tools/contracts.ts
           git restore --source "$OWNER_SHA" --staged --worktree -- \
             src/app/App.tsx \
+            src/app/master-storage.tsx \
             src/app/dm-navigation.tsx \
             src/ui/live/LivePrimitives.tsx \
             src/views/StudioWorkspace.tsx \
@@ -69,6 +71,7 @@ jobs:
             src/views/session-tools/RemoteTools.tsx \
             src/views/LiveWorkspace.tsx \
             src/views/live/DirectorEntry.tsx \
+            src/views/live/BrowserHostWorkspace.tsx \
             src/views/live/SessionSetup.tsx \
             src/views/live/JoinSession.tsx \
             src/views/live/Director.tsx \
@@ -96,7 +99,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/{MapFrame,MapControls,MapViewport,MapRenderer,MapRenderer.test}.tsx src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+          npx eslint src/app/master-storage.tsx src/views/live/BrowserHostWorkspace.tsx src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/{MapFrame,MapControls,MapViewport,MapRenderer,MapRenderer.test}.tsx src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
       - name: Focused canonical roster, import review, map batching, confirmation
         if: always() && steps.install.outcome == 'success'
         run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
