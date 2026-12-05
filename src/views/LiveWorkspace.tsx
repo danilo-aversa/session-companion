@@ -16,6 +16,7 @@ import "../ui/reader.css";
 import "../ui/character/character.css";
 import "../ui/live/live.css";
 import { RemoteProjection } from "./live/RemoteProjection";
+import { BrowserHostWorkspace } from "./live/BrowserHostWorkspace";
 
 export interface LiveWorkspaceProps{route:LiveRoute;onNavigate:(r:LiveRoute)=>void;onBack:()=>void;theme:Theme}
 
@@ -28,7 +29,8 @@ function ConfigForm({initial,onSave,onBack}:{initial:LiveConfig|null;onSave:(con
   <div className="sc-d-form"><Field label="Service URL"><TextInput type="url" autoComplete="off" spellCheck={false} value={url} maxLength={2048} onChange={e=>setUrl(e.currentTarget.value)}/></Field><Field label="Publishable key"><TextInput type="password" autoComplete="off" spellCheck={false} value={key} maxLength={4096} onChange={e=>setKey(e.currentTarget.value)}/></Field><Button variant="primary" disabled={!url.trim()||!key.trim()} onClick={save}>Connect service</Button><Button onClick={onBack}>Return to local preparation</Button></div>
  </LivePanel></div>;
 }
-export function LiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
+export function LiveWorkspace(props:LiveWorkspaceProps){return new URLSearchParams(location.search).get("transport")==="supabase-diagnostic"?<LegacyLiveWorkspace {...props}/>:<BrowserHostWorkspace {...props}/>}
+function LegacyLiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
  const [config,setConfig]=useState<LiveConfig|null>(loadLiveConfig);
  const [configured,setConfigured]=useState(()=>!!loadLiveConfig());
  const [service,setService]=useState<LiveService|null>(null),[identity,setIdentity]=useState<Identity|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(false),[retry,setRetry]=useState(0);

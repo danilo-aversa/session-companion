@@ -5,7 +5,8 @@ import type { Adventure } from "../../domain/adventure/contracts";
 import type { GuestCapability,Invite,LiveAction,LiveService,Member,OwnerSnapshot } from "../../domain/live/contracts";
 import { Button,ChoiceField,ConfirmDialog,Status,requestDownload } from "../../ui";
 import { InviteSecret,LivePanel } from "../../ui/live/LivePrimitives";
-import { exactLocalPackage } from "./SessionSetup";
+import { exactLocalPackage,exactSessionPackage } from "./SessionSetup";
+import {hostDirectory} from "../../data/lan-service";
 import { DirectorProjection } from "./DirectorProjection";
 import { SharedCharacterSheet,type SendAction } from "./SharedCharacterSheet";
 
@@ -36,7 +37,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  useEffect(()=>onToolsOperationState?.(toolsStatus),[onToolsOperationState,toolsStatus]);
  useEffect(()=>{
   let alive=true;setAdventure(null);setLocalMissing(false);
-  void exactLocalPackage(snapshot.adventure).then(result=>{if(alive)setAdventure(result.adventure);}).catch(()=>{if(alive)setLocalMissing(true);});
+  void exactSessionPackage(service,snapshot).then(result=>{if(alive)setAdventure(result.adventure);}).catch(()=>{if(alive)setLocalMissing(true);});
   return()=>{alive=false;};
  },[snapshot.id,snapshot.adventure.digest]);
  useEffect(()=>{const token=++life.current;return()=>{if(life.current===token)life.current++;};},[snapshot.id]);
@@ -48,7 +49,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   finally{active.current=false;if(life.current===token)setBusy(false);}
  }
  function generate(){void perform(async()=>{setInvite(null);setMatrix(undefined);const result=await service.invite(snapshot.id,role);if(!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw Error("Expired invitation");const link=inviteLink(result);setInvite(result);if(qrMatrix){try{setMatrix(await qrMatrix(link));}catch{setMatrix(undefined);}}await refresh();});}
- function upload(){void perform(async()=>{const {bytes,adventure:local}=await exactLocalPackage(snapshot.adventure);await service.uploadPackage(snapshot.id,bytes);setAdventure(local);setLocalMissing(false);await refresh();});}
+ function upload(){void perform(async()=>{const {bytes,adventure:local}=await exactLocalPackage(snapshot.adventure,hostDirectory(service));await service.uploadPackage(snapshot.id,bytes);setAdventure(local);setLocalMissing(false);await refresh();});}
  function exportSnapshot(){void perform(async()=>{const bytes=await service.exportBackup(snapshot.id);requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-backup.json");setNotice("Download requested. Keep the exact adventure package separately.");});}
  const toolsLocked=disabled||busy||confirming||snapshot.status!=="active";
  const locked=toolsLocked||toolsStatus!=="idle";
@@ -66,7 +67,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   <div className="sc-d-heading"><div><h1>{snapshot.title}</h1><p className="sc-meta">{snapshot.adventure.id} · {snapshot.adventure.revision} · {snapshot.status}</p></div><div className="sc-actions"><Button icon="download" disabled={locked} onClick={exportSnapshot}>Export session</Button><Button disabled={locked} onClick={()=>stageConfirmation({title:"End shared session?",description:"All guest access ends. Local adventure and character archives are unchanged.",label:"End session",action:{kind:"end"}})}>End session</Button></div></div>
   {error&&<Status tone="error">{error}</Status>}{notice&&<Status>{notice}</Status>}
   <div className="sc-d-summary"><span><strong>{snapshot.members.filter(m=>m.status==="approved").length}</strong> approved</span><span><strong>{snapshot.members.filter(m=>m.status==="pending").length}</strong> pending</span><span><strong>{snapshot.characters.filter(c=>c.assignedMemberId).length}/{snapshot.characters.length}</strong> assigned</span><span>{snapshot.projection.blackout?"Projection black":"Projection live"}</span></div>
-  {!snapshot.packageReady&&<Status><p>Adventure package not yet published.</p><Button icon="upload" disabled={locked||localMissing} onClick={upload}>Upload exact adventure</Button>{localMissing&&<p>Import the matching revision into local Adventures first.</p>}</Status>}
+  {!snapshot.packageReady&&<Status><p>Adventure package not yet published.</p><Button icon="upload" disabled={locked||localMissing} onClick={upload}>{service.transport==="lan"?"Save exact adventure locally":"Upload exact adventure"}</Button>{localMissing&&<p>Import the matching revision into local Adventures first.</p>}</Status>}
   <nav className="sc-d-director-tabs" aria-label="Director sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"map",label:"Projection",icon:"map"},{id:"characters",label:"Characters",icon:"heart"},{id:"party",label:"Party",icon:"person"},{id:"tools",label:"Session tools",icon:"reference"}] as const).map(item=><Button key={item.id} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={busy||confirming||toolsStatus==="busy"} onClick={()=>setView(item.id)}>{item.label}</Button>)}</nav>
   {toolsStatus==="unknown"&&view!=="tools"&&<Status tone="error"><p>An unresolved shared tools request is retained. Resolve it before issuing more changes.</p><Button onClick={()=>setView("tools")}>Resolve session tools request</Button></Status>}
   {view==="participants"?<div className="sc-d-grid">
