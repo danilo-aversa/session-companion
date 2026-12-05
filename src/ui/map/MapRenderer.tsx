@@ -19,6 +19,28 @@ function ring(points: readonly Point[], closed: boolean): string {
 export function shapePath(shape: CompiledShape): string {
   return ring(shape.outer,shape.closed) + shape.holes.map(hole=>ring(hole,true)).join("");
 }
+/** Exact globally anchored 600 mm crate hatch for axis-aligned rectangles.
+ * Avoid one pattern paint per crate on WebKit; fall back for other geometry or
+ * very large rectangles. No change to source shape, hit target or clipping. */
+export function crateHatch(shape:CompiledShape):string|null{
+ if(!shape.closed||shape.holes.length||shape.outer.length!==4)return null;
+ const {x,y,width,height}=shape.bounds,r=x+width,b=y+height;
+ if(width<=0||height<=0)return null;
+ const corners=new Set([x+","+y,r+","+y,r+","+b,x+","+b]);
+ if(new Set(shape.outer.map(p=>p.x+","+p.y)).size!==4||!shape.outer.every(p=>corners.has(p.x+","+p.y)))return null;
+ const step=600,lines:string[]=[];
+ if((width+height)/step>32)return null;
+ // Tile diagonals have constant x-y and x+y, anchored at (0,0).
+ for(let k=Math.ceil((x-b)/step);k<=Math.floor((r-y)/step);k++){
+  const c=k*step,lo=Math.max(x,y+c),hi=Math.min(r,b+c);
+  if(hi>lo)lines.push("M"+lo+" "+(lo-c)+"L"+hi+" "+(hi-c));
+ }
+ for(let k=Math.ceil((x+y)/step);k<=Math.floor((r+b)/step);k++){
+  const c=k*step,lo=Math.max(x,c-b),hi=Math.min(r,c-y);
+  if(hi>lo)lines.push("M"+lo+" "+(c-lo)+"L"+hi+" "+(c-hi));
+ }
+ return lines.join("");
+}
 function materialPaint(p:Palette,material:Material):string { return p[material] ?? p.neutral; }
 const paintOrder=(kind:ElementKind)=>kind==="room"?0:verticalKinds.has(kind)?1:kind==="wall"?5:kind==="door"||kind==="window"?6:kind==="column"?4:kind==="table"||kind==="crate"||kind==="bed"?3:2;
 const lineKinds = new Set<ElementKind>(["wall","door","window"]);
@@ -33,13 +55,14 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
   const stroke=item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
   const symbol=kind==="stairs" || kind==="ramp" ? symbols.steps : vertical ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
+  const hatch=useMemo(()=>kind==="crate"?crateHatch(shape):null,[kind,shape]);
   const decoration=shape.closed&&symbol;
   const base=<path d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
       {...(!decoration&&!active&&item.onSelect?{onClick:item.onSelect,className:"sc-map-selectable"}:{})}/>;
   if(!decoration&&!active)return base;
   return <g onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
     {base}
-    {decoration && <path d={path} fill={`url(#${symbol})`} fillOpacity={item.undisclosed ? .5 : 1} fillRule="evenodd" pointerEvents="none"/>}
+    {decoration && (hatch!==null?<path d={hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={item.undisclosed?.5:1} pointerEvents="none"/>:<path d={path} fill={`url(#${symbol})`} fillOpacity={item.undisclosed ? .5 : 1} fillRule="evenodd" pointerEvents="none"/> )}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
 },(before,after)=>before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
