@@ -1,145 +1,112 @@
-name: QA G1 focused browser-host, directory and shell
+name: QA exact integrated G1 functional paths
 on:
   pull_request:
     branches: [iteration-f/base]
     paths:
-      - 'tests/qa/iteration-f/**'
+      - 'tests/qa/**'
       - '.github/workflows/qa-lan-preflight.yml'
-      - 'tests/qa/*.browser.mjs'
 permissions:
   contents: read
 concurrency:
-  group: qa-lan-preflight-${{ github.event.pull_request.number }}
+  group: qa-g1-integrated-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 env:
-  BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
-  DEV_SHA: 6a5bc7e3b1fe27f46f94873d5986f6ae92150da924e7314121188f5f41d6e258
-  DIR_UI_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
-  UI_ENGINE_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
-  UI_SHA: 7e749e951ddfebb390287cd05dad3cfbbd5ffcd243589c3c25eda589d57f0e38
+  INTEGRATED_SHA: a825a9efba19a89cf2531f0dea9040ea400e985c5837dcd444df5ba7a4805cbe
   QA_HEAD: ${{ github.event.pull_request.head.sha }}
 jobs:
-  authority:
+  qualify:
     if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [authority, selected-directory, shell]
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 25
     steps:
-      - name: Exact Development runtime and QA-only overlay
+      - name: Checkout exact shared runtime; apply ONLY QA test files
         env:
           SOURCE_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$INTEGRATED_SHA" =~ ^[a-f0-9]{64}$ ]]
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$DEV_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
-          git checkout --detach "$DEV_SHA"
-          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
-          git diff --cached --name-only
-          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact Development runtime with test-only overlay"
-          git diff --exit-code "$DEV_SHA" HEAD -- src scripts package.json package-lock.json
+          for sha in "$INTEGRATED_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          git checkout --detach "$INTEGRATED_SHA"
+          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/host-mounted.browser.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/map-overlay.browser.mjs tests/qa/iteration-f/map-overlay.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/performance.browser.mjs tests/qa/iteration-b/map.browser.mjs tests/qa/iteration-d/production.browser.mjs tests/qa/iteration-f/shared-playable.browser.mjs
+          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact integrated candidate with QA-only overlay"
+          test -z "$(git diff --name-only "$INTEGRATED_SHA" HEAD | grep -v '^tests/qa/' || true)"
+          git diff --exit-code "$INTEGRATED_SHA" HEAD -- src scripts package.json package-lock.json .github
           sha="$(git rev-parse HEAD)"
-          echo "QA_CANDIDATE_SHA=$DEV_SHA" >> "$GITHUB_ENV"
-          printf '{"runtime":"%s","qa":"%s","localComposition":"%s"}\n' "$DEV_SHA" "$QA_HEAD" "$sha" > qa-authority-source.json
+          echo "QA_CANDIDATE_SHA=$INTEGRATED_SHA" >> "$GITHUB_ENV"
+          printf '{"integrated":"%s","qa":"%s","testComposition":"%s","suite":"%s"}\n' "$INTEGRATED_SHA" "$QA_HEAD" "$sha" "${{ matrix.suite }}" > qa-integrated-source.json
+          cat qa-integrated-source.json
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
       - run: npm ci
         id: install
-      - name: Install three real browser engines
-        if: always() && steps.install.outcome == 'success'
+      - name: Build exact runtime explicitly in browser diagnostic storage mode
+        if: matrix.suite == 'shell' && steps.install.outcome == 'success'
+        id: diagnostic
+        env:
+          VITE_SC_DIAGNOSTIC_STORAGE: browser
+        run: npm run build
+      - name: Install browser engines
+        if: matrix.suite != 'selected-directory' && steps.install.outcome == 'success'
         id: browsers
         run: npx playwright install --with-deps chromium firefox webkit
-      - name: Independent actual online browser-host authority with synthetic tower
-        if: always() && steps.browsers.outcome == 'success'
+      - name: Actual integrated normal browser-host (independent API and mounted UI)
+        if: matrix.suite == 'authority' && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/host-authority.config.mjs
-      - name: Install native chooser automation on isolated runner
-        if: always() && steps.browsers.outcome == 'success'
+      - name: Install real desktop Chrome and X11 window automation
+        if: matrix.suite == 'selected-directory' && steps.install.outcome == 'success'
         id: x11
         run: |
+          google-chrome --version
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xdotool openbox xvfb xauth
-      - name: Actual selected OS directory, no mock or OPFS fallback
-        if: always() && steps.x11.outcome == 'success'
-        run: |
-          xvfb-run -a bash -c 'openbox >/dev/null 2>&1 & exec npx playwright test -c tests/qa/iteration-f/selected-directory.config.mjs'
-      - name: Preserve only safe actual evidence
+      - name: Actual Master gate and native selected OS directory, no mock or fallback
+        if: matrix.suite == 'selected-directory' && steps.x11.outcome == 'success'
+        run: xvfb-run -a bash -c 'openbox >/dev/null 2>&1 & exec npx playwright test -c tests/qa/iteration-f/selected-directory.config.mjs'
+      - name: Independent shell and Preferences in explicit diagnostic build
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
+      - name: Independent map overlay, geometry, projection and exact persisted reveal
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/map-overlay.config.mjs
+      - name: Independent actual tower journey and original recovery and Party
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --grep 'G1 practical two-floor|F original adventure.*desktop|G1 local Party'
+      - name: Independent real legacy restore and malformed byte rejection
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/production.config.mjs --project=chromium --grep 'F01 UI round trip|FND-QA-03 malformed'
+      - name: Exact unchanged WebKit C performance gate
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-c/production.config.mjs --project=webkit --grep '50 actual resource interactions'
+      - name: Exact unchanged WebKit F performance gate
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=webkit --grep '50 local utility commands'
+      - name: Exact unchanged WebKit B performance gate
+        if: always() && matrix.suite == 'shell' && steps.diagnostic.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-b/production.config.mjs --project=webkit --grep '1000-element first usable render'
+      - name: Preserve safe synthetic evidence and exact provenance
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-g1-host-directory-${{ github.run_id }}
+          name: qa-g1-integrated-${{ matrix.suite }}-${{ github.run_id }}
           path: |
-            qa-authority-source.json
+            qa-integrated-source.json
             test-results/qa-host-safe/
             tests/qa/iteration-f/test-results/qa-host-safe/
             test-results/qa-directory-safe/
             tests/qa/iteration-f/test-results/qa-directory-safe/
-          if-no-files-found: warn
-  shell:
-    if: github.event.pull_request.number == 67 && github.head_ref == 'iteration-f/qa' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 22
-    steps:
-      - name: Reproduce known exact UI composition plus independent QA tests
-        env:
-          SOURCE_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          [[ "$QA_HEAD" =~ ^[a-f0-9]{64}$ ]]
-          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          git init --object-format=sha256 .
-          git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$DIR_UI_SHA" "$UI_ENGINE_SHA" "$UI_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
-          git checkout --detach "$BASE_SHA"
-          git restore --source "$UI_ENGINE_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
-          git restore --source "$DIR_UI_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
-          git restore --source "$UI_SHA" --staged --worktree -- \
-            src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/styles.css src/views/Workspace.tsx src/views/Preferences.tsx src/views/DirectoryPreferences.tsx src/views/AdventureWorkspace.tsx src/ui/character/CharacterImportReview.tsx src/ui/character/CharacterImportReview.test.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/ui/character/character.css src/views/CharacterLibrary.tsx src/views/NativeLibrary.tsx src/views/CharacterWorkspace.tsx src/views/MapWorkspace.tsx src/ui/character/CharacterSheet.tsx src/ui/reader-primitives.tsx src/ui/character/SheetPrimitives.tsx src/views/session-tools/party-roster.ts src/views/session-tools/party-roster.test.ts src/views/session-tools/ToolPanels.tsx src/ui/map/MapRenderer.tsx src/ui/map/MapRenderer.test.tsx src/ui/map/MapFrame.tsx src/ui/map/MapControls.tsx src/ui/map/MapViewport.tsx src/ui/map/map.css src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/views/session-tools/SessionTools.tsx src/ui/session-tools/session-tools.css src/views/session-tools/RemoteTools.tsx src/views/LiveWorkspace.tsx src/views/live/DirectorEntry.tsx src/views/live/SessionSetup.tsx src/views/live/JoinSession.tsx src/views/live/Director.tsx src/views/live/DirectorProjection.tsx src/views/live/ConnectedSession.tsx src/ui/confirm-dialog.test.tsx
-          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/map-overlay.browser.mjs tests/qa/iteration-f/map-overlay.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/multifloor.node.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/appearance.browser.mjs tests/qa/minimal.browser.mjs tests/qa/origin.browser.mjs tests/qa/performance.browser.mjs
-          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact focused shell composition"
-          sha="$(git rev-parse HEAD)"
-          echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","engine":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$UI_ENGINE_SHA" "$DIR_UI_SHA" "$UI_SHA" "$QA_HEAD" "$sha" > qa-shell-source.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci
-        id: install
-      - name: Build exact isolated production shell
-        if: always() && steps.install.outcome == 'success'
-        id: build
-        run: npm run build
-      - name: Install three real browser engines
-        if: always() && steps.build.outcome == 'success'
-        id: browsers
-        run: npx playwright install --with-deps chromium firefox webkit
-      - name: Independent real fixed-shell, Preferences, dirty route and entry checks
-        if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
-      - name: Independent actual new map overlay and multi-floor projection
-        if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/map-overlay.config.mjs
-      - name: Actual independent tower local user journey
-        if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --grep 'G1 practical two-floor'
-      - name: Actual changed-state restore and local roster on Chromium
-        if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'F original adventure.*desktop|G1 local Party'
-      - name: Explicit legacy recovery and malformed backup compatibility
-        if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/production.config.mjs --project=chromium --grep 'F01 UI round trip|FND-QA-03 malformed'
-      - name: Preserve safe exact provenance and focused captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qa-g1-shell-${{ github.run_id }}
-          path: |
-            qa-shell-source.json
             test-results/qa-shell-safe/
             tests/qa/iteration-f/test-results/qa-shell-safe/
-            test-results/qa-f-safe/
-            tests/qa/iteration-f/test-results/qa-f-safe/
             test-results/qa-overlay-safe/
             tests/qa/iteration-f/test-results/qa-overlay-safe/
+            test-results/qa-f-safe/
+            tests/qa/iteration-f/test-results/qa-f-safe/
           if-no-files-found: warn
