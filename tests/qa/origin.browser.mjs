@@ -73,10 +73,11 @@ test("F06 actual cached app and local operations with origin unavailable and the
     await expect(page.getByRole("region",{name:"Adventures"})).not.toContainText(second.title);
     const nav=page.getByRole("navigation",{name:"Main navigation"});
     await nav.getByRole("button",{name:"Preferences",exact:true}).click();
+    await page.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();
     await page.getByLabel("Restore backup (JSON)",{exact:true}).setInputFiles(path);
     await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
     await expect(page.getByRole("dialog",{name:"Replace local library?"})).not.toBeVisible();
-    await nav.getByRole("button",{name:"Library",exact:true}).click();
+    await page.evaluate(()=>{location.hash="#/library";});
     await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
     await page.reload();await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
     unavailable=false;
