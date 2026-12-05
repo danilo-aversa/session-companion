@@ -23,7 +23,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState(true);
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [query, setQuery] = useState("");
@@ -64,7 +64,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   useEffect(() => { onActivity(pending || reading || (items === null && !loadError), pending); }, [pending, reading, items, loadError, onActivity]);
 
   async function perform(message: string, action: (generation: number) => Promise<void>) {
-    if (active.current || reading) return;
+    if (active.current || reading || items === null || loadError) return;
     const generation = life.current;
     active.current = true; setPending(true); setNotice(null);
     try { await action(generation); }
@@ -124,7 +124,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       }
     });
   }
-  const disabled = pending || reading;
+  const disabled = pending || reading || items === null;
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className="sc-a-shell" aria-busy={disabled}>
@@ -138,14 +138,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         <p>{notice.diagnostic.message}</p>
       </div>}
     </Status>}
-    {loadError && <Status tone="error"><p>{loadError}</p><Button disabled={disabled} onClick={() => void refresh()}>Retry library load</Button></Status>}
+    {loadError && <Status tone="error"><p>{loadError}</p><Button disabled={pending || reading} onClick={() => void refresh()}>Retry library load</Button></Status>}
     {items === null && !loadError && <Status>Opening native library…</Status>}
     {pending && <Status>Working with local storage…</Status>}
     <div className="sc-a-library-layout">
       <section className="sc-panel sc-a-library-import" aria-label="Import adventure package">
         <h2>Import adventure</h2>
         <FileInput label="Adventure package (.scadventure)" accept=".scadventure,application/zip" compact
-          description="Native package · Up to 32 MiB" disabled={disabled || !!loadError} onFile={importPackage}/>
+          description={pending?"Import or storage operation in progress.":reading||items===null?"Opening library. Wait until the file picker is enabled.":"Native package · Up to 32 MiB"} disabled={disabled || !!loadError} onFile={importPackage}/>
         <hr className="sc-rule"/>
         <h2>Native backup</h2>
         <FileInput label="Native backup (.scbackup)" accept=".scbackup,application/zip" description="Up to 72 MiB · Replaces native revisions and reading history."
