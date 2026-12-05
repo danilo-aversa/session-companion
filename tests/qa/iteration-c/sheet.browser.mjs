@@ -14,7 +14,7 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
  await page.goto("./#/characters");
  await page.evaluate(theme=>localStorage.setItem("session-companion:theme:v1",theme),theme);
  await page.reload();
- await expect(page.getByRole("heading",{name:"Characters",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Characters",level:1,exact:true})).toBeVisible();
  const root=page.locator(".sc-character-workspace");
  await expect(root).toHaveAttribute("data-theme",theme);
  const source=nativeCharacter("caster");
@@ -93,14 +93,14 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
  await expect(page.getByRole("textbox",{name:"Copper flask quantity",exact:true})).toHaveValue("4");
  await capture("inventory");
  await tab(page,"Notes").click();
- await page.getByLabel("Notes",{exact:true}).fill("QA persistent session notes");
+ await page.getByRole("region",{name:"Private notes",exact:true}).getByRole("textbox").fill("QA persistent session notes");
  await page.getByRole("button",{name:"Save Notes",exact:true}).click();
  await expect(page.getByText("Session saved.",{exact:true})).toBeVisible();
  await capture("notes");
  await page.reload();
  await expect(hp).toHaveValue("35");
  await tab(page,"Notes").click();
- await expect(page.getByLabel("Notes",{exact:true})).toHaveValue("QA persistent session notes");
+ await expect(page.getByRole("region",{name:"Private notes",exact:true}).getByRole("textbox")).toHaveValue("QA persistent session notes");
  await page.getByRole("button",{name:"Back to characters",exact:true}).click();
  const download=page.waitForEvent("download");
  await page.getByRole("button",{name:"Backup",exact:true}).click();
