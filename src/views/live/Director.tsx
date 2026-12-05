@@ -10,7 +10,7 @@ import { InviteSecret,LivePanel } from "../../ui/live/LivePrimitives";
 import { exactLocalPackage,exactSessionPackage } from "./SessionSetup";
 import {hostDirectory} from "../../data/lan-service";
 import {configuredSignaling} from "../../data/lan-signaling";
-import {currentPlayMap,subscribePlayMap,PlayWorkspaceVisibility} from "../../app/play-navigation";
+import {currentPlayMap,currentPlayTools,subscribePlayMap,PlayWorkspaceVisibility} from "../../app/play-navigation";
 import {TableAdmissionPanel} from "./TableAdmissionPanel";
 import { DirectorProjection } from "./DirectorProjection";
 import { SharedCharacterSheet,type SendAction } from "./SharedCharacterSheet";
@@ -41,9 +41,12 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const active=useRef(false),life=useRef(0),inviteGeneration=useRef(0);
  const legacy=service.transport!=="lan";
  const requestedMap=useSyncExternalStore(subscribePlayMap,currentPlayMap,()=>null);
+ const requestedTools=useSyncExternalStore(subscribePlayMap,currentPlayTools,()=>null);
+ const toolsIntent=requestedTools?.sessionId===snapshot.id?requestedTools:null;
  const visible=useContext(PlayWorkspaceVisibility);
  const mapIntent=requestedMap?.sessionId===snapshot.id?requestedMap:null;
  useEffect(()=>{if(mapIntent)setView("map")},[mapIntent]);
+ useEffect(()=>{if(toolsIntent)setView("tools")},[toolsIntent]);
  const pairingConfigured=service.transport!=="lan"||(()=>{try{return !!configuredSignaling()}catch{return false}})();
  const pairingAvailable=pairingConfigured&&internetAvailable&&!disabled&&snapshot.status==="active";
  const pairingCurrent=useRef(pairingAvailable);pairingCurrent.current=pairingAvailable;
@@ -84,7 +87,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   const target=confirmation;if(!target||confirming||disabled)return;
   if(target.version!==snapshot.version){setConfirmation(null);setError("Shared session changed. Review the current state before confirming again.");return;}
   setConfirming(true);
-  void (async()=>{try{const ok=await send(target.action);if(ok&&["rotate-invites","end","approve","deny"].includes(target.action.kind)){setInvite(null);setMatrix(undefined);}}finally{setConfirming(false);setConfirmation(null);}})();
+  void (async()=>{try{const ok=await send(target.action);if(ok&&["rotate-invites","end","approve","deny"].includes(target.action.kind)){setInvite(null);setMatrix(undefined);if(target.action.kind==="end"&&!legacy)location.hash="#/adventures";}}finally{setConfirming(false);setConfirmation(null);}})();
  }
  return <div className="sc-d-shell">
   <div className="sc-d-heading"><div><h1>{snapshot.title}</h1></div><div className="sc-actions">{legacy&&<IconButton label="Export session" icon="download" disabled={locked} onClick={exportSnapshot}/> }<IconButton label="End session" icon="close" variant="danger" disabled={locked} onClick={()=>stageConfirmation({title:"End session?",description:"Disconnect all devices?",label:"End session",action:{kind:"end"}})}/></div></div>
@@ -104,7 +107,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   </div>:view==="party"?<PartyOverview {...partyProps}/>:view==="tools"||view==="map"?null:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
   <DirectorProjection key={snapshot.id+":"+snapshot.adventure.digest} active={visible&&view==="map"} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={busy||confirming||toolsStatus==="busy"}/>
   {/* Keep pending F command receipts and utility selection across Director tabs. */}
-  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"||!visible} party={partyProps} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
+  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"||!visible} party={partyProps} intent={toolsIntent} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
   {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} confirmDisabled={locked||confirmation.version!==snapshot.version} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p>{!confirming&&confirmation.version!==snapshot.version&&<p>Shared state changed. Cancel and review the current state.</p>}</ConfirmDialog>}
  </div>;
 }

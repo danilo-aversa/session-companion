@@ -6,6 +6,7 @@ import {definition,evaluateInteraction,timerRemaining,disclosureView,canUndo} fr
 import {openSessionTools} from "../../data/session-tools";
 import {uiPhaseStart,uiPhaseEnd,uiPhaseEnabled,recordToolPhases} from "../../ui/performance-phases";
 import {useMasterRepository} from "../../app/master-storage";
+import {openActivePlayTools} from "../../app/play-navigation";
 import {useDMNavigationLock} from "../../app/dm-navigation";
 import {Button,ChoiceField,ConfirmDialog,Disclosure as Fold,FileInput,Status,requestDownload} from "../../ui";
 import {StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
@@ -109,8 +110,8 @@ function SessionToolsPanel({context,locationContext,loadAsset,externalParty,disa
  const refresh=()=>void perform(async()=>{if(!store)return;const generation=life.current;const next=await store.get();if(life.current!==generation)return;accept(next);setNotice("Latest saved state loaded.");});
  const disabled=outerDisabled||busy||!!unknown||!!state?.archived;
  if(!store||!state)return <div className="sc-f-stack">{error?<Status tone="error">{error}<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>Retry session tools</Button></Status>:<Status>Opening persisted session tools…</Status>}</div>;
- return <section className="sc-f-shell" aria-label="Session tools"><div className="sc-f-row"><div><h2>Session tools</h2>{state.archived&&<span className="sc-meta">Archived</span>}</div><Button disabled={busy||outerDisabled} onClick={refresh}>Refresh session tools</Button></div>
- {error&&<Status tone="error">{error}</Status>}<p role="status" className="sc-meta sc-f-operation-status">{busy?"Session operation in progress.":notice??""}</p>
+ return <section className="sc-f-shell" aria-label="Session tools"><div className="sc-f-row"><div>{state.archived&&<span className="sc-meta">Archived</span>}</div><Button disabled={busy||outerDisabled} onClick={refresh}>Refresh session tools</Button></div>
+ {error&&<Status tone="error">{error}</Status>}<p role="status" className="sc-visually-hidden">{busy?"Session operation in progress.":notice??""}</p>
  {unknown&&<Status tone="error"><p>Command result not confirmed. Retry the same request ID to resolve it before issuing a new command. Refresh does not discard the unresolved request.</p><Button disabled={busy||outerDisabled} onClick={()=>void execute(unknown)}>Retry exact command</Button></Status>}
  <ToolsContent adventure={context.adventure} state={state} context={locationContext} disabled={disabled} send={send} party={externalParty??party} loadAsset={loadAsset}/>
  <details><summary>Tools backup / archive</summary><div className="sc-f-actions"><Button icon="download" disabled={busy||outerDisabled} onClick={()=>void perform(async()=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-tools-backup.json");setNotice("Session backup download requested.");})}>Export tools backup</Button><Button disabled={busy||outerDisabled||!!unknown} onClick={()=>setConfirmation({target:state.archived?"reopen":"archive",version:state.version})}>{state.archived?"Reopen tools session":"Archive tools session"}</Button></div>
@@ -119,12 +120,18 @@ function SessionToolsPanel({context,locationContext,loadAsset,externalParty,disa
  </section>;
 }
 export function NativeToolsLauncher({adventure,nativeStore,sourceDigest,sessionId="local",locationContext,externalParty,explicitAssetLoader,disabled=false,onOperationState}:{adventure:Adventure;nativeStore:NativeStore|null;sourceDigest?:string|undefined;sessionId?:string;locationContext?:ContextRef|undefined;externalParty?:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void}|undefined;explicitAssetLoader?:((id:string)=>Promise<Blob>)|undefined;disabled?:boolean;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
- const [open,setOpen]=useState(false),[digest,setDigest]=useState<string|null>(sourceDigest??null),[error,setError]=useState(false),[operation,setOperation]=useState<"idle"|"busy"|"unknown">("idle");
+ const contextKey=JSON.stringify(locationContext??null);
+ const [open,setOpen]=useState(false),[digest,setDigest]=useState<string|null>(null),[error,setError]=useState(false),[operation,setOperation]=useState<"idle"|"busy"|"unknown">("idle");
  useDMNavigationLock(open&&operation!=="idle");
  useEffect(()=>onOperationState?.(operation),[operation,onOperationState]);
  const key:RevisionKey=useMemo(()=>({id:adventure.manifest.id,revision:adventure.manifest.revision}),[adventure.manifest.id,adventure.manifest.revision]);
  const loadAsset=useMemo(()=>explicitAssetLoader??(nativeStore?(id:string)=>nativeStore.getAsset(key,id):undefined),[nativeStore,key,explicitAssetLoader]);
- useEffect(()=>{if(!open)return;let alive=true;setError(false);setDigest(sourceDigest??null);if(!sourceDigest&&nativeStore)void nativeStore.list().then(rows=>{if(!alive)return;const row=rows.find(r=>r.id===key.id&&r.revision===key.revision);if(!row)setError(true);else setDigest(row.digest);}).catch(()=>{if(alive)setError(true);});else if(!sourceDigest)setError(true);return()=>{alive=false;};},[open,nativeStore,sourceDigest,key]);
+ useEffect(()=>{if(!open)return;let alive=true;setError(false);setDigest(null);
+  void (async()=>{const exact=sourceDigest??(await nativeStore?.list())?.find(r=>r.id===key.id&&r.revision===key.revision)?.digest;if(!exact)throw Error("Exact source unavailable");if(!alive)return;
+   if(!externalParty&&await openActivePlayTools(key.id,key.revision,exact,locationContext,()=>alive))return;
+   if(alive)setDigest(exact);
+  })().catch(()=>{if(alive)setError(true)});return()=>{alive=false};
+ },[open,nativeStore,sourceDigest,key,contextKey,!!externalParty]);
  useEffect(()=>{setOperation("idle");},[sessionId]);
  const contextual=contextualActions(adventure,locationContext).length;
  return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} disabled={open&&operation!=="idle"} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack">{operation==="unknown"&&<p role="status" className="sc-meta">Resolve the pending exact command before changing the tools session.</p>}

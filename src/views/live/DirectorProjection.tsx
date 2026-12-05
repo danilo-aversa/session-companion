@@ -34,7 +34,7 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
  const items=useMemo(()=>compiled.elements.filter(element=>layers.has(element.layer)).map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id,layers]);
  const regions=useMemo(()=>compiled.regions.map(r=>({shape:r.shape,label:r.label,revealed:revealed.has(regionKey(floor.id,r.id)),selected:selected===r.id,onSelect:()=>setSelected(r.id)})),[compiled,revealed,floor.id,selected]);
- function change(action:MapAction){try{setDraft(old=>reduceMapState(old,map,action));setError(null);}catch{setError("Invalid map selection.");}}
+ function change(action:MapAction){try{setDraft(reduceMapState(draft,map,action));setError(null);}catch{setError("Invalid map selection.");}}
  function reviewPublication(){
   if(disabled||publishing)return;
   setError(null);
