@@ -18,9 +18,23 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const base=playerSheet(record,state),play=state.play?publicPlayState(record,state.play):undefined;
- const head={...base,schemaVersion:2 as const,...(play?{play}:{})};
+ const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=record.source,hidden=privateDetailIds(record);
+ const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
+ const resources=s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5))));
+ const play=s.play?publicPlayState(record,s.play):undefined;
+ const head:PlayerSheetDTO={...base,schemaVersion:2,...(play?{play}:{}),
+  inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
+  spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
+  attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
+  resources:base.resources.map((r,i)=>{const source=resources[i]!,candidate=source.id.startsWith("uses-")?source.id.slice(5):undefined;
+   return {...r,sourceId:source.id,reset:source.reset,...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&record.source.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
+  })
+ };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
  const details=publicSheetDetails(record,64*1024-size-128);
- return details?{...head,details}:base;
+ if(!details)return base;
+ const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
+ if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
+ head.resources=head.resources.map(r=>{if(r.itemId===undefined||visible.has(r.itemId))return r;const {itemId:_id,...rest}=r;return rest;});
+ return {...head,details};
 }

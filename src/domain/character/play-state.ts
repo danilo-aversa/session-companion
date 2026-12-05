@@ -57,3 +57,20 @@ export function playRest(state:PlayState,rest:"short"|"long"): {state:PlayState;
 export function favoriteIds(record:CharacterRecord):Set<string>{
  return new Set([...record.source.items,...record.source.spells,...(characterDetails(record)?.entries??[])].map(e=>e.id));
 }
+
+/** Validate wire/local action without executing it or granting authority. */
+export function validatePlayAction(value:unknown):PlayAction{
+ const a=object(value,"play/action");
+ switch(a.kind){
+  case "exhaustion":exact(a,["kind","value"],p);return {kind:a.kind,value:num(a.value,p,0,6)};
+  case "inspiration":case "concentration":exact(a,["kind","value"],p);return {kind:a.kind,value:bool(a.value,p)};
+  case "death":exact(a,["kind","success","failure"],p);return {kind:a.kind,success:num(a.success,p,0,3),failure:num(a.failure,p,0,3)};
+  case "coin":exact(a,["kind","coin","value"],p);return {kind:a.kind,coin:choice(a.coin,COINS,p),value:bounded(a.value,p)};
+  case "hit-die":exact(a,["kind","id","current"],p);return {kind:a.kind,id:id(a.id,p),current:num(a.current,p,0,20)};
+  case "gear":exact(a,["kind","id","field","value"],p);return {kind:a.kind,id:id(a.id,p),field:choice(a.field,["equipped","attuned"] as const,p),value:bool(a.value,p)};
+  case "preparation":exact(a,["kind","id","value"],p);if(a.value!==0&&a.value!==1)invalid(p,"Invalid preparation");return {kind:a.kind,id:id(a.id,p),value:a.value};
+  case "favorite":exact(a,["kind","id","value"],p);return {kind:a.kind,id:id(a.id,p),value:bool(a.value,p)};
+  case "public-notes":exact(a,["kind","text"],p);return {kind:a.kind,text:text(a.text,p,8192,true)};
+  default:invalid(p,"Unknown play action");
+ }
+}

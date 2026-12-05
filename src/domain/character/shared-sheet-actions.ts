@@ -1,0 +1,83 @@
+import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
+import type {PlayAction} from "./play-contracts.ts";
+import {validatePublicSheetDetails} from "./public-details.ts";
+import {validatePlayState,validatePlayAction,applyPlayAction,playRest} from "./play-state.ts";
+import {arr,exact,id,invalid,object,bounded,choice} from "./validate.ts";
+
+const p="sheet/v2";
+export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true};
+const budget=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v)).length;
+const RESET=["none","short","long","short-one-long"] as const;
+const ids=(rows:{id?:string}[],path:string)=>{const values=rows.map(r=>id(r.id,path));if(new Set(values).size!==values.length)invalid(path,"Duplicate identity");return new Set(values);};
+/** Use from the existing live validator before the legacy v1 path. No authority is granted here. */
+export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>PlayerSheetDTO):PlayerSheetDTO{
+ if(budget(value)>64*1024)invalid(p,"Sheet byte budget exceeded");
+ const o=object(value,p);if(o.schemaVersion===1)return validateV1(value);
+ const x=exact(value,["schemaVersion","name","level","hp","ac","initiative","speed","abilities","saves","skills","resources","conditions","inventory","attacks","spells","details"],p,["play"]);
+ if(x.schemaVersion!==2)invalid(p,"Unsupported sheet version");
+ const details=validatePublicSheetDetails(x.details);
+ const itemRows=arr(x.inventory,p+"/inventory").map(v=>{const a=exact(v,["id","name","quantity"],p+"/inventory");return {id:id(a.id,p+"/inventory/id"),name:a.name,quantity:a.quantity};});
+ const spellRows=arr(x.spells,p+"/spells").map(v=>{const a=exact(v,["id","name","level"],p+"/spells");return {id:id(a.id,p+"/spells/id"),name:a.name,level:a.level};});
+ const attackRows=arr(x.attacks,p+"/attacks").map(v=>{const a=exact(v,["id","name","bonus"],p+"/attacks");return {id:id(a.id,p+"/attacks/id"),name:a.name,bonus:a.bonus};});
+ const resourceRows=arr(x.resources,p+"/resources",522).map(v=>{const a=exact(v,["name","kind","current","max","sourceId","reset"],p+"/resource",["level","itemId"]);
+  const sourceId=id(a.sourceId,p+"/resource/sourceId"),reset=choice(a.reset,RESET,p+"/resource/reset"),itemId=Object.hasOwn(a,"itemId")?id(a.itemId,p+"/resource/itemId"):undefined;
+  const {sourceId:_s,reset:_r,itemId:_i,...legacy}=a;return {sourceId,reset,itemId,legacy};});
+ const itemIds=ids(itemRows,p+"/inventory/id"),spellIds=ids(spellRows,p+"/spells/id");ids(attackRows,p+"/attacks/id");
+ if(new Set(resourceRows.map(r=>r.sourceId)).size!==resourceRows.length)invalid(p,"Duplicate resource source identity");
+ const {details:_d,play:_p,...base}=x;
+ const legacy=validateV1({...base,schemaVersion:1,inventory:itemRows.map(({id:_id,...r})=>r),spells:spellRows.map(({id:_id,...r})=>r),attacks:attackRows.map(({id:_id,...r})=>r),resources:resourceRows.map(r=>r.legacy)});
+ const visibleIds=new Set([...itemIds,...spellIds,...attackRows.map(r=>r.id),...details.entries.map(r=>r.id)]);
+ const play=Object.hasOwn(x,"play")?validatePlayState(x.play):undefined;
+ if(play&&(play.gear.some(g=>!itemIds.has(g.id))||play.spells.some(s=>!spellIds.has(s.id))||play.favorites.some(f=>!visibleIds.has(f))))invalid(p,"Play entry outside visible sheet");
+ for(const [i,r] of resourceRows.entries()){
+  const source=legacy.resources[i]!;if(source.kind==="slot"&&r.reset!=="long"||source.kind==="pact"&&r.reset!=="short")invalid(p,"Slot recovery mismatch");
+  // A resource may belong to a feature omitted by the detail budget, but a visible target must be known.
+  if(r.itemId!==undefined&&!visibleIds.has(r.itemId))invalid(p,"Resource target unavailable");
+ }
+ return {...legacy,schemaVersion:2,details,...(play?{play}:{}),inventory:legacy.inventory.map((r,i)=>({...r,id:itemRows[i]!.id})),spells:legacy.spells.map((r,i)=>({...r,id:spellRows[i]!.id})),attacks:legacy.attacks.map((r,i)=>({...r,id:attackRows[i]!.id})),resources:legacy.resources.map((r,i)=>{const x=resourceRows[i]!;return {...r,sourceId:x.sourceId,reset:x.reset,...(x.itemId===undefined?{}:{itemId:x.itemId})};})};
+}
+/** Call from live command validation; caller supplies the existing UUID validator. */
+export function validateSheetLiveAction(v:unknown,characterId:(v:unknown)=>string):SheetLiveAction{
+ const a=object(v,"action");
+ switch(a.kind){
+  case "play":exact(a,["kind","characterId","action"],"action");return {kind:a.kind,characterId:characterId(a.characterId),action:validatePlayAction(a.action)};
+  case "inventory":exact(a,["kind","characterId","itemId","quantity"],"action");return {kind:a.kind,characterId:characterId(a.characterId),itemId:id(a.itemId,"action/itemId"),quantity:bounded(a.quantity,"action/quantity")};
+  case "rest":exact(a,["kind","characterId","rest","confirmed"],"action");if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");return {kind:a.kind,characterId:characterId(a.characterId),rest:choice(a.rest,["short","long"] as const,"action/rest"),confirmed:true};
+  default:invalid("action","Unknown sheet action");
+ }
+}
+/** Works on an already validated, authorized sheet. No persistence or authorization side effects.
+ * Existing owner authority must check assignment and commit its CAS/receipt before ACK.
+ */
+export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long"):{next:T;changes:string[]}{
+ if(sheet.schemaVersion!==2)invalid(p,"Rest not available on legacy sheet");
+ const next=structuredClone(sheet),changes:string[]=[];
+ if(rest==="long"){
+  if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");
+  if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);
+  if(next.hp.temp)changes.push("Temporary HP → 0");
+  next.hp.current=next.hp.max;next.hp.temp=0;
+ }
+ for(const r of next.resources){
+  const reset:RecoveryPolicy|undefined=r.reset;
+  if(reset===undefined)invalid(p,"Recovery metadata missing");
+  const restored=reset==="short"||rest==="long"&&(reset==="long"||reset==="short-one-long")?r.max:reset==="short-one-long"&&rest==="short"?Math.min(r.max,r.current+1):r.current;
+  if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}
+ }
+ if(next.play){const result=playRest(next.play,rest);next.play=result.state;changes.push(...result.changes);}
+ return {next,changes};
+}
+export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:SheetLiveAction):T{
+ if(sheet.schemaVersion!==2)invalid(p,"Extended sheet action unavailable");
+ if(action.kind==="rest")return previewSharedRest(sheet,action.rest).next;
+ const next=structuredClone(sheet);
+ if(action.kind==="inventory"){
+  const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
+  item.quantity=bounded(action.quantity,"action/quantity");return next;
+ }
+ if(!next.play)invalid(p,"Mutable play state unavailable");
+ const visible=new Set<string>();
+ for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
+ next.play=applyPlayAction(next.play,action.action,visible);
+ return next;
+}
