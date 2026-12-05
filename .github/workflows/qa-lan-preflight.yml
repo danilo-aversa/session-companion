@@ -60,7 +60,14 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Actual integrated normal browser-host (independent API and mounted UI)
         if: matrix.suite == 'authority' && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/host-authority.config.mjs
+        run: |
+          status=0
+          # Each engine starts a fresh actual rendezvous. Do not share the
+          # production 12/minute create quota between independent runs.
+          for project in chromium firefox webkit; do
+            npx playwright test -c tests/qa/iteration-f/host-authority.config.mjs --project="$project" || status=1
+          done
+          exit "$status"
       - name: Install real desktop Chrome and X11 window automation
         if: matrix.suite == 'selected-directory' && steps.install.outcome == 'success'
         id: x11
