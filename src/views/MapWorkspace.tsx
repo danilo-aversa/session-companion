@@ -235,9 +235,10 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
   useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
-  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"}] as const;
+  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}] as const;
   const navigate=(page:string)=>{
-    if(page==="characters")location.hash="#/characters";
+    if(page==="live")location.hash="#/live";
+    else if(page==="characters")location.hash="#/characters";
     else if(page==="native-library")onNavigate({page:"native-library"});
     else if(page==="reader")onNavigate({page:"reader",id,revision});
     else if(page==="reference")onNavigate({page:"reference",id,revision});

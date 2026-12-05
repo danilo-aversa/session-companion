@@ -10,7 +10,7 @@ import { RemoteProjection } from "./RemoteProjection";
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
 export function rememberRoleHint(id:string,role:string){try{localStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
-function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+export function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
 const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{

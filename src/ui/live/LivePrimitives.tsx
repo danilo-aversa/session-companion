@@ -26,7 +26,7 @@ export function InviteSecret({code,link,expiresAt,matrix}:{code:string;link:stri
   {valid&&<div className="sc-d-qr"><svg role="img" aria-label="Pairing QR code" viewBox={`-4 -4 ${size+8} ${size+8}`} shapeRendering="crispEdges"><rect x="-4" y="-4" width={size+8} height={size+8} fill="white"/><path d={path} fill="black"/></svg></div>}
   <div><p className="sc-meta">Pairing code</p><p className="sc-d-invite-code">{code}</p></div>
   <p className="sc-meta">Expires {expiresAt}</p>
-  <Button icon="file" onClick={()=>{setCopied(false);setFailed(false);void navigator.clipboard.writeText(link).then(()=>setCopied(true),()=>setFailed(true));}}>Copy invitation link</Button>
+  <Button icon="file" onClick={()=>{setCopied(false);setFailed(false);if(!navigator.clipboard){setFailed(true);return;}void navigator.clipboard.writeText(link).then(()=>setCopied(true),()=>setFailed(true));}}>Copy invitation link</Button>
   {copied&&<Status>Invitation link copied.</Status>}{failed&&<Status tone="error">Clipboard unavailable. Use the pairing code.</Status>}
   <p className="sc-d-private-warning">Share with the intended device only. Pairing still requires Director approval.</p>
  </div>;
