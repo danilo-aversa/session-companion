@@ -49,3 +49,11 @@
 @media(max-width:900px){.sc-c-sheet-layout,.sc-c-library-layout {grid-template-columns:minmax(0,1fr)}.sc-c-vitals {grid-template-columns:repeat(3,minmax(0,1fr))}.sc-c-hp {grid-column:1/-1}.sc-c-library-list {max-height:45vh}}
 @media(max-width:600px){.sc-c-shell {gap:10px}.sc-c-panel {padding:12px;gap:10px}.sc-c-sheet-nav {top:4px;gap:1px;padding:3px}.sc-c-sheet-nav .sc-button {font-size:.69rem;line-height:1.15;flex-direction:column;gap:4px;padding:6px 2px;min-height:54px}.sc-c-sheet-nav .sc-glyph {width:18px;height:18px}.sc-c-stat {padding:9px}.sc-c-stat-number {font-size:1.35rem}.sc-c-stat-grid {gap:6px}.sc-c-row {flex-wrap:wrap}.sc-c-vitals {gap:6px}.sc-c-hp {padding:12px}.sc-c-number-control {max-width:none}.sc-c-heading {align-items:start}}
 @media(forced-colors:active){.sc-c-panel,.sc-c-stat,.sc-c-hp {border:1px solid CanvasText}.sc-c-resource-bar>span {background:Highlight}.sc-c-sheet-nav .sc-button[aria-current=page] {outline:2px solid Highlight;outline-offset:-3px}}
+
+.sc-c-library-list .sc-row-copy {text-align:left}
+.sc-c-import-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-c-import-options .sc-field {min-width:0}
+.sc-c-import-options input {width:100%;min-width:0}
+.sc-c-summary-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sc-c-diagnostic code {white-space:pre-wrap;word-break:break-word}
+@media(max-width:600px){.sc-c-import-options {grid-template-columns:minmax(0,1fr)}}
