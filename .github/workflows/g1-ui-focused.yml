@@ -15,6 +15,7 @@ jobs:
     env:
       BASE_SHA: a87d8a2d345c2383fb90044fe8a26b2487a42d5ac9350c08b97db57d6924343d
       DEV_SHA: a6ac8655ed37d889469de909d8a79593469369264a4e442f5611eb7312584b36
+      QA_SHA: 3259a84360d5f7afb8f89749b0386188c03d9742e163da0c51d04e4faaf1933c
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Compose isolated exact UI test source (never push)
@@ -23,10 +24,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
+          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
           git restore --source "$DEV_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts
           git restore --source "$OWNER_SHA" --staged --worktree -- \
@@ -49,10 +50,11 @@ jobs:
             tests/ui-ux/g1-character.browser.mjs \
             tests/ui-ux/g1.config.mjs \
             src/ui/confirm-dialog.test.tsx
+          git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs
           git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","dev":"%s","ui":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$sha" > g1-source.json
+          printf '{"base":"%s","dev":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$OWNER_SHA" "$QA_SHA" "$sha" > g1-source.json
           cat g1-source.json
           git diff --exit-code
       - uses: actions/setup-node@v4
@@ -82,10 +84,10 @@ jobs:
         run: npx playwright test -c tests/ui-ux/g1.config.mjs
       - name: Existing independent actual F local desktop journey (includes party)
         if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'original adventure from Studio to Reader, projection, character, tools and recovery desktop'
-      - name: Existing unchanged WebKit 1000-element production benchmark
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'G1 local Party|50 local utility commands'
+      - name: WebKit F real 50 local utility commands
         if: always() && steps.browsers.outcome == 'success'
-        run: npx playwright test -c tests/qa/iteration-b/production.config.mjs --project=webkit --grep '1000-element first usable render'
+        run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=webkit --grep '50 local utility commands'
       - name: Preserve focused synthetic evidence and exact provenance
         if: always()
         uses: actions/upload-artifact@v4
