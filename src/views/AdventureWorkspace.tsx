@@ -129,10 +129,11 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, onB
   const childBusy = activity?.key === viewKey ? activity.busy : true;
   const mutating = activity?.key === viewKey && activity.mutating;
   const navItems = selected
-    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }] as const
-    : [{ id: "native-library", label: "Adventures", icon: "library" }] as const;
+    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }, { id: "characters", label: "Characters", icon: "person" }] as const
+    : [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "characters", label: "Characters", icon: "person" }] as const;
   function navigate(id: string) {
-    if (id === "native-library") onNavigate({ page: "native-library" });
+    if (id === "characters") location.hash="#/characters";
+    else if (id === "native-library") onNavigate({ page: "native-library" });
     else if (route.page !== "native-library") {
       const key = { id: route.id, revision: route.revision };
       if (id === "reader") onNavigate(readerRoute(key));
