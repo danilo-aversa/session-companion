@@ -13,9 +13,10 @@ concurrency:
   cancel-in-progress: true
 env:
   BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
-  DEV_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
+  DEV_SHA: 6a5bc7e3b1fe27f46f94873d5986f6ae92150da924e7314121188f5f41d6e258
+  DIR_UI_SHA: 5f0b49466d544a9e3690a120a25250e0441dcb757ad0708baf31d5eb0a314fda
   UI_ENGINE_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
-  UI_SHA: 32732172a966a3abe813924589a766018fd50bbcca9e8d7b480603c5a1f37bfe
+  UI_SHA: 7e749e951ddfebb390287cd05dad3cfbbd5ffcd243589c3c25eda589d57f0e38
   QA_HEAD: ${{ github.event.pull_request.head.sha }}
 jobs:
   authority:
@@ -32,12 +33,15 @@ jobs:
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$DEV_SHA" "$QA_HEAD"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$DEV_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$DEV_SHA"
           git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/host-authority.browser.mjs tests/qa/iteration-f/host-authority.config.mjs tests/qa/iteration-f/selected-directory.browser.mjs tests/qa/iteration-f/selected-directory.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
           git diff --cached --name-only
+          git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact Development runtime with test-only overlay"
+          git diff --exit-code "$DEV_SHA" HEAD -- src scripts package.json package-lock.json
+          sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$DEV_SHA" >> "$GITHUB_ENV"
-          printf '{"runtime":"%s","qa":"%s"}\n' "$DEV_SHA" "$QA_HEAD" > qa-authority-source.json
+          printf '{"runtime":"%s","qa":"%s","localComposition":"%s"}\n' "$DEV_SHA" "$QA_HEAD" "$sha" > qa-authority-source.json
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -86,17 +90,17 @@ jobs:
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$DEV_SHA" "$UI_ENGINE_SHA" "$UI_SHA" "$QA_HEAD"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$BASE_SHA" "$DIR_UI_SHA" "$UI_ENGINE_SHA" "$UI_SHA" "$QA_HEAD"; do git fetch --no-tags origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
           git restore --source "$UI_ENGINE_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
-          git restore --source "$DEV_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
+          git restore --source "$DIR_UI_SHA" --staged --worktree -- src/data/directory-repository.ts src/data/directory-native-library.ts src/data/native-library.ts
           git restore --source "$UI_SHA" --staged --worktree -- \
-            src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/styles.css src/views/Workspace.tsx src/views/Preferences.tsx src/views/DirectoryPreferences.tsx src/views/AdventureWorkspace.tsx src/ui/character/CharacterImportReview.tsx src/ui/character/CharacterImportReview.test.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/ui/character/character.css src/views/CharacterLibrary.tsx src/views/NativeLibrary.tsx src/views/CharacterWorkspace.tsx src/views/MapWorkspace.tsx src/ui/character/CharacterSheet.tsx src/ui/reader-primitives.tsx src/ui/character/SheetPrimitives.tsx src/views/session-tools/party-roster.ts src/views/session-tools/party-roster.test.ts src/views/session-tools/ToolPanels.tsx src/ui/map/MapRenderer.tsx src/ui/map/MapRenderer.test.tsx src/ui/primitives.tsx src/views/session-tools/SessionTools.tsx src/ui/session-tools/session-tools.css src/views/session-tools/RemoteTools.tsx src/views/LiveWorkspace.tsx src/views/live/DirectorEntry.tsx src/views/live/SessionSetup.tsx src/views/live/JoinSession.tsx src/views/live/Director.tsx src/views/live/DirectorProjection.tsx src/views/live/ConnectedSession.tsx src/ui/confirm-dialog.test.tsx
-          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/multifloor.node.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/appearance.browser.mjs tests/qa/minimal.browser.mjs tests/qa/origin.browser.mjs tests/qa/performance.browser.mjs
+            src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/styles.css src/views/Workspace.tsx src/views/Preferences.tsx src/views/DirectoryPreferences.tsx src/views/AdventureWorkspace.tsx src/ui/character/CharacterImportReview.tsx src/ui/character/CharacterImportReview.test.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/ui/character/character.css src/views/CharacterLibrary.tsx src/views/NativeLibrary.tsx src/views/CharacterWorkspace.tsx src/views/MapWorkspace.tsx src/ui/character/CharacterSheet.tsx src/ui/reader-primitives.tsx src/ui/character/SheetPrimitives.tsx src/views/session-tools/party-roster.ts src/views/session-tools/party-roster.test.ts src/views/session-tools/ToolPanels.tsx src/ui/map/MapRenderer.tsx src/ui/map/MapRenderer.test.tsx src/ui/map/MapFrame.tsx src/ui/map/MapControls.tsx src/ui/map/MapViewport.tsx src/ui/map/map.css src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/views/session-tools/SessionTools.tsx src/ui/session-tools/session-tools.css src/views/session-tools/RemoteTools.tsx src/views/LiveWorkspace.tsx src/views/live/DirectorEntry.tsx src/views/live/SessionSetup.tsx src/views/live/JoinSession.tsx src/views/live/Director.tsx src/views/live/DirectorProjection.tsx src/views/live/ConnectedSession.tsx src/ui/confirm-dialog.test.tsx
+          git restore --source "$QA_HEAD" --staged --worktree -- tests/qa/iteration-f/shell.browser.mjs tests/qa/iteration-f/shell.config.mjs tests/qa/iteration-f/map-overlay.browser.mjs tests/qa/iteration-f/map-overlay.config.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/multifloor.node.mjs tests/qa/iteration-f/playable-fixture.mjs tests/qa/iteration-f/playable.browser.mjs tests/qa/workspace.browser.mjs tests/qa/appearance.browser.mjs tests/qa/minimal.browser.mjs tests/qa/origin.browser.mjs tests/qa/performance.browser.mjs
           git -c user.name="Independent QA" -c user.email="qualification@example.invalid" commit -m "Exact focused shell composition"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","engine":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$UI_ENGINE_SHA" "$DEV_SHA" "$UI_SHA" "$QA_HEAD" "$sha" > qa-shell-source.json
+          printf '{"base":"%s","engine":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$UI_ENGINE_SHA" "$DIR_UI_SHA" "$UI_SHA" "$QA_HEAD" "$sha" > qa-shell-source.json
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -113,6 +117,9 @@ jobs:
       - name: Independent real fixed-shell, Preferences, dirty route and entry checks
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
+      - name: Independent actual new map overlay and multi-floor projection
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/map-overlay.config.mjs
       - name: Actual independent tower local user journey
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --grep 'G1 practical two-floor'
@@ -133,4 +140,6 @@ jobs:
             tests/qa/iteration-f/test-results/qa-shell-safe/
             test-results/qa-f-safe/
             tests/qa/iteration-f/test-results/qa-f-safe/
+            test-results/qa-overlay-safe/
+            tests/qa/iteration-f/test-results/qa-overlay-safe/
           if-no-files-found: warn
