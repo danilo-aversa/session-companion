@@ -23,10 +23,10 @@ export function ChoiceField({ label, value, options, onChange, disabled = false 
 }
 
 /** Native link, only to a URL constructed by the application router. Never pass imported URLs. */
-export function RouteLink({ href, children, current }: { href: string; children: ReactNode; current?: "page" | "location" }) {
+export function RouteLink({ href, children, current, onOpen }: { href: string; children: ReactNode; current?: "page" | "location"; onOpen?: () => void }) {
   // Reject arbitrary or external destinations at this boundary, even if a caller is incorrect.
   return href.startsWith("#/") && !/[\u0000-\u0020]/.test(href)
-    ? <a className="sc-a-link" href={href} aria-current={current}>{children}</a>
+    ? <a className="sc-a-link" href={href} aria-current={current} onClick={event => { if (onOpen && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpen(); } }}>{children}</a>
     : <span>{children}</span>;
 }
 
@@ -47,14 +47,14 @@ export function Disclosure({ label, children, open, onToggle }: {
   </section>;
 }
 
-export function ReadingToolbar({ bookmarked, onBookmark, onPrevious, onNext, onReference, onSearch }: {
-  bookmarked: boolean; onBookmark: () => void; onPrevious?: () => void; onNext?: () => void;
-  onReference: () => void; onSearch: () => void;
+export function ReadingToolbar({ bookmarked, onBookmark, onPrevious, onNext, onReference, onSearch, bookmarkPending = false }: {
+  bookmarked: boolean; onBookmark: () => void; onPrevious?: (() => void) | undefined; onNext?: (() => void) | undefined;
+  onReference: () => void; onSearch: () => void; bookmarkPending?: boolean;
 }) {
   return <div className="sc-a-toolbar" role="group" aria-label="Reader actions">
     <IconButton label="Search adventure" icon="search" onClick={onSearch}/>
     <IconButton label="Reference" icon="reference" onClick={onReference}/>
-    <IconButton label={bookmarked ? "Remove bookmark" : "Add bookmark"} icon="bookmark" aria-pressed={bookmarked} onClick={onBookmark}/>
+    <IconButton label={bookmarked ? "Remove bookmark" : "Add bookmark"} icon="bookmark" aria-pressed={bookmarked} disabled={bookmarkPending} onClick={onBookmark}/>
     <span className="sc-a-toolbar-divider" aria-hidden="true"/>
     <IconButton label="Previous section" icon="back" disabled={!onPrevious} onClick={onPrevious}/>
     <IconButton label="Next section" icon="next" disabled={!onNext} onClick={onNext}/>
