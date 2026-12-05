@@ -80,3 +80,18 @@ test("Aggregate browser migration publishes validated archives and exact B/F ses
  },fixture);
  expect(result).toEqual({adventures:1,characters:1,drafts:1,mapSessions:1,toolSessions:1,hp:24,draft:true,region:1,receipt:"duplicate",theme:"dark",source:24,library:1});
 });
+
+// Targeted manual regression; actual OPFS files, only selected-folder permission boundary simulated.
+test("Reviewed directory recovery rejects active host and stale preimage",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","OPFS diagnostic directory handles");
+ await page.addInitScript(()=>{Object.defineProperty(window,"showDirectoryPicker",{configurable:true,value:()=>navigator.storage.getDirectory()});Object.defineProperty(FileSystemDirectoryHandle.prototype,"queryPermission",{configurable:true,value:async()=>"granted"});Object.defineProperty(FileSystemDirectoryHandle.prototype,"requestPermission",{configurable:true,value:async()=>"granted"})});
+ await page.goto(info.project.use.baseURL);
+ const result=await page.evaluate(async()=>{
+  const load=p=>import(new URL(p,document.baseURI).href),m=await load("src/data/directory-repository.ts"),{openLanHostService}=await load("src/data/lan-service.ts");
+  const repo=await m.chooseDirectory(),enc=new TextEncoder(),one=await repo.commit("settings",await repo.read("settings"),enc.encode("light"));await repo.commit("settings",one,enc.encode("dark"));
+  const root=await (await navigator.storage.getDirectory()).getDirectoryHandle("SessionCompanion-v1"),ns=await root.getDirectoryHandle("settings"),marker=await ns.getFileHandle("commit-b.json"),w=await marker.createWritable();await w.write("{");await w.close();
+  const review=await m.inspectSelectedDirectoryRecovery(),entry=review.entries.find(x=>x.key==="settings");if(entry?.state!=="recoverable")throw Error("Missing exact recovery review");
+  const host=await openLanHostService({repository:repo});let blocked;try{blocked=await m.recoverSelectedDirectoryEntry(review,entry).then(()=>false,()=>true)}finally{await host.shutdown()}
+  const saved=await m.recoverSelectedDirectoryEntry(review,entry),stale=await m.recoverSelectedDirectoryEntry(review,entry).then(()=>false,()=>true);repo.close();return {blocked,stale,value:new TextDecoder().decode(saved.bytes),recovered:saved.recovered};
+ });expect(result).toEqual({blocked:true,stale:true,value:"light",recovered:false});
+});
