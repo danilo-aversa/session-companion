@@ -39,7 +39,9 @@ export function foundryActivityVisibility(raw:unknown,access:DetailVisibility):D
  return access==="private"||vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||Object.keys(obj(vis.level)).length>0||read(a,"save","visible")===false||read(a,"check","visible")===false?"private":"player";
 }
 export const activityResourceId=(item:string,activity:string):string|null=>{
- const key="activity-"+item+"-"+activity;
+ // Length-prefix the item identity: separators may themselves occur in native IDs.
+ if(!idOk(item)||!idOk(activity))return null;
+ const key="activity-"+item.length+"-"+item+"-"+activity;
  return /^[A-Za-z0-9_-]{1,128}$/.test(key)?key:null;
 };
 function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=false):DetailActivity[]{

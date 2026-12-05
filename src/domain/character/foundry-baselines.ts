@@ -107,7 +107,7 @@ export function addActivityPools(value:unknown,source:CharacterSource,diagnostic
   const x=obj(raw),itemId=x._id;if(typeof itemId!=="string"||typeof x.name!=="string")continue;
   for(const [key,rawActivity] of Object.entries(obj(read(x,"system","activities")))){
    const a=obj(rawActivity),activityId=a._id??key;if(typeof activityId!=="string")continue;
-   const poolId=activityResourceId(itemId,activityId);if(!poolId||resources.some(r=>r.id===poolId)||resources.length>=512)continue;
+   const poolId=activityResourceId(itemId,activityId);if(!poolId||resources.some(r=>r.id===poolId)||resources.length>=512){if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_PARTIAL",path:"foundry/items/"+i+"/activities/uses",message:"Activity resource identity or capacity limit; original retained for review."});continue;}
    const u=obj(a.uses);if(u.max==null||u.max==="")continue;
    const max=recordedUsesMaximum(u.max,items),spent=max===null?null:integer(u.spent,0,max);
    if(max===null||spent===null){if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_PARTIAL",path:"foundry/items/"+i+"/activities/"+activityId+"/uses",message:"Activity uses require reviewed numeric maximum and spent; formula not evaluated."});continue;}
