@@ -1,0 +1,232 @@
+{
+  "_id": "SyntheticActor01",
+  "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "name": "Synthetic Foundry Caster",
+  "type": "character",
+  "img": "https://example.invalid/never-load.png",
+  "system": {
+    "abilities": {
+      "str": {
+        "value": 8,
+        "proficient": 0
+      },
+      "dex": {
+        "value": 14,
+        "proficient": 0
+      },
+      "con": {
+        "value": 12,
+        "proficient": 0
+      },
+      "int": {
+        "value": 18,
+        "proficient": 1
+      },
+      "wis": {
+        "value": 12,
+        "proficient": 1
+      },
+      "cha": {
+        "value": 10,
+        "proficient": 0
+      }
+    },
+    "skills": {
+      "acr": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "ani": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "arc": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "ath": {
+        "value": 2,
+        "ability": "dex"
+      },
+      "dec": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "his": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "ins": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "itm": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "inv": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "med": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "nat": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "prc": {
+        "value": 1,
+        "ability": "dex"
+      },
+      "prf": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "per": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "rel": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "slt": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "ste": {
+        "value": 0,
+        "ability": "dex"
+      },
+      "sur": {
+        "value": 0,
+        "ability": "dex"
+      }
+    },
+    "attributes": {
+      "hp": {
+        "max": 27,
+        "value": 18,
+        "temp": 2,
+        "tempmax": 0
+      },
+      "ac": {
+        "calcs": [
+          "unarmored",
+          "armored"
+        ],
+        "override": 15
+      },
+      "movement": {
+        "walk": 30,
+        "units": "ft"
+      }
+    },
+    "traits": {
+      "size": "med"
+    },
+    "details": {
+      "xp": {
+        "value": 6500
+      },
+      "biography": {
+        "value": "<script>PRIVATE SOURCE ONLY</script>"
+      }
+    },
+    "spells": {
+      "spell1": {
+        "value": 2,
+        "override": null
+      },
+      "spell2": {
+        "value": 1,
+        "override": null
+      },
+      "spell3": {
+        "value": 0,
+        "override": null
+      }
+    },
+    "resources": {
+      "primary": {
+        "label": "Focus",
+        "max": 3,
+        "value": 1,
+        "sr": true,
+        "lr": false
+      }
+    }
+  },
+  "items": [
+    {
+      "_id": "WizardClass01",
+      "name": "Wizard",
+      "type": "class",
+      "system": {
+        "levels": 5,
+        "spellcasting": {
+          "progression": "full",
+          "ability": "int"
+        }
+      }
+    },
+    {
+      "_id": "SpellItem01",
+      "name": "Arcane signal",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "activities": {
+          "abc": {
+            "type": "attack",
+            "formula": "@abilities.int.mod+evil()"
+          }
+        }
+      }
+    },
+    {
+      "_id": "WandItem01",
+      "name": "Wand",
+      "type": "equipment",
+      "system": {
+        "quantity": 1,
+        "weight": {
+          "value": 1,
+          "units": "lb"
+        },
+        "equipped": false,
+        "type": {
+          "value": "trinket"
+        },
+        "uses": {
+          "max": "5",
+          "spent": 3,
+          "recovery": [
+            {
+              "period": "lr",
+              "type": "recoverAll",
+              "formula": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "effects": [
+    {
+      "name": "PRIVATE SOURCE EFFECT",
+      "changes": [
+        {
+          "key": "system.abilities.int.value",
+          "value": "evil()"
+        }
+      ]
+    }
+  ]
+}

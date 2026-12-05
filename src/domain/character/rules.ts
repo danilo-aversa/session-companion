@@ -35,7 +35,7 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  else {const effective=casters.reduce((n,c)=>n+(c.progression==="full"?c.level:c.progression==="half"?Math.ceil(c.level/2):Math.floor(c.level/3)),0);for(const [i,n] of (SLOTS[effective]??[]).entries())if(n)slot("slot",i+1,n);}
  const pact=source.classes.find(c=>c.progression==="pact");if(pact){const l=pact.level;slot("pact",Math.min(5,Math.ceil(l/2)),l===1?1:l<=10?2:l<=16?3:4);}
  for(const key of Object.keys(source.slotCurrent))if(!slots.some(s=>s.id===key))invalid("character/slotCurrent/"+key,"No supported derived slot pool");
- if(total===20&&source.xp!==null&&source.xp<XP[19]!)warn("xp","XP below declared level; level is not changed.");
+ if(total&&source.xp!==null&&source.xp<XP[total-1]!)warn("xp","XP below declared level; level is not changed.");
  const nextXp=total===20?stat(null,"derived","Maximum supported level"):total?stat(XP[total]??null,"derived","XP threshold for next declared level"):missing("Level required");
  return {level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",imported(source.speedFt,"Final authored movement speed; armor and feature effects not inferred")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Authored maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
 }

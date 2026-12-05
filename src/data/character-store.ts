@@ -3,13 +3,14 @@ import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes} from 
 import {initialCharacterSession,validateCharacterSession,reduceCharacterSession} from "../domain/character/session.ts";
 import {keyValue,scopeValue,exact,arr,object,invalid} from "../domain/character/validate.ts";
 import {reject} from "../domain/adventure/contracts.ts";
-const ARCHIVE="archive",SESSIONS="sessions",DB="session-companion-character";
+const ARCHIVE="archive",SESSIONS="sessions",META="meta",DB="session-companion-character";
 type Entry={key:string;record:CharacterRecord};type SessionEntry={key:string;archiveKey:string;state:CharacterSession};
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
 const encoder=new TextEncoder();
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 async function readFile(file:CharacterFile,max:number){if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>max)invalid("file","File size outside limits");const b=new Uint8Array(await file.arrayBuffer());if(b.length!==file.size)invalid("file","File changed during read");return b;}
-function bounds(records:CharacterRecord[],sessions:CharacterSession[]){if(records.length>CHARACTER_LIMITS.records||sessions.length>CHARACTER_LIMITS.sessions)invalid("backup","Archive/session count limit");if(records.reduce((n,r)=>n+originalBytes(r).length+nativeBytes(r.source).length,0)>CHARACTER_LIMITS.archiveBytes)invalid("archive","Archive byte budget exceeded");}
+function bounds(records:CharacterRecord[],sessions:CharacterSession[]){if(records.length>CHARACTER_LIMITS.records||sessions.length>CHARACTER_LIMITS.sessions)invalid("backup","Archive/session count limit");if(records.reduce((n,r)=>n+encoder.encode(JSON.stringify(r)).length,0)>CHARACTER_LIMITS.archiveBytes)invalid("archive","Archive byte budget exceeded");for(const state of sessions)sessionSize(state);}
+function sessionSize(state:CharacterSession){if(encoder.encode(JSON.stringify(state)).length>CHARACTER_LIMITS.sessionBytes)invalid("session","Session serialized byte budget exceeded");}
 export async function makeCharacterBackup(records:CharacterRecord[],sessions:CharacterSession[]):Promise<Uint8Array>{
  bounds(records,sessions);const bytes=encoder.encode(JSON.stringify({format:"session-companion-character-backup",schemaVersion:1,records,sessions}));if(bytes.length>CHARACTER_LIMITS.backup)invalid("backup","Backup size limit");return bytes;
 }
@@ -27,32 +28,39 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
  bounds(records,sessions);return {records,sessions};
 }
 export async function openCharacterStore():Promise<CharacterStore>{
- const opening=indexedDB.open(DB,1);opening.onupgradeneeded=()=>{opening.result.createObjectStore(ARCHIVE,{keyPath:"key"});const s=opening.result.createObjectStore(SESSIONS,{keyPath:"key"});s.createIndex("archiveKey","archiveKey");};
+ const opening=indexedDB.open(DB,1);opening.onupgradeneeded=()=>{opening.result.createObjectStore(ARCHIVE,{keyPath:"key"});const s=opening.result.createObjectStore(SESSIONS,{keyPath:"key"});s.createIndex("archiveKey","archiveKey");opening.result.createObjectStore(META);};
  const db=await new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;opening.onerror=()=>fail(opening.error);opening.onblocked=()=>{blocked=true;fail(Error("Character database blocked"));};opening.onsuccess=()=>{if(blocked)opening.result.close();else ok(opening.result);};});db.onversionchange=()=>db.close();
  // Schedule dependent IDB requests synchronously inside request success handlers.
- function tx<T>(mode:IDBTransactionMode,run:(a:IDBObjectStore,s:IDBObjectStore,done:(v:T)=>void,guard:(f:()=>void)=>()=>void)=>void):Promise<T>{
-  return new Promise((resolve,fail)=>{const t=db.transaction([ARCHIVE,SESSIONS],mode),a=t.objectStore(ARCHIVE),s=t.objectStore(SESSIONS);let result:T,completed=false,error:unknown;
+ function tx<T>(mode:IDBTransactionMode,run:(a:IDBObjectStore,s:IDBObjectStore,done:(v:T)=>void,guard:(f:()=>void)=>()=>void,meta:IDBObjectStore)=>void):Promise<T>{
+  return new Promise((resolve,fail)=>{const t=db.transaction([ARCHIVE,SESSIONS,META],mode),a=t.objectStore(ARCHIVE),s=t.objectStore(SESSIONS);let result:T,completed=false,error:unknown;
    const done=(v:T)=>{result=v;completed=true;};const guard=(f:()=>void)=>()=>{try{f();}catch(e){error=e;try{t.abort();}catch{/* Already aborted */}}};
-   t.oncomplete=()=>completed?resolve(result):fail(Error("Missing transaction result"));t.onabort=()=>fail(error??t.error??Error("Character transaction aborted"));guard(()=>run(a,s,done,guard))();
+   t.oncomplete=()=>completed?resolve(result):fail(Error("Missing transaction result"));t.onabort=()=>fail(error??t.error??Error("Character transaction aborted"));guard(()=>run(a,s,done,guard,t.objectStore(META)))();
   });
  }
  function get(key:CharacterKey):Promise<CharacterRecord|undefined>{const k=characterKey(keyValue(key));return tx("readonly",(a,_s,done,guard)=>{const q=a.get(k);q.onsuccess=guard(()=>done((q.result as Entry|undefined)?.record));});}
  function requireRecord(r:CharacterRecord|undefined){if(!r)reject("CHARACTER_NOT_FOUND","archive","Character revision not found");return r;}
- function state(scope:CharacterScope,action?:{version:number;action:CharacterAction}):Promise<CharacterSession>{
+ function allocate(meta:IDBObjectStore,min:number,guard:(f:()=>void)=>()=>void,done:(v:number)=>void){const q=meta.get("clock");q.onsuccess=guard(()=>{const old=q.result??0;if(!Number.isSafeInteger(old)||old<0)invalid("session","Invalid persisted clock");const next=Math.max(old+1,min);if(!Number.isSafeInteger(next)||next>=Number.MAX_SAFE_INTEGER-1)invalid("session","Revision clock exhausted");meta.put(next,"clock");done(next);});}
+ function state(scope:CharacterScope,action?:{version:number;action:CharacterAction},create=false):Promise<CharacterSession>{
   const sc=scopeValue(scope),k=characterScopeKey(sc),ak=characterKey(sc);
-  return tx(action?"readwrite":"readonly",(a,s,done,guard)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?validateCharacterSession(r,old,sc):initialCharacterSession(r,sc);if(!action){done(base);return;}if(base.version!==action.version)reject("CHARACTER_CONFLICT","session","Session changed; reload before applying");const next=reduceCharacterSession(r,base,action.action);
-   if(old){s.put({key:k,archiveKey:ak,state:next});done(next);}else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");s.add({key:k,archiveKey:ak,state:next});done(next);});}});});});
+  return tx(action||create?"readwrite":"readonly",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,base=old?validateCharacterSession(r,old,sc):initialCharacterSession(r,sc);
+   if(!action&&(!create||old)){done(base);return;}if(action&&!old)reject("CHARACTER_CONFLICT","session","Open a persisted session before editing");
+   if(action&&base.version!==action.version)reject("CHARACTER_CONFLICT","session","Session changed; reload before applying");
+   const next=action?reduceCharacterSession(r,base,action.action):base;
+   const save=()=>allocate(meta,base.version+1,guard,version=>{next.version=version;sessionSize(next);s.put({key:k,archiveKey:ak,state:next});done(next);});
+   if(old)save();else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");save();});}
+  });});});
  }
+
  return {
  list:()=>tx("readonly",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>done((q.result as Entry[]).map(e=>summary(e.record)).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)||a.revision.localeCompare(b.revision))));}),
- async importCharacter(file,options){const r=await importCharacterBytes(await readFile(file,CHARACTER_LIMITS.file),options);initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"validation"});const k=characterKey(r.source);
+ async importCharacter(file,options){const r=await importCharacterBytes(await readFile(file,CHARACTER_LIMITS.file),options);sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"validation"}));const k=characterKey(r.source);
   return tx("readwrite",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>{const entries=q.result as Entry[],old=entries.find(x=>x.key===k);if(old){if(old.record.digest!==r.digest||!equal(old.record.source,r.source))reject("CHARACTER_CONFLICT","archive","Same revision has different source; choose a new revision");done({status:"unchanged",record:old.record});return;}bounds([...entries.map(x=>x.record),r],[]);a.add({key:k,record:r});done({status:"imported",record:r});});});},
  get,async exportCharacter(k){return nativeBytes(requireRecord(await get(k)).source);},async exportOriginal(k){return originalBytes(requireRecord(await get(k)));},
  remove(key,expectedDigest){const k=characterKey(keyValue(key));return tx("readwrite",(a,s,done,guard)=>{const q=a.get(k);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record);if(r.digest!==expectedDigest)reject("CHARACTER_CONFLICT","archive","Revision changed; reload before deleting");const keys=s.index("archiveKey").getAllKeys(k);keys.onsuccess=guard(()=>{for(const key of keys.result)s.delete(key);a.delete(k);done(undefined);});});});},
  listSessions(key){const k=characterKey(keyValue(key));return tx("readonly",(_a,s,done,guard)=>{const q=s.index("archiveKey").getAll(k);q.onsuccess=guard(()=>done((q.result as SessionEntry[]).map(e=>e.state.scope)));});},
- getSession:scope=>state(scope),apply:(scope,expectedVersion,action)=>state(scope,{version:expectedVersion,action}),
+ openSession:scope=>state(scope,undefined,true),getSession:scope=>state(scope),apply:(scope,expectedVersion,action)=>state(scope,{version:expectedVersion,action}),
  async exportBackup(){const snapshot=await tx<{records:CharacterRecord[];sessions:CharacterSession[]}>("readonly",(a,s,done,guard)=>{const q=a.getAll(),p=s.getAll();let records:CharacterRecord[]|undefined,sessions:CharacterSession[]|undefined;const finish=()=>{if(records&&sessions)done({records,sessions});};q.onsuccess=guard(()=>{records=(q.result as Entry[]).map(x=>x.record);finish();});p.onsuccess=guard(()=>{sessions=(p.result as SessionEntry[]).map(x=>x.state);finish();});});return makeCharacterBackup(snapshot.records,snapshot.sessions);},
- async restoreBackup(file){const staged=await parseCharacterBackup(await readFile(file,CHARACTER_LIMITS.backup));return tx("readwrite",(a,s,done)=>{s.clear();a.clear();for(const r of staged.records)a.add({key:characterKey(r.source),record:r});for(const state of staged.sessions)s.add({key:characterScopeKey(state.scope),archiveKey:characterKey(state.scope),state});done(undefined);});},
+ async restoreBackup(file){const staged=await parseCharacterBackup(await readFile(file,CHARACTER_LIMITS.backup));return tx("readwrite",(a,s,done,guard,meta)=>{const min=staged.sessions.reduce((n,v)=>Math.max(n,v.version),0)+1;allocate(meta,min,guard,version=>{s.clear();a.clear();for(const r of staged.records)a.add({key:characterKey(r.source),record:r});for(const state of staged.sessions){state.version=version++;sessionSize(state);s.add({key:characterScopeKey(state.scope),archiveKey:characterKey(state.scope),state});}if(!Number.isSafeInteger(version)||version>=Number.MAX_SAFE_INTEGER-1)invalid("backup","Revision clock exhausted");meta.put(version,"clock");done(undefined);});});},
  close(){db.close();}
  };
 }

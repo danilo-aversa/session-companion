@@ -1,0 +1,2 @@
+# C synthetic fixtures
+Original martial, full caster and multiclass plus synthetic actor based on exact upstream schemas; no real user export or proprietary compendium. The Foundry-shaped fixture deliberately includes private inert markup, a remote URL, and formula strings; no active execution or network load. Native samples have explicit private canaries. Use scripts/character.mjs validate/normalize. Foundry options: synthetic-foundry r1, rules 2024.
