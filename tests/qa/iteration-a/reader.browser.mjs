@@ -82,8 +82,8 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
    await btn(page,"Close reference panel").click();await expect(link).toBeFocused();
    await btn(actions(page),"Search adventure").click();
    await page.getByRole("searchbox",{name:"Search adventure",exact:true}).fill("copper");
-   await page.getByLabel("Search scope",{exact:true}).selectOption("entity");
-   await page.getByLabel("Entity type",{exact:true}).selectOption("clue");
+   await page.getByRole("combobox",{name:/^Search scope/}).selectOption("entity");
+   await page.getByRole("combobox",{name:/^Entity type/}).selectOption("clue");
    const results=page.getByRole("list",{name:"Search results",exact:true});
    await expect(results.getByRole("listitem")).toHaveCount(1);await expect(results).toContainText("Copper seal");
    await capture(page,info,evidence,"search");
