@@ -1,0 +1,13 @@
+{
+  "id": "keeper",
+  "type": "npc",
+  "title": "Keeper Iona",
+  "description": "The keeper is missing; her signal survives below the lantern.",
+  "visibility": "private",
+  "relationships": [
+    {
+      "type": "location",
+      "id": "vault"
+    }
+  ]
+}
