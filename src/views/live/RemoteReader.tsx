@@ -6,7 +6,7 @@ import type { LiveService, ReaderSnapshot } from "../../domain/live/contracts";
 import type { NativeRoute } from "../../app/native-router";
 import type { ReaderQueryStore } from "../../ui/adventure-content";
 import { ReaderView } from "../ReaderView";
-import { Button, Status } from "../../ui";
+import { IconButton, Status } from "../../ui";
 
 type Loaded={key:string;adventure:Adventure;store:ReaderQueryStore};
 const identityKey=(s:ReaderSnapshot)=>JSON.stringify([s.id,s.adventure.id,s.adventure.revision,s.adventure.digest,s.adventure.bytes]);
@@ -44,12 +44,12 @@ export function RemoteReader({service,snapshot,online}:{service:LiveService;snap
  },[service,key,online,snapshot.packageReady,retry]);
  const reader=loaded?.key===key&&snapshot.packageReady?loaded:null;
  const display=useMemo(()=>reader?{...route,id:reader.adventure.manifest.id,revision:reader.adventure.manifest.revision}:route,[reader,route]);
- if(!snapshot.packageReady)return <Status>Waiting for Director to publish the adventure package.</Status>;
- if(!reader)return <Status tone={error?"error":"info"}>{error?<><p>Unable to validate the authorized adventure package.</p><Button disabled={!online} onClick={()=>setRetry(v=>v+1)}>Retry package</Button></>:online?"Opening authorized adventure…":"Offline · no authorized package in memory."}</Status>;
+ if(!snapshot.packageReady)return <Status>Waiting for adventure</Status>;
+ if(!reader)return <Status tone={error?"error":"info"}>{error?<><p>Unable to validate the authorized adventure package.</p><IconButton label="Retry package" icon="reset" disabled={!online} onClick={()=>setRetry(v=>v+1)}/></>:online?"Opening authorized adventure…":"Offline · no authorized package in memory."}</Status>;
  function navigate(next:NativeRoute){if(next.page==="reader"&&next.id===reader!.adventure.manifest.id&&next.revision===reader!.adventure.manifest.revision)setRoute(next);}
  function bookmark(position:Position){const target=checkPosition(reader!.adventure,position);setState(old=>({...old,bookmarks:old.bookmarks.some(b=>b.chapterId===target.chapterId&&b.sectionId===target.sectionId)?old.bookmarks.filter(b=>b.chapterId!==target.chapterId||b.sectionId!==target.sectionId):old.bookmarks.length<128?[...old.bookmarks,target]:old.bookmarks}));}
  return <div className="sc-d-shell">
-  {!online&&<Status>Offline · authorized copy in memory. Revocation cannot be checked until reconnect.</Status>}
+  {!online&&<span className="sc-visually-hidden" role="status">Offline copy; authorization cannot be refreshed.</span>}
   <ReaderView store={reader.store} adventure={reader.adventure} readerState={state} route={display} onNavigate={navigate} onPosition={position=>setState(old=>({...old,position}))} onBookmark={bookmark} saving={false} remote/>
  </div>;
 }

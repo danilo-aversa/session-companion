@@ -16,13 +16,13 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
 }){
  const term=query.trim().toLocaleLowerCase();
  const results=items.filter(item=>(item.name+" "+item.id+" "+item.revision).toLocaleLowerCase().includes(term));
- return <SheetPanel title="Character revisions">
- <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
+ return <section className="sc-c-panel" aria-label="Character revisions">
+ {(items.length>4||query)&&<SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>}
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
  <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
- <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.id} / {item.revision} · {item.origin==="native"?"Native JSON":"Foundry"}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
+ <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{item.revision}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
  </Button></li>)}</ul>}
- </SheetPanel>;
+ </section>;
 }
 export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExport,onOriginal,onDelete,onCorrect,disabled=false,downloadDisabled=false}:{
  record:CharacterRecord;sessions:readonly CharacterScope[];onOpen:()=>void;onSession:(scope:CharacterScope)=>void;onExport:()=>void;onOriginal:()=>void;onDelete:()=>void;onCorrect?:(source:CharacterSource)=>void;disabled?:boolean;downloadDisabled?:boolean
@@ -30,14 +30,13 @@ export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExpo
  const c=record.source;
  return <div className="sc-c-stack">
  <SheetPanel title={c.name} action={<IconButton label="Delete character revision" icon="trash" disabled={disabled} onClick={onDelete}/>}>
- <div className="sc-c-row-copy"><span className="sc-c-scope">Archive · {c.id} / {c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
- <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character sheet</Button>
- <div className="sc-actions"><Button icon="download" disabled={disabled||downloadDisabled} onClick={onExport}>Native JSON</Button><Button icon="download" disabled={disabled||downloadDisabled} onClick={onOriginal}>Original</Button></div>
+ <div className="sc-c-row-copy"><span className="sc-c-scope">{c.revision}</span><span className="sc-meta">D&D 2024 · {c.classes.map(item=>item.name+" "+item.level).join(" / ")}</span></div>
+ <Button variant="primary" icon="person" disabled={disabled} onClick={onOpen}>Open character</Button>
+ <div className="sc-actions"><IconButton label="Export native character" icon="download" disabled={disabled||downloadDisabled} onClick={onExport}/><IconButton label="Export original character" icon="file" disabled={disabled||downloadDisabled} onClick={onOriginal}/></div>
  </SheetPanel>
- <CharacterImportReview key={c.id+":"+c.revision+":"+record.digest} record={record} disabled={disabled} onSave={onCorrect}/>
- <SheetPanel title="Sessions">
- {!sessions.length?<p className="sc-meta">No session copies.</p>:<ul className="sc-c-row-list">{sessions.map(scope=><li className="sc-c-row" key={scope.sessionId}><span>{scope.sessionId}</span><Button disabled={disabled} onClick={()=>onSession(scope)}>Open</Button></li>)}</ul>}
- </SheetPanel>
- <SheetPanel title="Import diagnostics"><CharacterDiagnostics diagnostics={record.diagnostics}/></SheetPanel>
+ <details><summary>{record.diagnostics.length?"Review import · "+record.diagnostics.length+" warnings":"Import review"}</summary><CharacterImportReview key={c.id+":"+c.revision+":"+record.digest} record={record} disabled={disabled} onSave={onCorrect}/><CharacterDiagnostics diagnostics={record.diagnostics}/></details>
+ {sessions.length>0&&<SheetPanel title="Saved play copies">
+ <ul className="sc-c-row-list">{sessions.map((scope,index)=><li className="sc-c-row" key={scope.sessionId}><span>Saved character {index+1}</span><IconButton label={"Open saved character "+(index+1)} icon="play" disabled={disabled} onClick={()=>onSession(scope)}/></li>)}</ul>
+ </SheetPanel>}
  </div>;
 }

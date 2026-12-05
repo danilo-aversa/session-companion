@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { validId, type NativeStore } from "../domain/adventure/contracts";
+import { type NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
@@ -10,11 +10,12 @@ import {useDMFrameMounted,useDMNavigationLock} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { MapRenderer } from "../ui/map/MapRenderer";
 import {readMapAppearance} from "../app/preferences";
+import {openActivePlayMap} from "../app/play-navigation";
 import { cameraInsideFloor } from "../ui/map/camera";
 import { MapContextTools } from "./session-tools/MapContextTools";
 import { MapFrame } from "../ui/map/MapFrame";
 import { MapViewport, type MapViewportHandle } from "../ui/map/MapViewport";
-import { MAP_LAYERS, MapLayerControls, MapSessionPicker, MapTools } from "../ui/map/MapControls";
+import { MAP_LAYERS, MapLayerControls, MapTools } from "../ui/map/MapControls";
 import { launchProjection, publishLocalProjection, projectionStatus, projectedState, suspendLocalProjection, revokeLocalProjection, closeLocalProjection, watchProjection } from "./local-projection";
 import "../ui/styles.css";
 import "../ui/reader.css";
@@ -25,14 +26,13 @@ export interface MapWorkspaceProps {
   theme:Theme;offlineReady:boolean;
 }
 interface LoadedMap { map:MapDocument; maps:readonly MapDocument[]; title:string; digest:string }
-const selectionKey=(route:MapRoute)=>"session-companion:active-map-session:v1:"+JSON.stringify([route.id,route.revision,route.mapId]);
-function readSession(route:MapRoute){try{const value=localStorage.getItem(selectionKey(route));return validId(value)?value:"local";}catch{return "local";}}
+
 function viewRoute(route:MapRoute,mapId:string):MapRoute {
   return {page:"map",id:route.id,revision:route.revision,mapId};
 }
 function elevationText(mm:number){return (mm/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" m";}
 
-function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,digest,sessionWarning}:{map:MapDocument;maps:readonly MapDocument[];route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string;sessionWarning:string|null}){
+function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:MapDocument;maps:readonly MapDocument[];route:MapRoute;session:string;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string}){
   const repository=useMasterRepository();
   const scope:MapScope={id:route.id,revision:route.revision,mapId:map.id,sessionId:session};
   const key=scopeKey(scope);
@@ -184,12 +184,12 @@ function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,dig
      <IconButton label="Reader" icon="book" disabled={locked} onClick={()=>onNavigate({page:"reader",id:route.id,revision:route.revision})}/>
      <IconButton label="Reference" icon="reference" disabled={locked} onClick={()=>onNavigate({page:"reference",id:route.id,revision:route.revision})}/>
      <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed}/>
-     <ChoiceField label="Floor" value={floor.id} onChange={selectFloor} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label+" · "+elevationText(f.elevation)}))}/>
+     {map.floors.length>1&&<ChoiceField label="Floor" value={floor.id} onChange={selectFloor} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label+" · "+elevationText(f.elevation)}))}/>}
      {projectionControls}
-   </>} status={error?<Status tone="error"><p>{error}</p><IconButton label="Reload map state" icon="reset" disabled={busy} onClick={()=>setRetry(v=>v+1)}/></Status>:sessionWarning||notice?<Status>{sessionWarning??notice}</Status>:null} tabs={[
+   </>} status={error?<Status tone="error"><p>{error}</p><IconButton label="Reload map state" icon="reset" disabled={busy} onClick={()=>setRetry(v=>v+1)}/></Status>:notice?<Status>{notice}</Status>:null} tabs={[
     {id:"regions",label:"Regions",icon:"map",content:<section aria-label="Reveal regions">
       <div className="sc-b-panel-heading"><span className="sc-meta">{revealedBounds.length}/{compiled.regions.length} revealed</span></div>
-      <SearchField label="Search regions" value={query} onChange={setQuery}/>
+      {(compiled.regions.length>8||query)&&<SearchField label="Search regions" value={query} onChange={setQuery}/>}
       <ul className="sc-b-regions">{compiled.regions.filter(r=>r.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(region=>{const visible=revealed.has(regionKey(floor.id,region.id));return <li key={region.id}>
        <Button aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}><span className="sc-b-region-copy">{region.label}<span className="sc-visually-hidden">{visible?" · Revealed":" · Hidden"}</span></span></Button>
        <IconButton label={(visible?"Hide ":"Reveal ")+region.label} icon={visible?"eye-off":"eye"} aria-pressed={visible} disabled={locked} onClick={()=>void apply({kind:visible?"hide":"reveal",floorId:floor.id,regionId:region.id})}/>
@@ -198,12 +198,12 @@ function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,dig
     </section>},
     {id:"layers",label:"Layers",icon:"layers",content:<MapLayerControls visible={visibleLayers} onToggle={toggleLayer}/>},
     {id:"tools",label:"Contextual tools",icon:"reference",keepMounted:true,content:<MapContextTools disabled={busy} onOperationState={setToolsOperation} nativeStore={nativeStore} identity={{id:route.id,revision:route.revision}} digest={digest} sessionId={session} mapId={map.id} floor={floor} regionId={selectedRegion?.id}/>},
-    {id:"session",label:"Session & projection",icon:"project",content:<><section aria-label="Map session"><MapSessionPicker key={session} session={session} onOpen={onSession} disabled={locked}/><div className="sc-b-panel-heading"><span>Reset reveal state</span><IconButton label="Reset reveal state" icon="reset" disabled={locked||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}/></div></section><section aria-label="Projection status"><p role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p><p className="sc-meta">Local same-browser projection</p></section></>}
+    {id:"session",label:"Session & projection",icon:"project",content:<><section aria-label="Map session"><div className="sc-b-panel-heading"><span>Reset reveal state</span><IconButton label="Reset reveal state" icon="reset" disabled={locked||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}/></div></section><section aria-label="Projection status"><p role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p></section></>}
    ]}>
      <MapViewport key={floor.id+":"+cameraReset} bounds={compiled.bounds} controls={viewport}>{(camera,size)=><MapRenderer items={items} regions={regions} view={camera} theme={mapTheme} gridMm={map.gridMm} grid={grid} labels={labels} width={size.width} height={size.height}/>}</MapViewport>
    </MapFrame>
     {confirmReset&&<ConfirmDialog title="Reset reveal state?" confirmLabel="Reset reveal state" pending={busy} onCancel={()=>setConfirmReset(false)} onConfirm={()=>void apply({kind:"reset"})}>
-      <p>Hide every region in session {session} and black out the projection? Authored map geometry is unchanged.</p>
+      <p>Hide every region and black out the projection?</p>
     </ConfirmDialog>}
   </div>;
 }
@@ -213,8 +213,7 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWork
   const [loaded,setLoaded]=useState<LoadedMap|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
-  const [session,setSession]=useState(()=>readSession(route));
-  const [sessionWarning,setSessionWarning]=useState<string|null>(null);
+  const [routing,setRouting]=useState(true);
   const {id,revision,mapId}=route;
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -244,7 +243,7 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWork
     })().catch(reason=>{if(live)setError(errorText(reason));});
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
-  useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
+  useEffect(()=>{if(!loaded)return;let alive=true;setRouting(true);void openActivePlayMap(route,loaded.digest,()=>alive).then(redirected=>{if(alive&&!redirected){setRouting(false);heading.current?.focus()}}).catch(reason=>{if(alive){setError(errorText(reason));setRouting(false)}});return()=>{alive=false}},[loaded,route.id,route.revision,route.mapId,route.floorId,route.regionId]);
   const framed=useDMFrameMounted();
   return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-map-route"} data-theme={theme}>
     <main aria-label="Map workspace">
@@ -252,8 +251,7 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWork
       {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>
         :error?<Status tone="error"><p>{error}</p><Button onClick={()=>setRetry(value=>value+1)}>Retry map load</Button></Status>
         :!loaded||!store?<Status>Opening map…</Status>
-        :<MapSession key={JSON.stringify([id,revision,mapId,session])} map={loaded.map} maps={loaded.maps} sessionWarning={sessionWarning} route={route} session={session} onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}
-          onSession={value=>{if(value!==session){closeLocalProjection();try{localStorage.setItem(selectionKey(route),value);setSessionWarning(null);}catch{setSessionWarning("Session selection cannot be remembered by this browser. Reveal state remains stored separately.");}setSession(value);}}}/>}
+        :routing?<Status>Opening map…</Status>:<MapSession key={JSON.stringify([id,revision,mapId,"local"])} map={loaded.map} maps={loaded.maps} route={route} session="local" onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}/>} 
     </main>
   </div>;
 }

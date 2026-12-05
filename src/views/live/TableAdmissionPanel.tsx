@@ -1,0 +1,29 @@
+import {useEffect,useState,useSyncExternalStore} from "react";
+import {currentTableAdmission,subscribeTableAdmission,ensureTableAdmission} from "../../data/browser-host";
+import {tableLink} from "../../app/live-router";
+import {inviteQrMatrix} from "../../domain/live/qr";
+import {IconButton,Status} from "../../ui";
+/** The lobby belongs to the actual browser host, not this panel. Closing
+ * or switching the view cannot cancel its QR or admitted peers. */
+export function TableAdmissionPanel({sessionId,active,online,disabled,onRotate}:{sessionId:string;active:boolean;online:boolean;disabled:boolean;onRotate:()=>void}){
+ const admission=useSyncExternalStore(subscribeTableAdmission,currentTableAdmission,()=>null);
+ const state=admission?.sessionId===sessionId?admission:null;
+ const [matrix,setMatrix]=useState<{token:string;rows:readonly (readonly boolean[])[]}|null>(null),[expired,setExpired]=useState(false),[copyError,setCopyError]=useState(false),[proofOpen,setProofOpen]=useState(false);
+ const token=state?.status==="ready"?state.token:undefined,expires=state?.expiresAt;
+ useEffect(()=>{if(active&&online&&!state)void ensureTableAdmission(sessionId)},[active,online,sessionId,state]);
+ useEffect(()=>{setExpired(false);if(!expires)return;const duration=Date.parse(expires)-Date.now();if(duration<=0){setExpired(true);return;}const timer=window.setTimeout(()=>setExpired(true),duration);return()=>window.clearTimeout(timer)},[expires]);
+ useEffect(()=>{let alive=true;setMatrix(null);setProofOpen(false);setCopyError(false);if(token)void inviteQrMatrix(tableLink(token)).then(rows=>{if(alive)setMatrix({token,rows})},()=>{if(alive)setCopyError(true)});return()=>{alive=false}},[token]);
+ const ready=active&&online&&!expired&&!!token&&!!expires&&Date.parse(expires)>Date.now();
+ const rows=matrix?.token===token?matrix?.rows:undefined,size=rows?.length??0;
+ const path=rows?.flatMap((row,y)=>row.map((cell,x)=>cell?"M"+x+" "+y+"h1v1h-1z":"")).join("")??"";
+ async function copy(value:string){try{await navigator.clipboard.writeText(value);setCopyError(false)}catch{setCopyError(true)}}
+ return <section className="sc-d-panel" aria-label="Table QR">
+  {!active?<Status>Session ended</Status>:!online?<Status>Offline · pairing unavailable</Status>:state?.status==="error"||expired?<div className="sc-play-table-actions"><Status tone="error">Pairing unavailable</Status><IconButton label="Retry pairing" icon="reset" disabled={disabled} onClick={()=>void ensureTableAdmission(sessionId)}/></div>:!ready?<Status>Opening table…</Status>:<div className="sc-play-table">
+   {size>0?<div className="sc-d-qr"><svg role="img" aria-label="Table QR code" viewBox={`-4 -4 ${size+8} ${size+8}`} shapeRendering="crispEdges"><rect x="-4" y="-4" width={size+8} height={size+8} fill="white"/><path d={path} fill="black"/></svg></div>:<Status>Opening QR…</Status>}
+   <div className="sc-d-stack"><div className="sc-play-table-actions"><IconButton label="Copy table link" icon="file" onClick={()=>void copy(tableLink(token!))}/><IconButton label="Replace table QR" icon="reset" disabled={disabled} onClick={onRotate}/><IconButton label="Show private Reader proof" icon="eye" aria-expanded={proofOpen} onClick={()=>setProofOpen(v=>!v)}/></div>
+    {copyError&&<Status tone="error">Could not copy or encode the QR. <a href={tableLink(token!)}>Open table link</a></Status>}
+    {proofOpen&&state?.readerProof&&<div><p className="sc-meta">Private Reader proof · Master only</p><div className="sc-play-table-code">{state.readerProof}</div><IconButton label="Copy Reader proof" icon="file" onClick={()=>void copy(state.readerProof!)}/></div>}
+   </div>
+  </div>}
+ </section>;
+}

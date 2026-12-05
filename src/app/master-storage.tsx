@@ -45,13 +45,13 @@ export function DirectoryGate({access}:{access:Control}){
  }
  const unsupported=access.status?.state==="unsupported";
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
-  <h1>Choose data folder</h1>
+  <h1>Data folder</h1>
   
-  {access.mode==="checking"?<Status>Checking saved directory authorization…</Status>:<>
-   {unsupported?<Status tone="error">This browser cannot authorize a writable folder. Use a compatible desktop browser for Master work. Guest devices do not need filesystem permission.</Status>:<Status>{access.status?.name?"Selected folder: "+access.status.name+" · authorization or recovery required":"No writable data directory selected."}</Status>}
+  {access.mode==="checking"?<Status>Opening data folder…</Status>:<>
+   {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:{access.status?.name&&<p>{access.status.name}</p>}}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
    <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy} onClick={()=>{location.hash="#/settings";}}/></div>
-   {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><p>Not durable storage.</p><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
+   {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
   </>}
  </section></main>;
 }

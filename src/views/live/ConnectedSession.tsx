@@ -5,6 +5,8 @@ import { Button,ConfirmDialog,Status,type Theme } from "../../ui";
 import { LiveShell,PairingStatus,type ConnectionState } from "../../ui/live/LivePrimitives";
 import { Director } from "./Director";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
+import type {LanGuest} from "../../data/lan-service";
+import {ChooseTableCharacter} from "./TableJoin";
 import { RemoteReader } from "./RemoteReader";
 import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
@@ -19,10 +21,10 @@ const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>sta
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
  service:LiveService;sessionId:string;createConnection:(service:LiveService,sessionId:string)=>LiveConnection;
- theme:Theme;onExit:()=>void;inviteLink:(invite:Invite)=>string;
+ theme:Theme;guest?:LanGuest;exitError?:string|null;onExit:()=>void;inviteLink:(invite:Invite)=>string;
  qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;
 }
-export function ConnectedSession({service,sessionId,createConnection,theme,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
+export function ConnectedSession({service,sessionId,createConnection,theme,guest,exitError,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
  // The data-layer host owns the only local-authority marker; LAN guests do not.
  const localAuthority=service.localAuthority===true;
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
@@ -84,14 +86,14 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
-   {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}
-   {busy&&<p role="status" className="sc-c-save-status">Confirming change…</p>}
+   {exitError&&<Status tone="error">{exitError}</Status>}{notice&&<p role="status" className="sc-visually-hidden">{notice}</p>}
+   {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={(!localAuthority&&!network)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":(localAuthority||network)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
    :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
-   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:<Status>Approved · waiting for the Director to assign a character.</Status>:null}
+   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
    {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>The exact request is retained only while this connection is open. If you leave, reopen the session and inspect the server-confirmed state before making another change.</p></ConfirmDialog>}
   </div>

@@ -2,7 +2,7 @@ import {useEffect,useState} from "react";
 import type {Adventure,RevisionKey} from "../../domain/adventure/contracts";
 import type {ContextRef,InitiativeEntry,ToolAction,ToolConfig,ToolState,ToolSession,JournalEntry} from "../../domain/session-tools/contracts";
 import {TOOL_LIMITS} from "../../domain/session-tools/contracts";
-import {Button,ChoiceField,ConfirmDialog,Status} from "../../ui";
+import {Button,IconButton,ChoiceField,ConfirmDialog,Status} from "../../ui";
 import {SourceArea,StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
 import {navigateCharacter} from "../../app/character-router";
 import type {CharacterSession} from "../../domain/character/contracts";
@@ -14,8 +14,8 @@ export interface PanelProps{state:ToolSession;disabled:boolean;send:SendToolActi
 export const utilityLabels={initiative:"Initiative",clock:"Clock / counter",timer:"Timer",journal:"Journal",handout:"Handouts",party:"Party overview"} as const;
 export type PartyMember={key?:RevisionKey;id:string;name:string;sessionId:string;hp:CharacterSession["hp"];resources:readonly {name:string;current:number;max:number}[];conditions:readonly string[];open:()=>void};
 export function PartyOverview({members,loading,error,onRefresh}:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void}){
- return <section className="sc-f-stack" aria-label="Party overview"><div className="sc-f-row"><h3>Party overview</h3><Button disabled={loading} onClick={onRefresh}>Refresh party</Button></div>
- {error&&<Status tone="error">{error}</Status>}{loading?<Status>Reading existing character sessions…</Status>:members.length===0?<p className="sc-meta">No character session copies in this scope. Open a character sheet for this session first.</p>:members.map(m=><div className="sc-f-party-row" key={m.id}><div><strong>{m.name}</strong><p className="sc-meta">{m.key?.revision??"Shared character"} · {m.sessionId}</p></div><div><strong>{m.hp.current??"—"} / {m.hp.max??"—"}</strong><p className="sc-meta">HP · {m.hp.temp} temporary</p></div><div>{m.conditions.join(", ")||"No conditions"}<p className="sc-meta">{m.resources.map(x=>x.name+" "+x.current+"/"+x.max).join(" · ")||"No tracked resources"}</p></div><Button onClick={m.open}>Open sheet</Button></div>)}
+ return <section className="sc-f-stack" aria-label="Party overview"><div className="sc-f-row"><IconButton label="Refresh party" icon="reset" disabled={loading} onClick={onRefresh}/></div>
+ {error&&<Status tone="error">{error}</Status>}{loading?<Status>Reading existing character sessions…</Status>:members.length===0?<p className="sc-meta">No character session copies in this scope. Open a character sheet for this session first.</p>:members.map(m=><div className="sc-f-party-row" key={m.id}><div><strong>{m.name}</strong></div><div><strong>{m.hp.current??"—"} / {m.hp.max??"—"}</strong><p className="sc-meta">HP · {m.hp.temp} temporary</p></div><div>{m.conditions.join(", ")||"No conditions"}<p className="sc-meta">{m.resources.map(x=>x.name+" "+x.current+"/"+x.max).join(" · ")||"No tracked resources"}</p></div><Button onClick={m.open}>Open sheet</Button></div>)}
  </section>;
 }
 export function useLocalParty(sessionId:string,enabled=true){

@@ -1,5 +1,10 @@
-import {directorySelectionEpoch,subscribeDirectory,reopenDirectory} from "./directory-repository.ts";
-import {openLanHostService,type LanGuest,type LanHostService} from "./lan-service.ts";
+import {directorySelectionEpoch,directorySelectionIdentity,subscribeDirectory,reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
+import {openLanHostService,requireLanOwner,type LanGuest,type LanHostService} from "./lan-service.ts";
+import type {OwnerSnapshot} from "../domain/live/contracts.ts";
+import {exact} from "../domain/character/validate.ts";
+import {uuid,version} from "../domain/live/validate.ts";
+import {parseStrictJson} from "../domain/adventure/json.ts";
+import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
 let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null;
 let guest:LanGuest|null=null,epoch=directorySelectionEpoch(),intent=0;
@@ -8,15 +13,20 @@ const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not o
 export const subscribeBrowserHost=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}};
 export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
-export function retainBrowserGuest(value:LanGuest){if(guest!==value)guest?.close();guest=value;notify()}
-export function closeBrowserGuest(){guest?.close();guest=null;notify()}
-export function stopBrowserHost(){intent++;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
+let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:Promise<LanGuest|null>|null=null,guestIntent=0;
+ export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>{if(guest!==value||!hasTableResume(id))return;guestRetry=setTimeout(()=>{if(guest===value)void ensureBrowserGuest(id).catch(()=>undefined)},1000)});async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
+export function closeBrowserGuest(){guestIntent++;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;previous?.close();clearTableResume();notify()}
+ /** Explicit exit confirms release of the character on the local authority before forgetting the device. */
+ export async function leaveBrowserGuest(){const current=guest;if(current&&!current.isClosed())await current.leave();if(guest===current)closeBrowserGuest()}
+ export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(guestOpening)return guestOpening;const ticket=++guestIntent;const job=resumeTableAdmission(sessionId).then(value=>{if(ticket!==guestIntent){value.close();return null}retainBrowserGuest(value);return value});guestOpening=job;void job.finally(()=>{if(guestOpening===job)guestOpening=null}).catch(()=>undefined);return job}
+export function stopBrowserHost(){intent++;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;const current=host;host=null;notify();if(current){const job=current.shutdown().finally(()=>{current.repository?.close();if(closing===job)closing=null});closing=job}return closing??Promise.resolve()}
 subscribeDirectory(()=>{const next=directorySelectionEpoch();if(next!==epoch){epoch=next;void stopBrowserHost().catch(()=>undefined)}});
 /** Module lifetime, not route lifetime. Never opens a host from a guest link. */
 export function startBrowserHost():Promise<LanHostService>{
  if(host)return Promise.resolve(host);if(opening)return opening;
  const token=++intent,selectedEpoch=directorySelectionEpoch();
- const job=(async()=>{if(closing)await closing;const repository=await reopenDirectory();try{const opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}host=opened;notify();return opened}catch(e){repository.close();throw e}})();
+ const job=(async()=>{if(closing)await closing;const repository=await reopenDirectory();let opened:LanHostService|undefined;try{opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}const selection=await readSelection(repository);if(!selection||selection.selectionIdentity!==directorySelectionIdentity())await opened.fenceTableResumes();if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}
+ host=opened;detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
  opening=job;void job.finally(()=>{if(opening===job)opening=null}).catch(()=>undefined);return job;
 }
 
@@ -53,5 +63,67 @@ let launching=false;
 /** UI calls this once, then navigates to the returned authoritative session id. */
 export async function startBrowserSessionFromRevision(selection:BrowserSessionSelection){
  if(launching)throw Error("A browser session launch is already in progress");launching=true;
- try{const copy:BrowserSessionSelection={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost();return await createBrowserSessionFromRevision(service,copy)}finally{launching=false}
+ try{const copy:BrowserSessionSelection={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),...(selection.title!==undefined?{title:selection.title}:{})};const service=await startBrowserHost(),repo=service.repository!;const saved=await readSelection(repo),matches:OwnerSnapshot[]=[];
+ for(const row of await service.list()){if(row.status!=="active")continue;const candidate=requireLanOwner(await service.snapshot(row.id));if(candidate.adventure.id===copy.adventure.id&&candidate.adventure.revision===copy.adventure.revision&&candidate.adventure.digest===copy.adventure.digest&&candidate.packageReady)matches.push(candidate)}
+ const current=matches.find(x=>x.id===saved?.sessionId);if(!current&&matches.length>1)throw Error("More than one saved session for this revision. Select the session to resume.");
+ const existing=current??matches[0];const result=existing?await service.resume(existing.id):await createBrowserSessionFromRevision(service,copy);await activateBrowserSession(service,result);return result}finally{launching=false}
 }
+
+/** Active session and its reusable table credential live in the selected directory.
+ * The current handle-selection identity fences copied/restored folders and reselects.
+ * A table generation is committed with revocation, before any credential can be reused. */
+type ActiveSelection={schemaVersion:1;selectionIdentity:string;sessionId:string;generation:number;credential:TableLobbyCredential};
+async function readSelection(repo:DirectoryRepository):Promise<ActiveSelection|null>{
+ const disk=await repo.read("live-selection");return decodeSelection(disk)}
+function decodeSelection(disk:import("./directory-repository.ts").DiskSnapshot):ActiveSelection|null{if(disk.recovered)throw Error("Recover the active session selection first");if(!disk.bytes)return null;
+ const x=exact(parseStrictJson(disk.bytes,"active session"),["schemaVersion","selectionIdentity","sessionId","generation","credential"],"active session"),c=exact(x.credential,["token","hostAuth"],"table credential");
+ if(x.schemaVersion!==1||typeof x.selectionIdentity!=="string"||! /^[a-f0-9-]{36}$/.test(x.selectionIdentity)||typeof c.token!=="string"||! /^[a-f0-9]{64}$/.test(c.token)||typeof c.hostAuth!=="string"||! /^[a-f0-9]{64}$/.test(c.hostAuth))throw Error("Invalid active session selection");
+ return {schemaVersion:1,selectionIdentity:x.selectionIdentity,sessionId:uuid(x.sessionId),generation:version(x.generation),credential:{token:c.token,hostAuth:c.hostAuth}};
+}
+let selectionTail:Promise<unknown>=Promise.resolve();
+async function prepareSelection(service:LanHostService,sid:string):Promise<ActiveSelection>{
+ const job=selectionTail.then(async()=>{if(currentBrowserHost()!==service||!service.repository)throw Error("Host changed");const repo=service.repository,identity=directorySelectionIdentity();if(!identity)throw Error("Data directory selection not confirmed");
+  const generation=await service.tableGeneration(sid),disk=await repo.read("live-selection"),old=decodeSelection(disk);
+  if(old?.sessionId===sid&&old.generation===generation&&old.selectionIdentity===identity)return old;
+  const next:ActiveSelection={schemaVersion:1,selectionIdentity:identity,sessionId:sid,generation,credential:newTableLobbyCredential()};
+  if(currentBrowserHost()!==service||identity!==directorySelectionIdentity())throw Error("Host changed");
+  await repo.commit("live-selection",disk,new TextEncoder().encode(JSON.stringify(next)));return next;
+ });selectionTail=job.catch(()=>undefined);return job;
+}
+let activeSession:string|null=null,detachAdmission:(()=>void)|null=null;
+export const currentActiveBrowserSession=()=>activeSession;
+export async function activateBrowserSession(service:LanHostService,snapshot:OwnerSnapshot){
+ if(snapshot.status!=="active")throw Error("Session ended");await prepareSelection(service,snapshot.id);
+ if(host!==service)throw Error("Host changed");if(activeSession!==snapshot.id){stopTableAdmission();activeSession=snapshot.id;notify()}
+ void ensureTableAdmission(snapshot.id);return snapshot;
+}
+/** Used by Play/Live entry on reload. Never guess when multiple sessions exist. */
+export async function resumeActiveBrowserSession():Promise<OwnerSnapshot|null>{
+ const service=await startBrowserHost(),repo=service.repository!,saved=await readSelection(repo),rows=(await service.list()).filter(x=>x.status==="active");
+ const selected=rows.find(x=>x.id===saved?.sessionId)??(rows.length===1?rows[0]:undefined);
+ if(!selected)return null;return activateBrowserSession(service,await service.resume(selected.id));
+}
+export async function resumeBrowserSession(sessionId:string):Promise<OwnerSnapshot>{const service=await startBrowserHost();return activateBrowserSession(service,await service.resume(sessionId))}
+export type TableAdmissionState={sessionId:string;status:"loading"|"ready"|"error";token?:string;expiresAt?:string;readerProof?:string;message?:string};
+let tableState:TableAdmissionState|null=null,tableController:AbortController|null=null,tableLobby:TableLobby|null=null,tableTicket=0,tableWork:Promise<void>=Promise.resolve(),tableRetry:ReturnType<typeof setTimeout>|null=null;
+const tableListeners=new Set<()=>void>();
+export const subscribeTableAdmission=(fn:()=>void)=>{tableListeners.add(fn);return()=>{tableListeners.delete(fn)}};
+export const currentTableAdmission=()=>tableState;
+function publishTable(value:TableAdmissionState|null){tableState=value;for(const fn of tableListeners)try{fn()}catch{/* observers */}}
+export function stopTableAdmission(){if(activeSession&&host)host.setTableToken(activeSession,null);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
+/** Network work never delays local play. Exactly one lifecycle per active host. */
+export function ensureTableAdmission(sessionId:string):Promise<void>{
+ if(!host||activeSession!==sessionId)return Promise.resolve();
+ if(tableState?.sessionId===sessionId&&(tableState.status==="loading"||tableState.status==="ready"))return tableWork;
+ stopTableAdmission();const service=host,ticket=tableTicket,controller=new AbortController();tableController=controller;publishTable({sessionId,status:"loading"});
+ const alive=()=>ticket===tableTicket&&host===service&&activeSession===sessionId&&!controller.signal.aborted;
+ function fail(error:unknown){if(!alive())return;service.setTableToken(sessionId,null);publishTable({sessionId,status:"error",message:error instanceof Error?error.message:"Pairing unavailable"});let configured=false;try{configured=!!configuredSignaling()}catch{/* invalid build config */}if(configured)tableRetry=setTimeout(()=>{if(alive())void ensureTableAdmission(sessionId)},20000)}
+ function status(value:TableLobbyStatus){if(alive()){service.setTableToken(sessionId,value.token);publishTable({sessionId,status:"ready",...value})}}
+ const previous=tableWork;const job=previous.catch(()=>undefined).then(async()=>{if(!alive())return;try{
+  const selection=await prepareSelection(service,sessionId);if(!alive())return;
+  const lobby=await openTableLobby(service,sessionId,status,fail,controller.signal,undefined,selection.credential);
+  if(!alive()){await lobby.stop();return}tableLobby=lobby;
+ }catch(e){fail(e)}});
+ tableWork=job;return job;
+}
+if(typeof window!=="undefined")window.addEventListener("online",()=>{if(activeSession&&tableState?.status==="error")void ensureTableAdmission(activeSession);if(guest?.isClosed()&&hasTableResume(guest.sessionId))void ensureBrowserGuest(guest.sessionId).catch(()=>undefined)});

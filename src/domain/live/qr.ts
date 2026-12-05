@@ -2,7 +2,7 @@ import {qrcode} from "./vendor/qrcode.mjs";
 /** Exact locally encoded ASCII invitation; no external service and no HTML generation. */
 async function matrix(link:string,diagnostic:boolean):Promise<readonly (readonly boolean[])[]>{
  const url=new URL(link);const loopback=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
- if((url.protocol!=="https:"&&!(url.protocol==="http:"&&loopback))||url.username||url.password||url.search!==(diagnostic?"?transport=supabase-diagnostic":"")||!/^#\/live\/join\/(reader|projection|player)\/[a-f0-9]{64}$/.test(url.hash)||url.href.length>512||/[^\x20-\x7e]/.test(url.href))throw Error("Invalid invitation QR link");
+ if((url.protocol!=="https:"&&!(url.protocol==="http:"&&loopback))||url.username||url.password||url.search!==(diagnostic?"?transport=supabase-diagnostic":"")||!(diagnostic?/^#\/live\/join\/(reader|projection|player)\/[a-f0-9]{64}$/:/^#\/live\/join\/(reader|projection|player|table)\/[a-f0-9]{64}$/).test(url.hash)||url.href.length>512||/[^\x20-\x7e]/.test(url.href))throw Error("Invalid invitation QR link");
  const qr=qrcode(0,"M");qr.addData(url.href,"Byte");qr.make();const size=qr.getModuleCount();if(size<21||size>177)throw Error("QR matrix out of bounds");
  return Array.from({length:size},(_,y)=>Array.from({length:size},(_,x)=>qr.isDark(y,x)));
 }
