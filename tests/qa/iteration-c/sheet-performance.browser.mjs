@@ -16,14 +16,23 @@ test("C 50 actual resource interactions and five cached sheet loads",async({page
  for(let i=0;i<50;i++){
   const increase=i%2===1,expected=increase?"23":"22",button=page.getByRole("button",{name:increase?"Increase HP":"Decrease HP",exact:true});
   await expect(button).toBeEnabled();
-  const measured=await page.evaluate(({increase,expected})=>new Promise((resolve,reject)=>{
-   const button=[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===(increase?"Increase HP":"Decrease HP"));
-   if(!button||button.disabled){reject(Error("missing enabled HP control"));return}
-   const input=()=>document.querySelector(".sc-c-hp input");
-   const t=performance.now();button.click();
-   function frame(){if(input()?.value===expected){requestAnimationFrame(()=>resolve(performance.now()-t));return}if(performance.now()-t>10000){reject(Error("HP action timeout"));return}requestAnimationFrame(frame)}
-   requestAnimationFrame(frame);
-  }),{increase,expected});
+  await page.evaluate(({increase,expected})=>{
+   const label=increase?"Increase HP":"Decrease HP";
+   window.__qaMeasuredHP=new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error("HP action timeout")),10000);
+    function start(event){
+     const control=event.target.closest?.("button");
+     if(control?.getAttribute("aria-label")!==label)return;
+     document.removeEventListener("click",start,true);
+     const t=performance.now();
+     function frame(){if(document.querySelector(".sc-c-hp input")?.value===expected){requestAnimationFrame(()=>{clearTimeout(timer);resolve(performance.now()-t)});return}requestAnimationFrame(frame)}
+     requestAnimationFrame(frame);
+    }
+    document.addEventListener("click",start,true);
+   });
+  },{increase,expected});
+  await button.click();
+  const measured=await page.evaluate(()=>window.__qaMeasuredHP);
   interactions.push(measured);
   await expect(hp).toHaveValue(expected);
  }
