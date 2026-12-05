@@ -2,6 +2,7 @@
 // No private campaign material, no copied template geometry, no executable content in package.
 import {createHash} from "node:crypto";
 import {zip} from "../iteration-a/zip-fixtures.mjs";
+import {localPng} from "../iteration-a/adventure-fixtures.mjs";
 export const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 export const brief={language:"Italian",system:"system-neutral",players:3,minutes:75,tone:"industrial mystery",objective:"restore the water supply before the next tide",boundaries:"no mandatory combat",scenes:[["Arrival",10],["Pump house",20],["Filter chamber",25],["Resolution",10],["Reserve",10]],topology:"Pump house -- shared door -- filter chamber; sealed circular reservoir is inaccessible and intentionally isolated"};
 export const identity={id:"qa-saltwater-bell",revision:"r1"};
@@ -79,16 +80,16 @@ const entities=[
  {id:"mira",type:"npc",title:"Mira",description:"Addetta alle pompe. Vuole evitare una marea senza acqua; conosce il registro dei ricambi e indica il bypass se il gruppo esita.",visibility:"public",relationships:[{type:"clue",id:"service-card"}]},
  {id:"service-card",type:"clue",title:"Scheda di servizio",description:"Indica la griglia e la guarnizione del bypass. Si trova sul banco; Mira può spiegarne il contenuto se viene trascurata.",visibility:"private",relationships:[]}
 ];
-export function sourceEntries(revision="r1"){
- const manifest={format:"session-companion-adventure",schemaVersion:2,...identity,revision,title:"La campana di salamoia",summary:"Breve mistero industriale originale: ristabilire il flusso d'acqua prima della marea.",chapters:[{id:"arrival",title:"La stazione",path:"chapters/arrival.md"},{id:"repair",title:"Riparazione",path:"chapters/repair.md"}],entities:entities.map(e=>({id:e.id,type:e.type,path:"entities/"+e.id+".json"})),assets:[],maps:[{id:"tideworks",title:"Stazione della campana",path:"maps/tideworks.json"}]};
+export function sourceEntries(revision="r1",assetPadding=0){
+ const manifest={format:"session-companion-adventure",schemaVersion:2,...identity,revision,title:"La campana di salamoia",summary:"Breve mistero industriale originale: ristabilire il flusso d'acqua prima della marea.",chapters:[{id:"arrival",title:"La stazione",path:"chapters/arrival.md"},{id:"repair",title:"Riparazione",path:"chapters/repair.md"}],entities:entities.map(e=>({id:e.id,type:e.type,path:"entities/"+e.id+".json"})),assets:[{id:"gauge",path:"assets/gauge.png",mediaType:"image/png",visibility:"private"}],maps:[{id:"tideworks",title:"Stazione della campana",path:"maps/tideworks.json"}]};
  const json=v=>JSON.stringify(v,null,2)+"\n";
- return new Map([["manifest.json",Buffer.from(json(manifest))],["chapters/arrival.md",Buffer.from(chapter1)],["chapters/repair.md",Buffer.from(chapter2)],...entities.map(e=>["entities/"+e.id+".json",Buffer.from(json(e))]),["maps/tideworks.json",Buffer.from(json(originalMap()))]]);
+ return new Map([["manifest.json",Buffer.from(json(manifest))],["chapters/arrival.md",Buffer.from(chapter1)],["chapters/repair.md",Buffer.from(chapter2)],...entities.map(e=>["entities/"+e.id+".json",Buffer.from(json(e))]),["maps/tideworks.json",Buffer.from(json(originalMap()))],["assets/gauge.png",localPng(2,2,assetPadding)]]);
 }
-export const archive=files=>zip([...files].map(([name,data])=>({name,data,method:8}))).bytes;
+export const archive=files=>zip([...files].map(([name,data])=>({name,data,method:name.startsWith("assets/")?0:8}))).bytes;
 export const hashes=files=>Object.fromEntries([...files].map(([name,bytes])=>[name,hash(bytes)]));
 // A surgical, user-reviewed edit of one chapter, plus required revision metadata.
 export function revisedEntries(){
  const files=sourceEntries("r2");
- files.set("chapters/repair.md",Buffer.from(files.get("chapters/repair.md").toString("utf8").replace("cinque minuti","sette minuti").replace("Un esito incerto costa tempo","Un esito incerto costa sette minuti")));
+ files.set("chapters/repair.md",Buffer.from(files.get("chapters/repair.md").toString("utf8").replace("Un esito incerto costa tempo","Un esito incerto costa sette minuti")));
  return files;
 }
