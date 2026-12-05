@@ -14,8 +14,9 @@ const list=p=>p.getByRole("region",{name:"Adventures"});
 const file=(text,name="qa.json")=>({name,mimeType:"application/json",buffer:Buffer.from(text)});
 const dialog=(p,name)=>p.getByRole("dialog",{name,exact:true});
 async function ready(p){await expect(importControl(p)).toBeEnabled();await expect(p.locator("main")).toHaveAttribute("aria-busy","false");}
-async function library(p){await nav(p,"Library").click();await ready(p);}
+async function library(p){await p.evaluate(()=>{location.hash="#/library";});await ready(p);}
 async function settings(p){await nav(p,"Preferences").click();await expect(p.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();}
+async function storage(p){await settings(p);await p.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();await expect(restoreControl(p)).toBeEnabled();}
 async function upload(p,text){await importControl(p).setInputFiles(file(text));}
 async function seed(p,item=original){await ready(p);await upload(p,JSON.stringify(item));await expect(detail(p).getByRole("heading",{name:item.title,exact:true})).toBeVisible();}
 async function exported(p){
@@ -45,7 +46,7 @@ async function persisted(p){
   }));
 }
 async function restore(p,text,confirm=true){
-  await settings(p);
+  await storage(p);
   await restoreControl(p).setInputFiles(file(text,"qa-backup.json"));
   const d=dialog(p,"Replace local library?");
   await expect(d).toBeVisible();
@@ -113,7 +114,7 @@ test("F03 invalid restores and cancellation preserve existing library",async({pa
     });
   }
   await restore(page,backup([second]));expect((await exported(page)).adventures).toEqual([second]);
-  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  await page.reload();await storage(page);
   expect((await exported(page)).adventures).toEqual([second]);
 });
 test("F04 transaction fails after clear and first add, original survives reload",async({page})=>{
@@ -246,7 +247,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       if(prefs){
         await expect(page).toHaveURL(/#\/settings$/);
         await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();
-        await expect(restoreControl(page)).toBeEnabled();
+        await expect(page.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Appearance",exact:true})).toHaveAttribute("aria-current","page");
         // The single footer readiness signal remains authoritative in Minimal Polish.
         await expect(page.getByText("Offline assets ready",{exact:true})).toHaveCount(1);
         await expect(page.getByRole("button",{name:dark?"Slate · Dark":"Paper · Light",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -476,7 +477,7 @@ test("FND-QA-03 malformed UTF-8 manifest and restore reject without replacing va
   await importControl(page).setInputFiles(raw);
   await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
   expect((await exported(page)).adventures).toEqual([original]);
-  await settings(page);
+  await storage(page);
   const wrapped=Buffer.concat([Buffer.from('{"schemaVersion":1,"kind":"session-companion-backup","adventures":['),bytes,Buffer.from(']}')]);
   await restoreControl(page).setInputFiles({...raw,buffer:wrapped});
   const d=dialog(page,"Replace local library?");
