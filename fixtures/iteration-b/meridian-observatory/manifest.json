@@ -1,0 +1,50 @@
+{
+  "format": "session-companion-adventure",
+  "schemaVersion": 2,
+  "id": "meridian-observatory",
+  "revision": "r1",
+  "title": "The Meridian Observatory",
+  "summary": "An abandoned instrument tower and a concealed eclipse chamber.",
+  "chapters": [
+    {
+      "id": "arrival",
+      "title": "Arrival",
+      "path": "chapters/arrival.md"
+    },
+    {
+      "id": "upper",
+      "title": "Upper platform",
+      "path": "chapters/upper.md"
+    }
+  ],
+  "entities": [
+    {
+      "id": "hall",
+      "type": "location",
+      "path": "entities/hall.json"
+    },
+    {
+      "id": "gallery",
+      "type": "location",
+      "path": "entities/gallery.json"
+    },
+    {
+      "id": "hidden-room",
+      "type": "location",
+      "path": "entities/hidden-room.json"
+    },
+    {
+      "id": "observatory",
+      "type": "location",
+      "path": "entities/observatory.json"
+    }
+  ],
+  "assets": [],
+  "maps": [
+    {
+      "id": "meridian",
+      "title": "Meridian Observatory",
+      "path": "maps/meridian.json"
+    }
+  ]
+}

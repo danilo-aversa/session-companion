@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { revisionKey, type Adventure, type NativeStore, type Position, type ReaderState } from "../domain/adventure/contracts";
-import type { NativeRoute } from "../app/native-router";
-import { Brand, Button, DraftingField, EmptyState, Nav, Status, type Theme } from "../ui";
+import type { NativeRoute, MapRoute } from "../app/native-router";
+import { Brand, Button, DraftingField, EmptyState, IconButton, Nav, Status, type Theme } from "../ui";
 import { errorText } from "../ui/presentation";
 import { NativeLibrary } from "./NativeLibrary";
 import { ReaderView } from "./ReaderView";
@@ -14,7 +14,7 @@ import "../ui/reader.css";
 export interface AdventureWorkspaceProps {
   store: NativeStore | null;
   storageError: string | null;
-  route: NativeRoute;
+  route: Exclude<NativeRoute,MapRoute>;
   onNavigate: (route: NativeRoute) => void;
   onBack: () => void;
   theme: Theme;
@@ -23,7 +23,7 @@ export interface AdventureWorkspaceProps {
 
 
 function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
-  store: NativeStore; route: Exclude<NativeRoute, { page: "native-library" }>; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void;
+  store: NativeStore; route: Extract<NativeRoute, { page: "reader" | "reference" }>; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void;
 }) {
   const { id, revision } = route;
   const [adventure, setAdventure] = useState<Adventure | undefined>();
@@ -111,7 +111,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
           <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
-          <Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button>
+          <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...key,mapId:map.id});}}/>}<Button icon="book" onClick={() => onNavigate(readerRoute(key))}>Resume reader</Button></div>
         </div>
         <ReferenceBrowser store={store} adventure={adventure}
           selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}

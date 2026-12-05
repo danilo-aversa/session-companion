@@ -17,6 +17,7 @@ function inline(text:string,path:string,line:number,depth=0):Inline[]{
     if(!label||/[\r\n\[\]<>]/.test(label))reject("MARKDOWN",path,"Invalid link label",line);
     if(image){const asset=url.startsWith("asset:")?url.slice(6):null;if(!validId(asset))reject("ASSET_URL",path,"Images must use local asset:ID",line);result.push({kind:"image",assetId:asset,alt:label,line});}
     else if(url.startsWith("entity:")){const m=new RegExp("^entity:([a-z]+)/("+id+")$").exec(url);if(!m||!ENTITY_TYPES.includes(m[1] as EntityType))reject("REFERENCE",path,"Invalid typed entity reference",line);result.push({kind:"entity",ref:{type:m[1] as EntityType,id:m[2]!},label,line});}
+    else if(url.startsWith("map:")){const m=new RegExp("^map:("+id+")/("+id+")/("+id+")$").exec(url);if(!m)reject("REFERENCE",path,"Invalid map reference",line);result.push({kind:"map",ref:{mapId:m[1]!,floorId:m[2]!,regionId:m[3]!},label,line});}
     else if(url.startsWith("section:")){const m=new RegExp("^section:("+id+")/("+id+")$").exec(url);if(!m)reject("REFERENCE",path,"Invalid section reference",line);result.push({kind:"section",chapterId:m[1]!,sectionId:m[2]!,label,line});}
     else {let safe=false;try{const u=new URL(url);safe=u.protocol==="https:"&&!u.username&&!u.password&&!/[\s<>\\]/.test(url)&&url.length<=2048;}catch{}if(!safe)reject("LINK_URL",path,"Only HTTPS or typed local references allowed",line);result.push({kind:"link",href:url,label});}
     i=end+1;continue;

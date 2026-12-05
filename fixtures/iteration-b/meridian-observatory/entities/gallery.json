@@ -1,0 +1,8 @@
+{
+  "id": "gallery",
+  "type": "location",
+  "title": "Instrument gallery",
+  "description": "A location in the original synthetic observatory.",
+  "visibility": "public",
+  "relationships": []
+}

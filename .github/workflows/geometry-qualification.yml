@@ -1,0 +1,64 @@
+name: B geometry qualification
+on:
+  pull_request:
+    branches: [iteration-b/base]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Exact source checkout
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Probe isolated pinned packages
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/geometry"
+          cd "$RUNNER_TEMP/geometry"
+          npm init -y
+          npm pkg set type=module
+          npm install --save-exact --ignore-scripts clipper2-ts@2.0.1-19 @flatten-js/core@1.6.14 rbush@4.0.1 robust-predicates@3.0.3
+          npm ls --all
+          npm audit --audit-level=high
+          for p in clipper2-ts @flatten-js/core rbush robust-predicates; do
+            node -e 'const p=require("./node_modules/"+process.argv[1]+"/package.json");console.log(JSON.stringify({name:p.name,version:p.version,license:p.license,repository:p.repository,dependencies:p.dependencies}))' "$p"
+          done
+          find node_modules -iname 'license*' -type f -print
+          cp "$GITHUB_WORKSPACE/scripts/geometry-probe.mjs" ./probe.mjs
+          node --input-type=module -e 'import {qualify} from "./probe.mjs";console.log("GEOMETRY_NODE",JSON.stringify(qualify()))'
+          "$GITHUB_WORKSPACE/node_modules/.bin/vite" build --config "$GITHUB_WORKSPACE/scripts/geometry-probe.vite.mjs" --outDir "$RUNNER_TEMP/geometry/dist"
+          cp package-lock.json "$GITHUB_WORKSPACE/geometry-probe-lock.json"
+      - name: Generate actual minimum kernel lock and notices
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/geometry-runtime"
+          cp package.json package-lock.json "$RUNNER_TEMP/geometry-runtime/"
+          cd "$RUNNER_TEMP/geometry-runtime"
+          cp package-lock.json original-lock.json
+          npm install --save-exact --ignore-scripts clipper2-ts@2.0.1-19 @flatten-js/core@1.6.14
+          npm audit --audit-level=high
+          node --input-type=module -e 'import {readFileSync} from "node:fs";import {createHash} from "node:crypto";const a=JSON.parse(readFileSync("original-lock.json","utf8")),raw=readFileSync("package-lock.json"),b=JSON.parse(raw);console.log("B_LOCK_PATCH "+JSON.stringify({root:b.packages[""],changed:Object.fromEntries(Object.entries(b.packages).filter(([k,v])=>k!==""&&JSON.stringify(a.packages[k])!==JSON.stringify(v))),removed:Object.keys(a.packages).filter(k=>!(k in b.packages)),order:Object.keys(b.packages),outer:Object.fromEntries(Object.entries(b).filter(([k])=>k!=="packages")),sha256:createHash("sha256").update(raw).digest("hex")}))'
+          node --input-type=module -e 'import {readFileSync,readdirSync} from "node:fs";const a=JSON.parse(readFileSync("original-lock.json","utf8")),b=JSON.parse(readFileSync("package-lock.json","utf8"));for(const k of Object.keys(b.packages)){if(k&&!(k in a.packages)){const p=JSON.parse(readFileSync(k+"/package.json","utf8"));console.log("B_NOTICE "+JSON.stringify({name:p.name,version:p.version,license:p.license,repository:p.repository,files:readdirSync(k).filter(x=>/^licen[cs]e|^copying|^notice/i.test(x)).map(x=>[x,readFileSync(k+"/"+x,"utf8")])}));}}'
+          cp package-lock.json "$GITHUB_WORKSPACE/geometry-runtime-lock.json"
+      - name: Browser parity
+        run: |
+          npx playwright install --with-deps chromium firefox webkit
+          node scripts/geometry-probe-browser.mjs "$RUNNER_TEMP/geometry/dist"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geometry-probe-${{ github.run_id }}
+          path: |
+            geometry-probe-lock.json
+            geometry-runtime-lock.json

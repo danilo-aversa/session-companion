@@ -1,0 +1,8 @@
+{
+  "id": "hidden-room",
+  "type": "location",
+  "title": "PRIVATE ECLIPSE CHAMBER",
+  "description": "PRIVATE ECLIPSE ENTITY",
+  "visibility": "private",
+  "relationships": []
+}
