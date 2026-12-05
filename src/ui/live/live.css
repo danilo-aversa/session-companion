@@ -48,3 +48,20 @@
 .sc-d-member .sc-field{flex:1;min-width:140px}
 .sc-d-member .sc-a-select{width:100%;min-width:0}
 @media(max-width:600px){.sc-d-director-tabs .sc-button{flex:1;font-size:.82rem;padding:8px 6px}.sc-d-member .sc-field{width:100%}.sc-d-summary{gap:8px 16px}.sc-d-player .sc-c-sheet-nav .sc-button{font-size:.78rem}}
+
+.sc-saved-sessions .sc-d-member {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.sc-saved-sessions .sc-d-member>strong{flex:1;min-width:0}
+
+/* Play-first: keep operational information in a single compact line. */
+.sc-play-connection {justify-content:flex-end;min-height:0;border-bottom:0;padding:0}
+.sc-play-table {display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);align-items:start;gap:12px}
+.sc-play-table .sc-d-qr {width:100%;padding:4px}
+.sc-play-table-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sc-play-table-code {font-family:monospace;font-size:.85rem;word-break:break-all;user-select:all}
+.sc-play-role-buttons {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sc-play-role-buttons .sc-button {min-width:0;justify-content:center;flex-direction:column;min-height:64px}
+.sc-play-room-select {border:0;background:transparent;color:inherit;text-align:start;padding:6px;font:inherit;min-height:44px;width:100%;cursor:pointer}
+.sc-play-room-select[aria-current=true] {background:var(--sc-selected);color:var(--sc-accent)}
+.sc-play-room-select:focus-visible {outline:2px solid var(--sc-focus);outline-offset:-2px}
+.sc-play-character-choices {display:grid;gap:6px}
+.sc-play-character-choices>.sc-button {justify-content:flex-start}
+@media(max-width:500px){.sc-play-table{grid-template-columns:minmax(0,1fr)}.sc-play-table .sc-d-qr{width:min(180px,100%)}}
