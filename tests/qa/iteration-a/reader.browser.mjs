@@ -28,7 +28,7 @@ async function capture(page,info,evidence,state){
  for(const c of metrics.controls){expect(c.w,state+" "+c.name).toBeGreaterThanOrEqual(44);expect(c.h,state+" "+c.name).toBeGreaterThanOrEqual(44);}
  const path=info.outputPath(state+".png");await page.screenshot({path,fullPage:true,animations:"disabled",scale:"css"});
  const png=await readFile(path);expect(png.readUInt32BE(16)).toBe(metrics.width);
- expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(metrics.height);
+ expect(png.readUInt32BE(20)).toBe(Math.max(metrics.height,metrics.documentHeight));
  evidence.states.push({state,...metrics,pngSha256:createHash("sha256").update(png).digest("hex"),pngWidth:png.readUInt32BE(16),pngHeight:png.readUInt32BE(20)});
  await info.attach(state+".png",{path,contentType:"image/png"});
 }
@@ -75,7 +75,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
    const toc=btn(page,"Contents");if(await toc.getAttribute("aria-expanded")==="false")await toc.click();
    await expect(page.getByRole("navigation",{name:"Chapters and sections"})).toContainText("Hidden ledger");
    await capture(page,info,evidence,"toc-bookmarks");
-   const link=doc(page).getByRole("link",{name:"Copper seal",exact:true});await link.focus();await page.keyboard.press("Enter");
+   const linkedSeals=doc(page).getByRole("link",{name:"Copper seal",exact:true});await expect(linkedSeals).toHaveCount(2);const link=linkedSeals.first();await link.focus();await page.keyboard.press("Enter");
    const entity=page.getByRole("article",{name:"Entity detail",exact:true});
    await expect(entity.getByRole("heading",{name:"Copper seal",exact:true})).toBeVisible();
    await expect(entity.getByRole("region",{name:"Backlinks",exact:true})).toContainText("Gate");
