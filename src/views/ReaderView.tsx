@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Adventure, EntityRef, NativeStore, Position, ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
-import { Button, Disclosure, EmptyState, ReadingToolbar, ReferencePanel, Status } from "../ui";
+import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel, Status } from "../ui";
 import { BlockContent, type RenderContext } from "../ui/adventure-content";
 import { orderedPositions, readerRoute, referenceRoute, resolvePosition, samePosition, sectionAt } from "./adventure-presentation";
 import { ReferenceBrowser } from "./ReferenceBrowser";
@@ -77,14 +77,16 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
   const context: RenderContext = {
     store, revision,
     onEntity: ref => openPanel({ mode: "entity", entity: ref }),
-    onSection: go
+    onSection: go,
+    onMap: ref => onNavigate({page:"map",...revision,...ref})
   };
   return <div className="sc-a-shell">
     <div className="sc-a-heading">
       <div className="sc-a-title"><h1>{adventure.manifest.title}</h1><p className="sc-meta">{revision.id} / {revision.revision}</p></div>
+      <div className="sc-a-toolbar">{!!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...revision,mapId:map.id});}}/>}
       <ReadingToolbar bookmarked={bookmarked} bookmarkPending={saving} onBookmark={() => onBookmark(position)}
         onPrevious={previous ? () => go(previous) : undefined} onNext={next ? () => go(next) : undefined}
-        onReference={() => openPanel({ mode: "entities" })} onSearch={() => openPanel({ mode: "search" })}/>
+        onReference={() => openPanel({ mode: "entities" })} onSearch={() => openPanel({ mode: "search" })}/></div>
     </div>
     <div className={`sc-a-reader-grid${panel ? " sc-a-with-reference" : ""}`}>
       <aside className="sc-a-toc" aria-label="Table of contents">

@@ -23,4 +23,8 @@ describe("validated AST presentation (SSR only)",()=>{
   const html=renderToStaticMarkup(<BlockContent context={context} visibility="private" blocks={[{kind:"paragraph",inlines:[{kind:"entity",ref:{type:"npc",id:"keeper"},label:"Keeper"}]}]}/>);
   expect(html).toContain('href="#/adventures/vault/one/reference/npc/keeper"');
  });
+ it("builds an explicit map route from the typed AST without publishing",()=>{
+  const html=renderToStaticMarkup(<BlockContent context={context} visibility="private" blocks={[{kind:"paragraph",inlines:[{kind:"map",ref:{mapId:"observatory",floorId:"upper",regionId:"dome"},label:"Open observatory"}]}]}/>);
+  expect(html).toContain('href="#/adventures/vault/one/map/observatory/upper/dome"');expect(html).toContain("Open observatory");
+ });
 });
