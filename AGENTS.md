@@ -18,3 +18,5 @@ Follow docs/core/ci-policy.md: no automatic test triggers, only targeted tests o
 Maintainer binding [Play-first product directive](docs/core/play-first.md): minimize every normal interaction, automatic Play and reusable table QR, device-side role choice, no per-device DM approval, no duplicate/technical UI, preserve privacy and real authority. No automatic tests; targeted only when needed. Inherit Direction's exact integrated UI changes.
 
 Manual Adventure Studio retired by maintainer. See docs/core/adventure-studio.md superseding decision. Do not mount or develop manual editor or run its qualification. Preserve AI kit, validators, shared engines and existing user data. Exactly four global tabs.
+
+Maintainer adds fifth persistent role: CHAT 05 — Character Sheets & D&D adapter. Exclusive functional/mobile character sheet owner, #69 / #70, see docs/core/character-sheets.md. CHAT02 owns application shell/Play/join and coordinates character import changes with 05; CHAT03 owns live authority/transport and coordinates DTO/command changes with 05. No automatic tests, no proprietary code/assets or private archive upload.
