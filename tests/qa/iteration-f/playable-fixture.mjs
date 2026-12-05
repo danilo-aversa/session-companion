@@ -18,7 +18,7 @@ export function interactionDocument(){return {schemaVersion:1,variables:[
  {id:"pressure",label:"Pump pressure",kind:"integer",min:0,max:3,initial:0},
  {id:"flow",label:"Water flow",kind:"enum",values:["blocked","bypass","restored"],initial:"blocked"}
 ],actions:[
- {id:"prime",label:"Prime pump",context:{kind:"section",position:location},condition:{op:"lt",variableId:"pressure",value:3},effects:[inc("pressure",1)]},
+ {id:"prime",label:"Prime pump",context:{kind:"section",position:{...location}},condition:{op:"lt",variableId:"pressure",value:3},effects:[inc("pressure",1)]},
  {id:"unlock",label:"Unlock service gate",context:{kind:"element",mapId:"tideworks",floorId:"ground",elementId:"service-door"},condition:{op:"all",conditions:[{op:"gte",variableId:"pressure",value:2},eq("gate-open",false),{op:"not",condition:eq("flow","restored")}]},effects:[set("gate-open",true)]},
  {id:"drain",label:"Drain pump",context:{kind:"region",ref:{mapId:"tideworks",floorId:"ground",regionId:"pump"}},condition:{op:"gt",variableId:"pressure",value:0},effects:[inc("pressure",-1)]},
  {id:"bypass",label:"Open manual bypass",context:{kind:"section",position:{chapterId:"repair",sectionId:"filter"}},condition:{op:"all",conditions:[eq("gate-open",true),{op:"any",conditions:[{op:"gte",variableId:"pressure",value:2},eq("flow","bypass")]}]},effects:[set("flow","bypass")]},
