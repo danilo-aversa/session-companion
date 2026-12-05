@@ -21,10 +21,11 @@ export interface OnlineLanInvite{token:string;inviteId:string;capability:GuestCa
 export async function createOnlineLanInvite(host:LanHostService,sid:string,capability:GuestCapability,rawEndpoint=configuredSignaling()):Promise<OnlineLanInvite>{
  if(!rawEndpoint)throw Error("Online signaling is not configured in this build");const endpoint=origin(rawEndpoint),room=secret().slice(0,32),key=secret().slice(0,32),hostAuth=secret(),controller=new AbortController();
  const invite=await host.createOffer(sid,capability),expires=Date.parse(invite.expiresAt),auth=await guestAuth(key);
- const response=exact(await rpc(endpoint,"/rooms",hostAuth,"POST",{room,guestHash:await digestBytes(enc.encode(auth)),offer:await seal(key,room,"offer",invite.offer),expires}),["ok"],"signal");if(response.ok!==true)throw Error("Invitation unavailable");
+ try{const response=exact(await rpc(endpoint,"/rooms",hostAuth,"POST",{room,guestHash:await digestBytes(enc.encode(auth)),offer:await seal(key,room,"offer",invite.offer),expires}),["ok"],"signal");if(response.ok!==true)throw Error("Invitation unavailable")}catch(e){host.cancelOffer(invite.inviteId);throw e}
  const cleanup=()=>rpc(endpoint,"/rooms/"+room,hostAuth,"DELETE").catch(()=>undefined);
- const ready=(async()=>{try{while(Date.now()<expires&&!controller.signal.aborted){const answer=exact(await rpc(endpoint,"/rooms/"+room+"/answer",hostAuth,"GET",undefined,controller.signal),["value"],"signal").value;if(answer!==null)return await host.acceptAnswer(await unseal(key,room,"answer",answer));await delay(400,controller.signal)}throw Error("Invitation expired")}finally{await cleanup()}})();void ready.catch(()=>undefined);
- return {token:room+key,inviteId:invite.inviteId,capability,expiresAt:invite.expiresAt,ready,cancel(){controller.abort();void cleanup()}};
+ const unregister=host.onOfferCancelled(invite.inviteId,()=>{controller.abort();void cleanup()});
+ const ready=(async()=>{try{while(Date.now()<expires&&!controller.signal.aborted){const answer=exact(await rpc(endpoint,"/rooms/"+room+"/answer",hostAuth,"GET",undefined,controller.signal),["value"],"signal").value;if(answer!==null)return await host.acceptAnswer(await unseal(key,room,"answer",answer));await delay(400,controller.signal)}throw Error("Invitation expired")}finally{unregister();host.cancelOffer(invite.inviteId);await cleanup()}})();void ready.catch(()=>undefined);
+ return {token:room+key,inviteId:invite.inviteId,capability,expiresAt:invite.expiresAt,ready,cancel(){controller.abort();host.cancelOffer(invite.inviteId);void cleanup()}};
 }
 export async function joinOnlineLanInvitation(token:string,name:string,rawEndpoint=configuredSignaling()):Promise<LanGuest>{
  if(!rawEndpoint)throw Error("Online signaling is not configured in this build");if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid invitation");const endpoint=origin(rawEndpoint),room=token.slice(0,32),key=token.slice(32),auth=await guestAuth(key);

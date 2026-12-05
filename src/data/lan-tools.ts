@@ -5,6 +5,7 @@ import {validatePackageArchive} from "../domain/adventure/package.ts";
 import {openSessionTools} from "./session-tools.ts";
 import {remoteToolSource} from "./remote-session-tools.ts";
 import {disclosureView} from "../domain/session-tools/engine.ts";
+import {PackageError} from "../domain/adventure/contracts.ts";
 export function lanTools(authority:LanAuthority,repository?:DirectoryRepository):RemoteToolTransport{
  // Package is validated once per exact session identity, never from untrusted guest input.
  const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>();
@@ -20,7 +21,7 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  return {native:true,
  async snapshot(sid,uid){try{return await use(sid,uid,false,async(store,context)=>uid===authority.uid?await store.exists()?{kind:"owner",state:await store.get()}:{kind:"uninitialized"}:{kind:"guest",disclosure:disclosureView(context.adventure,await store.get())})}catch{return {kind:"denied"}}},
  async init(sid,source,uid){return use(sid,uid,true,async(store,c)=>{same(source,remoteToolSource(c));return {kind:"owner",state:await store.initialize()}})},
- async command(sid,cmd:ToolCommand,uid){if(uid!==authority.uid)return {kind:"denied"};try{return await use(sid,uid,true,async store=>{if(!await store.exists())return {kind:"invalid"};return store.apply(cmd)})}catch{return {kind:"invalid"}}},
+ async command(sid,cmd:ToolCommand,uid){if(uid!==authority.uid)return {kind:"denied"};try{return await use(sid,uid,true,async store=>{if(!await store.exists())return {kind:"invalid"};return store.apply(cmd)})}catch(e){if(e instanceof PackageError)return {kind:"invalid"};throw e}},
  async backup(){throw Error("Use native LAN backup")},async restore(){throw Error("Use native LAN restore")},
  nativeBackup:(sid,uid)=>use(sid,uid,true,store=>store.exportBackup()),
  restoreNative:(sid,bytes,uid)=>use(sid,uid,true,async store=>({kind:"owner",state:await store.restoreFresh(bytes)})),
