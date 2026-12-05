@@ -110,10 +110,11 @@ test("F actual approved original adventure through Director, trusted Reader, pro
    for(let attempt=0;attempt<2;attempt++){
     const from=dReceipts.length;await perform();
     const refresh=btn(page,"Refresh confirmed state");
-    await expect.poll(async()=>dReceipts.slice(from).find(x=>x.role===role&&x.action===kind)?.kind??(await refresh.isVisible()?"not-sent":null),{timeout:20000}).not.toBeNull();
+    const notSent=page.getByText(/^(?:A newer snapshot arrived\.|Command not sent\.)/);
+    await expect.poll(async()=>dReceipts.slice(from).find(x=>x.role===role&&x.action===kind)?.kind??(await notSent.isVisible()?"not-sent":null),{timeout:20000}).not.toBeNull();
     const receipt=dReceipts.slice(from).find(x=>x.role===role&&x.action===kind);
     if(receipt?.kind==="applied"||receipt?.kind==="duplicate"){await expect(page.getByText("Change confirmed.",{exact:true})).toBeVisible({timeout:20000});return;}
-    assert.ok(!receipt||receipt.kind==="conflict","Unexpected D result; no retry of ambiguous/rejected command");
+    if(!receipt)await expect(notSent).toBeVisible();else assert.equal(receipt.kind,"conflict","Unexpected D result; no retry of ambiguous/rejected command");
     await expect(refresh).toBeVisible();await expect(btn(page,"Retry same request")).toHaveCount(0);assert.equal(attempt,0,"Repeated definitive conflict after explicit review");
     await refresh.click();await online(page);await review();checks.push("explicit D "+kind+" conflict recovery: refreshed, reviewed, reconfirmed");
    }
