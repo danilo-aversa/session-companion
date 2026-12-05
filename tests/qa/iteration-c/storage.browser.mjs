@@ -3,7 +3,7 @@ import {nativeCharacter,scope} from "./character-fixtures.mjs";
 import {foundryActor} from "./foundry-fixtures.mjs";
 
 test("C actual IndexedDB archive/session CAS, backup transaction and reload",async({page})=>{
- await page.goto("/");
+ await page.goto("./");
  const result=await page.evaluate(async({source,actor,scope})=>{
   const {openCharacterStore}=await import(new URL("src/data/character-store.ts",document.baseURI).href);
   const a=await openCharacterStore(), b=await openCharacterStore();
@@ -59,7 +59,7 @@ test("C actual IndexedDB archive/session CAS, backup transaction and reload",asy
   equal({...restored,version:0},{...before,version:0},"restored gameplay");
   await reject(()=>b.apply(scope,before.version,{kind:"notes",text:"stale after restore"}),"stale writer accepted");
   await reject(()=>a.remove(key,"0".repeat(64)),"delete digest mismatch");
-  await a.remove(key,rec.digest);
+  await a.remove(key,rec.record.digest);
   assert((await a.listSessions(key)).length===0,"delete cascade");
   assert((await a.list()).length===2,"delete scoped archive");
   await a.restoreBackup(file(backup));
