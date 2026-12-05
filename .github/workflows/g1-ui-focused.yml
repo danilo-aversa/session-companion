@@ -50,6 +50,10 @@ jobs:
             src/ui/primitives.tsx \
             src/views/session-tools/SessionTools.tsx \
             src/views/session-tools/RemoteTools.tsx \
+            src/views/LiveWorkspace.tsx \
+            src/views/live/DirectorEntry.tsx \
+            src/views/live/SessionSetup.tsx \
+            src/views/live/JoinSession.tsx \
             src/views/live/Director.tsx \
             src/views/live/DirectorProjection.tsx \
             src/views/live/ConnectedSession.tsx \
@@ -73,7 +77,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/live/{Director,DirectorProjection,ConnectedSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
+          npx eslint src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/MapRenderer{,.test}.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
       - name: Focused canonical roster, import review, map batching, confirmation
         if: always() && steps.install.outcome == 'success'
         run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
