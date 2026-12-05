@@ -63,6 +63,14 @@ describe("Arcane application token and motion contract (static, not runtime pixe
     expect(transitions.length).toBeGreaterThan(0);
     for(const value of transitions)expect(value.trim()).toMatch(/^(box-shadow var\(--sc-fast\)|none!important)$/);
   });
+  it("uses a contemporary sans-serif hierarchy without ornamental color bars", () => {
+    expect(css).toContain("--sc-display:var(--sc-font)");
+    expect(css).not.toMatch(/Georgia|Times New Roman/);
+    for(const selector of [".sc-header::after", ".sc-page-heading::before", ".sc-panel::before,.sc-recovery::before"])
+      expect(css).toContain(selector+" {content:none}");
+    expect(css).not.toContain("radial-gradient(circle,var(--sc-texture)");
+    expect(css).toContain("text-transform:none");
+  });
   it("keeps all styling offline and software-owned", () => {
     expect(css).not.toMatch(/@import\b|url\s*\(/i);
     expect(css).toContain("@media (forced-colors:active)");

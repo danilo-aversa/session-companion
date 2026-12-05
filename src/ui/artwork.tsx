@@ -4,16 +4,11 @@ import type { ReactNode } from "react";
 export function Sigil({ className = "" }: { className?: string }) {
   return <svg className={`sc-sigil ${className}`} viewBox="0 0 64 64" fill="none" stroke="currentColor"
     strokeWidth="1.25" aria-hidden="true" focusable="false">
-    <circle cx="32" cy="32" r="26" opacity=".65" />
-    <circle cx="32" cy="32" r="20" strokeDasharray="1 3" opacity=".75" />
-    <path d="M32 3v10M32 51v10M3 32h10M51 32h10M32 10 54 32 32 54 10 32Z" />
-    <path d="M32 17 42 32 32 47 22 32Z M17 32h30M32 17v30" opacity=".7"/>
-    <path d="m13 13 5 5m28 28 5 5m0-38-5 5M18 46l-5 5" opacity=".55"/>
-    <circle cx="32" cy="32" r="3.25" className="sc-sigil-core" fill="currentColor" stroke="none"/>
-    <circle cx="32" cy="6" r="1.5" fill="currentColor" stroke="none"/>
-    <circle cx="58" cy="32" r="1.5" fill="currentColor" stroke="none"/>
-    <circle cx="32" cy="58" r="1.5" fill="currentColor" stroke="none"/>
-    <circle cx="6" cy="32" r="1.5" fill="currentColor" stroke="none"/>
+    <circle cx="32" cy="32" r="26" opacity=".8" />
+    <circle cx="32" cy="32" r="19" opacity=".32" />
+    <path d="M32 13 51 32 32 51 13 32Z" strokeLinejoin="round" />
+    <path d="M32 23v18M23 32h18" opacity=".55" />
+    <circle cx="32" cy="32" r="2" fill="currentColor" stroke="none" />
   </svg>;
 }
 
