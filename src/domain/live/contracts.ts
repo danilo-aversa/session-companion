@@ -34,6 +34,8 @@ export interface LiveBackup {format:"session-companion-live";schemaVersion:1;see
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
 export interface LiveService {
  transport?:"lan";
+ /** Explicit local owner authority; unlike a remote LAN guest this service does not depend on Internet reachability. */
+ readonly localAuthority?:true;
  tools?:import("../session-tools/contracts.ts").RemoteToolTransport;
  identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
