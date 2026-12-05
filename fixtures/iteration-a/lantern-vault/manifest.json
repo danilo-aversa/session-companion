@@ -1,0 +1,65 @@
+{
+  "format": "session-companion-adventure",
+  "schemaVersion": 1,
+  "id": "lantern-vault",
+  "revision": "r1",
+  "title": "The Last Lantern",
+  "summary": "A short investigation under a drowned lighthouse.",
+  "chapters": [
+    {
+      "id": "arrival",
+      "title": "Arrival",
+      "path": "chapters/arrival.md"
+    },
+    {
+      "id": "vault",
+      "title": "The vault",
+      "path": "chapters/vault.md"
+    }
+  ],
+  "entities": [
+    {
+      "id": "keeper",
+      "type": "npc",
+      "path": "entities/keeper.json"
+    },
+    {
+      "id": "vault",
+      "type": "location",
+      "path": "entities/vault.json"
+    },
+    {
+      "id": "seal",
+      "type": "clue",
+      "path": "entities/seal.json"
+    },
+    {
+      "id": "rescue",
+      "type": "objective",
+      "path": "entities/rescue.json"
+    },
+    {
+      "id": "watch",
+      "type": "encounter",
+      "path": "entities/watch.json"
+    },
+    {
+      "id": "letter",
+      "type": "handout",
+      "path": "entities/letter.json"
+    },
+    {
+      "id": "tide",
+      "type": "lore",
+      "path": "entities/tide.json"
+    }
+  ],
+  "assets": [
+    {
+      "id": "copper-seal",
+      "path": "assets/copper-seal.png",
+      "mediaType": "image/png",
+      "visibility": "public"
+    }
+  ]
+}

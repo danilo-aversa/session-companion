@@ -1,0 +1,8 @@
+{
+  "id": "letter",
+  "type": "handout",
+  "title": "A warning letter",
+  "description": "When three bells sound, extinguish the false flame.",
+  "visibility": "public",
+  "relationships": []
+}

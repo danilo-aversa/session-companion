@@ -1,0 +1,13 @@
+{
+  "id": "watch",
+  "type": "encounter",
+  "title": "The Hollow Watch",
+  "description": "Two animated lantern shells guard the gate. They can be distracted by light.",
+  "visibility": "private",
+  "relationships": [
+    {
+      "type": "location",
+      "id": "vault"
+    }
+  ]
+}
