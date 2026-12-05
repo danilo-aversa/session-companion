@@ -19,4 +19,4 @@ All 14 product decisions were approved by the maintainer on 2026-12-04. These do
 | 13 | [Workflow](workflow.md) |
 | 14 | [Roadmap](roadmap.md) |
 
-Current implementation mandate: [Foundation](foundation.md). [Direction checkpoint](../checkpoint/direction.md). Keep later detailed specifications linked here, without duplicating decisions.
+Current implementation mandate: [Foundation](foundation.md). [Direction checkpoint](../checkpoint/direction.md). Next prepared mandate: [Iteration A — Adventure & Reader](iteration-a.md) (execution gated on Foundation release qualification). Keep later detailed specifications linked here, without duplicating decisions.

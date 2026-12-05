@@ -24,3 +24,6 @@ Use comfortable touch targets, contrast, restrained motion with reduced-motion s
 ## Detailed design pending
 
 Exact palettes, number and names of themes, typography, UI geometry, navigation, component catalog, theme-token schema, responsive layouts, visual acceptance and performance budgets. The example fantasy/industrial/horror/science-fiction palettes are illustrative, not approved final themes. No implementation authorized by this decision alone.
+
+## 2026-12-05 — Maintainer concept approval
+The Arcane Minimal / Minimal Polish v2 concept is approved by the maintainer: contemporary sans typography, existing cool indigo palette, reduced copy, intuitive icon-only actions, borderless normal-theme buttons, coherent fine-line arcane geometry with increased complexity. Retain accessible action names/focus/contrast and visible necessary field boundaries, warnings and confirmations. This is aesthetic direction approval; not a claim that the exact 63 CI reference PNGs or proposed 0.5% tolerance were reviewed or approved. No further speculative restyling; fix demonstrated defects and continue the playable-first roadmap.
