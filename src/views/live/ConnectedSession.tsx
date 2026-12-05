@@ -79,7 +79,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,onExi
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=network?connectionLabel(state,conflict):"offline";
- return <LiveShell dm={dm} theme={theme} role={role} state={status} onExit={leave} exitDisabled={exitBusy}>
+ return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {notice&&<p role="status" className="sc-c-save-status">{notice}</p>}

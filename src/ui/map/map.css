@@ -111,3 +111,6 @@ body:has(.sc-map-frame){overflow:hidden}
 .sc-map-frame .sc-map-toolbar-scroll .sc-b-toolgroup {gap:3px}
 .sc-map-frame .sc-b-regions li>.sc-button:not(.sc-icon-button) {background:transparent;box-shadow:none;border-color:transparent}
 .sc-map-frame .sc-b-regions li>.sc-button[aria-current=true] {background:var(--sc-selected);border-color:var(--sc-control-line)}
+
+/* Document gutter must not shrink the full-canvas map itself. */
+.sc-map-frame {width:100vw;height:100dvh}
