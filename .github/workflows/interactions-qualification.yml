@@ -86,6 +86,9 @@ jobs:
         id: browsers
         if: always() && steps.install.outcome == 'success'
         run: npx playwright install --with-deps chromium firefox webkit
+      - name: LAN actual WebRTC six-context authority regression
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.lan.config.ts
       - name: G.1 Character importer and canonical party real IndexedDB regression
         if: always() && steps.browsers.outcome == 'success' && github.head_ref == 'iteration-f/development'
         run: npx playwright test -c playwright.iteration-c-engine.config.ts
