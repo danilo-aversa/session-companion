@@ -15,11 +15,13 @@ export function ProjectionWorkspace({channelId}:{channelId:string}) {
     setSnapshot(null);
     let unsubscribe:(()=>void)|undefined;
     const clear=()=>{if(active)setSnapshot({channelId,dto:null});};
-    try{unsubscribe=subscribeProjection(channelId,dto=>{if(active)setSnapshot({channelId,dto});});}
-    catch{clear();}
-    // Never retain an old public scene when the document is restored from BFCache.
-    window.addEventListener("pagehide",clear);
-    return()=>{active=false;unsubscribe?.();window.removeEventListener("pagehide",clear);};
+    const connect=()=>{unsubscribe?.();clear();try{unsubscribe=subscribeProjection(channelId,dto=>{if(active)setSnapshot({channelId,dto});});}catch{clear();}};
+    const hide=()=>{unsubscribe?.();unsubscribe=undefined;clear();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted)connect();};
+    connect();
+    // Discard the old public scene and reauthorize through a new subscription after BFCache.
+    window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);
+    return()=>{active=false;unsubscribe?.();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show);};
   },[channelId]);
   const dto=snapshot?.channelId===channelId?snapshot.dto:null;
   const visible=dto&&!dto.blackout&&dto.bounds&&dto.shapes.length>0;

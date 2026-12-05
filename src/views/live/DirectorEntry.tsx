@@ -4,9 +4,12 @@ import { TextInput, Button,Field,Status } from "../../ui";
 import { LivePanel } from "../../ui/live/LivePrimitives";
 import { CreateLiveSession,RestoreLiveSession } from "./SessionSetup";
 
-export function DirectorEntry({service,identity,onIdentity,onSession,onJoin}:{service:LiveService;identity:Identity|null;onIdentity:(identity:Identity|null)=>void;onSession:(sessionId:string)=>void;onJoin:()=>void}){
+export function DirectorEntry({service,identity,onIdentity,onSession,onJoin,onActivity}:{service:LiveService;identity:Identity|null;onIdentity:(identity:Identity|null)=>void;onSession:(sessionId:string)=>void;onJoin:()=>void;onActivity?:(busy:boolean)=>void}){
  const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
  const [sessions,setSessions]=useState<SessionSummary[]|null>(null),[retry,setRetry]=useState(0);
+ const [childBusy,setChildBusy]=useState(false);
+ const locked=busy||childBusy;
+ useEffect(()=>{onActivity?.(locked);return()=>onActivity?.(false);},[locked,onActivity]);
  const [view,setView]=useState<"sessions"|"create"|"restore">("sessions");
  const active=useRef(false);
  useEffect(()=>{
@@ -28,7 +31,7 @@ export function DirectorEntry({service,identity,onIdentity,onSession,onJoin}:{se
  }
  const created=(snapshot:OwnerSnapshot)=>onSession(snapshot.id);
  return <div className="sc-d-shell">
-  <div className="sc-d-heading"><div><h1>Live sessions</h1><p className="sc-meta">Online collaboration · local preparation remains separate</p></div><div className="sc-actions">{identity&&<Button disabled={busy} onClick={()=>void signOut()}>Sign out</Button>}<Button icon="person" disabled={busy} onClick={onJoin}>Join a session</Button></div></div>
+  <div className="sc-d-heading"><div><h1>Live sessions</h1><p className="sc-meta">Online collaboration · local preparation remains separate</p></div><div className="sc-actions">{identity&&<Button disabled={locked} onClick={()=>void signOut()}>Sign out</Button>}<Button icon="person" disabled={locked} onClick={onJoin}>Join a session</Button></div></div>
   {error&&<Status tone="error">{error}</Status>}
   {!identity?<div className="sc-d-join"><LivePanel title="Director sign-in"><div className="sc-d-form">
    <Field label="Email"><TextInput type="email" autoComplete="username" value={email} maxLength={254} disabled={busy} onChange={e=>setEmail(e.currentTarget.value)}/></Field>
@@ -36,8 +39,8 @@ export function DirectorEntry({service,identity,onIdentity,onSession,onJoin}:{se
    <Button variant="primary" disabled={busy||!email.trim()||!password} onClick={()=>void signIn()}>{busy?"Signing in…":"Sign in"}</Button>
    <p className="sc-meta">Use a provisioned Director account. Guests do not need an owner account.</p>
   </div></LivePanel></div>:identity.anonymous?<LivePanel title="Guest device"><p className="sc-meta">Continue pairing with your retained guest identity.</p><Button variant="primary" onClick={onJoin}>Join or resume pairing</Button></LivePanel>:<>
-  <nav className="sc-d-director-tabs" aria-label="Live session actions"><Button aria-current={view==="sessions"?"page":undefined} onClick={()=>setView("sessions")}>Sessions</Button><Button icon="plus" aria-current={view==="create"?"page":undefined} onClick={()=>setView("create")}>New session</Button><Button icon="upload" aria-current={view==="restore"?"page":undefined} onClick={()=>setView("restore")}>Restore</Button></nav>
-  {view==="sessions"?<LivePanel title="Your sessions" action={<Button icon="reset" onClick={()=>{setError(null);setRetry(v=>v+1);}}>Refresh</Button>}>{sessions===null?(error?<Status tone="error">Session list unavailable. Refresh to retry.</Status>:<Status>Loading sessions…</Status>):sessions.length?<ul className="sc-d-member-list">{sessions.map(session=><li className="sc-d-member" key={session.id}><div className="sc-d-member-top"><div className="sc-d-member-copy"><strong>{session.title}</strong><span className="sc-meta">{session.status} · expires {new Date(session.expiresAt).toLocaleString()}</span></div><Button onClick={()=>onSession(session.id)}>Open session</Button></div></li>)}</ul>:<div className="sc-d-stack"><p className="sc-meta">No live sessions.</p><Button variant="primary" icon="plus" onClick={()=>setView("create")}>Create session</Button></div>}</LivePanel>:view==="create"?<CreateLiveSession service={service} onCreated={created}/>:<RestoreLiveSession service={service} onCreated={created}/>}
+  <nav className="sc-d-director-tabs" aria-label="Live session actions"><Button disabled={locked} aria-current={view==="sessions"?"page":undefined} onClick={()=>setView("sessions")}>Sessions</Button><Button disabled={locked} icon="plus" aria-current={view==="create"?"page":undefined} onClick={()=>setView("create")}>New session</Button><Button disabled={locked} icon="upload" aria-current={view==="restore"?"page":undefined} onClick={()=>setView("restore")}>Restore</Button></nav>
+  {view==="sessions"?<LivePanel title="Your sessions" action={<Button icon="reset" onClick={()=>{setError(null);setRetry(v=>v+1);}}>Refresh</Button>}>{sessions===null?(error?<Status tone="error">Session list unavailable. Refresh to retry.</Status>:<Status>Loading sessions…</Status>):sessions.length?<ul className="sc-d-member-list">{sessions.map(session=><li className="sc-d-member" key={session.id}><div className="sc-d-member-top"><div className="sc-d-member-copy"><strong>{session.title}</strong><span className="sc-meta">{session.status} · expires {new Date(session.expiresAt).toLocaleString()}</span></div><Button onClick={()=>onSession(session.id)}>Open session</Button></div></li>)}</ul>:<div className="sc-d-stack"><p className="sc-meta">No live sessions.</p><Button variant="primary" icon="plus" onClick={()=>setView("create")}>Create session</Button></div>}</LivePanel>:view==="create"?<CreateLiveSession service={service} onCreated={created} onActivity={setChildBusy}/>:<RestoreLiveSession service={service} onCreated={created} onActivity={setChildBusy}/>}
   </>}
  </div>;
 }

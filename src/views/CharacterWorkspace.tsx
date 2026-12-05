@@ -5,9 +5,11 @@ import { previewRest } from "../domain/character/session";
 import { nativeBytes } from "../domain/character/importer";
 import { validId } from "../domain/adventure/contracts";
 import { type CharacterRoute } from "../app/character-router";
-import { TextInput, Brand, Button, DraftingField, Field, IconButton, Nav, Status, ConfirmDialog, type Theme } from "../ui";
+import { TextInput, Button, DraftingField, Field, IconButton, Status, ConfirmDialog, type Theme } from "../ui";
+import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { CharacterLibrary } from "./CharacterLibrary";
+import {uiPhaseStart,uiPhaseEnd} from "../ui/performance-phases";
 import { CharacterSheet } from "../ui/character/CharacterSheet";
 import { OverrideEditor } from "../ui/character/OverrideEditor";
 import { type SheetSection } from "../ui/character/SheetPrimitives";
@@ -75,10 +77,11 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   const before=current.current;
   if(!scope||!before?.session||!before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))||active.current)return false;
   if(expectedVersion!==undefined&&before.session.version!==expectedVersion){setError("Session changed. Reopen the rest preview.");setRest(null);return false;}
-  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
+  const token=live.current,started=uiPhaseStart();active.current=true;setBusy(true);setError(null);setNotice(null);
   try{
    // The DB-wide monotonic token invalidates stale writers after restore/delete/open.
    const next=await store.apply(scope,before.session.version,action);
+   uiPhaseEnd("character-store",started);
    if(live.current!==token)return false;
    if(next.digest!==before.record.digest)throw Error("Session source changed. Reload the sheet.");
    const sessions=before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))?before.sessions:[...before.sessions,scope];
@@ -121,9 +124,13 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   catch(e){setError(errorText(e));}
  }
  async function saveCorrection(source:CharacterSource){
-  if(active.current)return;
+  const before=current.current;
+  if(active.current||!before)return;
   const token=live.current;active.current=true;setBusy(true);setError(null);
   try{
+   if(source.id!==before.record.source.id||source.revision===before.record.source.revision)throw Error("Choose a new revision of the selected archive.");
+   const exact=await store.get(key);if(!exact||exact.digest!==before.record.digest)throw Error("Archive revision changed. Reload the sheet.");
+   if(await store.get({id:source.id,revision:source.revision}))throw Error("Revision already exists. Choose a new revision ID.");
    const bytes=Uint8Array.from(nativeBytes(source));
    const result=await store.importCharacter(new Blob([bytes],{type:"application/json"}));
    if(live.current===token){setOverride(false);onNavigate({page:"character-sheet",id:result.record.source.id,revision:result.record.source.revision});}
@@ -137,8 +144,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  return <div className="sc-c-shell" aria-busy={busy}>
   <div className="sc-c-heading"><div className="sc-c-identity"><h1 ref={heading} tabIndex={-1}>{c.name}</h1><p className="sc-meta">{c.classes.map(cl=>cl.name+" "+cl.level).join(" / ")||"D&D 2024"} · {c.revision}</p><span className="sc-c-scope">{scope?"Session · "+scope.sessionId:"Archive · Read only"}</span>{scope&&!persisted&&<span className="sc-meta">Session copy not created</span>}</div>
   <div className="sc-actions"><IconButton label="Back to characters" icon="back" disabled={busy} onClick={()=>onNavigate({page:"character-library"})}/>{scope&&<Button disabled={busy} onClick={()=>onNavigate({page:"character-sheet",...key})}>Open archive</Button>}</div></div>
-  {notice&&<p className="sc-c-save-status" role="status">{notice}</p>}
-  {busy&&<p className="sc-c-save-status" role="status">Saving…</p>}
+  <p className="sc-c-save-status" role="status">{busy?"Saving…":notice??""}</p>
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload sheet</Button></Status>}
   {!scope&&<SessionEntry sessions={loaded.sessions} disabled={busy} onOpen={id=>void openSessionCopy(id)}/>}
   {scope&&!persisted&&<Button variant="primary" icon="person" disabled={busy} onClick={()=>void openSessionCopy(scope.sessionId)}>Create session copy</Button>}
@@ -154,12 +160,13 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  </div>;
 }
 
-export function CharacterWorkspace({store,storageError,route,onNavigate,onBack,theme,offlineReady}:CharacterWorkspaceProps){
+export function CharacterWorkspace({store,storageError,route,onNavigate,theme,offlineReady}:CharacterWorkspaceProps){
  const [activity,setActivity]=useState(false);
+ useDMNavigationLock(activity);const framed=useDMFrameMounted();
  const onActivity=useCallback((busy:boolean)=>setActivity(busy),[]);
  const viewKey=route.page==="character-library"?"library":route.sessionId?characterScopeKey({id:route.id,revision:route.revision,sessionId:route.sessionId}):characterKey(route);
- return <div className="sc-theme sc-native-workspace sc-character-workspace" data-theme={theme}>
- <DraftingField/><header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={[{id:"adventures",label:"Adventures",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}]} current="characters" disabled={activity} onNavigate={id=>id==="live"?void(location.hash="#/live"):id==="adventures"?onBack():onNavigate({page:"character-library"})}/></div></header>
+ return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-character-workspace"} data-theme={theme}>
+ <DraftingField/>
  <main className="sc-main sc-a-main" aria-label="Character workspace">
  {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>:!store?<Status>Opening character archive…</Status>:route.page==="character-library"?<CharacterLibrary key={viewKey} store={store} onNavigate={onNavigate} onActivity={onActivity}/>:<SheetWorkspace key={viewKey} store={store} route={route} onNavigate={onNavigate} onActivity={onActivity}/>}
  <footer className="sc-footer"><span>Local character archive · Keep a backup</span><span>{offlineReady?"Offline assets ready":"Offline readiness not confirmed"}</span></footer>

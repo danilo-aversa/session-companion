@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { revisionKey, type Adventure, type NativeStore, type Position, type ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute, MapRoute } from "../app/native-router";
-import { Brand, Button, DraftingField, EmptyState, IconButton, Nav, Status, type Theme } from "../ui";
+import { Button, DraftingField, EmptyState, IconButton, Nav, Status, type Theme } from "../ui";
+import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { NativeLibrary } from "./NativeLibrary";
 import { ReaderView } from "./ReaderView";
+import { NativeToolsLauncher } from "./session-tools/SessionTools";
 import { ReferenceBrowser } from "./ReferenceBrowser";
 import { readerRoute, referenceRoute } from "./adventure-presentation";
 import { pendingWrites, writeState } from "./reader-state";
@@ -107,7 +109,7 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
       {failedPosition.current && <Button disabled={saving > 0} onClick={() => { const position = failedPosition.current; if (position) onPosition(position); }}>Retry saving position</Button>}
     </Status>}
     {route.page === "reader" ? <ReaderView store={store} adventure={adventure} readerState={visibleState} route={route} onNavigate={onNavigate}
-      onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0}/>
+      onPosition={onPosition} onBookmark={onBookmark} saving={saving > 0} sessionTools={context=><NativeToolsLauncher adventure={adventure} nativeStore={store} locationContext={context}/>}/>
       : <div className="sc-a-shell">
         <div className="sc-a-heading"><div className="sc-a-title"><h1 ref={referenceHeading} tabIndex={-1}>Reference</h1>
           <p className="sc-meta">{adventure.manifest.title} · {revision}</p></div>
@@ -117,41 +119,30 @@ function RevisionWorkspace({ store, route, onNavigate, onActivity }: {
           selected={route.entityType && route.entityId ? { type: route.entityType, id: route.entityId } : undefined}
           onEntity={entity => onNavigate(referenceRoute(key, entity))}
           onSection={position => onNavigate(readerRoute(key, position))}/>
+        <NativeToolsLauncher adventure={adventure} nativeStore={store} locationContext={route.entityType&&route.entityId?{kind:"entity",ref:{type:route.entityType,id:route.entityId}}:undefined}/>
       </div>}
   </>;
 }
 
-export function AdventureWorkspace({ store, storageError, route, onNavigate, onBack, theme, offlineReady }: AdventureWorkspaceProps) {
+export function AdventureWorkspace({ store, storageError, route, onNavigate, theme, offlineReady }: AdventureWorkspaceProps) {
   const selected = route.page !== "native-library";
   const viewKey = route.page === "native-library" ? "library" : revisionKey(route);
   const [activity, setActivity] = useState<{ key: string; busy: boolean; mutating: boolean } | null>(null);
   const reportActivity = useCallback((busy: boolean, mutating: boolean) => setActivity({ key: viewKey, busy, mutating }), [viewKey]);
   const childBusy = activity?.key === viewKey ? activity.busy : true;
   const mutating = activity?.key === viewKey && activity.mutating;
-  const navItems = selected
-    ? [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "reader", label: "Reader", icon: "book" }, { id: "reference", label: "Reference", icon: "reference" }, { id: "studio", label: "Studio", icon: "edit" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const
-    : [{ id: "native-library", label: "Adventures", icon: "library" }, { id: "studio", label: "Studio", icon: "edit" }, { id: "characters", label: "Characters", icon: "person" }, { id: "live", label: "Live session", icon: "project" }] as const;
-  function navigate(id: string) {
-    if (id === "studio") location.hash="#/studio";
-    else if (id === "live") location.hash="#/live";
-    else if (id === "characters") location.hash="#/characters";
-    else if (id === "native-library") onNavigate({ page: "native-library" });
-    else if (route.page !== "native-library") {
-      const key = { id: route.id, revision: route.revision };
-      if (id === "reader") onNavigate(readerRoute(key));
-      else if (id === "reference") onNavigate(referenceRoute(key));
-    }
+  useDMNavigationLock(mutating);const framed=useDMFrameMounted();
+  const navItems=[{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"}] as const;
+  function navigate(id:string){
+    if(route.page==="native-library")return;
+    const key={id:route.id,revision:route.revision};
+    if(id==="reader")onNavigate(readerRoute(key));
+    else if(id==="reference")onNavigate(referenceRoute(key));
   }
-  return <div className="sc-theme sc-native-workspace" data-theme={theme}>
+  return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace"} data-theme={theme}>
     <DraftingField/>
-    <header className="sc-header"><div className="sc-header-inner">
-      <Brand title="Session Companion"/>
-      <div className="sc-a-header-actions">
-        <Nav items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/>
-        <Button icon="back" onClick={onBack} disabled={mutating}>Legacy library</Button>
-      </div>
-    </div></header>
     <main className="sc-main sc-a-main" aria-busy={!storageError && (!store || childBusy)}>
+      {selected&&<div className="sc-dm-context"><Nav label="Adventure navigation" items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/></div>}
       {storageError ? <Status tone="error"><p>{storageError}</p><Button onClick={() => window.location.reload()}>Retry storage connection</Button></Status>
         : !store ? <Status>Opening native library…</Status>
         : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate} onActivity={reportActivity}/>

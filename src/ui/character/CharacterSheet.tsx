@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
@@ -12,9 +12,9 @@ const display=(value:number|null,unit="")=>value===null?"—":String(value)+unit
 function Breakdown({stat}:{stat:Stat}){
  return <><p>{stat.reason}</p>{!!stat.terms.length&&<dl className="sc-c-terms">{stat.terms.map((term,i)=><div key={i}><dt>{term.label}</dt><dd>{term.value}</dd></div>)}</dl>}</>;
 }
-function RuleStat({label,stat,modifier=false,detail,unit="",icon}:{label:string;stat:Stat;modifier?:boolean;detail?:string;unit?:string;icon?:"shield"|"bolt"|"heart"}){
+const RuleStat=memo(function RuleStat({label,stat,modifier=false,detail,unit="",icon}:{label:string;stat:Stat;modifier?:boolean;detail?:string;unit?:string;icon?:"shield"|"bolt"|"heart"}){
  return <StatValue label={label} value={modifier?signed(stat.value):stat.value===null?null:display(stat.value,unit)} {...(statusLabel(stat)?{status:statusLabel(stat)!}:{})} {...(detail?{detail}:{})} {...(icon?{icon}:{})}><Breakdown stat={stat}/></StatValue>;
-}
+},(a,b)=>a.label===b.label&&a.modifier===b.modifier&&a.detail===b.detail&&a.unit===b.unit&&a.icon===b.icon&&(a.stat===b.stat||JSON.stringify(a.stat)===JSON.stringify(b.stat)));
 function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modifier?:boolean;detail?:string}){
  const [open,setOpen]=useState(false);
  return <li className="sc-c-stat-row">
@@ -22,7 +22,7 @@ function StatRow({label,stat,modifier=true,detail}:{label:string;stat:Stat;modif
   {open&&<div className="sc-c-breakdown"><Breakdown stat={stat}/></div>}
  </li>;
 }
-function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>setOpen(v=>!v)}>{children}</Disclosure>;}
+function More({label,children}:{label:string;children:ReactNode}){const [open,setOpen]=useState(false),[visited,setVisited]=useState(false);return <Disclosure label={label} open={open} onToggle={()=>{setVisited(true);setOpen(v=>!v);}}>{visited?children:null}</Disclosure>;}
 export interface CharacterSheetProps {
  record:CharacterRecord;derived:DerivedCharacter;session:CharacterSession|null;
  disabled:boolean;section:SheetSection;onSection:(s:SheetSection)=>void;onAction:(a:CharacterAction)=>void|Promise<boolean>;
@@ -32,7 +32,8 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
  const hp=session?.hp??{...record.source.hp,max:derived.hpMax.value};
  const editable=!!session&&!disabled;
  const complete=hp.current!==null&&hp.max!==null&&hp.current<=hp.max;
- const [fix,setFix]=useState(false);
+ const [fix,setFix]=useState(false),[hpPreimage,setHpPreimage]=useState("");
+ const staleFix=fix&&hpPreimage!==JSON.stringify(hp);
  const [max,setMax]=useState(String(hp.max??""));
  const [current,setCurrent]=useState(String(hp.current??""));
  const [temp,setTemp]=useState(String(hp.temp));
@@ -44,9 +45,9 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
   {session&&complete?<IntegerControl label="HP" value={hp.current!} max={hp.max!} disabled={!editable} onChange={value=>onAction({kind:"hp",current:value,max:hp.max!,temp:hp.temp})}/>:null}
   <div className="sc-c-temp"><span>Temp HP</span>{session&&complete?<IntegerControl label="temporary HP" value={hp.temp} max={CHARACTER_LIMITS.number} disabled={!editable} onChange={value=>onAction({kind:"hp",current:hp.current!,max:hp.max!,temp:value})}/>:<strong>{hp.temp}</strong>}</div>
   {!complete&&<p className="sc-meta">HP input incomplete. {session?"Set explicit values to enable adjustments.":derived.hpMax.reason}</p>}
-  {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
+  {session&&<Button disabled={disabled} icon="edit" onClick={()=>{setMax(String(hp.max??""));setCurrent(String(hp.current??""));setTemp(String(hp.temp));setHpPreimage(JSON.stringify(hp));setFix(v=>!v);}} aria-expanded={fix}>Set HP and maximum</Button>}
   {session&&fix&&<div className="sc-c-hp-form">{([{label:"Current HP",value:current,set:setCurrent},{label:"Maximum HP",value:max,set:setMax},{label:"Temporary HP",value:temp,set:setTemp}]).map(f=><Field key={f.label} label={f.label}><input className="sc-a-input" inputMode="numeric" value={f.value} disabled={disabled} onChange={e=>f.set(e.currentTarget.value)}/></Field>)}
-  <div className="sc-actions"><Button variant="primary" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",...values!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
+  {staleFix&&<p role="status" className="sc-meta">Confirmed HP changed. Cancel and reopen the editor before saving.</p>}<div className="sc-actions"><Button variant="primary" disabled={disabled||staleFix||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"hp",...values!})).then(ok=>{if(ok)setFix(false);});}}>Save HP</Button><Button onClick={()=>setFix(false)}>Cancel</Button></div></div>}
  </section>;
 }
 function Pool({resource:r,session,disabled,onAction,quick=false}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void|Promise<boolean>;quick?:boolean}){
