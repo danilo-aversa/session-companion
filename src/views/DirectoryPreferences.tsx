@@ -54,7 +54,7 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
  const writable=!!archive&&permitted&&!archive.recovered&&!busy&&!backupBusy;
  return <section className="sc-preferences-group" aria-label="Data directory">
   <h3>Data directory</h3>
-  <p className="sc-meta">Select a dedicated folder on a drive of your choice. The selected directory is the Master repository. The archive controls below apply only to native adventures. Legacy browser data is not migrated automatically.</p>
+  
   {!status?<Status>Checking directory access…</Status>:<>
    <dl className="sc-pref-facts"><div><dt>Selected folder</dt><dd>{status.name??"No folder selected"}</dd></div><div><dt>Authorization</dt><dd>{status.state==="unsupported"?"Unsupported in this browser":status.state==="unselected"?"Not selected":status.state==="permission"?"Permission required":status.state==="error"?"Access unconfirmed":"Read/write permission granted"}</dd></div>
     <div><dt>Adventure archive</dt><dd>{archive?archive.recovered?"Recovery required":archive.count+" verified revision(s)":status.state==="ready"?"Disk readback not confirmed":"Unavailable"}</dd></div>
@@ -69,11 +69,11 @@ export function DirectoryPreferences({onActivity}:{onActivity:(busy:boolean)=>vo
   {busy&&<Status>Working with the selected directory…</Status>}
   {error&&<Status tone="error">{error}</Status>}{notice&&<Status>{notice}</Status>}
   {status?.state==="ready"&&<DirectoryBackupControls disabled={busy||!!confirmation||!!archive?.recovered} onActivity={reportBackup}/>}
-  {archive&&<div className="sc-preferences-group"><h3>Native adventure archive</h3><p className="sc-meta">These actions affect only the verified native adventure namespace. They do not merge unrelated folders, delete legacy data or claim to back up characters or shared sessions.</p>
+  {archive&&<div className="sc-preferences-group"><h3>Native adventure archive</h3>
    <div className="sc-actions"><Button icon="upload" disabled={!writable||archive.generation!==0} onClick={()=>setConfirmation({kind:"migrate",expected:archive})}>Migrate native browser archive</Button>
     <Button icon="download" disabled={!permitted||busy||backupBusy} onClick={()=>void perform(()=>withArchive(async(_repo,store)=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/zip"}),"adventures.scbackup");return "Native adventure backup download requested.";},archive))}>Export native archive backup</Button>
     {archive.recovered&&<Button disabled={busy||backupBusy} onClick={()=>setConfirmation({kind:"recover",expected:archive})}>Recover verified generation</Button>}</div>
-   <FileInput label="Restore native archive backup" accept=".scbackup,application/zip" description="Replaces the selected native adventure archive after validation. Existing conflicting revisions are rejected." disabled={!writable} onFile={file=>{if(writable&&!active.current)setConfirmation({kind:"restore",expected:archive,file});}}/>
+   <FileInput label="Restore native archive backup" accept=".scbackup,application/zip"  disabled={!writable} onFile={file=>{if(writable&&!active.current)setConfirmation({kind:"restore",expected:archive,file});}}/>
   </div>}
   {confirmation&&<ConfirmDialog title={confirmation.kind==="switch"?"Change data folder?":confirmation.kind==="migrate"?"Migrate native adventure archive?":confirmation.kind==="recover"?"Recover verified generation?":"Restore native archive backup?"} confirmLabel={confirmation.kind==="switch"?"Choose folder":confirmation.kind==="migrate"?"Migrate native archive":confirmation.kind==="recover"?"Recover generation":"Restore native archive"} pending={busy} confirmDisabled={confirmation.kind!=="switch"&&!sameArchive(archive,confirmation.expected)} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
     <p>{confirmation.kind==="switch"?"Opens or initializes the selected directory. No automatic copy or merge; the previous folder remains unchanged. Changing the folder stops the current browser host.":confirmation.kind==="migrate"?"Copies the native browser archive to an empty adventure namespace, with disk verification. Does not remove browser data.":confirmation.kind==="recover"?"Republishes the last verified native adventure generation. The damaged generation is not treated as current.":"Restore "+confirmation.file.name+" into the selected folder and exact reviewed generation. Export a backup first."}</p>

@@ -48,3 +48,5 @@
 .sc-d-member .sc-field{flex:1;min-width:140px}
 .sc-d-member .sc-a-select{width:100%;min-width:0}
 @media(max-width:600px){.sc-d-director-tabs .sc-button{flex:1;font-size:.82rem;padding:8px 6px}.sc-d-member .sc-field{width:100%}.sc-d-summary{gap:8px 16px}.sc-d-player .sc-c-sheet-nav .sc-button{font-size:.78rem}}
+
+.sc-saved-sessions .sc-d-member {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.sc-saved-sessions .sc-d-member>strong{flex:1;min-width:0}

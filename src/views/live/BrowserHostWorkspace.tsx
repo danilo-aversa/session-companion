@@ -6,13 +6,13 @@ import {takeInviteFragment,inviteLink} from "../../app/live-router";
 import {inviteQrMatrix} from "../../domain/live/qr";
 import {createLiveConnection} from "../../data/live-connection";
 import {configuredSignaling,joinOnlineLanInvitation} from "../../data/lan-signaling";
-import {currentBrowserHost,currentBrowserGuest,retainBrowserGuest,closeBrowserGuest,startBrowserHost,stopBrowserHost,subscribeBrowserHost} from "../../data/browser-host";
+import {currentBrowserHost,currentBrowserGuest,retainBrowserGuest,closeBrowserGuest,startBrowserHost,subscribeBrowserHost} from "../../data/browser-host";
 import {chooseDirectory,directoryStatus,requestDirectoryAccess,subscribeDirectory,type DirectoryStatus} from "../../data/directory-repository";
 import type {LanGuest,LanHostService} from "../../data/lan-service";
 import {Button,IconButton,Field,TextInput,Status} from "../../ui";
 import {LiveShell,LivePanel,PairingStatus} from "../../ui/live/LivePrimitives";
 import {ConnectedSession,rememberRoleHint,projectionHint} from "./ConnectedSession";
-import {CreateLiveSession,RestoreLiveSession} from "./SessionSetup";
+import {RestoreLiveSession} from "./SessionSetup";
 import {RemoteProjection} from "./RemoteProjection";
 type Prefill={secret:string;capability:GuestCapability};
 const message=(e:unknown)=>e instanceof Error?e.message:"Operation could not be confirmed.";
@@ -27,21 +27,31 @@ function JoinLan({prefill,onJoined}:{prefill:Prefill|null;onJoined:(guest:LanGue
  function restart(){guest.current?.close();guest.current=null;setPending(null);setToken("");setError(null)}
  return <div className="sc-d-join">{error&&<Status tone="error">{error}</Status>}{!endpointAvailable()?<Status tone="error">Online pairing is unavailable in this build. Ask the Director to use a build with the approved rendezvous service.</Status>:pending?<><PairingStatus state={status}/><Button onClick={restart}>Use another invitation</Button></>:<LivePanel title="Join a live session"><div className="sc-d-form"><Field label="Pairing code"><TextInput autoComplete="off" spellCheck={false} value={token} maxLength={64} disabled={busy} onChange={e=>setToken(e.currentTarget.value)}/></Field>{prefill&&<p className="sc-meta">Device role: {prefill.capability}</p>}<Field label="Device name"><TextInput value={name} maxLength={80} disabled={busy} onChange={e=>setName(e.currentTarget.value)}/></Field><Button variant="primary" icon="check" disabled={busy||!/^[a-f0-9]{64}$/i.test(token.trim())||!name.trim()} onClick={()=>void pair()}>{busy?"Connecting…":"Request pairing"}</Button></div></LivePanel>}</div>
 }
-function HostEntry({service,onSession,onActivity}:{service:LanHostService;onSession:(id:string)=>void;onActivity:(busy:boolean)=>void}){
- const [sessions,setSessions]=useState<SessionSummary[]|null>(null),[error,setError]=useState<string|null>(null),[view,setView]=useState<"new"|"restore"|"sessions">("new"),[childBusy,setChildBusy]=useState(false);
+function HostEntry({service,onSession,onActivity,onNew}:{service:LanHostService;onSession:(id:string)=>void;onActivity:(busy:boolean)=>void;onNew:()=>void}){
+ const [sessions,setSessions]=useState<SessionSummary[]|null>(null),[error,setError]=useState<string|null>(null),[restore,setRestore]=useState(false),[childBusy,setChildBusy]=useState(false);
  useEffect(()=>{onActivity(childBusy);return()=>onActivity(false);},[childBusy,onActivity]);
- useEffect(()=>{let alive=true;void service.list().then(rows=>{if(alive){setSessions(rows);if(rows.some(r=>r.status==="active"&&Date.parse(r.expiresAt)>Date.now()))setView("sessions")}},e=>{if(alive)setError(message(e))});return()=>{alive=false}},[service]);
- return <div className="sc-d-shell">{error&&<Status tone="error">{error}</Status>}<nav className="sc-d-director-tabs" aria-label="Live session actions"><IconButton label="New session" icon="plus" aria-current={view==="new"?"page":undefined} disabled={childBusy} onClick={()=>setView("new")}/><IconButton label="Saved sessions" icon="library" aria-current={view==="sessions"?"page":undefined} disabled={childBusy} onClick={()=>setView("sessions")}/><IconButton label="Restore session" icon="upload" aria-current={view==="restore"?"page":undefined} disabled={childBusy} onClick={()=>setView("restore")}/></nav>{view==="new"?<CreateLiveSession service={service} onCreated={s=>onSession(s.id)} onActivity={setChildBusy}/>:view==="restore"?<RestoreLiveSession service={service} onCreated={s=>onSession(s.id)} onActivity={setChildBusy}/>:<LivePanel title="Saved sessions">{sessions===null?<Status>Checking saved sessions…</Status>:sessions.length?<ul className="sc-d-member-list">{sessions.map(s=><li key={s.id} className="sc-d-member"><strong>{s.title}</strong><span className="sc-meta">{s.status}</span><IconButton label={"Resume "+s.title} icon="next" variant="primary" disabled={s.status!=="active"||Date.parse(s.expiresAt)<=Date.now()} onClick={()=>onSession(s.id)}/></li>)}</ul>:<Status>No saved sessions.</Status>}</LivePanel>}</div>
+ useEffect(()=>{let alive=true;void service.list().then(rows=>{if(alive)setSessions(rows)},e=>{if(alive)setError(message(e))});return()=>{alive=false}},[service]);
+ const activeSessions=sessions?.filter(s=>s.status==="active"&&Date.parse(s.expiresAt)>Date.now());
+ return <div className="sc-d-shell">{error&&<Status tone="error">{error}</Status>}
+ <div className="sc-actions"><Button icon="play" variant="primary" disabled={childBusy} onClick={onNew}>Play an adventure</Button>
+ <IconButton label={restore?"Close restore":"Restore session backup"} icon={restore?"close":"upload"} disabled={childBusy} aria-expanded={restore} onClick={()=>setRestore(v=>!v)}/></div>
+ {restore?<RestoreLiveSession service={service} onCreated={s=>onSession(s.id)} onActivity={setChildBusy}/>:sessions===null?<Status>Loading sessions…</Status>:activeSessions?.length?<ul className="sc-d-member-list sc-saved-sessions" aria-label="Saved sessions">{activeSessions.map(s=><li key={s.id} className="sc-d-member"><strong>{s.title}</strong><IconButton label={"Resume "+s.title} icon="play" variant="primary" onClick={()=>onSession(s.id)}/></li>)}</ul>:<p className="sc-meta">No active sessions</p>}
+ </div>
 }
 export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
  const [host,setHost]=useState(currentBrowserHost),[guest,setGuest]=useState(currentBrowserGuest),[directory,setDirectory]=useState<DirectoryStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[prefill,setPrefill]=useState<Prefill|null>(null),[joinVersion,setJoinVersion]=useState(0),[childBusy,setChildBusy]=useState(false);
  useDMNavigationLock(route.page==="live-entry"&&(busy||childBusy));
  const mounted=useRef(false),active=useRef(false);
  useEffect(()=>{mounted.current=true;const stop=subscribeBrowserHost(()=>{setHost(currentBrowserHost());setGuest(currentBrowserGuest())});return()=>{mounted.current=false;stop()}},[]);
+ const autoStart=useRef(false);
  const guestRoute=route.page==="live-join"||(route.page==="live-session"&&(guest?.sessionId===route.sessionId||guestHint(route.sessionId)));
  useEffect(()=>{if(guestRoute)return;let serial=0,alive=true;const update=()=>{const token=++serial;void directoryStatus().then(value=>{if(alive&&token===serial)setDirectory(value)})};update();const stop=subscribeDirectory(update);return()=>{alive=false;stop()}},[guestRoute]);
  useEffect(()=>{if(route.page==="live-join"){const invitation=takeInviteFragment();if(invitation){setPrefill(invitation);setJoinVersion(v=>v+1)}}else setPrefill(null)},[route]);
  async function perform(task:()=>Promise<unknown>){if(active.current)return;active.current=true;setBusy(true);setError(null);try{await task()}catch(e){if(mounted.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(message(e))}finally{active.current=false;if(mounted.current)setBusy(false)}}
+ useEffect(()=>{
+  if(guestRoute||directory?.state!=="ready"){autoStart.current=false;return}
+  if(!host&&!busy&&!autoStart.current){autoStart.current=true;void perform(startBrowserHost)}
+ },[guestRoute,directory?.state,host,busy]);
  function navigateSession(id:string){onNavigate({page:"live-session",sessionId:id})}
  function join(value:LanGuest){retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);navigateSession(value.sessionId)}
  function exitGuest(){closeBrowserGuest();onNavigate({page:"live-join"})}
@@ -49,8 +59,9 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  if(route.page==="live-session"&&guestHint(route.sessionId)){if(projectionHint(route.sessionId))return <RemoteProjection dto={null} confirmed={false}/>;return <LiveShell theme={theme} role="Guest" state="offline" onExit={exitGuest}><Status tone="error">The previous browser connection ended. Ask the Director for a new invitation.</Status><Button onClick={exitGuest}>Join again</Button></LiveShell>}
  if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"} onExit={onBack}><JoinLan key={joinVersion} prefill={prefill} onJoined={join}/></LiveShell>;
  if(route.page==="live-session"&&host)return <ConnectedSession key={route.sessionId} service={host} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={()=>onNavigate({page:"live-entry"})} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
- const endpoint=endpointAvailable(),ready=directory?.state==="ready";
+ const ready=directory?.state==="ready";
  return <LiveShell dm={route.page==="live-entry"} theme={theme} role="Live sessions" state={host?"local-host":busy||!directory?"connecting":ready?"local-ready":"local-required"} onExit={onBack} exitDisabled={busy||childBusy}>
- {error&&<Status tone="error">{error}</Status>}{host?<><HostEntry service={host} onSession={navigateSession} onActivity={setChildBusy}/><div className="sc-actions"><IconButton label="Stop browser host" icon="close" variant="danger" disabled={busy||childBusy} onClick={()=>void perform(stopBrowserHost)}/></div></>:<div className="sc-d-join"><LivePanel title="Start or resume as Director">{!endpoint&&<Status tone="error">Automatic online pairing is not configured. Local sessions can start or resume; guest invitations require an approved rendezvous service.</Status>}<p className="sc-meta">{directory?.state==="ready"?"Selected directory: "+directory.name:directory?.state==="unsupported"?"Use a compatible desktop browser for the Director. Guest devices do not need directory access.":"Select or authorize your data directory."}</p>{directory&&directory.state!=="ready"&&directory.state!=="unsupported"&&<Button disabled={busy} onClick={()=>void perform(async()=>{const r=directory.state==="permission"?await requestDirectoryAccess():await chooseDirectory();r.close()})}>{directory.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<Button variant="primary" disabled={!ready||busy} onClick={()=>void perform(startBrowserHost)}>{busy?"Starting…":route.page==="live-session"?"Resume host":"Start browser host"}</Button><Button disabled={busy} onClick={onBack}>Choose adventure in Library</Button><Button disabled={busy} onClick={()=>onNavigate({page:"live-join"})}>Join a session</Button></LivePanel></div>}
+ {error&&<Status tone="error">{error}</Status>}
+ {host?<HostEntry service={host} onSession={navigateSession} onActivity={setChildBusy} onNew={onBack}/>:busy||!directory?<Status>Opening sessions…</Status>:ready?<IconButton label="Retry opening sessions" icon="reset" disabled={busy} onClick={()=>void perform(startBrowserHost)}/>:directory.state==="unsupported"?<Status tone="error">Open on a desktop browser with folder access.</Status>:<Button variant="primary" icon="library" disabled={busy} onClick={()=>void perform(async()=>{const r=directory.state==="permission"?await requestDirectoryAccess():await chooseDirectory();r.close()})}>{directory.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}
  </LiveShell>
 }

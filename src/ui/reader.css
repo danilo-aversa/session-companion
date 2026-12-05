@@ -117,3 +117,5 @@
 .sc-a-document-header h2:focus {outline:none}
 .sc-a-document-header h2:focus-visible {outline:3px solid var(--sc-focus);outline-offset:3px}
 .sc-a-toc-nav .sc-button[aria-current=location] {box-shadow:inset 2px 0 var(--sc-accent)}
+
+.sc-a-library-layout.sc-library-simple {grid-template-columns:minmax(0,1fr)}.sc-library-simple .sc-a-library-collection {padding:12px}.sc-library-simple .sc-library-live {border:0;padding:0}.sc-library-simple .sc-a-package-row {align-items:center}

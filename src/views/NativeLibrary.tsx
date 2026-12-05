@@ -13,7 +13,7 @@ import { downloadBlob, readerRoute, referenceRoute, shortText } from "./adventur
 
 type Notice = { tone: "info" | "success" | "error"; message: string; diagnostic?: Diagnostic };
 type PartyChoice=CharacterSummary&{sessionId?:string;expectedVersion?:number;savedHP?:number};
-type Confirmation = { kind: "remove"; revision: RevisionSummary } | { kind: "restore"; file: File };
+type Confirmation = { kind: "remove"; revision: RevisionSummary };
 const fileLimit = (file: File, max: number) => {
   if (file.size > max) throw new Error("File exceeds the " + Math.floor(max / (1024 * 1024)) + " MiB limit.");
 };
@@ -42,6 +42,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const active = useRef(false);
   const downloadTimer = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const importInput=useRef<HTMLInputElement>(null);
 
   const liveReady=!!repository;
   useEffect(()=>{
@@ -125,25 +126,13 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       download(bytes, item.id + "-" + item.revision + ".scadventure", generation);
     });
   }
-  function exportBackup() {
-    if (downloadTimer.current !== null) return;
-    void perform("Native backup export failed.", async generation => {
-      download(await store.exportBackup(), "session-companion-native.scbackup", generation);
-    });
-  }
   function confirm() {
     if (!confirmation) return;
     const choice = confirmation;
-    void perform(choice.kind === "remove" ? "Revision deletion failed." : "Native backup restore rejected.", async generation => {
+    void perform("Revision deletion failed.", async generation => {
       try {
-        if (choice.kind === "remove") {
-          await store.remove(choice.revision, choice.revision.digest);
+                  await store.remove(choice.revision, choice.revision.digest);
           if (life.current === generation) setNotice({ tone: "success", message: "Revision deleted." });
-        } else {
-          fileLimit(choice.file, LIMITS.backup);
-          await store.restoreBackup(choice.file);
-          if (life.current === generation) setNotice({ tone: "success", message: "Native library restored." });
-        }
       } finally {
         if (life.current === generation) await refresh(generation);
       }
@@ -154,7 +143,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className="sc-a-shell" aria-busy={disabled}>
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
-      <IconButton label="Export native backup" icon="download" disabled={disabled || cooldown || !!loadError} onClick={exportBackup}/>
+      <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
     {notice && <Status tone={notice.tone}>
       <p>{notice.message}</p>
@@ -166,19 +155,9 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     {loadError && <Status tone="error"><p>{loadError}</p><Button disabled={pending || reading} onClick={() => void refresh()}>Retry library load</Button></Status>}
     {items === null && !loadError && <Status>Opening native library…</Status>}
     {pending && <Status>Working with local storage…</Status>}
-    <div className="sc-a-library-layout">
-      <section className="sc-panel sc-a-library-import" aria-label="Import adventure package">
-        <h2>Import adventure</h2>
-        <FileInput label="Adventure package (.scadventure)" accept=".scadventure,application/zip" compact
-          description={pending?"Import or storage operation in progress.":reading||items===null?"Opening library. Wait until the file picker is enabled.":"Native package · Up to 32 MiB"} disabled={disabled || !!loadError} onFile={importPackage}/>
-        <hr className="sc-rule"/>
-        <h2>Native backup</h2>
-        <FileInput label="Native backup (.scbackup)" accept=".scbackup,application/zip" description="Up to 72 MiB · Replaces native revisions and reading history."
-          disabled={disabled || !!loadError} onFile={file => setConfirmation({ kind: "restore", file })}/>
-        
-      </section>
+    <div className="sc-a-library-layout sc-library-simple">
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
-        <div className="sc-panel-heading"><h2>Adventure revisions</h2>{items && <span className="sc-count">{items.length} {items.length === 1 ? "revision" : "revisions"}</span>}</div>
+
         {items&&items.length>0&&<div className="sc-library-live">
           
           <div className="sc-actions"><IconButton label={"Choose characters · "+party.length} icon="person" disabled={!liveReady||disabled||launchUncertain} aria-expanded={partyOpen} onClick={()=>setPartyOpen(v=>!v)}/>{launchUncertain&&<Button disabled={pending} onClick={()=>navigateLive({page:"live-entry"})}>Check saved sessions</Button>}</div>
@@ -192,7 +171,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
           {filtered.map(item => <li key={revisionKey(item)} className="sc-a-package-row">
             <div className="sc-a-package-copy">
               <h3>{item.title}</h3>
-              <p className="sc-meta">{item.id} / {item.revision} · {bytesLabel(item.bytes)}</p>
+              <p className="sc-meta">{item.revision}</p>
               {item.summary && <p>{shortText(item.summary)}</p>}
             </div>
             <div className="sc-actions sc-a-package-actions">
@@ -206,14 +185,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         </ul>}
       </section>
     </div>
-    {confirmation && <ConfirmDialog title={confirmation.kind === "remove" ? "Delete revision?" : "Replace native library?"}
-      confirmLabel={confirmation.kind === "remove" ? "Delete revision" : "Restore native backup"}
+    {confirmation && <ConfirmDialog title="Delete revision?"
+      confirmLabel="Delete revision"
       pending={pending} onCancel={() => setConfirmation(null)} onConfirm={confirm}>
-      {confirmation.kind === "remove" ? <div className="sc-delete-context">
+      <div className="sc-delete-context">
         <div className="sc-confirm-target"><strong className="sc-confirm-title" title={confirmation.revision.title}>{confirmation.revision.title}</strong>
           <p className="sc-meta">{confirmation.revision.id} / {confirmation.revision.revision}</p></div>
         <p>This removes this revision and its reading history. It cannot be undone without a backup.</p>
-      </div> : <p>Restore <strong>{confirmation.file.name}</strong>? This replaces every native revision and its reader state after successful validation. Legacy manifests are unaffected.</p>}
+      </div>
     </ConfirmDialog>}
   </div>;
 }
