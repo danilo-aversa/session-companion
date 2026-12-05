@@ -1,0 +1,117 @@
+import {useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import type {Adventure,NativeStore,RevisionKey} from "../../domain/adventure/contracts";
+import {PackageError,validId} from "../../domain/adventure/contracts";
+import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Interaction,type SessionToolsStore,type ToolCommand,type ToolConfig,type ToolContext,type ToolSession,type Disclosure} from "../../domain/session-tools/contracts";
+import {definition,evaluateInteraction,timerRemaining,disclosureView,canUndo} from "../../domain/session-tools/engine";
+import {openSessionTools} from "../../data/session-tools";
+import {Button,ChoiceField,ConfirmDialog,Disclosure as Fold,FileInput,Status,requestDownload} from "../../ui";
+import {StudioInteger,StudioText} from "../../ui/studio/StudioPrimitives";
+import {ClockPanel,HandoutPanel,InitiativePanel,JournalPanel,PartyOverview,TimerPanel,useLocalParty,utilityLabels,type PartyMember,type SendToolAction} from "./ToolPanels";
+import "../../ui/studio/studio.css";
+import "../../ui/session-tools/session-tools.css";
+
+function contextKey(c:ContextRef|undefined):string{
+ if(!c)return "";
+ if(c.kind==="section")return JSON.stringify([c.kind,c.position.chapterId,c.position.sectionId]);
+ if(c.kind==="entity")return JSON.stringify([c.kind,c.ref.type,c.ref.id]);
+ if(c.kind==="region")return JSON.stringify([c.kind,c.ref.mapId,c.ref.floorId,c.ref.regionId]);
+ return JSON.stringify([c.kind,c.mapId,c.floorId,c.elementId]);
+}
+export function contextualActions(adventure:Adventure,context:ContextRef|undefined){
+ return definition(adventure).actions.filter(a=>!a.context||contextKey(a.context)===contextKey(context));
+}
+function effectText(a:Interaction,adventure:Adventure){
+ return a.effects.map(e=>{if(e.op==="request-disclosure")return "Request handout disclosure: "+(adventure.entities.find(x=>x.type==="handout"&&x.id===e.handoutId)?.title??e.handoutId);const variable=definition(adventure).variables.find(v=>v.id===e.variableId);return (variable?.label??e.variableId)+(e.op==="set"?" → "+String(e.value):" "+(e.delta>=0?"+":"")+e.delta);}).join(" · ");
+}
+export function InteractionPanel({adventure,state,context,disabled,send}:{adventure:Adventure;state:ToolSession;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction}){
+ const [all,setAll]=useState(false),[confirmation,setConfirmation]=useState<{action:Interaction;override:boolean;version:number}|null>(null);
+ const actions=all?definition(adventure).actions:contextualActions(adventure,context);
+ const last=state.history.at(-1),undo=canUndo(state);
+ return <div className="sc-f-stack"><div className="sc-f-row"><h3>Contextual interactions</h3><Button aria-pressed={all} onClick={()=>setAll(v=>!v)}>{all?"Show current context":"Show all interactions"}</Button></div>
+ {definition(adventure).variables.length>0&&<div className="sc-f-form"><h3>Current state</h3>{definition(adventure).variables.map(v=><div className="sc-f-row" key={v.id}><span>{v.label}</span><strong>{String(state.values[v.id])}</strong></div>)}</div>}
+ {!actions.length&&<p className="sc-meta">No authored actions in this context.</p>}
+ {actions.map(action=>{const check=evaluateInteraction(action,state.values);return <article className="sc-f-entry" key={action.id}><div className="sc-f-row"><strong>{action.label}</strong><span className="sc-meta">{check.allowed?"Condition satisfied":"Condition not satisfied"}</span></div><p>{effectText(action,adventure)}</p>{check.reasons.map((reason,i)=><p key={i} className="sc-meta">{reason}</p>)}<div className="sc-f-actions"><Button variant="primary" disabled={disabled} onClick={()=>setConfirmation({action,override:false,version:state.version})}>Apply {action.label}</Button>{!check.allowed&&<Button disabled={disabled} onClick={()=>setConfirmation({action,override:true,version:state.version})}>Override condition</Button>}</div></article>;})}
+ {undo&&<Button disabled={disabled} onClick={()=>void send({kind:"undo"})}>Undo latest private transition</Button>}
+ {last?.requests.length? <Status><p>Disclosure requested, not published.</p>{last.requests.map(id=><p key={id}>{adventure.entities.find(e=>e.type==="handout"&&e.id===id)?.title??id}</p>)}</Status>:null}
+ <p className="sc-meta">No automatic map reveal, publication, combat or timer consequence.</p>
+ {confirmation&&<ConfirmDialog title={confirmation.override?"Override condition?":"Apply interaction?"} confirmLabel={confirmation.override?"Override and apply":"Confirm action"} pending={disabled} onCancel={()=>setConfirmation(null)} onConfirm={()=>void (async()=>{if(confirmation.version!==state.version){setConfirmation(null);return;}await send({kind:"trigger",actionId:confirmation.action.id,override:confirmation.override});setConfirmation(null);})()}><p>{confirmation.action.label} · {effectText(confirmation.action,adventure)}</p><p>{confirmation.override?"Only the condition is overridden. Bounds and authorization are still enforced.":"The engine checks current conditions and applies the entire transition atomically."}</p>{confirmation.version!==state.version&&<p>Session changed. Reopen this action before confirming.</p>}</ConfirmDialog>}
+ </div>;
+}
+function PublicImage({id,loadAsset}:{id:string;loadAsset:(id:string)=>Promise<Blob>}){
+ const [url,setUrl]=useState<string|null>(null),[error,setError]=useState(false);
+ useEffect(()=>{let active=true,objectUrl:string|undefined;setUrl(null);setError(false);void loadAsset(id).then(blob=>{if(!active)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}).catch(()=>{if(active)setError(true);});return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[id,loadAsset]);
+ return url?<img className="sc-f-disclosure-image" src={url} alt={"Disclosed asset "+id}/>:<p className="sc-meta">{error?"Disclosed image unavailable":"Opening disclosed image…"}</p>;
+}
+export function DisclosurePreview({data,loadAsset}:{data:Disclosure;loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
+ return <div className="sc-f-stack" aria-label="Local disclosure preview">{!data.handouts.length&&!data.clocks.length?<p className="sc-meta">Nothing published.</p>:null}{data.clocks.map(c=><p key={c.id}>{c.label}: {c.value} / {c.segments}</p>)}{data.handouts.map(h=><section className="sc-f-entry" key={h.id}><h3>{h.title}</h3><p className="sc-f-note">{h.text}</p>{h.assetIds.map(id=>loadAsset?<PublicImage key={id} id={id} loadAsset={loadAsset}/>:<p key={id}>Disclosed asset · {id}</p>)}</section>)}</div>;
+}
+function AddTool({state,disabled,send}:{state:ToolSession;disabled:boolean;send:SendToolAction}){
+ const [kind,setKind]=useState<ToolConfig["kind"]>("initiative"),[label,setLabel]=useState(""),[segments,setSegments]=useState(6),[seconds,setSeconds]=useState(60);
+ const valid=label.trim().length>0&&(kind!=="clock"||segments>=1&&segments<=100)&&(kind!=="timer"||seconds>=1&&seconds<=86400);
+ async function add(){const base={id:crypto.randomUUID(),label:label.trim()};const config:ToolConfig=kind==="clock"?{...base,kind,segments}:kind==="timer"?{...base,kind,durationMs:seconds*1000}:{...base,kind};if(await send({kind:"add-tool",config}))setLabel("");}
+ return <div className="sc-f-form"><ChoiceField label="Utility type" value={kind} options={UTILITY_KINDS.map(value=>({value,label:utilityLabels[value]}))} disabled={disabled} onChange={v=>setKind(v as ToolConfig["kind"])}/><StudioText label="Utility name" maxLength={128} value={label} disabled={disabled} onChange={setLabel}/>{kind==="clock"&&<StudioInteger label="Clock segments" value={segments} disabled={disabled} onChange={setSegments}/>} {kind==="timer"&&<StudioInteger label="Timer duration (seconds)" value={seconds} disabled={disabled} onChange={setSeconds}/>}<Button variant="primary" disabled={disabled||!valid||state.configs.length>=TOOL_LIMITS.instances} onClick={()=>void add()}>Add utility</Button></div>;
+}
+export function ToolsContent({adventure,state,context,disabled,send,party,loadAsset}:{adventure:Adventure;state:ToolSession;context?:ContextRef|undefined;disabled:boolean;send:SendToolAction;party:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void};loadAsset?:((id:string)=>Promise<Blob>)|undefined}){
+ const [selected,setSelected]=useState("actions"),[remove,setRemove]=useState<ToolConfig|null>(null),[history,setHistory]=useState(false);
+ const selectedId=selected.startsWith("tool:")?selected.slice(5):null;
+ const config=state.configs.find(c=>c.id===selectedId),tool=state.tools.find(t=>t.id===selectedId);
+ const disclosure=useMemo(()=>disclosureView(adventure,state),[adventure,state]);
+ const shared={state,disabled,send};
+ const tabs=[...state.configs].sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id)));
+ const active=selected==="actions"||selected==="add"||selected==="disclosure"||!!config?selected:"actions";
+ let content:ReactNode=null;
+ if(active==="actions")content=<InteractionPanel adventure={adventure} context={context} {...shared}/>;
+ else if(active==="add")content=<AddTool {...shared}/>;
+ else if(active==="disclosure")content=<DisclosurePreview data={disclosure} loadAsset={loadAsset}/>;
+ else if(tool&&config){
+  switch(tool.kind){
+   case "initiative":content=<InitiativePanel key={tool.id} tool={tool} adventure={adventure} characters={party.members} {...shared}/>;break;
+   case "clock":if(config.kind==="clock")content=<ClockPanel key={tool.id} tool={tool} config={config} {...shared}/>;break;
+   case "timer":if(config.kind==="timer")content=<TimerPanel key={tool.id} tool={tool} config={config} remaining={timerRemaining} {...shared}/>;break;
+   case "journal":content=<JournalPanel key={tool.id} tool={tool} context={context} {...shared}/>;break;
+   case "handout":content=<HandoutPanel key={tool.id} adventure={adventure} renderDisclosure={()=><DisclosurePreview data={disclosure} loadAsset={loadAsset}/>} {...shared}/>;break;
+   case "party":content=<PartyOverview {...party}/>;break;
+  }
+ }
+ return <div className="sc-f-stack"><nav className="sc-f-tabs" aria-label="Session utility sections"><Button aria-current={active==="actions"?"page":undefined} onClick={()=>setSelected("actions")}>Interactions</Button>{tabs.map(c=><Button key={c.id} aria-current={active==="tool:"+c.id?"page":undefined} onClick={()=>setSelected("tool:"+c.id)}>{state.pinned.includes(c.id)?"◆ ":""}{c.label} · {utilityLabels[c.kind]}</Button>)}<Button aria-current={active==="disclosure"?"page":undefined} onClick={()=>setSelected("disclosure")}>Disclosure preview</Button><Button aria-current={active==="add"?"page":undefined} onClick={()=>setSelected("add")}>Add utility</Button></nav>
+ {config&&<div className="sc-f-row"><h3>{config.label}</h3><div className="sc-f-actions"><Button disabled={disabled} onClick={()=>void send({kind:state.pinned.includes(config.id)?"unpin":"pin",id:config.id})}>{state.pinned.includes(config.id)?"Unpin utility":"Pin utility"}</Button><Button disabled={disabled} onClick={()=>setRemove(config)}>Remove utility</Button></div></div>}
+ {content}
+ <Fold label="Transition history" open={history} onToggle={()=>setHistory(x=>!x)}>{!state.history.length?<p className="sc-meta">No transitions yet.</p>:<ol className="sc-f-history">{[...state.history].reverse().map(h=><li key={h.version}>{h.label} · v{h.version} · {new Date(h.at).toLocaleTimeString()}{h.override?" · override":""}{h.requests.length?" · disclosure requested":""}</li>)}</ol>}</Fold>
+ {remove&&<ConfirmDialog title="Remove this utility?" confirmLabel="Remove utility" pending={disabled} onCancel={()=>setRemove(null)} onConfirm={()=>void (async()=>{if(await send({kind:"remove-tool",id:remove.id})){setRemove(null);setSelected("actions");}})()}><p>{remove.label}. This removes its persisted state and pin. Any clock publication for this utility ends.</p></ConfirmDialog>}
+ </div>;
+}
+function matches(state:ToolSession,context:ToolContext){return state.scope.id===context.adventure.manifest.id&&state.scope.revision===context.adventure.manifest.revision&&state.scope.sessionId===context.sessionId&&state.sourceDigest===context.sourceDigest;}
+function SessionToolsPanel({context,locationContext,loadAsset,externalParty,disabled:outerDisabled=false}:{context:ToolContext;locationContext?:ContextRef|undefined;loadAsset?:((id:string)=>Promise<Blob>)|undefined;externalParty?:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void}|undefined;disabled?:boolean}){
+ const [store,setStore]=useState<SessionToolsStore|null>(null),[state,setState]=useState<ToolSession|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[retry,setRetry]=useState(0),[unknown,setUnknown]=useState<ToolCommand|null>(null),[confirmation,setConfirmation]=useState<"archive"|"reopen"|File|null>(null);
+ const current=useRef<ToolSession|null>(null),active=useRef(false),life=useRef(0);
+ const party=useLocalParty(context.sessionId,!externalParty);
+ const accept=(next:ToolSession)=>{if(!matches(next,context))throw Error("Session scope mismatch");current.current=next;setState(next);};
+ useEffect(()=>{const generation=++life.current;let connection:SessionToolsStore|undefined;let disposed=false;setStore(null);setState(null);current.current=null;setError(null);setUnknown(null);setBusy(true);active.current=true;
+  void (async()=>{try{connection=await openSessionTools(context);if(disposed){connection.close();return;}const snapshot=await connection.get();if(life.current===generation){accept(snapshot);setStore(connection);}}catch{if(life.current===generation)setError("Session tools could not be opened.");}finally{if(life.current===generation){active.current=false;setBusy(false);}}})();
+  return()=>{disposed=true;life.current++;connection?.close();};
+ },[context.adventure,context.sourceDigest,context.sessionId,retry]);
+ async function perform(task:()=>Promise<void>){if(!store||active.current||outerDisabled)return false;const generation=life.current;active.current=true;setBusy(true);setError(null);setNotice(null);try{await task();return life.current===generation;}catch(e){if(life.current===generation)setError(e instanceof Error?e.message:"Operation not confirmed.");return false;}finally{if(life.current===generation){active.current=false;setBusy(false);}}}
+ async function execute(command:ToolCommand){if(!store)return false;let confirmed=false;const ok=await perform(async()=>{try{const generation=life.current;const receipt=await store.apply(command);if(life.current!==generation)return;accept(receipt.state);setUnknown(null);if(receipt.kind==="conflict"){setError("Session changed in another context. Latest state loaded; review before retrying.");return;}if(receipt.kind==="condition-failed"){setError(receipt.reasons.join("; "));return;}confirmed=true;setNotice(receipt.kind==="duplicate"?"Prior command confirmed.":"Saved session state.");}catch(e){if(!(e instanceof PackageError))setUnknown(command);throw e;}});return ok&&confirmed;}
+ const send:SendToolAction=async action=>{if(!current.current||current.current.archived||unknown||outerDisabled)return false;return execute({schemaVersion:1,requestId:crypto.randomUUID(),expectedVersion:current.current.version,action});};
+ const refresh=()=>void perform(async()=>{if(!store)return;accept(await store.get());setUnknown(null);setNotice("Latest saved state loaded.");});
+ const disabled=outerDisabled||busy||!!unknown||!!state?.archived;
+ if(!store||!state)return <div className="sc-f-stack">{error?<Status tone="error">{error}<Button disabled={busy} onClick={()=>setRetry(n=>n+1)}>Retry session tools</Button></Status>:<Status>Opening persisted session tools…</Status>}</div>;
+ return <section className="sc-f-shell" aria-label="Session tools"><div className="sc-f-row"><div><h2>Session tools</h2><p className="sc-meta">Local · {state.scope.sessionId} · v{state.version}{state.archived?" · archived":""}</p></div><Button disabled={busy||outerDisabled} onClick={refresh}>Refresh session tools</Button></div>
+ {error&&<Status tone="error">{error}</Status>}{notice&&<p role="status" className="sc-meta">{notice}</p>}
+ {unknown&&<Status tone="error"><p>Command result not confirmed. Retry the same request ID or refresh before issuing a new command.</p><Button disabled={busy||outerDisabled} onClick={()=>void execute(unknown)}>Retry exact command</Button></Status>}
+ <ToolsContent adventure={context.adventure} state={state} context={locationContext} disabled={disabled} send={send} party={externalParty??party} loadAsset={loadAsset}/>
+ <div className="sc-f-actions"><Button icon="download" disabled={busy||outerDisabled} onClick={()=>void perform(async()=>{const bytes=await store.exportBackup();requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-tools-backup.json");setNotice("Session backup download requested.");})}>Export tools backup</Button><Button disabled={busy||outerDisabled||!!unknown} onClick={()=>setConfirmation(state.archived?"reopen":"archive")}>{state.archived?"Reopen tools session":"Archive tools session"}</Button></div>
+ <FileInput label="Restore tools backup" accept=".json,application/json" disabled={busy||outerDisabled||!!unknown} onFile={setConfirmation}/>
+ {confirmation&&<ConfirmDialog title={confirmation==="archive"?"Archive tools session?":confirmation==="reopen"?"Reopen tools session?":"Restore tools backup?"} confirmLabel={confirmation==="archive"?"Archive session":confirmation==="reopen"?"Reopen session":"Restore session"} pending={busy} onCancel={()=>setConfirmation(null)} onConfirm={()=>void (async()=>{const snapshot=current.current;if(!snapshot)return;const ok=await perform(async()=>{const next=confirmation==="archive"?await store.archive(snapshot.version):confirmation==="reopen"?await store.reopen(snapshot.version):await store.restoreBackup(confirmation,snapshot.version);accept(next);setUnknown(null);setNotice("Session state saved.");});if(ok)setConfirmation(null);})()}><p>Only this exact local session and adventure revision are affected. Restore replaces its state; back up first.</p></ConfirmDialog>}
+ </section>;
+}
+export function NativeToolsLauncher({adventure,nativeStore,sourceDigest,sessionId="local",locationContext,externalParty,explicitAssetLoader,disabled=false}:{adventure:Adventure;nativeStore:NativeStore|null;sourceDigest?:string|undefined;sessionId?:string;locationContext?:ContextRef|undefined;externalParty?:{members:readonly PartyMember[];loading:boolean;error:string|null;onRefresh:()=>void}|undefined;explicitAssetLoader?:((id:string)=>Promise<Blob>)|undefined;disabled?:boolean}){
+ const [open,setOpen]=useState(false),[scope,setScope]=useState(sessionId),[requested,setRequested]=useState(sessionId),[digest,setDigest]=useState<string|null>(sourceDigest??null),[error,setError]=useState(false);
+ const key:RevisionKey=useMemo(()=>({id:adventure.manifest.id,revision:adventure.manifest.revision}),[adventure.manifest.id,adventure.manifest.revision]);
+ const loadAsset=useMemo(()=>explicitAssetLoader??(nativeStore?(id:string)=>nativeStore.getAsset(key,id):undefined),[nativeStore,key,explicitAssetLoader]);
+ useEffect(()=>{if(!open)return;let alive=true;setError(false);setDigest(sourceDigest??null);if(!sourceDigest&&nativeStore)void nativeStore.list().then(rows=>{if(!alive)return;const row=rows.find(r=>r.id===key.id&&r.revision===key.revision);if(!row)setError(true);else setDigest(row.digest);}).catch(()=>{if(alive)setError(true);});else if(!sourceDigest)setError(true);return()=>{alive=false;};},[open,nativeStore,sourceDigest,key]);
+ useEffect(()=>{setScope(sessionId);setRequested(sessionId);},[sessionId]);
+ const contextual=contextualActions(adventure,locationContext).length;
+ return <Fold label={"Session tools"+(contextual?" · "+contextual+" available actions":"")} open={open} onToggle={()=>setOpen(x=>!x)}>{open&&<div className="sc-f-stack"><p className="sc-meta">Private local tools. No shared F mutation or remote handout delivery.</p>{!externalParty&&<div className="sc-f-row"><StudioText label="Tools session ID" value={requested} disabled={disabled} maxLength={128} onChange={setRequested}/><Button disabled={disabled||!validId(requested)||["__proto__","constructor","prototype"].includes(requested)||requested===scope} onClick={()=>setScope(requested)}>Open tools session</Button></div>}
+ {error?<Status tone="error">Exact approved source digest unavailable. Reopen the matching adventure.</Status>:digest?<SessionToolsPanel key={JSON.stringify([key.id,key.revision,digest,scope])} context={{adventure,sourceDigest:digest,sessionId:scope}} locationContext={locationContext} loadAsset={loadAsset} externalParty={externalParty} disabled={disabled}/>:<Status>Checking source revision…</Status>}</div>}</Fold>;
+}

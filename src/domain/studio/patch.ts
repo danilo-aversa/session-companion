@@ -35,6 +35,7 @@ function inventory(a:Adventure){
  for(const e of a.entities){add("entity/"+e.type,e.id,e);visibility.push(JSON.stringify([e.id,e.visibility]));refs.push(JSON.stringify([e.id,e.relationships]));}
  for(const asset of a.assets){add("asset",asset.id,asset);visibility.push(JSON.stringify([asset.id,asset.visibility]));}
  for(const m of a.maps??[]){add("map",m.id,m);for(const f of m.floors){add("floor/"+m.id,f.id,f);for(const r of f.regions){add("region/"+m.id+"/"+f.id,r.id,r);refs.push(JSON.stringify([m.id,f.id,r.id,r.locationId]));}for(const e of f.elements){add("element/"+m.id+"/"+f.id,e.id,e);refs.push(JSON.stringify([m.id,f.id,e.id,e.regionId,e.host,e.locationId]));}}for(const c of m.connections){add("connection/"+m.id,c.id,c);refs.push(JSON.stringify([m.id,c]));}}
+ for(const v of a.interactions?.variables??[])add("variable",v.id,v);for(const action of a.interactions?.actions??[]){add("interaction",action.id,action);refs.push(JSON.stringify([action.id,action.context,action.effects,action.condition]));}for(const tool of a.interactions?.utilities??[])add("utility",tool.id,tool);
  return {ids,refs:JSON.stringify(refs.sort()),visibility:JSON.stringify(visibility.sort()),geometry:JSON.stringify(a.maps??[])};
 }
 export async function stagePatch(d:DraftSource,bytes:Uint8Array):Promise<{draft:DraftSource;review:PatchReview}>{

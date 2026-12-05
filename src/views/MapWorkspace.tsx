@@ -8,6 +8,7 @@ import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, N
 import { errorText } from "../ui/presentation";
 import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
 import { cameraInsideFloor } from "../ui/map/camera";
+import { MapContextTools } from "./session-tools/MapContextTools";
 import { MapViewport, type MapViewportHandle } from "../ui/map/MapViewport";
 import { MAP_LAYERS, MapLayerControls, MapSessionPicker, MapTools } from "../ui/map/MapControls";
 import { launchProjection, publishLocalProjection, projectionStatus, projectedState, suspendLocalProjection, revokeLocalProjection, closeLocalProjection, watchProjection } from "./local-projection";
@@ -90,11 +91,12 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   const selectedRegion=compiled?.regions.find(region=>region.id===selected);
   const isRevealed=!!(floor&&selectedRegion&&revealed.has(regionKey(floor.id,selectedRegion.id)));
 
+  const selectRegion=useMemo(()=>new Map(compiled?.regions.map(region=>[region.id,()=>setSelected(region.id)])??[]),[compiled]);
   const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
     kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
-    undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),onSelect:()=>setSelected(element.regionId)
-  }))??[],[compiled,visibleLayers,revealed]);
-  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
+    undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),...(selectRegion.get(element.regionId)?{onSelect:selectRegion.get(element.regionId)!}:{})
+  }))??[],[compiled,visibleLayers,revealed,selectRegion]);
+  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:selectRegion.get(region.id)!}))??[],[compiled,selected,revealed,selectRegion]);
 
   async function apply(action:MapAction,after?:(next:MapSessionState)=>void){
     const snapshot=currentState.current;
@@ -200,6 +202,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
           <h2>Session</h2><MapSessionPicker key={session} session={session} onOpen={onSession} disabled={busy}/>
           <Button icon="reset" disabled={busy||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}>Reset reveal state</Button>
         </section>
+        <MapContextTools nativeStore={nativeStore} identity={{id:route.id,revision:route.revision}} digest={digest} sessionId={session} mapId={map.id} floor={floor} regionId={selectedRegion?.id}/>
       </aside>
     </div>
     {confirmReset&&<ConfirmDialog title="Reset reveal state?" confirmLabel="Reset reveal state" pending={busy} onCancel={()=>setConfirmReset(false)} onConfirm={()=>void apply({kind:"reset"})}>

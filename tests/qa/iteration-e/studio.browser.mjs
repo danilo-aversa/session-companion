@@ -38,7 +38,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await mode(page,"Validate / review").click();await btn(page,"Validate draft").click();await expect(btn(page,"Open diagnostic source")).toBeVisible();
   await expect(btn(page,"Approve and export")).toBeDisabled();await expect(page.getByRole("heading",{name:"Current validated preview"})).toHaveCount(0);
   await btn(page,"Open diagnostic source").click();await expect(text).toBeVisible();await text.fill(original);await save(page);
-  await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");
+  await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");
   await page.getByLabel("Object label",{exact:true}).fill("Banco strumenti revisionato");await save(page);
   await review(page);await expect(page.getByLabel("Draft Reader preview",{exact:true})).toBeVisible();
   await expect(page.getByText("Il sale incrosta i parapetti.",{exact:false}).first()).toBeVisible();await capture(page,info,"reader");
@@ -55,7 +55,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   const patch={schemaVersion:1,adventureId:identity.id,baseRevision:"r1",baseDigest:hash(raw),expectedDraftDigest:draftDigest,targetRevision:"r3",operations:ops};
   await page.getByLabel("Review revision patch JSON",{exact:true}).setInputFiles({name:"revision.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(patch))});
   await expect(page.getByText("Dry run validated · target r3",{exact:true})).toBeVisible();await expect(page.getByText("2 changed files",{exact:true})).toBeVisible();
-  await expect(page.getByText("Geometry unchanged",{exact:true})).toBeVisible();await expect(btn(page,"Approve and export")).toBeDisabled();await page.getByLabel("Inspect changed file",{exact:true}).selectOption(chapter);
+  await expect(page.getByText("Geometry unchanged",{exact:true})).toBeVisible();await expect(btn(page,"Approve and export")).toBeDisabled();await page.getByRole("combobox",{name:"Inspect changed file",exact:true}).selectOption(chapter);
   await expect(page.getByText("Un esito incerto costa sette minuti",{exact:false}).first()).toBeVisible();await capture(page,info,"patch-review");
   await btn(page,"Apply reviewed patch").click();await confirmed(page,"Apply patch");await expect(page.getByText("Reviewed patch applied to draft. Validate again before approval.",{exact:true})).toBeVisible();
   await expect(btn(page,"Approve and export")).toBeDisabled();await review(page);
@@ -80,15 +80,15 @@ test("E production Studio survives actual stopped origin, offline edit and resta
  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
  try{
   await page.goto(url+"#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
-  await page.getByLabel("Draft template",{exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
+  await page.getByRole("combobox",{name:"Draft template",exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
   await expect(page.getByRole("heading",{name:"QA offline mapped",exact:true,level:1})).toBeVisible();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   await stop();const fresh=await browser.newContext();try{const p=await fresh.newPage();await expect(p.goto(url,{timeout:10000})).rejects.toThrow();}finally{await fresh.close();}
   const response=await page.reload();expect(response?.fromServiceWorker()).toBe(true);
   await fileButton(page,"chapters/start.md").click();const field=page.getByLabel("Source text",{exact:true});
-  await field.fill("# Start {#start}\\n\\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  await field.fill("# Start {#start}\n\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
   await review(page);await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
-  server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
   await capture(page,info,"offline-recovered");
  }finally{await page.close();await stop();}
 });
@@ -98,6 +98,7 @@ test("E production UI response and preview budgets, 50 real text/property edits"
  await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
  await page.getByLabel("Import draft from native package",{exact:true}).setInputFiles({name:"qa-large.scadventure",mimeType:"application/zip",buffer:archive(sourceEntries("r1",5*1024*1024))});
  await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
+ await btn(page,"Set manifest to target revision").click();
  const text=[],property=[],reader=[],map=[],persistence=[];
  // Capture the real input event, then wait for the UI's visible unsaved-state marker and next animation frame.
  async function arm(label){
@@ -105,8 +106,8 @@ test("E production UI response and preview budgets, 50 real text/property edits"
    window.__qaEInput=new Promise((resolve,reject)=>{
     const handler=e=>{
      const target=e.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
-     const field=target.closest("label");const name=field?.textContent??target.getAttribute("aria-label")??"";
-     if(!name.includes(label))return;
+     const field=target.closest("label");const name=field?.querySelector(".sc-label")?.textContent??target.getAttribute("aria-label")??"";
+     if(name!==label)return;
      document.removeEventListener("input",handler,true);const start=performance.now();
      const tick=()=>{if(document.querySelector(".sc-e-heading")?.textContent.includes("Unsaved changes"))requestAnimationFrame(()=>resolve(performance.now()-start));else if(performance.now()-start>10000)reject(Error("No visible edit state"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
     };document.addEventListener("input",handler,true);
@@ -114,14 +115,14 @@ test("E production UI response and preview budgets, 50 real text/property edits"
   },label);
  }
  await fileButton(page,"chapters/repair.md").click();const field=page.getByLabel("Source text",{exact:true}),source=await field.inputValue();
- for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
+ for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
  let started=performance.now();await save(page);persistence.push(performance.now()-started);
- await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");
+ await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");
  for(let i=0;i<50;i++){await arm("Object label");await page.getByLabel("Object label",{exact:true}).fill("Banco "+i);property.push(await page.evaluate(()=>window.__qaEInput));}
  started=performance.now();await save(page);persistence.push(performance.now()-started);
  // Five actual changes followed by explicit validation: measure preview rendering separately from validation.
  for(let i=0;i<5;i++){
-  await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");await page.getByLabel("Object label",{exact:true}).fill("Banco preview "+i);await save(page);await review(page);
+  await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");await page.getByLabel("Object label",{exact:true}).fill("Banco preview "+i);await save(page);await review(page);
   await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
   for(const [label,selector,samples] of [["Reader preview",".sc-e-reader-preview .sc-a-document",reader],["Map preview",'.sc-e-map-preview [aria-label="Map plan"]',map]]){
    await page.evaluate(({label,selector})=>{

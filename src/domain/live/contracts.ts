@@ -33,6 +33,7 @@ export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"con
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
 export interface LiveService {
+ tools?:import("../session-tools/contracts.ts").RemoteToolTransport;
  identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
  invite(sessionId:string,capability:GuestCapability):Promise<Invite>;pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;

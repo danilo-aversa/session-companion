@@ -1,6 +1,6 @@
 import type {Adventure,Diagnostic,PackageFile,RevisionKey,ValidatedPackage} from "../adventure/contracts.ts";
 export const STUDIO_LIMITS={drafts:16,retainedBytes:64*1024*1024,operations:512,patchBytes:48*1024*1024,metadataBytes:256*1024,backupBytes:72*1024*1024} as const;
-export const KIT_VERSION="1.0.0";
+export const KIT_VERSION="1.1.0";
 export interface DraftBase extends RevisionKey {digest:string}
 export interface DraftMetadata {brief:string;plan:string;review:string}
 export interface DraftSource {schemaVersion:1;id:string;adventureId:string;base:DraftBase|null;baseSnapshotDigest:string|null;targetRevision:string;version:number;digest:string;updatedAt:string;metadata:DraftMetadata;files:Map<string,Uint8Array>}
@@ -15,7 +15,7 @@ export interface PatchReview {draftId:string;version:number;digest:string;target
 export type DraftValidation={ok:true;draftId:string;version:number;digest:string;package:ValidatedPackage;advisories:Diagnostic[]}|{ok:false;draftId:string;version:number;digest:string;diagnostic:Diagnostic};
 export interface DraftStore {
  list():Promise<DraftSummary[]>;get(id:string):Promise<DraftSource|undefined>;
- create(template:"blank"|"mapped",title:string):Promise<DraftSource>;
+ create(template:"blank"|"mapped"|"interactive",title:string):Promise<DraftSource>;
  fork(file:PackageFile,targetRevision:string):Promise<DraftSource>;
  importSource(file:PackageFile):Promise<DraftSource>;
  save(id:string,expectedVersion:number,edits:readonly DraftEdit[],metadata?:DraftMetadata,targetRevision?:string):Promise<DraftSource>;

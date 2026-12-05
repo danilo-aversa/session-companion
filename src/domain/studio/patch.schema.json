@@ -60,7 +60,7 @@
     "path": {
       "type": "string",
       "maxLength": 240,
-      "pattern": "^(manifest\\.json|chapters/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.md|(?:entities|maps)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json|assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.(?:png|jpe?g|webp))$"
+      "pattern": "^(manifest\\.json|interactions/session\\.json|chapters/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.md|(?:entities|maps)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json|assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.(?:png|jpe?g|webp))$"
     },
     "payload": {
       "type": "object",
