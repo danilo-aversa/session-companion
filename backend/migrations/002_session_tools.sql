@@ -118,10 +118,10 @@ create function sc_private.f_initial(s jsonb,scope jsonb) returns jsonb language
  'configs',s->'definition'->'utilities','tools',coalesce((select jsonb_agg(sc_private.f_initial_tool(v) order by ordinality) from jsonb_array_elements(s->'definition'->'utilities') with ordinality q(v,ordinality)),'[]'::jsonb),
  'pinned','[]'::jsonb,'publishedHandouts','[]'::jsonb,'publishedClocks','[]'::jsonb,'history','[]'::jsonb,'archived',false)
 $$;
-create function sc_private.f_disclosure(src jsonb,s jsonb) returns jsonb language sql immutable set search_path='' as $
+create function sc_private.f_disclosure(src jsonb,s jsonb) returns jsonb language sql immutable set search_path='' as $$
  select jsonb_build_object('handouts',coalesce((select jsonb_agg(h||jsonb_build_object('assetIds','[]'::jsonb) order by p.ordinality) from jsonb_array_elements(s->'publishedHandouts') with ordinality p(v,ordinality) join lateral jsonb_array_elements(src->'handouts') h on p.v->'id'=h->'id'),'[]'::jsonb),
  'clocks',coalesce((select jsonb_agg(jsonb_build_object('id',c->'id','label',c->'label','segments',c->'segments','value',t->'value') order by p.ordinality) from jsonb_array_elements(s->'publishedClocks') with ordinality p(v,ordinality) join lateral jsonb_array_elements(s->'configs') c on c->'id'=p.v join lateral jsonb_array_elements(s->'tools') t on t->'id'=c->'id' where c->>'kind'='clock'),'[]'::jsonb))
-$;
+$$;
 
 -- Private pure transition. No database writes before every condition/effect is checked.
 create function sc_private.f_reduce(src jsonb,s jsonb,a jsonb,prior_undo jsonb,at_ms bigint) returns jsonb language plpgsql immutable set search_path='' as $$
