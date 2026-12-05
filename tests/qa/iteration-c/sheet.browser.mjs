@@ -58,6 +58,12 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
  await dialog.getByRole("button",{name:"Apply rest",exact:true}).click();
  await expect(hp).toHaveValue("35");
  await expect(page.getByRole("textbox",{name:"Spell slot 1",exact:true})).toHaveValue("4");
+ await page.getByLabel("Condition name",{exact:true}).fill("QA session condition");
+ await page.getByRole("combobox",{name:/^Visibility/}).selectOption("private");
+ await page.getByRole("button",{name:"Add condition",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Remove condition: QA session condition",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Remove condition: QA session condition",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Remove condition: QA session condition",exact:true})).toHaveCount(0);
  await capture("resources");
  await tab(page,"Inventory").click();
  await page.getByRole("button",{name:"Increase Copper flask quantity",exact:true}).click();
@@ -96,4 +102,40 @@ test("C actual Foundry upload: explicit identity, original byte fidelity and ine
  expect(await readFile(await (await event).path(),"utf8")).toBe(JSON.stringify(actor));
  expect(remote).toEqual([]);
  expect(await page.evaluate(()=>globalThis.__qaExecuted)).toBeUndefined();
+});
+
+test("C explicit archive correction and invalid edit, independent session, stale writer",async({page,context})=>{
+ await page.goto("./#/characters");
+ await page.getByLabel("Character JSON",{exact:true}).setInputFiles(fixture(nativeCharacter("caster")));
+ await page.getByRole("button",{name:"Open character sheet",exact:true}).click();
+ await page.getByLabel("Session ID",{exact:true}).fill(scope.sessionId);
+ await page.getByRole("button",{name:"Open session copy",exact:true}).click();
+ const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");
+ await hp.fill("9999999");
+ await expect(hp).toHaveAttribute("aria-invalid","true");
+ await expect(page.getByRole("button",{name:"Set HP",exact:true})).toBeDisabled();
+ await hp.press("Escape");await expect(hp).toHaveValue("23");
+ const other=await context.newPage();
+ try{
+  await other.goto(page.url());await expect(other.getByRole("textbox",{name:"HP",exact:true})).toHaveValue("23");
+  await page.getByRole("button",{name:"Decrease HP",exact:true}).click();await expect(hp).toHaveValue("22");
+  await other.getByRole("button",{name:"Increase HP",exact:true}).click();
+  await expect(other.getByRole("alert")).toContainText(/Session changed|reload/i);
+  await expect(other.getByRole("textbox",{name:"HP",exact:true})).toHaveValue("22");
+  await page.reload();await expect(hp).toHaveValue("22");
+ }finally{await other.close();}
+ await page.getByRole("button",{name:"Open archive",exact:true}).click();
+ await expect(page.getByText("Archive · Read only",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Stat overrides",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Stat correction",exact:true})).toBeVisible();
+ await page.getByRole("combobox",{name:/^Statistic/}).selectOption("ac");
+ await page.getByLabel("Override value",{exact:true}).fill("21");
+ await page.getByLabel("Reason",{exact:true}).fill("QA deliberate AC override");
+ await page.getByLabel("New revision ID",{exact:true}).fill("r2");
+ await page.getByRole("button",{name:"Import corrected revision",exact:true}).click();
+ await expect(page).toHaveURL(/\/r2$/);
+ await expect(page.locator(".sc-c-stat").filter({has:page.getByText("Armor class",{exact:true})})).toContainText("21");
+ await page.getByRole("button",{name:"Calculation: Armor class",exact:true}).click();
+ await expect(page.getByText("QA deliberate AC override",{exact:false})).toBeVisible();
+ await page.goto("./#/characters/qa-character/r1/"+scope.sessionId);await expect(hp).toHaveValue("22");
 });
