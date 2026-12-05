@@ -102,12 +102,6 @@ jobs:
         run: npm run build
       - if: always() && steps.build.outcome == 'success'
         run: node scripts/measure.mjs
-      - name: Install three browsers
-        id: browsers
-        if: always() && steps.build.outcome == 'success'
-        run: npx playwright install --with-deps chromium firefox webkit
-      - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
-        run: npm run test:browser
       - name: Preserve C actual reference generation and build
         if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request' && hashFiles('qa-evidence/character-reference/**') != ''
         uses: actions/upload-artifact@v4
@@ -117,6 +111,12 @@ jobs:
             qa-evidence/character-reference
             dist
           if-no-files-found: error
+      - name: Install three browsers
+        id: browsers
+        if: always() && steps.build.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npm run test:browser
       - name: C actual IndexedDB and concurrent sessions
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-c-engine.config.ts --output test-results/iteration-c-engine
