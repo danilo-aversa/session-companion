@@ -78,15 +78,27 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
       - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
         run: npm run test:browser
-      - name: Iteration A real browser engine and independent storage
+      - name: Iteration A Development real browser engine
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c playwright.iteration-a-engine.config.ts --output test-results/iteration-a-engine
-      - name: Iteration A production Reader and independent QA
+      - name: Iteration A Development production Reader
         if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
         run: |
           if [ -f src/views/AdventureWorkspace.tsx ]; then
             npx playwright test -c playwright.iteration-a-ui.config.ts --output test-results/iteration-a-ui
           else echo "::notice::Native UI qualification NOT_RUN on standalone Development branch; requires composed UI."; fi
+      - name: Iteration A independent actual storage and performance
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-a/dev.config.mjs ]; then
+            npx playwright test -c tests/qa/iteration-a/dev.config.mjs
+          else echo "::notice::Independent A browser service qualification NOT_RUN on standalone Development branch."; fi
+      - name: Iteration A independent production Reader, accessibility, offline and performance
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-a/production.config.mjs ] && [ -f src/views/AdventureWorkspace.tsx ]; then
+            npx playwright test -c tests/qa/iteration-a/production.config.mjs
+          else echo "::notice::Independent A production qualification NOT_RUN on standalone branch."; fi
       - name: Independent QA domain, schema, offline and UI checks
         if: always() && steps.install.outcome == 'success'
         run: node --test tests/qa/*.node.mjs
