@@ -1,4 +1,7 @@
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
+import { NativeToolsLauncher } from "../session-tools/SessionTools";
+import { PartyOverview,type PartyMember } from "../session-tools/ToolPanels";
+import { openNativeLibrary } from "../../data/native-library";
 import type { Adventure } from "../../domain/adventure/contracts";
 import type { GuestCapability,Invite,LiveAction,LiveService,Member,OwnerSnapshot } from "../../domain/live/contracts";
 import { Button,ChoiceField,ConfirmDialog,Status,requestDownload } from "../../ui";
@@ -28,7 +31,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
- const [view,setView]=useState<"participants"|"map"|"characters">("participants");
+ const [view,setView]=useState<"participants"|"map"|"characters"|"tools"|"party">("participants");
  const [localMissing,setLocalMissing]=useState(false);
  const active=useRef(false),life=useRef(0);
  useEffect(()=>{
@@ -49,6 +52,9 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  function exportSnapshot(){void perform(async()=>{const bytes=await service.exportBackup(snapshot.id);requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-backup.json");setNotice("Download requested. Keep the exact adventure package separately.");});}
  const locked=disabled||busy||confirming||snapshot.status!=="active";
  const character=snapshot.characters.find(c=>c.id===selected)??snapshot.characters[0];
+ const party:PartyMember[]=snapshot.characters.map(c=>({id:c.id,name:c.sheet.name,sessionId:snapshot.id,hp:c.sheet.hp,resources:c.sheet.resources,conditions:c.sheet.conditions,open:()=>{setSelected(c.id);setView("characters");}}));
+ const loadAsset=useCallback(async(id:string)=>{const library=await openNativeLibrary();try{const rows=await library.list();const exact=rows.find(x=>x.id===snapshot.adventure.id&&x.revision===snapshot.adventure.revision&&x.digest===snapshot.adventure.digest);if(!exact)throw Error("Exact source unavailable");return await library.getAsset(exact,id);}finally{library.close();}},[snapshot.adventure.id,snapshot.adventure.revision,snapshot.adventure.digest]);
+ const partyProps={members:party,loading:busy,error:null,onRefresh:()=>void refresh()};
  function confirmAction(){
   const target=confirmation;if(!target||confirming||disabled)return;
   setConfirming(true);
@@ -59,7 +65,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   {error&&<Status tone="error">{error}</Status>}{notice&&<Status>{notice}</Status>}
   <div className="sc-d-summary"><span><strong>{snapshot.members.filter(m=>m.status==="approved").length}</strong> approved</span><span><strong>{snapshot.members.filter(m=>m.status==="pending").length}</strong> pending</span><span><strong>{snapshot.characters.filter(c=>c.assignedMemberId).length}/{snapshot.characters.length}</strong> assigned</span><span>{snapshot.projection.blackout?"Projection black":"Projection live"}</span></div>
   {!snapshot.packageReady&&<Status><p>Adventure package not yet published.</p><Button icon="upload" disabled={locked||localMissing} onClick={upload}>Upload exact adventure</Button>{localMissing&&<p>Import the matching revision into local Adventures first.</p>}</Status>}
-  <nav className="sc-d-director-tabs" aria-label="Director sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"map",label:"Projection",icon:"map"},{id:"characters",label:"Characters",icon:"heart"}] as const).map(item=><Button key={item.id} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={busy||confirming} onClick={()=>setView(item.id)}>{item.label}</Button>)}</nav>
+  <nav className="sc-d-director-tabs" aria-label="Director sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"map",label:"Projection",icon:"map"},{id:"characters",label:"Characters",icon:"heart"},{id:"party",label:"Party",icon:"person"},{id:"tools",label:"Session tools",icon:"reference"}] as const).map(item=><Button key={item.id} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={busy||confirming} onClick={()=>setView(item.id)}>{item.label}</Button>)}</nav>
   {view==="participants"?<div className="sc-d-grid">
    <LivePanel title="Participants"><ul className="sc-d-member-list">{snapshot.members.map(member=><MemberRow key={member.id} member={member} snapshot={snapshot} disabled={locked} send={send} confirm={setConfirmation}/>)}</ul>{!snapshot.members.length&&<p className="sc-meta">No pairing requests.</p>}</LivePanel>
    <div className="sc-d-stack"><LivePanel title="Pair a device" action={<Button icon="reset" disabled={locked} onClick={()=>setConfirmation({title:"Rotate invitations?",description:"Outstanding invitations become invalid. Approved devices remain connected.",label:"Rotate invitations",action:{kind:"rotate-invites"}})}>Rotate</Button>}>
@@ -67,7 +73,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
     <Button variant="primary" icon="plus" disabled={locked} onClick={generate}>Create invitation</Button>
     {invite&&!disabled&&snapshot.status==="active"&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel><LivePanel title="Assignments">{snapshot.characters.length?snapshot.characters.map(c=><div key={c.id} className="sc-c-row"><strong>{c.sheet.name}</strong><span className="sc-meta">{snapshot.members.find(m=>m.id===c.assignedMemberId)?.name??"Unassigned"}</span></div>):<p className="sc-meta">No shared character sheets.</p>}</LivePanel></div>
-  </div>:view==="map"?<DirectorProjection adventure={adventure} snapshot={snapshot} disabled={locked} send={send}/>:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
+  </div>:view==="party"?<PartyOverview {...partyProps}/>:view==="tools"?<div className="sc-d-stack"><Status>Shared F commands and remote handout disclosure are unavailable; tools below are private to this local browser.</Status>{adventure?<NativeToolsLauncher adventure={adventure} nativeStore={null} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} externalParty={partyProps} explicitAssetLoader={loadAsset} disabled={locked}/>:<Status>Import the exact approved adventure on this Director device to use local tools.</Status>}</div>:view==="map"?<DirectorProjection adventure={adventure} snapshot={snapshot} disabled={locked} send={send}/>:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send}/></>:<Status>No shared characters.</Status>}
   {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p></ConfirmDialog>}
  </div>;
 }
