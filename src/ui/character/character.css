@@ -126,3 +126,11 @@
 .sc-c-detail-filters input,.sc-c-detail-filters select{min-width:0;width:100%;min-height:44px}
 .sc-c-inventory-detail{min-width:0;border-bottom:1px solid var(--sc-line)}
 @media(max-width:600px){.sc-c-detail-filters{grid-template-columns:minmax(0,1fr)}.sc-c-detail-fold>summary{padding:10px 0}.sc-c-detail-fields>div{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.sc-c-play-count{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:center;min-width:0}
+.sc-c-play-unknown,.sc-c-play-death{display:flex;flex-wrap:wrap;gap:8px;align-items:end;min-width:0}
+.sc-c-play-unknown .sc-field,.sc-c-play-death .sc-field{flex:1;min-width:80px}
+.sc-c-entry-actions{display:grid;gap:6px;min-width:0}
+.sc-c-check{display:flex;align-items:center;gap:8px;min-height:44px}
+.sc-c-check input{width:20px;height:20px}
+@media(max-width:600px){.sc-c-play-count{grid-template-columns:minmax(0,1fr)}.sc-c-play-count .sc-c-number-control{max-width:none}.sc-c-entry-actions .sc-button{min-height:44px}}

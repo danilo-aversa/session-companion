@@ -1,4 +1,5 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {publicPlayState} from "./public-play.ts";
 import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
 import {deriveCharacter} from "./rules.ts";
 import {validateCharacterSession} from "./session.ts";
@@ -18,5 +19,5 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 /** Transport must opt into v2 only after its strict validator and authority support it. */
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
  const base=playerSheet(record,state),details=publicSheetDetails(record);
- return details?{...base,schemaVersion:2,details}:base;
+ return details?{...base,schemaVersion:2,details,...(state.play?{play:publicPlayState(record,state.play)}:{})}:base;
 }
