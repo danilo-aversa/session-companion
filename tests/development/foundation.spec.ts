@@ -4,6 +4,11 @@ import {test,expect} from "@playwright/test";
 const item={schemaVersion:1,id:"synthetic",title:"Synthetic Lighthouse",summary:"<script>window.injected=true</script>"};
 const file=(value:unknown)=>({name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))});
 const detail=(page:import("@playwright/test").Page)=>page.getByRole("article",{name:"Adventure detail"});
+// setInputFiles can bypass the disabled-state actionability check. Wait for
+// the real enabled UI before simulating a user's file selection.
+async function selectReadyFile(input:import("@playwright/test").Locator,payload:Parameters<import("@playwright/test").Locator["setInputFiles"]>[0]){
+  await expect(input).toBeEnabled();await input.setInputFiles(payload);
+}
 test("production Workspace import, reload, backup, delete and atomic restore",async({page})=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("./");const input=page.getByLabel("Adventure manifest (JSON)");await expect(input).toBeEnabled();await input.setInputFiles(file(item));
@@ -13,10 +18,10 @@ test("production Workspace import, reload, backup, delete and atomic restore",as
   await page.getByRole("button",{name:"Preferences",exact:true}).click();
   const download=page.waitForEvent("download");await page.getByRole("button",{name:"Export backup",exact:true}).click();const saved=await download;
   const path=await saved.path();if(!path)throw new Error("No backup download");
-  await page.getByLabel("Restore backup (JSON)").setInputFiles(file({schemaVersion:1,kind:"session-companion-backup",adventures:[{...item,id:""}]}));await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();await expect(page.getByRole("alert")).toBeVisible();
+  await selectReadyFile(page.getByLabel("Restore backup (JSON)"),file({schemaVersion:1,kind:"session-companion-backup",adventures:[{...item,id:""}]}));await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button",{name:"Library",exact:true}).click();await page.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(item.title)}).click();
   await detail(page).getByRole("button",{name:"Delete adventure",exact:true}).click();await page.getByRole("dialog",{name:"Delete adventure?"}).getByRole("button",{name:"Delete adventure",exact:true}).click();await expect(page.getByText("Your library is empty.")).toBeVisible();
-  await page.getByRole("button",{name:"Preferences",exact:true}).click();await page.getByLabel("Restore backup (JSON)").setInputFiles(path);await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
+  await page.getByRole("button",{name:"Preferences",exact:true}).click();await selectReadyFile(page.getByLabel("Restore backup (JSON)"),path);await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);await page.getByRole("button",{name:"Library",exact:true}).click();await expect(page.getByRole("region",{name:"Adventures"}).getByRole("button",{name:new RegExp(item.title)})).toBeVisible();expect(errors).toEqual([]);
 });
 test("production offline reload after activation",async({page,context,browser,browserName})=>{
@@ -26,7 +31,7 @@ test("production offline reload after activation",async({page,context,browser,br
   const url=isolated?.url??"http://127.0.0.1:4173/session-companion/";
   try{
     await page.goto(url);await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
-    await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(item));await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+    await selectReadyFile(page.getByLabel("Adventure manifest (JSON)"),file(item));await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
     if(isolated)await isolated.stop();else await context.setOffline(true);
     const response=await page.reload();expect(response?.status()).toBe(200);expect(response?.fromServiceWorker()).toBe(true);
     await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
@@ -37,7 +42,7 @@ test("production offline reload after activation",async({page,context,browser,br
 
 test("evicted shell cache is detected and repaired without touching library",async({page})=>{
   await page.goto("./");await expect(page.getByText("Offline assets ready",{exact:true})).toBeVisible();
-  await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(item));await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
+  await selectReadyFile(page.getByLabel("Adventure manifest (JSON)"),file(item));await expect(detail(page).getByRole("heading",{name:item.title})).toBeVisible();
   // Remove only this app shell; preserve IndexedDB. Ask worker without repair first.
   const before=await page.evaluate(async()=>{
     for(const key of await caches.keys())if(key.startsWith("session-companion-shell:"))await caches.delete(key);
@@ -108,7 +113,7 @@ test("12 consecutive real backup downloads preserve exact bytes",async({page})=>
 test("responsive dark detail remains scrollable and captures the entire settled document",async({page},info)=>{
   const long={...item,id:"visual-long",title:"W".repeat(256),summary:"Synthetic responsive diagnostic"};
   await page.setViewportSize({width:390,height:844});await page.goto("./");
-  await page.getByLabel("Adventure manifest (JSON)").setInputFiles(file(long));
+  await selectReadyFile(page.getByLabel("Adventure manifest (JSON)"),file(long));
   await expect(detail(page).getByRole("heading",{name:long.title,exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Preferences",exact:true}).click();
   await page.getByRole("button",{name:"Slate · Dark",exact:true}).click();
