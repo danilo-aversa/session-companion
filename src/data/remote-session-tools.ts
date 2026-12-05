@@ -1,4 +1,4 @@
-import type {LiveService} from "../domain/live/contracts.ts";
+import {LIVE_LIMITS,type LiveService} from "../domain/live/contracts.ts";
 import type {ContextRef,Disclosure,RemoteToolSource,RemoteToolEvent,RemoteToolsStore,ToolContext,ToolSession,ToolReceipt} from "../domain/session-tools/contracts.ts";
 import {definition,normalizedContext,validateState,validateCommand} from "../domain/session-tools/engine.ts";
 import {obj,arr,id,text,integer,unique,fail,publicHandout} from "../domain/session-tools/validate.ts";
@@ -42,4 +42,21 @@ export async function restoreRemoteSessionTools(service:LiveService,raw:ToolCont
  const events=eventsFrom(o.events,c),body={format:o.format,schemaVersion:1,sourceDigest:c.sourceDigest,events};
  if(await digestBytes(enc.encode(JSON.stringify(body)))!==o.digest)fail("backup","Digest mismatch");
  const {uid,tools}=await ownerAccess(service,c);return ownerState(await tools.restore(c.sessionId,remoteToolSource(c),events,uid),c);
+}
+
+export type RemoteDisclosureState={status:"connecting"|"confirmed"|"unavailable"|"closed";disclosure:Disclosure|null};
+export interface RemoteDisclosureConnection {getState():RemoteDisclosureState;subscribe(listener:(state:RemoteDisclosureState)=>void):()=>void;start():void;refresh():Promise<void>;close():void}
+/** Read-only, UID-bound lease: never retain a guest disclosure after offline/deny/error/close. */
+export function createRemoteDisclosureConnection(service:LiveService,sessionId:string,expectedUid:string):RemoteDisclosureConnection{
+ let state:RemoteDisclosureState={status:"connecting",disclosure:null},started=false,closed=false,generation=0,lastConfirmed=0,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,pending:Promise<void>|null=null;
+ const listeners=new Set<(state:RemoteDisclosureState)=>void>();
+ function update(next:RemoteDisclosureState){state=next;for(const listener of listeners)listener(next);}
+ function clear(){if(closed)return;generation++;lastConfirmed=0;update({status:"unavailable",disclosure:null});}
+ async function refresh(){if(closed||!started)return;if(pending)return pending;const g=generation;
+  pending=(async()=>{try{if(typeof navigator!=="undefined"&&navigator.onLine===false){clear();return;}const disclosure=await readRemoteDisclosure(service,sessionId,expectedUid);if(!closed&&g===generation){lastConfirmed=Date.now();update({status:"confirmed",disclosure});}}catch{if(!closed&&g===generation)clear();}})().finally(()=>{pending=null;});return pending;
+ }
+ function schedule(){if(closed||!started)return;clearTimeout(timer);const interval=typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;timer=setTimeout(()=>{void refresh().finally(schedule);},interval);}
+ function online(){void refresh().finally(schedule);}
+ function visibility(){if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();if(typeof document!=="undefined"&&document.visibilityState==="visible")online();else schedule();}
+ return {getState:()=>state,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",clear);window.addEventListener("online",online);document.addEventListener("visibilitychange",visibility);}lease=setInterval(()=>{if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();},250);online();},refresh,close(){if(closed)return;closed=true;generation++;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",clear);window.removeEventListener("online",online);document.removeEventListener("visibilitychange",visibility);}update({status:"closed",disclosure:null});listeners.clear();}};
 }

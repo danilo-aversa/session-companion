@@ -82,6 +82,19 @@ jobs:
       - name: Actual F authority, deterministic replay and privacy
         if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
         run: node backend/local/with-owner.mjs node --test tests/development/session-tools-live.node.mjs
+      - name: Install real browsers for F live transport
+        id: browsers
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Actual six-context F client authority and disclosure lease
+        if: always() && steps.stack.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          set -euo pipefail
+          failed=0
+          for browser in chromium firefox webkit; do
+            node backend/local/with-owner.mjs npx playwright test -c playwright.iteration-f-live.config.ts --project="$browser" || failed=1
+          done
+          exit "$failed"
       - name: Stop and destroy disposable local stack
         if: always() && env.SC_D_LOCAL_ROOT != ''
         run: |
