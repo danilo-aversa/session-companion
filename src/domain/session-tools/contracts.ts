@@ -27,6 +27,11 @@ export const LIVE_TOOLS_SUPPORTED=false as boolean;
 export interface RemoteToolSource {schemaVersion:1;sourceDigest:string;definition:InteractionDocument;handouts:{id:string;title:string;text:string}[];contexts:ContextRef[]}
 export interface RemoteToolEvent {action:ToolAction;at:number}
 export interface RemoteToolTransport {
+ /** Native LAN host: use the existing IndexedDB tool engine and its portable backup. */
+ native?:true;
+ nativeBackup?(sessionId:string,uid:string):Promise<Uint8Array>;
+ restoreNative?(sessionId:string,bytes:Uint8Array,uid:string):Promise<unknown>;
+ asset?(sessionId:string,assetId:string,uid:string):Promise<Uint8Array>;
  snapshot(sessionId:string,uid:string):Promise<unknown>;
  init(sessionId:string,source:RemoteToolSource,uid:string):Promise<unknown>;
  command(sessionId:string,command:ToolCommand,uid:string):Promise<unknown>;

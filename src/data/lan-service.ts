@@ -4,6 +4,7 @@ import {validateSnapshotResult,validateCommand,validateCommandResult,validatePai
 import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority} from "./lan-authority.ts";
+import {lanTools} from "./lan-tools.ts";
 import {channel,decodeOffer,decodeAnswer,encodeToken,gathered,opened,peer,proof,secret,selectedIcePath,type Offer,type Answer} from "./lan-channel.ts";
 type Path=Awaited<ReturnType<typeof selectedIcePath>>;
 export interface LanHostService extends LiveService{
@@ -18,12 +19,12 @@ function scope(expected:string,actual:string){if(expected!==actual)throw Error("
 function snapshotFor(result:SnapshotResult,sid:string,role:GuestCapability){if(result.kind==="snapshot"){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
 function receiptFor(result:CommandResult,sid:string,role:GuestCapability){if(result.kind==="conflict"&&result.snapshot){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
 export async function openLanHostService():Promise<LanHostService>{
- const authority=await openLanAuthority(),uid=authority.uid;
+ const authority=await openLanAuthority(),uid=authority.uid,tools=lanTools(authority);
  const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string}>();
  let closed=false,shutdown:Promise<void>|null=null;
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
  const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid){p.pc.close();invitations.delete(id)}};
- const service:LanHostService={
+ const service:LanHostService={transport:"lan",tools,
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
  list:()=>authority.list(),create:seed=>authority.create(seed),invite:unsupported,pair:unsupported,
@@ -56,6 +57,8 @@ export async function openLanHostService():Promise<LanHostService>{
  case "pairing":if(args.length!==0)throw Error("Arguments");return authority.pairing(sid,actor);
  case "snapshot":if(args.length!==1)throw Error("Arguments");return authority.snapshot(actor,sid,args[0]===null?undefined:version(args[0]));
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return authority.command(actor,cmd)}
+ case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return tools.snapshot(sid,actor);
+ case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return tools.asset!(sid,args[0],actor);
  case "package":if(args.length!==1)throw Error("Arguments");return authority.download(actor,sid,validateAdventureIdentity(args[0]));
  default:throw Error("Forbidden method")
  }};
@@ -87,7 +90,7 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  pc.addEventListener("datachannel",event=>{const dc=event.channel;if(wire||dc.label!=="sc-lan-v1"||!dc.ordered){close();return}wire=channel(dc,LIVE_LIMITS.packageBytes,receive,close)});
  async function call(method:string,args:unknown[],ms=10000){await ready;if(closed||!wire||requests.size>=8)throw Error("LAN peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("LAN request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
  try{await pc.setRemoteDescription(offer.description);const d=await gathered(pc,await pc.createAnswer());const bare:Omit<Answer,"proof">={schemaVersion:1,sessionId:sid,inviteId:uid,name,description:d};const answer=encodeToken({...bare,proof:await proof(offer,bare)});
- const service:LiveService={
+ const service:LiveService={transport:"lan",tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},
  async identity(){await ready;return closed?null:{uid,anonymous:true}},
  signIn:unsupported,async signInGuest(){await ready;if(closed)throw Error("LAN peer closed");return {uid,anonymous:true}},async signOut(){close()},
  list:unsupported,create:unsupported,invite:unsupported,pair:unsupported,
