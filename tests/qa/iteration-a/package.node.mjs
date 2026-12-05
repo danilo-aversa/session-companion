@@ -26,7 +26,7 @@ try{
 test.after(()=>rm(temp,{recursive:true,force:true}));
 const {validatePackage,searchAdventure,backlinks,publicContent,readNativeRoute,nativeHash,revisionKey,validId}=imported;
 const digest=b=>createHash("sha256").update(b).digest("hex");
-async function validated(options){const bytes=packageBytes(options),result=await validatePackage(packageFile(bytes));return {bytes,...result};}
+async function validated(options){const bytes=packageBytes(options),result=await validatePackage(packageFile(bytes));return {inputBytes:bytes,...result};}
 function diagnostic(error){
  assert.equal(error?.name,"PackageError","not a typed package diagnostic");
  assert.equal(typeof error.diagnostic?.code,"string");
@@ -40,7 +40,7 @@ function diagnostic(error){
 }
 test("A01 exact independent valid STORE and DEFLATE packages, digest and full original bytes",async()=>{
  for(const method of [0,8]){
-  const {bytes,adventure,digest:actual,bytes:original}=await validated({method});
+  const {inputBytes:bytes,adventure,digest:actual,bytes:original}=await validated({method});
   assert.equal(actual,digest(bytes));assert.deepEqual(Buffer.from(original),bytes);
   assert.equal(adventure.manifest.id,key.id);assert.equal(adventure.manifest.revision,key.revision);
   assert.deepEqual(adventure.chapters.map(c=>c.id),["arrival","vault"]);
