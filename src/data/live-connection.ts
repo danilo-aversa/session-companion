@@ -36,7 +36,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");busy=true;update({...state,pending:envelope});
- try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(g!==generation){if(state.pending===envelope&&state.status!=="denied"){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}if(receipt.kind==="denied"){denied();return receipt;}
+ try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}if(receipt.kind==="denied"){denied();return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
