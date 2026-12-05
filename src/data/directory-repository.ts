@@ -40,7 +40,7 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  valid.sort((a,b)=>b.marker.generation-a.marker.generation);if(!valid.length&&damaged)throw Error("No verified generation available");if(valid.length===2&&valid[0]!.marker.generation===valid[1]!.marker.generation)throw Error("Conflicting disk generations");const best=valid[0];return {dir,marker:best?.marker??null,slot:best?.slot??null,other:valid[1]?.marker??null,bytes:best?.bytes??null,recovered:damaged>0};
  }
  const snapshot=(x:Awaited<ReturnType<typeof readInternal>>):DiskSnapshot=>({generation:x.marker?.generation??0,token:x.marker?.token??null,bytes:x.bytes,lastSave:x.marker?.at??null,recovered:x.recovered});
- const lock=<T>(fn:()=>Promise<T>)=>navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{active();await selectionGuard?.();return fn()});
+ const lock=async <T>(fn:()=>Promise<T>):Promise<T>=>await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{active();await selectionGuard?.();return await fn()});
  async function commitInternal(key:string,expected:DiskPreimage,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
  active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes),preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};
  return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
