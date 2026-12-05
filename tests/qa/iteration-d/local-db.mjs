@@ -1,0 +1,7 @@
+import assert from "node:assert/strict";import {spawnSync} from "node:child_process";
+export function dbUrl(raw=process.env.QA_D_DB_URL){assert.ok(raw,"Local isolated DB URL required");const u=new URL(raw);assert.ok(["postgres:","postgresql:"].includes(u.protocol));assert.ok(["127.0.0.1","localhost","[::1]"].includes(u.hostname));assert.ok(u.port&&u.pathname==="/postgres"&&!u.search&&!u.hash,"Expected isolated local postgres DB");return u;}
+export function sql(statement){const u=dbUrl();const proc=spawnSync("psql",["-X","-qAt","-v","ON_ERROR_STOP=1"],{input:statement,encoding:"utf8",env:{...process.env,PGHOST:u.hostname.replace(/^\[|\]$/g,""),PGPORT:u.port,PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),PGDATABASE:"postgres",PGSSLMODE:"disable"},timeout:15000,maxBuffer:1024*1024});assert.equal(proc.status,0,"Local SQL probe failed (details suppressed)");return proc.stdout.trim();}
+const uuid=v=>{assert.match(v,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);return v;};
+// Only timestamps of test-created rows are changed; authorization probes still use actual JWTs.
+export function expireInvite(id){assert.equal(sql("update sc_private.invites set expires_at=now()-interval '1 second' where id='"+uuid(id)+"' returning 'expired';"),"expired");}
+export function expireSession(id){assert.equal(sql("update sc_private.sessions set expires_at=now()-interval '1 second' where id='"+uuid(id)+"' returning 'expired';"),"expired");}
