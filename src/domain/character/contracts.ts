@@ -15,7 +15,8 @@ export interface ArmorInput {kind:"unarmored"|"light"|"medium"|"heavy"|"alternat
 export interface ItemInput {id:string;name:string;quantity:number;weightLb:number|null;visibility:"player"|"private"}
 export interface AttackInput {id:string;name:string;ability:Ability|null;proficient:boolean|null;bonus:number|null;itemId:string|null;visibility:"player"|"private"}
 export interface SpellInput {id:string;name:string;level:number;classId:string|null;visibility:"player"|"private"}
-export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:"none"|"short"|"long";visibility:"player"|"private"}
+export type RecoveryPolicy="none"|"short"|"long"|"short-one-long";
+export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private"}
 export interface ConditionInput {id:string;name:string;visibility:"player"|"private"}
 export interface CharacterSource {
  format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;system:"dnd-2024";id:string;revision:string;name:string;
@@ -29,7 +30,7 @@ export interface CharacterRecord {source:CharacterSource;digest:string;original:
 export interface CharacterKey {id:string;revision:string}
 export interface CharacterSummary extends CharacterKey {name:string;digest:string;origin:"native"|"foundry";warnings:number}
 export interface CharacterScope extends CharacterKey {sessionId:string}
-export interface SessionResource {id:string;name:string;kind:"slot"|"pact"|"charge"|"custom"|"consumable";max:number;current:number;reset:"none"|"short"|"long";visibility:"player"|"private";level?:number}
+export interface SessionResource {id:string;name:string;kind:"slot"|"pact"|"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private";level?:number}
 export interface DerivedCharacter {level:Stat;proficiency:Stat;abilities:Record<Ability,Stat>;saves:Record<Ability,Stat>;skills:Record<Skill,Stat>;ac:Stat;initiative:Stat;speed:Stat;nextXp:Stat;capacityLb:Stat;weightLb:Stat;hpMax:Stat;attacks:{id:string;name:string;bonus:Stat}[];spellcasting:{classId:string;attack:Stat;dc:Stat}[];slots:SessionResource[];diagnostics:CharacterDiagnostic[]}
 export interface CharacterSession {scope:CharacterScope;digest:string;version:number;hp:{max:number|null;current:number|null;temp:number};resources:SessionResource[];inventory:Record<string,number>;conditions:ConditionInput[];notes:string}
 export type CharacterAction={kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true};

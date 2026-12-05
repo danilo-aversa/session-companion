@@ -60,11 +60,12 @@ function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>):DetailEnt
  add("Equipped at import",s.equipped);add("Attunement",s.attunement);add("Attuned at import",s.attuned);add("Identified",s.identified);
  add("Price",join(read(s,"price","value"),read(s,"price","denomination")));add("Weight per item",join(read(s,"weight","value"),read(s,"weight","units")));
  if(typeof s.container==="string"){const parent=all.get(s.container);if(parent)add("Container",parent.name,foundryItemVisibility(parent)==="private"?"private":visibility);}
- if(kind==="spell"){add("Level",s.level);add("School",s.school);add("Casting method",s.method);add("Preparation",s.prepared===2?"Always prepared":s.prepared===1?"Prepared":s.prepared===0?"Not prepared":s.prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);}
+ if(kind==="weapon"){for(const k of ["base","versatile"]){const d=obj(read(s,"damage",k));const dice=d.number!=null&&d.denomination?scalar(d.number)+"d"+scalar(d.denomination):"";add(k==="base"?"Weapon damage (reference)":"Versatile damage (reference)",join(dice,d.bonus,list(d.types),read(d,"custom","enabled")===true?read(d,"custom","formula"):""));}add("Weapon reach / range",join(read(s,"range","reach"),read(s,"range","value"),read(s,"range","long"),read(s,"range","units")));}
+ if(kind==="spell"){add("Level",s.level);add("School",s.school);add("Casting method",s.method);add("Preparation",s.prepared===2?"Always prepared":s.prepared===1?"Prepared":s.prepared===0?"Not prepared":s.prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);if(typeof s.sourceItem==="string"&&/^class:[a-z0-9-]+$/.test(s.sourceItem)){const identifier=s.sourceItem.slice(6);const cls=Array.from(all.values()).find(x=>x.type==="class"&&read(x,"system","identifier")===identifier);if(cls)add("Casting class",cls.name,foundryItemVisibility(cls)==="private"?"private":visibility);}}
  if(kind==="class"){add("Levels",s.levels);add("Hit die",read(s,"hd","denomination"));add("Hit dice spent at import",read(s,"hd","spent"));add("Spell progression",read(s,"spellcasting","progression"));add("Spellcasting ability",read(s,"spellcasting","ability"));}
  if(kind==="subclass")add("Class",s.classIdentifier);
  range(fields,s,visibility);uses(fields,s.uses,visibility);
- if(Array.isArray(o.effects)&&o.effects.length)add("Embedded effects",o.effects.length,"private");
+ if(Array.isArray(o.effects)&&o.effects.length){add("Embedded effects",o.effects.length,"private");for(const effect of o.effects.slice(0,8)){const e=obj(effect);add("Effect",join(e.name,e.disabled===true?"(disabled)":"","— retained, not executed"),"private");for(const raw of (Array.isArray(read(e,"system","changes"))?read(e,"system","changes") as unknown[]:[]).slice(0,4)){const c=obj(raw);add("Effect change (reference)",join(c.key,c.type,c.value),"private");}}}
  const desc=read(s,"description","value");
  return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility)};
 }
@@ -87,6 +88,7 @@ export function extractFoundryDetails(value:unknown):SheetDetails{
  const movement:DetailField[]=[];
  for(const [mode,speed] of Object.entries(obj(read(attr,"movement","speeds"))))field(movement,mode+" (stored)",join(speed,read(attr,"movement","units")));
  for(const [sense,distance] of Object.entries(obj(read(attr,"senses","ranges"))))field(movement,sense,join(distance,read(attr,"senses","units")));
+ const species=all.get(String(details.race));if(species)for(const [mode,speed] of Object.entries(obj(read(species,"system","movement","speeds"))))field(movement,"Species base "+mode,join(speed,read(species,"system","movement","units"),read(species,"system","movement","units")?"":"(units not stored)"),foundryItemVisibility(species));
  field(movement,"Special senses",read(attr,"senses","special"));field(movement,"Hover",read(attr,"movement","hover"));
  section("movement","Movement and senses (stored)","player",movement);
  const proficiency:DetailField[]=[];

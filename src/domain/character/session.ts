@@ -26,7 +26,7 @@ export function previewRest(record:CharacterRecord,state:CharacterSession,rest:"
 function restOnValidated(next:CharacterSession,rest:"short"|"long"):RestPreview{
  if(rest!=="short"&&rest!=="long")invalid("rest","Unsupported rest");const changes:string[]=[],warnings=["Rest timing, hit dice, exhaustion, reduced ability/HP maxima and feature interactions require manual adjudication. The explicit current session HP maximum is retained."];
  if(rest==="long"){if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);next.hp.current=next.hp.max;if(next.hp.temp)changes.push("Temporary HP → 0");next.hp.temp=0;}
- for(const r of next.resources)if(r.reset==="short"||rest==="long"&&r.reset==="long"){if(r.current!==r.max)changes.push(r.name+" "+r.current+" → "+r.max);r.current=r.max;}
+ for(const r of next.resources){const restored=r.reset==="short"||rest==="long"&&(r.reset==="long"||r.reset==="short-one-long")?r.max:r.reset==="short-one-long"&&rest==="short"?Math.min(r.max,r.current+1):r.current;if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}}
  return {next:{...next,version:next.version+1},changes,warnings};
 }
 export function reduceCharacterSession(record:CharacterRecord,state:CharacterSession,action:CharacterAction,scope:CharacterScope=state.scope):CharacterSession{

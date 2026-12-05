@@ -37,5 +37,5 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  for(const key of Object.keys(source.slotCurrent))if(!slots.some(s=>s.id===key))invalid("character/slotCurrent/"+key,"No supported derived slot pool");
  if(total&&source.xp!==null&&source.xp<XP[total-1]!)warn("xp","XP below declared level; level is not changed.");
  const nextXp=total===20?stat(null,"derived","Maximum supported level"):total?stat(XP[total]??null,"derived","XP threshold for next declared level"):missing("Level required");
- return {level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",imported(source.speedFt,"Final authored movement speed; armor and feature effects not inferred")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Authored maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
+ return {level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",imported(source.speedFt,"Final authored movement speed; armor and feature effects not inferred")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Stored or source-backed maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
 }

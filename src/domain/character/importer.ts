@@ -1,3 +1,4 @@
+import {extendRecordedBaselines} from "./foundry-baselines.ts";
 import {extractFoundryDetails,foundryItemVisibility} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {digestBytes} from "../adventure/zip.ts";
@@ -117,9 +118,9 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
  let source=base;
  if(normalization==="extended"){
-  const details=extractFoundryDetails(value);
+  const details=extractFoundryDetails(value),extended=extendRecordedBaselines(value,base,diagnostics);
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
-  source=validateCharacter({...base,schemaVersion:2,details,items:base.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:base.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:base.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:base.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
+  source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
  }
  deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
 }

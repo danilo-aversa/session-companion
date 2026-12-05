@@ -1058,7 +1058,8 @@
             "enum": [
               "none",
               "short",
-              "long"
+              "long",
+              "short-one-long"
             ]
           },
           "visibility": {

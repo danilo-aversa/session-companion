@@ -56,7 +56,7 @@ function Health({record,derived,session,disabled,onAction}:Pick<CharacterSheetPr
 function Pool({resource:r,session,disabled,onAction,quick=false}:{resource:SessionResource;session:boolean;disabled:boolean;onAction:(a:CharacterAction)=>void|Promise<boolean>;quick?:boolean}){
  const mutableMax=r.kind!=="slot"&&r.kind!=="pact";
  return <div className="sc-c-pool">
- {session?<ResourceControl label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>onAction({kind:"resource",id:r.id,current})} detail={(r.reset==="none"?"Manual":r.reset==="short"?"Short rest":"Long rest")+(r.visibility==="private"?" · Private":"")}/>:<div className="sc-c-row"><span>{r.name}{r.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span><strong>{r.current} / {r.max}</strong></div>}
+ {session?<ResourceControl label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>onAction({kind:"resource",id:r.id,current})} detail={(r.reset==="none"?"Manual":r.reset==="short"?"Short rest":r.reset==="short-one-long"?"+1 short / full long":"Long rest")+(r.visibility==="private"?" · Private":"")}/>:<div className="sc-c-row"><span>{r.name}{r.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span><strong>{r.current} / {r.max}</strong></div>}
  {session&&mutableMax&&!quick&&<More label={"Maximum: "+r.name}><IntegerControl label={r.name+" maximum"} value={r.max} min={r.current} max={CHARACTER_LIMITS.number} disabled={disabled} onChange={max=>onAction({kind:"resource",id:r.id,current:r.current,max})}/></More>}
  </div>;
 }
