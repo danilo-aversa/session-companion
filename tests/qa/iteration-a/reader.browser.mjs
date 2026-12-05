@@ -6,7 +6,6 @@ import {original as legacy} from "../fixtures.mjs";
 const views=[["desktop",1440,900],["tablet",820,1180],["phone",390,844]];
 const title="The Clockwork Archive",raw=packageBytes();
 const invalid=packageCases().find(x=>x.id==="broken-entity-reference").bytes;
-const nativeRoute="#/adventures/"+key.id+"/"+key.revision;
 const input=p=>p.getByLabel("Adventure package (.scadventure)",{exact:true});
 const collection=p=>p.getByRole("region",{name:"Native adventures",exact:true});
 const doc=p=>p.getByRole("article",{name:"Adventure reader",exact:true});
