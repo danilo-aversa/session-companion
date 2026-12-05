@@ -74,7 +74,8 @@ create function sc_private.uid() returns uuid language sql stable security defin
  select u.id from auth.users u join auth.sessions a on a.user_id=u.id where u.id=auth.uid() and a.id::text=auth.jwt()->>'session_id'
 $$;
 create function sc_private.permanent() returns boolean language sql stable security definer set search_path='' as $$
- select coalesce((select not u.is_anonymous from auth.users u where u.id=sc_private.uid()),false)
+ -- Owner authorization is provisioned by trusted admin, not self-signup, mutable user_metadata or cached JWT claims.
+ select coalesce((select not u.is_anonymous and u.raw_app_meta_data->'session_companion_owner'='true'::jsonb from auth.users u where u.id=sc_private.uid()),false)
 $$;
 create function sc_private.active(s sc_private.sessions) returns boolean language sql stable set search_path='' as $$
  select s.status='active' and s.expires_at>now()

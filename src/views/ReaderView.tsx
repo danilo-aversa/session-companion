@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ContextRef } from "../domain/session-tools/contracts";
 import type { Adventure, EntityRef, Position, ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
 import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel, Status } from "../ui";
@@ -17,9 +18,10 @@ export interface ReaderProps {
   onPosition: (position: Position) => void;
   onBookmark: (position: Position) => void;
   saving: boolean;
+  sessionTools?: (context:ContextRef)=>ReactNode;
 }
 
-export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving, remote=false }: ReaderProps) {
+export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving, remote=false,sessionTools }: ReaderProps) {
   const [tocOpen, setTocOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches);
   const [panel, setPanel] = useState<Panel | null>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
@@ -131,6 +133,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
         <section className="sc-a-reading-section" aria-label={current.section.title}>
           <div className="sc-a-prose"><BlockContent blocks={current.section.blocks} context={context} visibility={current.section.visibility}/></div>
         </section>
+        {sessionTools?.({kind:"section",position})}
         <div className="sc-a-reader-pagination">
           {previous && <Button icon="back" aria-label="Go to previous section" onClick={() => go(previous)}>Previous</Button>}
           <span className="sc-meta">{index + 1} / {positions.length}</span>
@@ -142,6 +145,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
           compact initialSearch={panel.mode === "search"} selected={panel.entity}
           onEntity={entity => setPanel(currentPanel => ({ mode: currentPanel?.mode ?? "entity", entity }))}
           onSection={go}/>
+        {panel.entity&&sessionTools?.({kind:"entity",ref:panel.entity})}
         {!remote&&<Button onClick={() => onNavigate(referenceRoute(revision, panel.entity))}>Open reference view</Button>}
       </ReferencePanel>}
     </div>

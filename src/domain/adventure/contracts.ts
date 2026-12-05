@@ -1,3 +1,4 @@
+import type {InteractionDocument} from "../session-tools/contracts.ts";
 import type {MapDescriptor,MapDocument,MapLink} from "../map/contracts.ts";
 /** A-01 native adventure shared contract. No rendering, execution or remote IO. */
 export const MIB=1024*1024;
@@ -13,14 +14,14 @@ export interface ChapterDescriptor {id:string;title:string;path:string}
 export interface EntityDescriptor {id:string;type:EntityType;path:string}
 export interface AssetDescriptor {id:string;path:string;mediaType:AssetMedia;visibility:Visibility}
 interface ManifestBase extends RevisionKey {format:"session-companion-adventure";title:string;summary:string;chapters:ChapterDescriptor[];entities:EntityDescriptor[];assets:AssetDescriptor[]}
-export type PackageManifest=ManifestBase & ({schemaVersion:1;maps?:never}|{schemaVersion:2;maps:MapDescriptor[]});
+export type PackageManifest=ManifestBase & ({schemaVersion:1;maps?:never;interactions?:never}|{schemaVersion:2;maps:MapDescriptor[];interactions?:never}|{schemaVersion:3;maps:MapDescriptor[];interactions:{path:string}});
 export interface EntityRef {type:EntityType;id:string}
 export interface Entity {id:string;type:EntityType;title:string;description:string;visibility:Visibility;relationships:EntityRef[]}
 export type Inline={kind:"text"|"code";text:string}|{kind:"emphasis"|"strong";children:Inline[]}|{kind:"entity";ref:EntityRef;label:string;line?:number}|{kind:"section";chapterId:string;sectionId:string;label:string;line?:number}|{kind:"image";assetId:string;alt:string;line?:number}|{kind:"link";href:string;label:string}|{kind:"map";ref:MapLink;label:string;line?:number};
 export type Block={kind:"paragraph";inlines:Inline[]}|{kind:"list";ordered:boolean;items:Inline[][]}|{kind:"code";text:string;language:string}|{kind:"table";header:Inline[][];rows:Inline[][][]}|{kind:"semantic";semantic:SemanticKind;visibility:Visibility;blocks:Block[]};
 export interface Section {id:string;title:string;level:number;visibility:Visibility;blocks:Block[]}
 export interface Chapter {id:string;title:string;sections:Section[]}
-export interface Adventure {manifest:PackageManifest;chapters:Chapter[];entities:Entity[];assets:AssetDescriptor[];maps?:MapDocument[]}
+export interface Adventure {manifest:PackageManifest;chapters:Chapter[];entities:Entity[];assets:AssetDescriptor[];maps?:MapDocument[];interactions?:InteractionDocument}
 export interface Diagnostic {code:string;path:string;message:string;line?:number}
 export class PackageError extends Error {override name="PackageError";readonly diagnostic:Diagnostic;constructor(diagnostic:Diagnostic){super(diagnostic.path+(diagnostic.line===undefined?"":":"+diagnostic.line)+": "+diagnostic.message);this.diagnostic=diagnostic;}}
 export function reject(code:string,path:string,message:string,line?:number):never{throw new PackageError({code,path,message,...(line===undefined?{}:{line})});}

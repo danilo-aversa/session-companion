@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {nativeCharacter,scope} from "./character-fixtures.mjs";
 test("C 50 actual resource interactions and five cached sheet loads",async({page},info)=>{
- await page.goto("./#/characters");
+ await page.goto("./?storage=browser-diagnostic#/characters");
  await page.getByLabel("Character JSON",{exact:true}).setInputFiles({name:"caster.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(nativeCharacter("caster")))});
  await page.getByRole("button",{name:"Open character sheet",exact:true}).click();
  await page.getByLabel("Session ID",{exact:true}).fill(scope.sessionId);

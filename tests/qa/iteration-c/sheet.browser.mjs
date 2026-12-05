@@ -11,7 +11,7 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
  const errors=[],requests=[];
  page.on("pageerror",e=>errors.push(String(e)));
  page.on("request",r=>{if(r.url().startsWith("http")&&!r.url().startsWith(new URL(info.project.use.baseURL).origin+"/"))requests.push(r.url())});
- await page.goto("./#/characters");
+ await page.goto("./?storage=browser-diagnostic#/characters");
  await page.evaluate(theme=>localStorage.setItem("session-companion:theme:v1",theme),theme);
  await page.reload();
  await expect(page.getByRole("heading",{name:"Characters",level:1,exact:true})).toBeVisible();
@@ -114,7 +114,7 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844]])for(const theme of
 test("C actual Foundry upload: explicit identity, original byte fidelity and inert unsupported source",async({page})=>{
  const actor=foundryActor("caster");actor.img="https://qa.invalid/avatar.png";actor.system.details.biography.value="<img src='https://qa.invalid/pixel' onerror='globalThis.__qaExecuted=true'>";
  const remote=[];page.on("request",r=>{if(r.url().includes("qa.invalid"))remote.push(r.url())});
- await page.goto("./#/characters");
+ await page.goto("./?storage=browser-diagnostic#/characters");
  await page.getByRole("combobox",{name:/^Import format/}).selectOption("foundry");
  await page.getByLabel("Archive ID",{exact:true}).fill("qa-foundry");
  await page.getByLabel("Revision ID",{exact:true}).fill("r1");
@@ -128,7 +128,7 @@ test("C actual Foundry upload: explicit identity, original byte fidelity and ine
 });
 
 test("C explicit archive correction and invalid edit, independent session, stale writer",async({page,context})=>{
- await page.goto("./#/characters");
+ await page.goto("./?storage=browser-diagnostic#/characters");
  await page.getByLabel("Character JSON",{exact:true}).setInputFiles(fixture(nativeCharacter("caster")));
  await page.getByRole("button",{name:"Open character sheet",exact:true}).click();
  await page.getByLabel("Session ID",{exact:true}).fill(scope.sessionId);
@@ -160,5 +160,38 @@ test("C explicit archive correction and invalid edit, independent session, stale
  await expect(page.locator(".sc-c-stat").filter({has:page.getByText("Armor class",{exact:true})})).toContainText("21");
  await page.getByRole("button",{name:"Calculation: Armor class",exact:true}).click();
  await expect(page.getByText("QA deliberate AC override",{exact:false})).toBeVisible();
- await page.goto("./#/characters/qa-character/r1/"+scope.sessionId);await expect(hp).toHaveValue("22");
+ await page.goto("./?storage=browser-diagnostic#/characters/qa-character/r1/"+scope.sessionId);await expect(hp).toHaveValue("22");
+});
+
+
+// G.1 actual import review, explicit corrected revision, private original and session.
+test("G1 incomplete Foundry import review and corrected native session",async({page})=>{
+ const {actorBytes,identity,markers}=await import("./foundry-g1-fixture.mjs");
+ const raw=Buffer.from(actorBytes());const btn=name=>page.getByRole("button",{name,exact:true});
+ const downloaded=async action=>{const wait=page.waitForEvent("download");await action();return readFile(await (await wait).path());};
+ const input=(name,value)=>page.getByRole("textbox",{name,exact:true}).fill(String(value));
+ await page.goto("./?storage=browser-diagnostic#/characters");await page.getByRole("combobox",{name:/^Import format/}).selectOption("foundry");
+ await input("Archive ID",identity.id);await input("Revision ID","r1");
+ await page.getByLabel("Character JSON",{exact:true}).setInputFiles({name:"synthetic-foundry-g1.json",mimeType:"application/json",buffer:raw});
+ await expect(page.getByText("Character imported.",{exact:true})).toBeVisible({timeout:30000});
+ const review=page.getByRole("region",{name:"Import review",exact:true});
+ const stat=label=>review.locator(".sc-c-review-stat").filter({has:page.getByText(label,{exact:true})});
+ for(const label of ["Maximum HP","Initiative modifier","Speed (ft)"])await expect(stat(label)).toContainText("Unavailable");
+ await expect(stat("Armor class")).toContainText("20");await expect(stat("Armor class")).toContainText("Derived baseline");
+ await expect(review.getByText("Unresolved resource formulas (1)",{exact:true})).toBeVisible();
+ expect(await downloaded(()=>btn("Original").click())).toEqual(raw);
+ await btn("Review and correct import").click();
+ for(const [name,value] of [["Reviewed Maximum HP",41],["Reviewed Armor class",20],["Reviewed Initiative modifier",2],["Reviewed Speed (ft)",30],["Review reason",markers[5]],["Corrected revision ID","r2"]])await input(name,value);
+ await btn("Supply manual resource").click();await input("Resource name","Reviewed formula pool");await input("Resource maximum",4);await input("Resource current",3);
+ await page.getByRole("combobox",{name:"Recovery",exact:true}).selectOption("long");await page.getByRole("combobox",{name:"Visibility",exact:true}).selectOption("private");
+ // Reject impossible current/maximum before approval.
+ await input("Resource current",5);await btn("Review corrected revision").click();await expect(review.getByRole("alert")).toBeVisible();await expect(page.getByRole("dialog")).toHaveCount(0);await input("Resource current",3);
+ await btn("Review corrected revision").click();await page.getByRole("dialog").getByRole("button",{name:"Import reviewed revision",exact:true}).click();
+ await expect(page.getByText("Corrected native revision imported. Original retained.",{exact:true})).toBeVisible();
+ const corrected=JSON.parse((await downloaded(()=>btn("Native JSON").click())).toString("utf8"));
+ expect(corrected.revision).toBe("r2");expect(corrected.overrides.hpMax.value).toBe(41);expect(corrected.overrides.ac.value).toBe(20);expect(corrected.overrides.initiative.value).toBe(2);expect(corrected.overrides.speed.value).toBe(30);expect(corrected.resources.find(x=>x.name==="Reviewed formula pool")).toMatchObject({max:4,current:3,reset:"long",visibility:"private"});
+ await btn("Open character sheet").click();await input("Session ID","qa-g1");await btn("Open session copy").click();
+ const hp=page.getByRole("textbox",{name:"HP",exact:true});await expect(hp).toHaveValue("23");await btn("Decrease HP").click();await expect(hp).toHaveValue("22");await page.reload();await expect(hp).toHaveValue("22");
+ await page.goto("./?storage=browser-diagnostic#/characters");await page.getByRole("button",{name:/QA synthetic guard.*r1.*Foundry/}).click();expect(await downloaded(()=>btn("Original").click())).toEqual(raw);
+ await btn("Open character sheet").click();await expect(page.getByRole("region",{name:"Hit points"})).toContainText("23");await expect(page.getByText(/HP input incomplete/)).toBeVisible();
 });

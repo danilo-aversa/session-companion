@@ -19,22 +19,23 @@ export function StatValue({label,value,detail,icon,status,children}:{label:strin
   <div className="sc-c-stat-label">{icon&&<Glyph name={icon}/>}<span>{label}</span></div>
   <div className="sc-c-stat-number">{value??"—"}</div>
   {detail&&<span className="sc-meta">{detail}</span>}{status&&<span className="sc-c-stat-status">{status}</span>}
-  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{children}</div></>}
+  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{expanded?children:null}</div></>}
  </div>;
 }
 /** Explicit integer editing. The parent owns limits and commits; never coerce a blank input to zero. */
 export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{label:string;value:number;min?:number;max:number;disabled?:boolean;onChange:(value:number)=>void}){
- const [draft,setDraft]=useState<string|null>(null);const number=draft===null?value:parseIntegerDraft(draft,min,max);
+ const [draft,setDraft]=useState<string|null>(null),[editBase,setEditBase]=useState<number|null>(null);const number=draft===null?value:parseIntegerDraft(draft,min,max);
+ const stale=draft!==null&&editBase!==value&&draft!==String(value);
  const valid=number!==null;
  useEffect(()=>{if(draft===String(value))setDraft(null);},[draft,value]);
  return <div className="sc-c-number-control">
-  <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
-  <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled}
-   aria-invalid={draft!==null&&!valid} onChange={event=>setDraft(event.currentTarget.value)}
-   onKeyDown={event=>{if(event.key==="Enter"&&valid){event.preventDefault();onChange(number!);}else if(event.key==="Escape"){setDraft(null);}}}
+  <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||stale||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
+  <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled||stale}
+   aria-invalid={draft!==null&&(!valid||stale)} onChange={event=>{if(draft===null)setEditBase(value);setDraft(event.currentTarget.value);}}
+   onKeyDown={event=>{if(event.key==="Enter"&&valid&&!stale&&!disabled){event.preventDefault();onChange(number!);}else if(event.key==="Escape"){setDraft(null);}}}
    onBlur={()=>{if(draft===String(value))setDraft(null);}}/></Field>
-  <IconButton label={"Increase "+label} icon="plus" disabled={disabled||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
-  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||!valid||number===value} variant="primary" onClick={()=>{onChange(number!);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
+  <IconButton label={"Increase "+label} icon="plus" disabled={disabled||stale||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
+  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||stale||!valid||number===value} variant="primary" onClick={()=>{onChange(number!);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{stale?<span role="status" className="sc-meta">Confirmed value changed to {value}. Cancel this edit and review the current value.</span>:!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
  </div>;
 }
 export function ResourceControl({label,current,max,disabled,onChange,detail}:{label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string}){

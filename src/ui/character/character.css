@@ -95,3 +95,14 @@
 .sc-c-panel .sc-c-stat-grid {min-width:0}
 .sc-c-stat .sc-c-stat-status {min-height:0}
 .sc-c-section-anchor {scroll-margin-top:12px}
+
+.sc-c-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}.sc-c-review-stat{display:grid;gap:3px;min-width:0;padding:10px 0;border-bottom:1px solid var(--sc-line);overflow-wrap:anywhere}.sc-c-review-stat>strong{font-size:1.2rem}.sc-c-review-stat .sc-meta{overflow-wrap:anywhere}@media(max-width:600px){.sc-c-review-grid{grid-template-columns:minmax(0,1fr)}}
+
+.sc-c-diagnostic-group{display:grid;gap:8px;min-width:0;border-bottom:1px solid var(--sc-line);padding:8px 0}.sc-c-diagnostic-group>summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}.sc-c-diagnostic-group>summary:focus-visible{outline:2px solid var(--sc-accent);outline-offset:3px}.sc-c-diagnostic-group>p,.sc-c-diagnostic-group>.sc-c-diagnostic{margin:8px 0}
+
+/* Actual G1 capture: prioritize the selected revision over the mostly empty archive list. */
+@media(min-width:901px){.sc-c-library-layout[data-selected=true]{grid-template-columns:minmax(240px,.6fr) minmax(0,1.4fr)}}
+.sc-c-panel-heading>h2,.sc-c-resource-label>strong,.sc-c-row-copy>strong,.sc-c-review-grid .sc-field,.sc-c-diagnostic>span,.sc-c-diagnostic-group>summary{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sc-c-review-grid .sc-field input{width:100%;min-width:0}
+.sc-c-library-list .sc-row-copy{overflow-wrap:anywhere}
+.sc-d-player .sc-c-sheet-nav{grid-template-columns:repeat(4,minmax(0,1fr))}

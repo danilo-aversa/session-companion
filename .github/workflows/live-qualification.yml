@@ -1,7 +1,7 @@
 name: D isolated Supabase qualification
 on:
   pull_request:
-    branches: [iteration-d/base]
+    branches: [iteration-d/base, iteration-f/base]
     paths:
       - 'backend/**'
       - 'src/domain/live/**'
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   qualify:
-    if: github.head_ref == 'iteration-d/development' || github.head_ref == 'iteration-d/integration-candidate'
+    if: github.head_ref == 'iteration-d/development' || github.head_ref == 'iteration-d/integration-candidate' || github.head_ref == 'iteration-f/integration-candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -137,7 +137,7 @@ jobs:
               # Each independent scenario gets a fresh disposable owner; otherwise the real
               # shared per-owner 12/min invitation quota makes the next scenario fail.
               for suite in live-service.browser.mjs raw-api.browser.mjs; do
-                node backend/local/with-owner.mjs npx playwright test -c tests/qa/iteration-d/service.config.mjs --project "$browser" "$suite" || failed=1
+                node backend/local/with-owner.mjs npx playwright test "$suite" -c tests/qa/iteration-d/service.config.mjs --project="$browser" || failed=1
               done
             done
             exit "$failed"

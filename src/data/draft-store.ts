@@ -18,7 +18,8 @@ function transact<T>(db:IDBDatabase,mode:IDBTransactionMode,run:(s:IDBObjectStor
 function required(d:DraftSource|undefined):DraftSource{if(!d)reject("STUDIO_NOT_FOUND","draft","Draft not found");return d;}
 function cas(d:DraftSource,version:number){if(!Number.isSafeInteger(version)||d.version!==version)reject("STUDIO_CONFLICT","draft","Draft version changed; reload before saving");}
 function nextVersion(raw:unknown,n=1):number{const v=raw===undefined?0:raw;if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0||v+n>Number.MAX_SAFE_INTEGER)reject("STUDIO_INTEGRITY","draft","Invalid version counter");return v+n;}
-export async function openDraftStore():Promise<DraftStore>{
+export async function openDraftStore(repository?:import('./directory-repository.ts').DirectoryRepository):Promise<DraftStore>{
+ if(repository){const {openDirectoryDraftStore}=await import('./directory-draft-store.ts');return openDirectoryDraftStore(repository)}
  const o=indexedDB.open("session-companion-studio",1);o.onupgradeneeded=()=>{o.result.createObjectStore(DRAFTS,{keyPath:"id"});o.result.createObjectStore(META);};
  const db=await new Promise<IDBDatabase>((resolve,rejectPromise)=>{let blocked=false;o.onblocked=()=>{blocked=true;rejectPromise(Error("Studio upgrade blocked"));};o.onerror=()=>rejectPromise(o.error);o.onsuccess=()=>{if(blocked)o.result.close();else resolve(o.result);};});db.onversionchange=()=>db.close();
  const backupSnapshot=()=>transact<{drafts:DraftSource[];approvals:ApprovalRecord[]}>(db,"readonly",(s,m,done,fail)=>req(s.getAll(),fail,v=>req(m.get("approvals"),fail,a=>done({drafts:v as DraftSource[],approvals:mergeApprovals(a)}))));

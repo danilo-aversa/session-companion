@@ -25,7 +25,7 @@ test("A10 actual origin stopped: offline native Reader, local image, reference s
  const img=doc.getByRole("img",{name:"Public seal",exact:true});
  async function imageReady(){await img.scrollIntoViewIfNeeded();await expect.poll(()=>img.evaluate(e=>e.complete&&e.naturalWidth===2&&e.naturalHeight===2)).toBe(true);}
  try{
-  await page.goto(url+"#/adventures");
+  await page.goto(url+"?storage=browser-diagnostic#/adventures");
   const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});
   await expect(input).toBeEnabled();await input.setInputFiles({name:"offline.scadventure",mimeType:"application/zip",buffer:raw});
   await page.getByRole("button",{name:"Open reader",exact:true}).click();

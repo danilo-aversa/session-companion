@@ -33,6 +33,8 @@ export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"con
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
 export interface LiveService {
+ transport?:"lan";
+ tools?:import("../session-tools/contracts.ts").RemoteToolTransport;
  identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
  invite(sessionId:string,capability:GuestCapability):Promise<Invite>;pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
@@ -42,5 +44,5 @@ export interface LiveService {
  exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
  close():void;
 }
-export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
+export interface LiveConnection {getState():ConnectionState;subscribe(listener:(state:ConnectionState)=>void):()=>void;start():void;refresh():Promise<void>;send(action:LiveAction,rendered?:LiveSnapshot):Promise<CommandResult>;retry():Promise<CommandResult>;close():void}
 export const LIVE_LIMITS={characters:6,members:12,invites:12,sessionHours:24,inviteMinutes:10,leaseMs:8000,activePollMs:750,idlePollMs:5000,packageBytes:32*1024*1024,sheetBytes:64*1024,projectionBytes:512*1024,commandBytes:600*1024,backupBytes:1024*1024} as const;

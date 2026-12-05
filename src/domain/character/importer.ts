@@ -18,13 +18,20 @@ const read=(v:unknown,...keys:string[]):unknown=>keys.reduce((a,k)=>obj(a)[k],v)
 const abilities=(v:unknown):Ability|null=>ABILITIES.includes(v as Ability)?v as Ability:null;
 const sizes:Record<string,Size>={tiny:"tiny",sm:"small",med:"medium",lg:"large",huge:"huge",grg:"gargantuan"};
 const physical=new Set(["weapon","equipment","consumable","tool","loot","container","backpack"]);
-function foundry(value:unknown,options:FoundryOptions):{source:CharacterSource;diagnostics:CharacterDiagnostic[]}{
+function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:CharacterSource;diagnostics:CharacterDiagnostic[]}{
  const o=object(value,"foundry"),opt=exact(options,["id","revision","rules"],"foundry/options");if(opt.rules!=="2024")invalid("foundry/options/rules","Explicit D&D 2024 normalization required");
  const stats=object(o._stats,"foundry/_stats");if(o.type!=="character"||stats.coreVersion!=="14.371"||stats.systemId!=="dnd5e"||stats.systemVersion!=="6.1.2")invalid("foundry/_stats","Supported target is character actor, core 14.371 / dnd5e 6.1.2 only");
  const system=object(o.system,"foundry/system");const diagnostics:CharacterDiagnostic[]=[];
  const warn=(path:string,message:string)=>{if(diagnostics.length>=CHARACTER_LIMITS.entries)invalid("foundry","Diagnostic budget exceeded");diagnostics.push({severity:"warning",code:"FOUNDRY_PARTIAL",path,message});};
  const numeric=(v:unknown,p:string,min=0,max=1000000,integer=true):number|null=>{if(v===undefined||v===null){warn(p,"Missing stored value; provide native correction if required.");return null;}return num(v,p,min,max,integer);};
  const proficiency=(v:unknown,p:string):Proficiency|null=>{if(v===0||v===0.5||v===1||v===2)return v;if(v===undefined||v===null){warn(p,"Proficiency not stored");return null;}invalid(p,"Invalid proficiency");};
+ // Only closed numeric literals, never expressions, roll data, or formulas.
+ const literal=(v:unknown,min:number,max:number):number|null=>{
+  if(typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max)return v;
+  if(typeof v==="string"&&/^-?(0|[1-9][0-9]{0,6})$/.test(v)){const n=Number(v);if(n>=min&&n<=max)return n;}
+  return null;
+ };
+ const emptyBonus=(v:unknown)=>v===undefined||v===null||v===""||v===0||v==="0";
  const plain=(v:unknown,p:string)=>text(v,p);
  const classes:ClassInput[]=[],items:ItemInput[]=[],attacks:AttackInput[]=[],spells:SpellInput[]=[],resources:ResourceInput[]=[],overrides:Record<string,Override>={};
  const armorRows:{kind:"light"|"medium"|"heavy";base:number;cap:number|null;bonus:number}[]=[],shields:(number|null)[]=[];
@@ -48,20 +55,30 @@ function foundry(value:unknown,options:FoundryOptions):{source:CharacterSource;d
    }
    if(x.type==="equipment"&&s.equipped===true){
     const type=read(s,"type","value"),base=read(s,"armor","value"),magical=read(s,"armor","magicalBonus");
-    if(type==="shield"){shields.push(s.proficient===1&&magical===""?numeric(base,p+"/armor/value",0,20):s.proficient===0?0:null);}
-    else if(type==="light"||type==="medium"||type==="heavy"){if(typeof base==="number"&&magical===""){const cap=type==="medium"?numeric(read(s,"armor","dex"),p+"/armor/dex",0,10):null;if(type!=="medium"||cap!==null)armorRows.push({kind:type,base:num(base,p+"/armor/value",0,100),cap,bonus:0});else warn(p,"Missing medium armor dex cap.");}else warn(p,"Armor formula or missing base not interpreted.");}
+    if(type==="shield"){
+     if(legacy)shields.push(s.proficient===1&&magical===""?numeric(base,p+"/armor/value",0,20):s.proficient===0?0:null);
+     else {
+      const amount=literal(base,0,20);
+      // The exact equipped item supplies the numeric equipment component, not a proof of armor training.
+      if(amount===null||!emptyBonus(magical)){shields.push(null);warn(p+"/system/armor","Shield value or conditional magical bonus requires review; no expression evaluated.");}
+      else if(s.proficient===0){shields.push(0);warn(p+"/system/proficient","Explicit lack of shield training: native contribution set to zero; review Foundry displayed AC.");}
+      else if(s.proficient===1){shields.push(amount);}
+      else{shields.push(null);warn(p+"/system/proficient","Equipped shield has stored base value "+amount+", but training is not stored. Enter reviewed Armor class correction; no shield contribution inferred.");}
+     }
+    }
+    else if(type==="light"||type==="medium"||type==="heavy"){if((legacy?typeof base==="number"&&magical==="":literal(base,0,100)!==null&&emptyBonus(magical))){const cap=type==="medium"?numeric(read(s,"armor","dex"),p+"/armor/dex",0,10):null;if(type!=="medium"||cap!==null)armorRows.push({kind:type,base:legacy?num(base,p+"/armor/value",0,100):literal(base,0,100)!,cap,bonus:0});else warn(p,"Missing medium armor dex cap.");}else warn(p,"Armor formula or missing base not interpreted.");}
    }
   }else warn(p+"/type","Unsupported embedded item type; original retained.");
   if((physical.has(String(x.type))||x.type==="feat"||x.type==="spell")&&s.uses!==undefined){const uses=obj(s.uses),rawMax=uses.max;
    if(rawMax!==undefined&&rawMax!==null&&rawMax!==""){
-    const max=typeof rawMax==="string"&&/^(0|[1-9][0-9]{0,6})$/.test(rawMax)?num(Number(rawMax),p+"/uses/max",0,1000000):typeof rawMax==="number"?num(rawMax,p+"/uses/max",0,1000000):null;
+    const max=legacy?(typeof rawMax==="string"&&/^(0|[1-9][0-9]{0,6})$/.test(rawMax)?num(Number(rawMax),p+"/uses/max",0,1000000):typeof rawMax==="number"?num(rawMax,p+"/uses/max",0,1000000):null):literal(rawMax,0,1000000);
     if(max===null)warn(p+"/uses/max","Formula-based maximum not evaluated.");
-    else {const spent=numeric(uses.spent,p+"/uses/spent",0,max);if(spent!==null){const rec=Array.isArray(uses.recovery)?uses.recovery:[],reset=rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="sr"?"short":rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="lr"?"long":"none";if(rec.length&&reset==="none")warn(p+"/uses/recovery","Unsupported recovery; manage manually.");resources.push({id:"uses-"+sid,name,kind:"charge",max,current:max-spent,reset,visibility:"player"});}}
+    else {const spent=legacy||uses.spent==null?numeric(uses.spent,p+"/uses/spent",0,max):literal(uses.spent,0,max);if(!legacy&&spent===null&&uses.spent!=null)warn(p+"/uses/spent","Unsupported spent counter; supply independently reviewed numeric maximum and current value.");if(spent!==null){const rec=Array.isArray(uses.recovery)?uses.recovery:[],reset=rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="sr"?"short":rec.length===1&&read(rec[0],"type")==="recoverAll"&&read(rec[0],"period")==="lr"?"long":"none";if(rec.length&&reset==="none")warn(p+"/uses/recovery","Unsupported recovery; manage manually.");resources.push({id:"uses-"+sid,name,kind:"charge",max,current:max-spent,reset,visibility:"player"});}}
    }
   }
   if(Object.keys(obj(s.activities)).length||Array.isArray(x.effects)&&x.effects.length)warn(p+"/system/activities","Activities and effects are not executed; review derived statistics.");
  }
- for(const k of ["primary","secondary","tertiary"]){const v=read(system,"resources",k);if(v===undefined)continue;const x=obj(v);if(x.max===undefined||x.max===null||x.max===0)continue;const max=num(x.max,"foundry/resources/"+k+"/max",0,1000000),current=numeric(x.value,"foundry/resources/"+k+"/value",0,max);if(current!==null)resources.push({id:"resource-"+k,name:typeof x.label==="string"&&x.label.trim()?plain(x.label,"foundry/resources/"+k+"/label"):k,kind:"custom",max,current,reset:x.sr===true?"short":x.lr===true?"long":"none",visibility:"player"});}
+ for(const k of ["primary","secondary","tertiary"]){const v=read(system,"resources",k);if(v===undefined)continue;const x=obj(v);if(x.max===undefined||x.max===null||x.max===0)continue;const max=legacy?num(x.max,"foundry/resources/"+k+"/max",0,1000000):literal(x.max,0,1000000);if(max===null){warn("foundry/resources/"+k+"/max","Unsupported resource capacity; supply independently reviewed numeric values.");continue;}const current=legacy||x.value==null?numeric(x.value,"foundry/resources/"+k+"/value",0,max):literal(x.value,0,max);if(!legacy&&current===null&&x.value!=null)warn("foundry/resources/"+k+"/value","Unsupported current counter; supply independently reviewed numeric values.");if(current!==null)resources.push({id:"resource-"+k,name:typeof x.label==="string"&&x.label.trim()?plain(x.label,"foundry/resources/"+k+"/label"):k,kind:"custom",max,current,reset:x.sr===true?"short":x.lr===true?"long":"none",visibility:"player"});}
  const attr=object(system.attributes,"foundry/system/attributes"),hp=object(attr.hp,"foundry/system/attributes/hp");
  const scores=Object.fromEntries(ABILITIES.map(k=>[k,numeric(read(system,"abilities",k,"value"),"foundry/system/abilities/"+k+"/value",1,30)])) as Record<Ability,number|null>;
  const saves=Object.fromEntries(ABILITIES.map(k=>[k,proficiency(read(system,"abilities",k,"proficient"),"foundry/system/abilities/"+k+"/proficient")])) as Record<Ability,Proficiency|null>;
@@ -69,11 +86,22 @@ function foundry(value:unknown,options:FoundryOptions):{source:CharacterSource;d
  const acOverride=read(attr,"ac","override");if(acOverride!==undefined&&acOverride!==null)overrides.ac={value:num(acOverride,"foundry/system/attributes/ac/override",0,100),reason:"Explicit stored Foundry AC override"};
  let armor:CharacterSource["armor"]={kind:"unknown",base:null,abilities:[],dexCap:null,shield:null,bonus:0};
  const calcs=read(attr,"ac","calcs");
- const shield=shields.length===0?0:shields.length===1?shields[0]!:null;
- const equippedUnknown=sourceItems.some(v=>read(v,"type")==="equipment"&&read(v,"system","equipped")===true&&["light","medium","heavy"].includes(String(read(v,"system","type","value"))))&&armorRows.length!==1;
- if(Array.isArray(calcs)&&calcs.every(v=>v==="unarmored"||v==="armored")&&!equippedUnknown&&armorRows.length<=1){const a=armorRows[0];armor=a?{kind:a.kind,base:a.base,abilities:a.kind==="heavy"?[]:["dex"],dexCap:a.cap,shield,bonus:a.bonus}:{kind:"unarmored",base:10,abilities:["dex"],dexCap:null,shield,bonus:0};}
+ const equippedShields=sourceItems.filter(v=>read(v,"type")==="equipment"&&read(v,"system","equipped")===true&&read(v,"system","type","value")==="shield").length;
+ const shield=!legacy&&equippedShields!==shields.length?null:shields.length===0?0:shields.length===1?shields[0]!:null;
+ const equippedArmor=sourceItems.filter(v=>read(v,"type")==="equipment"&&read(v,"system","equipped")===true&&["light","medium","heavy"].includes(String(read(v,"system","type","value"))));
+ const equippedUnknown=legacy?equippedArmor.length>0&&armorRows.length!==1:equippedArmor.length>1||equippedArmor.length!==armorRows.length;
+ if(Array.isArray(calcs)&&(legacy||calcs.includes(equippedArmor.length?"armored":"unarmored"))&&calcs.every(v=>v==="unarmored"||v==="armored")&&(legacy||read(attr,"ac","formulas")==null||Array.isArray(read(attr,"ac","formulas"))&&(read(attr,"ac","formulas") as unknown[]).length===0)&&!equippedUnknown&&armorRows.length<=1){const a=armorRows[0];armor=a?{kind:a.kind,base:a.base,abilities:a.kind==="heavy"?[]:["dex"],dexCap:a.cap,shield,bonus:a.bonus}:{kind:"unarmored",base:10,abilities:["dex"],dexCap:null,shield,bonus:0};}
  else warn("foundry/system/attributes/ac","AC alternatives/equipment not fully normalized; explicit native override may be needed.");
- const speed=read(attr,"movement","walk"),speedUnits=read(attr,"movement","units");const speedFt=speedUnits==="ft"?numeric(speed,"foundry/system/attributes/movement/walk"):null;if(speedFt===null)warn("foundry/system/attributes/movement","Movement missing or unsupported units; final speed requires review.");
+ const speed=legacy?read(attr,"movement","walk"):read(attr,"movement","speeds","walk")??read(attr,"movement","walk"),speedUnits=read(attr,"movement","units");
+ const speedFt=legacy?(speedUnits==="ft"?numeric(speed,"foundry/system/attributes/movement/walk"):null):(speedUnits==="ft"?literal(speed,0,1000000):null);
+ if(speedFt===null)warn("foundry/system/attributes/movement",legacy?"Movement missing or unsupported units; final speed requires review.":"No stored numeric walk speed in feet. Enter reviewed final Speed (ft) in Stat correction; species, effects and formulas are not evaluated.");
+ if(!legacy){
+  if(speedFt!==null)warn("foundry/system/attributes/movement","Stored walking speed is a baseline; verify prepared speed after effects.");
+  if(acOverride===undefined||acOverride===null){if(armor.kind!=="unknown"&&armor.shield!==null)warn("foundry/system/attributes/ac","Armor is a stored equipment baseline, not final prepared AC. Verify training, conditional effects, magic and other modifiers; use Armor class correction if different.");else warn("foundry/system/attributes/ac","Final AC unresolved. Review equipped items and enter Armor class correction.");}
+  if(hp.max===undefined||hp.max===null)warn("foundry/system/attributes/hp/max","Maximum HP is absent from stored actor data. Current HP is preserved; enter reviewed Maximum HP in a new native revision before playing.");
+  if(typeof hp.tempmax==="number"&&hp.tempmax!==0)warn("foundry/system/attributes/hp/tempmax","Temporary maximum adjustment is not evaluated. Review effective maximum HP.");
+  warn("foundry/system/attributes/init","Final initiative depends on roll configuration, proficiency, flags and effects. Enter reviewed Initiative correction; no default zero is assumed.");
+ }
  if(Array.isArray(o.effects)&&o.effects.length)warn("foundry/effects","Active effects retained privately; not interpreted. Base derived values may differ from Foundry.");
  warn("foundry","Partial source-field import only: no active effects, formulas, applied rules, conditional bonuses, advancement, images, HTML, external links, or runtime-prepared values. Review all derived values; unknown original data remains private.");
  const native:CharacterSource={format:"session-companion-character",schemaVersion:1,system:"dnd-2024",id:id(opt.id,"foundry/options/id"),revision:id(opt.revision,"foundry/options/revision"),name:plain(o.name,"foundry/name"),classes,abilities:scores,saves,skills,armor,initiativeBonus:null,speedFt,size:sizes[String(read(system,"traits","size"))]??null,xp:numeric(read(system,"details","xp","value"),"foundry/system/details/xp/value"),hp:{max:numeric(hp.max,"foundry/system/attributes/hp/max"),current:numeric(hp.value,"foundry/system/attributes/hp/value"),temp:numeric(hp.temp,"foundry/system/attributes/hp/temp")??0},items,attacks,spells,resources,conditions:[],slotCurrent:{},overrides,notes:""};
@@ -81,11 +109,31 @@ function foundry(value:unknown,options:FoundryOptions):{source:CharacterSource;d
  for(const [key,value] of Object.entries(obj(system.spells)))if(!recognizedPools.has(key)&&(read(value,"value")!==undefined&&read(value,"value")!==null&&read(value,"value")!==0||read(value,"override")!==undefined&&read(value,"override")!==null))warn("foundry/system/spells/"+key,"Stored pool not supported by derived progression; original retained.");
  return {source:validateCharacter(native),diagnostics};
 }
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"current"|"legacy"="current"):Promise<CharacterRecord>{
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
- const {source,diagnostics}=foundry(value,options);deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
+ const {source,diagnostics}=foundry(value,options,normalization==="legacy");deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
+}
+/** Present actionable categories while retaining exact per-field warnings and original bytes. */
+export function groupCharacterDiagnostics(diagnostics:readonly CharacterDiagnostic[]):{id:string;label:string;action:string;warnings:CharacterDiagnostic[]}[]{
+ const groups=[
+  {id:"vitals",label:"Core statistics",action:"Review Maximum HP, Armor class, Initiative and Speed in Stat correction; preserve current HP.",match:/\/attributes\/|\/hp\b/},
+  {id:"checks",label:"Abilities and checks",action:"Review nonstandard abilities, proficiency and explicit numeric modifiers.",match:/\/abilities\/|\/skills\//},
+  {id:"resources",label:"Resources and spell slots",action:"Review uses maximum and spent, reset and slots; enter native numeric values where needed.",match:/\/uses\/|\/resources\/|\/spells\//},
+  {id:"equipment",label:"Equipment, attacks and spells",action:"Review equipment baseline, item weight, attacks and class associations.",match:/\/items\//},
+  {id:"other",label:"Unsupported source or effects",action:"Review original privately; effects, activities, formulas and macros are never executed.",match:/.*/}
+ ];
+ return groups.map(({id,label,action})=>({id,label,action,warnings:diagnostics.filter(w=>groups.find(g=>g.match.test(w.path))?.id===id)})).filter(g=>g.warnings.length);
+}
+/** Only omitted pools, not recovery warnings for pools already imported. One prompt per source pool. */
+export function resourceReviewDiagnostics(record:CharacterRecord):CharacterDiagnostic[]{
+ const result:CharacterDiagnostic[]=[];const seen=new Set<string>();
+ for(const d of record.diagnostics){
+  const pool=d.path.match(/^(foundry\/items\/\d+\/uses)\/(max|spent)$/)?.[1]??d.path.match(/^(foundry\/resources\/(primary|secondary|tertiary))\/(max|value)$/)?.[1];
+  if(pool&&!seen.has(pool)){seen.add(pool);result.push(d);}
+ }
+ return result;
 }
 export const nativeBytes=(source:CharacterSource)=>encoder.encode(JSON.stringify(validateCharacter(source),null,2)+"\n");
 export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.original);

@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { validId, type NativeStore } from "../domain/adventure/contracts";
 import type { MapRoute, NativeRoute } from "../app/native-router";
-import { regionKey, scopeKey, type Bounds, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
+import { regionKey, scopeKey, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
 import { openMapStateStore } from "../data/map-state";
-import { Brand, Button, ChoiceField, ConfirmDialog, DraftingField, IconButton, Nav, Status, type Theme } from "../ui";
+import { Button, ChoiceField, ConfirmDialog, IconButton, SearchField, Status, type Theme } from "../ui";
+import {useMasterRepository} from "../app/master-storage";
+import {useDMFrameMounted,useDMNavigationLock} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { MapRenderer, type MapTheme } from "../ui/map/MapRenderer";
 import { cameraInsideFloor } from "../ui/map/camera";
+import { MapContextTools } from "./session-tools/MapContextTools";
+import { MapFrame } from "../ui/map/MapFrame";
 import { MapViewport, type MapViewportHandle } from "../ui/map/MapViewport";
 import { MAP_LAYERS, MapLayerControls, MapSessionPicker, MapTools } from "../ui/map/MapControls";
 import { launchProjection, publishLocalProjection, projectionStatus, projectedState, suspendLocalProjection, revokeLocalProjection, closeLocalProjection, watchProjection } from "./local-projection";
@@ -27,17 +31,20 @@ function viewRoute(route:MapRoute,mapId:string):MapRoute {
 }
 function elevationText(mm:number){return (mm/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" m";}
 
-function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:{map:MapDocument;route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string}){
+function MapSession({map,maps,route,session,onSession,onNavigate,nativeStore,digest,sessionWarning}:{map:MapDocument;maps:readonly MapDocument[];route:MapRoute;session:string;onSession:(value:string)=>void;onNavigate:(r:NativeRoute)=>void;nativeStore:NativeStore;digest:string;sessionWarning:string|null}){
+  const repository=useMasterRepository();
   const scope:MapScope={id:route.id,revision:route.revision,mapId:map.id,sessionId:session};
   const key=scopeKey(scope);
   const [service,setService]=useState<MapStateStore|null>(null);
   const [state,setState]=useState<MapSessionState|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle");
+  const locked=busy||toolsOperation!=="idle";
+  useDMNavigationLock(locked);
   const [selected,setSelected]=useState<string|null>(null);
-  const [view,setView]=useState<Bounds|null>(null);
-  const [grid,setGrid]=useState(true);
+  const [cameraReset,resetCamera]=useState(0);
+  const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
   const [mapTheme,setMapTheme]=useState<MapTheme>("blueprint");
   const [visibleLayers,setVisibleLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(layer=>layer.id)));
   const [confirmReset,setConfirmReset]=useState(false);
@@ -54,11 +61,11 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
     let disposed=false;
     const token=++generation.current;
     let connection:MapStateStore|undefined;
-    currentState.current=null;setState(null);setService(null);setError(null);setBusy(true);setSelected(null);setView(null);
+    currentState.current=null;setState(null);setService(null);setError(null);setBusy(true);setSelected(null);resetCamera(n=>n+1);
     active.current=true;
     void (async()=>{
       try{
-        const opened=await openMapStateStore();connection=opened;
+        const opened=await openMapStateStore(repository);connection=opened;
         if(disposed){opened.close();return;}
         let loaded=await opened.get(scope,map);
         if(disposed)return;
@@ -76,7 +83,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
     })();
     return()=>{disposed=true;generation.current++;connection?.close();};
     // The map/session identity and explicit Reader link determine the persisted target.
-  },[key,map,routeFloor,routeRegion,retry]);
+  },[key,map,routeFloor,routeRegion,retry,repository]);
 
   useEffect(()=>{
     const update=()=>setProjection(old=>{const next=projectionStatus(scope);return old.open===next.open&&old.hasView===next.hasView&&old.blackout===next.blackout?old:next;});
@@ -86,19 +93,23 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
 
   const floor=state?map.floors.find(f=>f.id===state.selectedFloorId):undefined;
   const compiled=useMemo(()=>floor?compileFloor(map,floor.id):null,[map,floor]);
-  const revealed=useMemo(()=>new Set(state?.revealed??[]),[state?.revealed]);
+  // The canonical store reconstructs the sorted reveal array after every CAS, including camera-only writes.
+  // Reuse the scene when its exact revealed keys have not changed.
+  const revealKey=JSON.stringify(state?.revealed??[]);
+  const revealed=useMemo(()=>new Set<string>(JSON.parse(revealKey) as string[]),[revealKey]);
   const selectedRegion=compiled?.regions.find(region=>region.id===selected);
   const isRevealed=!!(floor&&selectedRegion&&revealed.has(regionKey(floor.id,selectedRegion.id)));
 
+  const selectRegion=useMemo(()=>new Map(compiled?.regions.map(region=>[region.id,()=>setSelected(region.id)])??[]),[compiled]);
   const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
     kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
-    undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),onSelect:()=>setSelected(element.regionId)
-  }))??[],[compiled,visibleLayers,revealed]);
-  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:()=>setSelected(region.id)}))??[],[compiled,selected,revealed]);
+    undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),...(selectRegion.get(element.regionId)?{onSelect:selectRegion.get(element.regionId)!}:{})
+  }))??[],[compiled,visibleLayers,revealed,selectRegion]);
+  const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:selectRegion.get(region.id)!}))??[],[compiled,selected,revealed,selectRegion]);
 
   async function apply(action:MapAction,after?:(next:MapSessionState)=>void){
     const snapshot=currentState.current;
-    if(!service||!snapshot||active.current)return;
+    if(!service||!snapshot||active.current||toolsOperation!=="idle")return;
     const token=generation.current;
     const prior=projectedState(scope);
     active.current=true;setBusy(true);setError(null);setNotice(null);
@@ -131,21 +142,21 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
       setError(errorText(reason));
       try{
         const latest=await service.get(scope,map);
-        if(generation.current===token){currentState.current=latest;setState(latest);setView(null);setSelected(null);}
+        if(generation.current===token){currentState.current=latest;setState(latest);resetCamera(n=>n+1);setSelected(null);}
       }catch{if(generation.current===token){currentState.current=null;setState(null);}}
     }finally{if(generation.current===token){active.current=false;setBusy(false);setConfirmReset(false);}}
   }
   function selectFloor(floorId:string){
     if(floorId===floor?.id)return;
     void apply({kind:"select-floor",floorId},()=>{
-      setView(null);setSelected(null);
+      resetCamera(n=>n+1);setSelected(null);
       if(route.floorId)onNavigate(viewRoute(route,map.id));
     });
   }
   function toggleLayer(layer:Layer){setVisibleLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;});}
   function openProjection(){
     if(!currentState.current)return;
-    try{launchProjection(scope,map,nativeStore,digest);setProjection(projectionStatus(scope));setNotice("Projection window opened. Send a view explicitly.");}
+    try{const wasOpen=projectionStatus(scope).open;launchProjection(scope,map,nativeStore,digest);if(!wasOpen)suspendLocalProjection(scope,currentState.current);setProjection(projectionStatus(scope));setNotice(wasOpen?"Projection window focused.":"Projection window opened blacked out. Send a view explicitly.");}
     catch(reason){setError(errorText(reason));}
   }
   function send(){
@@ -159,49 +170,38 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
   if(!state||!floor||!compiled)return <div className="sc-b-shell">
     {error?<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(value=>value+1)}>Retry map state</Button></Status>:<Status>Opening map state…</Status>}
   </div>;
-  return <div className="sc-b-shell" aria-busy={busy}>
-    {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(value=>value+1)}>Reload map state</Button></Status>}
-    {notice&&<Status>{notice}</Status>}
-    <div className="sc-b-layout">
-      <section className="sc-b-map-panel" aria-label="Map workspace">
-        <MapTools grid={grid} onGrid={()=>setGrid(value=>!value)} theme={mapTheme} onTheme={setMapTheme}
-          onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>{viewport.current?.fit();}}/>
-        <MapViewport key={floor.id} bounds={compiled.bounds} view={view} onView={setView} controls={viewport}>
-          {(camera,size)=><MapRenderer items={items} regions={regions} view={camera} theme={mapTheme} gridMm={map.gridMm} grid={grid} width={size.width} height={size.height}/>}
-        </MapViewport>
-        <div className="sc-b-map-footer"><p className="sc-meta">{floor.label} · {elevationText(floor.elevation)} · Grid {elevationText(map.gridMm)}</p>
-          <p className="sc-meta">DM view · Undisclosed areas dimmed</p></div>
-      </section>
-      <aside className="sc-b-inspector" aria-label="Map controls">
-        <section aria-label="Floor and layers">
-          <ChoiceField label="Floor" value={floor.id} onChange={selectFloor} disabled={busy} options={map.floors.map(f=>({value:f.id,label:f.label+" · "+elevationText(f.elevation)}))}/>
-          <h2>Layers</h2><MapLayerControls visible={visibleLayers} onToggle={toggleLayer}/>
-        </section>
-        <section aria-label="Reveal regions">
-          <div className="sc-b-panel-heading"><h2>Regions</h2><span className="sc-meta">{compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).length}/{compiled.regions.length}</span></div>
-          <ul className="sc-b-regions">{compiled.regions.map(region=>{
-            const visible=revealed.has(regionKey(floor.id,region.id));
-            return <li key={region.id}><Button aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}>
-              <span className="sc-b-region-copy">{region.label}<span className="sc-b-state">{visible?"Revealed":"Hidden"}</span></span>
-            </Button></li>;
-          })}</ul>
-          {selectedRegion?<div className="sc-b-action-row">
-            <Button icon={isRevealed?"eye-off":"eye"} variant="primary" disabled={busy} onClick={()=>void apply({kind:isRevealed?"hide":"reveal",floorId:floor.id,regionId:selectedRegion.id})}>{isRevealed?"Hide region":"Reveal region"}</Button>
-          </div>:<p className="sc-meta">Select a region.</p>}
-        </section>
-        <section aria-label="Projection controls">
-          <div className="sc-b-panel-heading"><h2>Projection</h2><IconButton label="Open projection" icon="project" disabled={busy} onClick={openProjection}/></div>
-          <p className="sc-meta" role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p>
-          <Button icon="project" variant="primary" disabled={busy||!projectionActive} onClick={send}>Send to projection</Button>
-          <Button icon={projection.blackout?"eye":"eye-off"} disabled={busy||!projectionActive||!projection.hasView} onClick={()=>void apply({kind:"blackout",value:!projection.blackout})}>{projection.blackout?"Show projection":"Blackout projection"}</Button>
-          {projectionActive&&<Button onClick={closeLocalProjection}>Disconnect projection</Button>}
-        </section>
-        <section aria-label="Map session">
-          <h2>Session</h2><MapSessionPicker key={session} session={session} onOpen={onSession} disabled={busy}/>
-          <Button icon="reset" disabled={busy||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}>Reset reveal state</Button>
-        </section>
-      </aside>
-    </div>
+  const revealedBounds=compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).map(r=>r.shape.bounds);
+  function fitRevealed(){if(!revealedBounds.length){viewport.current?.fit();return;}const x=Math.min(...revealedBounds.map(b=>b.x)),y=Math.min(...revealedBounds.map(b=>b.y));viewport.current?.fitBounds({x,y,width:Math.max(...revealedBounds.map(b=>b.x+b.width))-x,height:Math.max(...revealedBounds.map(b=>b.y+b.height))-y});}
+  const projectionControls=<div className="sc-b-toolgroup" role="group" aria-label="Projection controls">
+   <IconButton label="Open projection" icon="project" disabled={locked} onClick={openProjection}/>
+   <IconButton label="Send to projection" icon="upload" variant="primary" disabled={locked||!projectionActive} onClick={send}/>
+   <IconButton label={projection.blackout?"Show projection":"Blackout projection"} icon={projection.blackout?"eye":"eye-off"} disabled={locked||!projectionActive||!projection.hasView} onClick={()=>void apply({kind:"blackout",value:!projection.blackout})}/>
+   {projectionActive&&<IconButton label="Disconnect projection" icon="close" onClick={closeLocalProjection}/>}
+  </div>;
+  return <div aria-busy={busy}>
+   <MapFrame scope="local" title={map.title} locked={locked} toolbar={<>
+     <IconButton label="Reader" icon="book" disabled={locked} onClick={()=>onNavigate({page:"reader",id:route.id,revision:route.revision})}/>
+     <IconButton label="Reference" icon="reference" disabled={locked} onClick={()=>onNavigate({page:"reference",id:route.id,revision:route.revision})}/>
+     <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} theme={mapTheme} onTheme={setMapTheme} onZoom={factor=>viewport.current?.zoom(factor)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed}/>
+     {maps.length>1&&<ChoiceField label="Map" value={map.id} disabled={locked} onChange={value=>onNavigate(viewRoute(route,value))} options={maps.map(m=>({value:m.id,label:m.title}))}/>}
+     <ChoiceField label="Floor" value={floor.id} onChange={selectFloor} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label+" · "+elevationText(f.elevation)}))}/>
+     {projectionControls}
+   </>} status={error?<Status tone="error"><p>{error}</p><IconButton label="Reload map state" icon="reset" disabled={busy} onClick={()=>setRetry(v=>v+1)}/></Status>:sessionWarning||notice?<Status>{sessionWarning??notice}</Status>:null} tabs={[
+    {id:"regions",label:"Regions",icon:"map",content:<section aria-label="Reveal regions">
+      <div className="sc-b-panel-heading"><span className="sc-meta">{revealedBounds.length}/{compiled.regions.length} revealed</span></div>
+      <SearchField label="Search regions" value={query} onChange={setQuery}/>
+      <ul className="sc-b-regions">{compiled.regions.filter(r=>r.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(region=>{const visible=revealed.has(regionKey(floor.id,region.id));return <li key={region.id}>
+       <Button aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}><span className="sc-b-region-copy">{region.label}<span className="sc-visually-hidden">{visible?" · Revealed":" · Hidden"}</span></span></Button>
+       <IconButton label={(visible?"Hide ":"Reveal ")+region.label} icon={visible?"eye-off":"eye"} aria-pressed={visible} disabled={locked} onClick={()=>void apply({kind:visible?"hide":"reveal",floorId:floor.id,regionId:region.id})}/>
+      </li>;})}</ul>
+      {selectedRegion&&<div className="sc-b-panel-heading"><strong>{selectedRegion.label}</strong><IconButton label={isRevealed?"Hide region":"Reveal region"} icon={isRevealed?"eye-off":"eye"} variant="primary" disabled={locked} onClick={()=>void apply({kind:isRevealed?"hide":"reveal",floorId:floor.id,regionId:selectedRegion.id})}/></div>}
+    </section>},
+    {id:"layers",label:"Layers",icon:"layers",content:<MapLayerControls visible={visibleLayers} onToggle={toggleLayer}/>},
+    {id:"tools",label:"Contextual tools",icon:"reference",keepMounted:true,content:<MapContextTools disabled={busy} onOperationState={setToolsOperation} nativeStore={nativeStore} identity={{id:route.id,revision:route.revision}} digest={digest} sessionId={session} mapId={map.id} floor={floor} regionId={selectedRegion?.id}/>},
+    {id:"session",label:"Session & projection",icon:"project",content:<><section aria-label="Map session"><MapSessionPicker key={session} session={session} onOpen={onSession} disabled={locked}/><div className="sc-b-panel-heading"><span>Reset reveal state</span><IconButton label="Reset reveal state" icon="reset" disabled={locked||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}/></div></section><section aria-label="Projection status"><p role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p><p className="sc-meta">Local same-browser projection</p></section></>}
+   ]}>
+     <MapViewport key={floor.id+":"+cameraReset} bounds={compiled.bounds} controls={viewport}>{(camera,size)=><MapRenderer items={items} regions={regions} view={camera} theme={mapTheme} gridMm={map.gridMm} grid={grid} labels={labels} width={size.width} height={size.height}/>}</MapViewport>
+   </MapFrame>
     {confirmReset&&<ConfirmDialog title="Reset reveal state?" confirmLabel="Reset reveal state" pending={busy} onCancel={()=>setConfirmReset(false)} onConfirm={()=>void apply({kind:"reset"})}>
       <p>Hide every region in session {session} and black out the projection? Authored map geometry is unchanged.</p>
     </ConfirmDialog>}
@@ -209,7 +209,7 @@ function MapSession({map,route,session,onSession,onNavigate,nativeStore,digest}:
 }
 
 export function MapWorkspace(props:MapWorkspaceProps){return <MapWorkspaceContent key={JSON.stringify([props.route.id,props.route.revision,props.route.mapId])} {...props}/>;}
-function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineReady}:MapWorkspaceProps){
+function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWorkspaceProps){
   const [loaded,setLoaded]=useState<LoadedMap|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
@@ -245,28 +245,15 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme,offlineR
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
   useEffect(()=>{if(loaded)heading.current?.focus();},[loaded]);
-  const nav=[{id:"native-library",label:"Adventures",icon:"library"},{id:"reader",label:"Reader",icon:"book"},{id:"reference",label:"Reference",icon:"reference"},{id:"map",label:"Map",icon:"map"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"}] as const;
-  const navigate=(page:string)=>{
-    if(page==="live")location.hash="#/live";
-    else if(page==="characters")location.hash="#/characters";
-    else if(page==="native-library")onNavigate({page:"native-library"});
-    else if(page==="reader")onNavigate({page:"reader",id,revision});
-    else if(page==="reference")onNavigate({page:"reference",id,revision});
-  };
-  return <div className="sc-theme sc-native-workspace" data-theme={theme}>
-    <DraftingField/><header className="sc-header"><div className="sc-header-inner"><Brand title="Session Companion"/><Nav items={nav} current="map" onNavigate={navigate}/></div></header>
-    <main className="sc-main" aria-label="Map workspace">
-      <div className="sc-b-heading">
-        <div className="sc-b-title"><h1 tabIndex={-1} ref={heading}>{loaded?.map.title??"Map"}</h1>{loaded&&<p className="sc-meta">{loaded.title} · {revision}</p>}</div>
-        {loaded&&loaded.maps.length>1&&<ChoiceField label="Map" value={mapId} onChange={value=>onNavigate(viewRoute(route,value))} options={loaded.maps.map(map=>({value:map.id,label:map.title}))}/>}
-      </div>
-      {sessionWarning&&<Status>{sessionWarning}</Status>}
+  const framed=useDMFrameMounted();
+  return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace sc-map-route"} data-theme={theme}>
+    <main aria-label="Map workspace">
+      <h1 className="sc-visually-hidden" tabIndex={-1} ref={heading}>{loaded?.map.title??"Map"}</h1>
       {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>
         :error?<Status tone="error"><p>{error}</p><Button onClick={()=>setRetry(value=>value+1)}>Retry map load</Button></Status>
         :!loaded||!store?<Status>Opening map…</Status>
-        :<MapSession key={JSON.stringify([id,revision,mapId,session])} map={loaded.map} route={route} session={session} onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}
+        :<MapSession key={JSON.stringify([id,revision,mapId,session])} map={loaded.map} maps={loaded.maps} sessionWarning={sessionWarning} route={route} session={session} onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}
           onSession={value=>{if(value!==session){closeLocalProjection();try{localStorage.setItem(selectionKey(route),value);setSessionWarning(null);}catch{setSessionWarning("Session selection cannot be remembered by this browser. Reveal state remains stored separately.");}setSession(value);}}}/>}
-      <footer className="sc-footer"><span>Local same-browser projection · Not remote sharing</span><span>{offlineReady?"Offline assets ready":"Offline readiness not confirmed"}</span></footer>
     </main>
   </div>;
 }

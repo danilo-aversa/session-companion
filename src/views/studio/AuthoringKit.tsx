@@ -7,7 +7,8 @@ import narrative from "../../../docs/authoring/narrative-standard.md?raw";
 import spatial from "../../../docs/authoring/spatial-standard.md?raw";
 import native from "../../../docs/authoring/iteration-a-contract.md?raw";
 import maps from "../../../docs/authoring/iteration-b-contract.md?raw";
-const guides=[{id:"workflow",label:"AI authoring workflow",text:workflow},{id:"narrative",label:"Narrative standard",text:narrative},{id:"spatial",label:"Spatial standard",text:spatial},{id:"native",label:"Native package contract",text:native},{id:"maps",label:"Map engine contract",text:maps}];
+import interactions from "../../../docs/authoring/iteration-f-contract.md?raw";
+const guides=[{id:"workflow",label:"AI authoring workflow",text:workflow},{id:"narrative",label:"Narrative standard",text:narrative},{id:"spatial",label:"Spatial standard",text:spatial},{id:"native",label:"Native package contract",text:native},{id:"maps",label:"Map engine contract",text:maps},{id:"interactions",label:"Interactions and utilities contract",text:interactions}];
 export function AuthoringKit(){
  const [guide,setGuide]=useState("workflow"),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const selected=guides.find(g=>g.id===guide)??guides[0]!;
