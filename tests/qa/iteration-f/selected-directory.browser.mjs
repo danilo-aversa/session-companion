@@ -31,7 +31,7 @@ async function selectFolder(page,path){
  const click=await changed.isVisible()?changed:page.getByRole("button",{name:"Choose data folder",exact:true});
  if(await changed.isVisible()){await changed.click();await page.getByRole("dialog",{name:"Change data folder?"}).getByRole("button",{name:"Choose folder",exact:true}).click();}
  else await click.click();
- await completeNativePicker(path,async()=>await page.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).state==="ready"));
+ await completeNativePicker(path,()=>page.evaluate(async name=>{const s=await window.__qaDirectoryModule.directoryStatus();return s.state==="ready"&&s.name===name},basename(path)));
  const picked=await page.evaluate(async()=>{window.repo=await window.__qaDirectoryModule.reopenDirectory();return {state:"ready",name:repo.name}});
  assert.deepEqual(picked,{state:"ready",name:basename(path)},"Native chooser must return a real authorized folder");
  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Library",exact:true}).click();
@@ -62,8 +62,8 @@ async function inspect(dir){
  return records;
 }
 test("G1 real selected native directory, canonical files, clean origin reselection and failed writes",async({browser},info)=>{
- test.setTimeout(360000);assert.equal(info.project.name,"chromium");
- const parent=await mkdtemp(join(tmpdir(),"sc-qa-real-folder-")),dir=join(parent,"QA-directory-A"),other=join(parent,"QA-directory-B"),backup=join(parent,"QA-directory-backup");await mkdir(dir);await mkdir(other);await mkdir(backup);await writeFile(join(backup,"backup-sentinel.txt"),"unrelated backup file");await writeFile(join(dir,"unrelated.txt"),"QA sentinel unchanged");
+ test.setTimeout(480000);assert.equal(info.project.name,"chromium");
+ const parent=await mkdtemp(join(tmpdir(),"sc-qa-real-folder-")),dir=join(parent,"QA-directory-A"),other=join(parent,"QA-directory-B"),backup=join(parent,"QA-directory-backup"),aggregate=join(parent,"QA-directory-migration");await mkdir(dir);await mkdir(other);await mkdir(backup);await mkdir(aggregate);await writeFile(join(backup,"backup-sentinel.txt"),"unrelated backup file");await writeFile(join(dir,"unrelated.txt"),"QA sentinel unchanged");
  const contexts=[],checks=[],evidence={};
  const start=async()=>{const context=await browser.newContext();contexts.push(context);const p=await context.newPage();await p.goto(info.project.use.baseURL);return p;};
  try{
@@ -161,7 +161,15 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
   await chmod(ns,0o555);let denied;try{denied=await reopened.evaluate(async()=>{const s=await repo.read("qa-cas");return repo.commit("qa-cas",s,new TextEncoder().encode("cannot-write")).then(()=>false,()=>true);});}finally{await chmod(ns,0o755);}
   assert.equal(denied,true,"Actual write error must not acknowledge cache-only success");
   assert.equal(await reopened.evaluate(async()=>new TextDecoder().decode((await repo.read("qa-cas")).bytes)),"first");checks.push("actual filesystem write denial preserves last good state");
+  // A distinct tab in the same context holds a repository opened before the
+  // real selection change. Its prior preimage must not authorize old-folder writes.
+  const stale=await reopened.context().newPage();await stale.goto(info.project.use.baseURL);
+  await stale.evaluate(async()=>{const m=await import(new URL("src/data/directory-repository.ts",document.baseURI).href);window.oldRepo=await m.reopenDirectory();window.oldPreimage=await oldRepo.read("qa-cas");});
+  const oldFolderBefore=await inspect(dir);await reopened.bringToFront();
   await selectFolder(reopened,other);const empty=await reopened.evaluate(async()=> (await repo.read("adventures")).generation);assert.equal(empty,0);assert.equal(await readFile(join(dir,"unrelated.txt"),"utf8"),"QA sentinel unchanged");evidence.after=await inspect(dir);checks.push("explicit directory switch, no silent merge or sentinel modification");
+  const fenced=await stale.evaluate(async()=>({read:await oldRepo.read("qa-cas").then(()=>false,()=>true),write:await oldRepo.commit("qa-cas",oldPreimage,new TextEncoder().encode("stale tab")).then(()=>false,()=>true)}));
+  assert.deepEqual(fenced,{read:true,write:true});assert.deepEqual(await inspect(dir),oldFolderBefore);await stale.close();
+  checks.push("real selected-folder cross-tab fencing rejects stale reads and writes with unchanged old disk generations");
   // Seed the explicit legacy browser archive independently, then migrate through
   // the mounted Preferences action. Never claim implicit migration.
   const seeded=await reopened.evaluate(async p=>{const {openNativeLibrary}=await import(new URL("src/data/native-library.ts",document.baseURI).href);const legacy=await openNativeLibrary();try{await legacy.importPackage(new File([new Uint8Array(p)],"qa-legacy.scadventure"));return (await legacy.list()).map(r=>r.digest)}finally{legacy.close()}},p);
@@ -173,6 +181,37 @@ test("G1 real selected native directory, canonical files, clean origin reselecti
   await expect(reopened.getByText(/1 native adventure revisions migrated and read back from disk/)).toBeVisible({timeout:30000});
   const migration=await reopened.evaluate(async p=>{const {openNativeLibrary}=await import(new URL("src/data/native-library.ts",document.baseURI).href),legacy=await openNativeLibrary(),disk=await openNativeLibrary(repo);try{const rows=await disk.list(),before=await legacy.list(),bytes=await disk.exportPackage({id:rows[0].id,revision:rows[0].revision});return {count:rows.length,digest:rows[0].digest,legacy:before.map(r=>r.digest),exact:bytes.length===p.length&&bytes.every((x,i)=>x===p[i])}}finally{legacy.close();disk.close()}},p);
   assert.deepEqual(migration,{count:1,digest:expected.digest,legacy:[expected.digest],exact:true});evidence.migration=await inspect(other);assert.deepEqual(await inspect(dir),evidence.after);checks.push("explicit mounted migration to second real directory, exact bytes and legacy/previous folder preserved");
+  // Populate the historical browser stores independently, keeping the already
+  // imported native source. The aggregate UI must copy all domains, not only A.
+  const legacyState=await reopened.evaluate(async({p,actor})=>{
+   const load=x=>import(new URL(x,document.baseURI).href),{validatePackageArchive}=await load("src/domain/adventure/package.ts"),{openCharacterStore}=await load("src/data/character-store.ts"),{openDraftStore}=await load("src/data/draft-store.ts"),{openMapStateStore}=await load("src/data/map-state.ts"),{openSessionTools}=await load("src/data/session-tools.ts");
+   const pkg=await validatePackageArchive(new Uint8Array(p)),a=pkg.adventure,map=a.maps[0],scope={id:a.manifest.id,revision:a.manifest.revision,mapId:map.id,sessionId:"qa-legacy-migration"},cs={id:actor.id,revision:actor.revision,sessionId:"qa-legacy-migration"},tc={adventure:a,sourceDigest:pkg.digest,sessionId:"qa-legacy-migration"};
+   const c=await openCharacterStore(),d=await openDraftStore(),m=await openMapStateStore(),t=await openSessionTools(tc);
+   try{
+    await c.importCharacter(new File([JSON.stringify(actor)],"qa-legacy-actor.json"));const s=await c.openSession(cs);await c.apply(cs,s.version,{kind:"hp",current:21,max:s.hp.max,temp:1});
+    const draft=await d.create("interactive","QA aggregate migration");const before=await m.get(scope,map);await m.apply(scope,map,before.version,{kind:"reveal",floorId:"loft",regionId:"signal-room"});
+    const command={schemaVersion:1,requestId:"qa-aggregate-receipt",expectedVersion:0,action:{kind:"clock-step",id:"tide",delta:1}};await t.apply(command);
+    localStorage.setItem("session-companion:theme:v1","dark");
+    return {cs,scope,draftId:draft.id,draftDigest:draft.digest,command};
+   }finally{c.close();d.close();m.close();t.close()}
+  },{p,actor});
+  const aggregateButton=reopened.getByRole("button",{name:"Migrate browser archives to new folder",exact:true});
+  await expect(aggregateButton).toBeEnabled();await aggregateButton.click();
+  const aggregateNotice=reopened.getByText(/namespaces verified in QA-directory-migration\. The current directory is unchanged/);
+  await completeNativePicker(aggregate,()=>aggregateNotice.isVisible());await expect(aggregateNotice).toBeVisible();
+  evidence.aggregate=await inspect(aggregate);assert.ok(evidence.aggregate.length>=6);
+  assert.deepEqual(await inspect(other),evidence.migration,"Aggregate migration does not overwrite current directory");
+  assert.equal(await reopened.evaluate(async()=> (await window.__qaDirectoryModule.directoryStatus()).name),"QA-directory-B");
+  const sourceHP=await reopened.evaluate(async cs=>{const {openCharacterStore}=await import(new URL("src/data/character-store.ts",document.baseURI).href),c=await openCharacterStore();try{return (await c.getSession(cs)).hp.current}finally{c.close()}},legacyState.cs);assert.equal(sourceHP,21);
+  const migrated=await start();await selectFolder(migrated,aggregate);
+  const restoredAggregate=await migrated.evaluate(async({p,legacyState})=>{
+   const load=x=>import(new URL(x,document.baseURI).href),{validatePackageArchive}=await load("src/domain/adventure/package.ts"),{openNativeLibrary}=await load("src/data/native-library.ts"),{openCharacterStore}=await load("src/data/character-store.ts"),{openDraftStore}=await load("src/data/draft-store.ts"),{openMapStateStore}=await load("src/data/map-state.ts"),{openSessionTools}=await load("src/data/session-tools.ts");
+   const pkg=await validatePackageArchive(new Uint8Array(p)),a=pkg.adventure,scope={id:a.manifest.id,revision:a.manifest.revision},tc={adventure:a,sourceDigest:pkg.digest,sessionId:"qa-legacy-migration"};
+   const n=await openNativeLibrary(repo),c=await openCharacterStore(repo),d=await openDraftStore(repo),m=await openMapStateStore(repo),t=await openSessionTools(tc,undefined,repo);
+   try{const bytes=await n.exportPackage(scope);return {exact:bytes.length===p.length&&bytes.every((x,i)=>x===p[i]),hp:(await c.getSession(legacyState.cs)).hp.current,draft:(await d.get(legacyState.draftId)).digest===legacyState.draftDigest,reveal:(await m.get(legacyState.scope,a.maps[0])).revealed.length,receipt:(await t.apply(legacyState.command)).kind,theme:new TextDecoder().decode((await repo.read("settings")).bytes)}}finally{n.close();c.close();d.close();m.close();t.close()}
+  },{p,legacyState});assert.deepEqual(restoredAggregate,{exact:true,hp:21,draft:true,reveal:1,receipt:"duplicate",theme:"dark"});
+  checks.push("actual aggregate migration via mounted Preferences native chooser: native/character/Studio/map/F receipt/theme, original browser and selected directory preserved");
+
  }finally{
   const safe=join("test-results","qa-directory-safe");await mkdir(safe,{recursive:true});await writeFile(join(safe,"selected-directory.json"),JSON.stringify({candidate:process.env.QA_CANDIDATE_SHA,checks,evidence,scope:"actual headed Chrome mounted directory gate and import, native chooser on synthetic Linux runner folder; physical Windows/Edge separate"},null,2));
   await Promise.allSettled(contexts.map(c=>c.close()));await rm(parent,{recursive:true,force:true});
