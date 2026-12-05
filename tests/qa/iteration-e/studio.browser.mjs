@@ -91,3 +91,50 @@ test("E production Studio survives actual stopped origin, offline edit and resta
   await capture(page,info,"offline-recovered");
  }finally{await page.close();await stop();}
 });
+
+test("E production UI response and preview budgets, 50 real text/property edits",async({page,browser},info)=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("./#/studio");
+ await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
+ await page.getByLabel("Import draft from native package",{exact:true}).setInputFiles({name:"qa-large.scadventure",mimeType:"application/zip",buffer:archive(sourceEntries("r1",5*1024*1024))});
+ await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
+ const text=[],property=[],reader=[],map=[],persistence=[];
+ // Capture the real input event, then wait for the UI's visible unsaved-state marker and next animation frame.
+ async function arm(label){
+  await page.evaluate(label=>{
+   window.__qaEInput=new Promise((resolve,reject)=>{
+    const handler=e=>{
+     const target=e.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
+     const field=target.closest("label");const name=field?.textContent??target.getAttribute("aria-label")??"";
+     if(!name.includes(label))return;
+     document.removeEventListener("input",handler,true);const start=performance.now();
+     const tick=()=>{if(document.querySelector(".sc-e-heading")?.textContent.includes("Unsaved changes"))requestAnimationFrame(()=>resolve(performance.now()-start));else if(performance.now()-start>10000)reject(Error("No visible edit state"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
+    };document.addEventListener("input",handler,true);
+   });
+  },label);
+ }
+ await fileButton(page,"chapters/repair.md").click();const field=page.getByLabel("Source text",{exact:true}),source=await field.inputValue();
+ for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
+ let started=performance.now();await save(page);persistence.push(performance.now()-started);
+ await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");
+ for(let i=0;i<50;i++){await arm("Object label");await page.getByLabel("Object label",{exact:true}).fill("Banco "+i);property.push(await page.evaluate(()=>window.__qaEInput));}
+ started=performance.now();await save(page);persistence.push(performance.now()-started);
+ // Five actual changes followed by explicit validation: measure preview rendering separately from validation.
+ for(let i=0;i<5;i++){
+  await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");await page.getByLabel("Object label",{exact:true}).fill("Banco preview "+i);await save(page);await review(page);
+  await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
+  for(const [label,selector,samples] of [["Reader preview",".sc-e-reader-preview .sc-a-document",reader],["Map preview",'.sc-e-map-preview [aria-label="Map plan"]',map]]){
+   await page.evaluate(({label,selector})=>{
+    window.__qaEPreview=new Promise((resolve,reject)=>{
+     function handler(e){const b=e.target instanceof Element?e.target.closest("button"):null;if(!b||b.textContent.trim()!==label)return;document.removeEventListener("click",handler,true);const t=performance.now();
+      const tick=()=>{if(document.querySelector(selector))requestAnimationFrame(()=>resolve(performance.now()-t));else if(performance.now()-t>10000)reject(Error("Preview missing"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
+     }document.addEventListener("click",handler,true);
+    });
+   },{label,selector});
+   await btn(page,label).click();samples.push(await page.evaluate(()=>window.__qaEPreview));
+  }
+ }
+ const median=x=>[...x].sort((a,b)=>a-b)[Math.floor(x.length/2)],p95=x=>[...x].sort((a,b)=>a-b)[Math.ceil(x.length*.95)-1];
+ const metrics={candidate:process.env.QA_CANDIDATE_SHA,browser:info.project.name,browserVersion:browser.version(),viewport:[1440,900],text,property,reader,map,persistence,p95Text:p95(text),p95Property:p95(property),medianReader:median(reader),medianMap:median(map),method:"Actual input-to-visible edit marker and next frame; preview toggle click-to-rendered component and next frame after explicit validation; persistence includes browser automation overhead and reported separately."};
+ console.log("QA_E_UI_PERF "+JSON.stringify(metrics));await info.attach("safe-e-ui-perf.json",{body:JSON.stringify(metrics),contentType:"application/json"});
+ expect(metrics.p95Text).toBeLessThanOrEqual(100);expect(metrics.p95Property).toBeLessThanOrEqual(100);expect(metrics.medianReader).toBeLessThanOrEqual(1000);expect(metrics.medianMap).toBeLessThanOrEqual(1000);
+});
