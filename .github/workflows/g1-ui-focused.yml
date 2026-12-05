@@ -11,82 +11,30 @@ jobs:
   focused:
     if: github.head_ref == 'iteration-f/ui-ux'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 22
     env:
-      BASE_SHA: 2dbd35d27adee5b4d9fe271c723ede297ff9d22abfc57a24183d41611a6f1e5d
-      DEV_SHA: c3b0290db7b369eaf66bdc4da311620765d13a46ee66118e6e42578434b27ae2
-      QA_SHA: 432f17968a79eee2ee5c59d2daafa8f50cdd1cbb40d2196b27c78b3b4d586c26
-      DIR_SHA: b13c715a89c12908a1b77425bbcc02c042aad321e0ac0e78bbdad461f0a18138
-      VITE_SC_DIAGNOSTIC_STORAGE: browser
+      BASE_SHA: a825a9efba19a89cf2531f0dea9040ea400e985c5837dcd444df5ba7a4805cbe
       OWNER_SHA: ${{ github.event.pull_request.head.sha }}
+      VITE_SC_DIAGNOSTIC_STORAGE: browser
+      VITE_SC_UI_PHASES: '1'
+      VITE_SC_SIGNALING_URL: http://127.0.0.1:4184
     steps:
-      - name: Compose isolated exact UI test source (never push)
+      - name: Compose exact #68 baseline plus UI owner paths (never push)
         env:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          for sha in "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
+          for sha in "$BASE_SHA" "$OWNER_SHA"; do [[ "$sha" =~ ^[a-f0-9]{64}$ ]]; done
           git init --object-format=sha256 .
           git remote add origin "https://github.com/$SOURCE_REPO.git"
-          for sha in "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
+          for sha in "$BASE_SHA" "$OWNER_SHA"; do git fetch --no-tags --depth=1 origin "$sha"; test "$(git rev-parse FETCH_HEAD)" = "$sha"; done
           git checkout --detach "$BASE_SHA"
-          git restore --source "$DEV_SHA" --staged --worktree -- src/domain/character/contracts.ts src/domain/character/importer.ts src/data/character-store.ts src/data/live-connection.ts src/domain/live/contracts.ts src/data/remote-session-tools.ts src/domain/session-tools/contracts.ts src/domain/character/session.ts src/domain/map/geometry.ts src/data/session-tools.ts src/domain/session-tools/engine.ts
-          git restore --source "$DIR_SHA" --staged --worktree -- src/app/preferences.ts src/data/browser-host.ts src/data/character-store.ts src/data/directory-character-store.ts src/data/directory-draft-store.ts src/data/directory-native-library.ts src/data/directory-repository.ts src/data/draft-store.ts src/data/lan-authority.ts src/data/lan-channel.ts src/data/lan-service.ts src/data/lan-signaling.ts src/data/lan-tools.ts src/data/map-state.ts src/data/native-library.ts src/data/remote-session-tools.ts src/data/session-tools.ts src/domain/live/contracts.ts src/domain/session-tools/contracts.ts
-          git restore --source "$OWNER_SHA" --staged --worktree -- \
-            src/app/App.tsx \
-            src/app/master-storage.tsx \
-            src/app/dm-navigation.tsx \
-            src/ui/live/LivePrimitives.tsx \
-            src/views/StudioWorkspace.tsx \
-            src/ui/styles.css \
-            src/views/Workspace.tsx \
-            src/views/Preferences.tsx \
-            src/views/DirectoryPreferences.tsx \
-            src/views/AdventureWorkspace.tsx \
-            src/ui/character/CharacterImportReview.tsx \
-            src/ui/character/CharacterImportReview.test.tsx \
-            src/ui/character/CharacterLibraryPrimitives.tsx \
-            src/ui/character/character.css \
-            src/views/CharacterLibrary.tsx \
-            src/views/NativeLibrary.tsx \
-            src/views/CharacterWorkspace.tsx \
-            src/views/MapWorkspace.tsx \
-            src/ui/character/CharacterSheet.tsx \
-            src/ui/reader-primitives.tsx \
-            src/ui/character/SheetPrimitives.tsx \
-            src/views/session-tools/party-roster.ts \
-            src/views/session-tools/party-roster.test.ts \
-            src/views/session-tools/ToolPanels.tsx \
-            src/ui/map/MapFrame.tsx \
-            src/ui/map/MapControls.tsx \
-            src/ui/map/MapViewport.tsx \
-            src/ui/map/map.css \
-            src/views/session-tools/MapContextTools.tsx \
-            src/ui/map/MapRenderer.tsx \
-            src/ui/map/MapRenderer.test.tsx \
-            src/ui/primitives.tsx \
-            src/views/session-tools/SessionTools.tsx \
-            src/ui/session-tools/session-tools.css \
-            src/views/session-tools/RemoteTools.tsx \
-            src/views/LiveWorkspace.tsx \
-            src/views/live/DirectorEntry.tsx \
-            src/views/live/BrowserHostWorkspace.tsx \
-            src/views/live/SessionSetup.tsx \
-            src/views/live/JoinSession.tsx \
-            src/views/live/Director.tsx \
-            src/views/live/DirectorProjection.tsx \
-            src/views/live/ConnectedSession.tsx \
-            tests/ui-ux/g1-character.browser.mjs \
-            tests/ui-ux/g1.config.mjs \
-            tests/ui-ux/g1-preferences.browser.mjs \
-            tests/ui-ux/g1-map-frame.browser.mjs \
-            src/ui/confirm-dialog.test.tsx
-          git restore --source "$QA_SHA" --staged --worktree -- tests/qa/iteration-f/playable.browser.mjs tests/qa/iteration-f/multifloor-fixture.mjs tests/qa/iteration-f/playable-fixture.mjs
-          git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Isolated UI qualification base $BASE_SHA dev $DEV_SHA owner $OWNER_SHA"
+          git restore --source "$OWNER_SHA" --staged --worktree -- src/ui/styles.css src/ui/theme.test.ts src/views/Workspace.test.tsx src/views/NativeLibrary.tsx src/views/MapWorkspace.tsx src/views/live/DirectorProjection.tsx src/ui/map/map.css src/app/master-storage.tsx src/views/CharacterWorkspace.tsx src/views/session-tools/SessionTools.tsx src/ui/performance-phases.ts tests/ui-ux/g1-library-live.browser.mjs tests/ui-ux/g1-library-live.config.mjs
+          git -c user.name="G1 focused qualification" -c user.email="qualification@example.invalid" commit -m "Exact #68 plus UI correction $OWNER_SHA"
           sha="$(git rev-parse HEAD)"
           echo "QA_CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
-          printf '{"base":"%s","dev":"%s","directory":"%s","ui":"%s","qa":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$DEV_SHA" "$DIR_SHA" "$OWNER_SHA" "$QA_SHA" "$sha" > g1-source.json
+          printf '{"base":"%s","ui":"%s","localComposition":"%s"}\n' "$BASE_SHA" "$OWNER_SHA" "$sha" > g1-source.json
           cat g1-source.json
           git diff --exit-code
       - uses: actions/setup-node@v4
@@ -95,29 +43,46 @@ jobs:
       - name: Install exact dependencies
         id: install
         run: npm ci
-      - name: Focused UI typecheck and lint
+      - name: Typecheck and lint
         if: always() && steps.install.outcome == 'success'
         run: |
           npm run typecheck
-          npx eslint src/app/master-storage.tsx src/views/live/BrowserHostWorkspace.tsx src/app/App.tsx src/app/dm-navigation.tsx src/ui/live/LivePrimitives.tsx src/views/StudioWorkspace.tsx src/ui/character/CharacterImportReview{,.test}.tsx src/ui/character/CharacterLibraryPrimitives.tsx src/views/{Workspace,Preferences,DirectoryPreferences,AdventureWorkspace,CharacterLibrary,NativeLibrary,CharacterWorkspace,MapWorkspace}.tsx src/ui/character/{SheetPrimitives,CharacterSheet}.tsx src/ui/reader-primitives.tsx src/views/session-tools/party-roster{,.test}.ts src/views/session-tools/{ToolPanels,SessionTools,RemoteTools}.tsx src/views/LiveWorkspace.tsx src/views/live/{Director,DirectorProjection,ConnectedSession,DirectorEntry,SessionSetup,JoinSession}.tsx src/ui/map/{MapFrame,MapControls,MapViewport,MapRenderer,MapRenderer.test}.tsx src/views/session-tools/MapContextTools.tsx src/ui/primitives.tsx src/ui/confirm-dialog.test.tsx tests/ui-ux/*.mjs
-      - name: Focused canonical roster, import review, map batching, confirmation
+          npm run lint
+      - name: All unit tests on exact composition
         if: always() && steps.install.outcome == 'success'
-        run: npx vitest run src/views/session-tools/party-roster.test.ts src/ui/character/CharacterImportReview.test.tsx src/ui/map/MapRenderer.test.tsx src/ui/confirm-dialog.test.tsx
-      - name: Build exact isolated composition
+        run: npm test
+      - name: Build exact isolated composition (explicit diagnostic storage)
         id: build
         if: always() && steps.install.outcome == 'success'
         run: npm run build
-      - name: Install only needed browsers
+      - name: Install browsers
         id: browsers
         if: always() && steps.build.outcome == 'success'
-        run: npx playwright install --with-deps chromium webkit
-      - name: Actual synthetic Foundry review, long warnings and changed-state restore on desktop, tablet and phone
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Actual Library start and selected party using real local signaling and OPFS diagnostic directory
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/ui-ux/g1-library-live.config.mjs
+      - name: Independent shell geometry 2px across all browsers and profiles
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/iteration-f/shell.config.mjs
+      - name: Actual map, Foundry and Preferences regression
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/ui-ux/g1.config.mjs
-      - name: Independent local Party scope regression and confirmed-clock timing
+      - name: Independent local Party scope regression
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=chromium --grep 'G1 local Party|50 local utility commands'
-      - name: WebKit F real 50 local utility commands
+      - name: Collect opt-in local phase durations in unchanged independent performance journeys
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from "node:fs";
+          const phase = 'console.log("SC_UI_PHASES "+JSON.stringify(await page.evaluate(()=>Object.fromEntries([...new Set(performance.getEntriesByType("measure").filter(e=>e.name.startsWith("sc-ui:")).map(e=>e.name))].map(name=>{const values=performance.getEntriesByName(name).map(e=>e.duration).sort((a,b)=>a-b);return [name,{n:values.length,p50:values[Math.ceil(values.length*.5)-1],p95:values[Math.ceil(values.length*.95)-1]}]})))));';
+          for(const [path,needle] of [["tests/qa/iteration-f/playable.browser.mjs",' const p95=x=>[...x].sort((a,b)=>a-b)[Math.ceil(x.length*.95)-1];'],["tests/qa/iteration-c/sheet-performance.browser.mjs",' const median=[...loads].sort']]){
+            const source=readFileSync(path,"utf8");if(source.split(needle).length!==2)throw Error("Expected unique phase probe anchor");
+            writeFileSync(path,source.replace(needle," "+phase+"\n"+needle));
+          }
+          JS
+      - name: WebKit F real 50 local utility commands, 100ms unchanged
         if: always() && steps.browsers.outcome == 'success'
         run: npx playwright test -c tests/qa/iteration-f/production.config.mjs --project=webkit --grep '50 local utility commands'
       - name: WebKit C unchanged 50 resource interactions
@@ -138,6 +103,8 @@ jobs:
             tests/ui-ux/test-results/g1-ui-safe/
             tests/qa/iteration-f/test-results/qa-f-safe/
             test-results/qa-f-safe/
+            test-results/qa-shell-safe/
+            tests/qa/iteration-f/test-results/qa-shell-safe/
             tests/qa/iteration-b/test-results/qa-b-prod/
             test-results/qa-b-prod/
             tests/qa/iteration-c/test-results/
