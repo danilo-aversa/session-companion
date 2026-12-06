@@ -107,13 +107,13 @@ const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:rea
 });
 function FloorScene({animate,children}:{animate:boolean;children:ReactNode}){return animate?<g className="sc-map-floor-scene">{children}</g>:<>{children}</>;}
 interface SharedMapRendererProps {
-  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;gridColor?:string;gridOpacity?:number;
+  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;gridColor?:string;gridOpacity?:number;fixedGrid?:boolean;
 }
 export type MapRendererProps=SharedMapRendererProps & (
   {projection:true;items:readonly ProjectionShape[];regions?:never} |
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
-export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false,gridColor="#9aa9df",gridOpacity=.14}:MapRendererProps) {
+export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false,gridColor="#9aa9df",gridOpacity=.14,fixedGrid=false}:MapRendererProps) {
   const p=useMemo<Palette>(()=>ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme],[ambient,projection,theme]);
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
@@ -132,14 +132,19 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const physicalStep=gridMm/worldPerPixel;
   // Use integer multiples of the authored grid when zoomed out; never draw an unrelated screen-space grid.
   const displayGrid=privateAmbient&&gridMm>0?gridMm*Math.max(1,Math.ceil(18/Math.max(.00001,physicalStep))):gridMm;
-  const gridVisible=grid&&gridMm>0&&(privateAmbient||physicalStep>=8);
+  const gridStep=fixedGrid?gridMm:displayGrid;
+  const density=(pixels:number)=>Math.max(0,Math.min(1,(pixels-3)/5));
+  const minorAlpha=fixedGrid?density(physicalStep):1,majorStep=gridMm*5,majorAlpha=fixedGrid?(1-minorAlpha)*density(physicalStep*5):0;
+  const gridVisible=grid&&gridMm>0&&(fixedGrid?minorAlpha>0:privateAmbient||physicalStep>=8),majorVisible=grid&&gridMm>0&&majorAlpha>0;
+  const gridPaint=(alpha:number)=>alpha*(privateAmbient?gridOpacity:ambient&&!projection?.18:.55);
   const drawnWidth=Math.min(width,height*view.width/view.height);
   const scale=scaleBar(view.width,drawnWidth);
   const gap=drawnWidth>0?2**Math.ceil(Math.log2(3*view.width/drawnWidth)):Infinity;
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={displayGrid||1} height={displayGrid||1}><path d={`M${displayGrid||1} 0H0V${displayGrid||1}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
+        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={gridStep||1} height={gridStep||1}><path d={`M${gridStep||1} 0H0V${gridStep||1}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
+        {majorVisible&&<pattern id={prefix+"grid-major"} patternUnits="userSpaceOnUse" width={majorStep} height={majorStep}><path d={`M${majorStep} 0H0V${majorStep}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={worldPerPixel} /></pattern>}
         {privateAmbient&&<pattern id={prefix+"stone"} patternUnits="userSpaceOnUse" width={displayGrid||Math.max(1,18*worldPerPixel)} height={displayGrid||Math.max(1,18*worldPerPixel)}><path d={`M0 0H${displayGrid||18*worldPerPixel}M0 ${(displayGrid||18*worldPerPixel)/2}H${displayGrid||18*worldPerPixel}M${(displayGrid||18*worldPerPixel)/2} 0V${(displayGrid||18*worldPerPixel)/2}M0 ${(displayGrid||18*worldPerPixel)/2}V${displayGrid||18*worldPerPixel}`} fill="none" stroke="#92a5d9" strokeWidth={.65*worldPerPixel}/></pattern>}
         <pattern id={symbols.steps} patternUnits="userSpaceOnUse" width="300" height="300"><path d="M0 0H300" stroke={p.ink} strokeWidth="1.2" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.void} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M-225 225 225-225M0 450 450 0M225 675 675 225" stroke={p.muted} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity=".55"/></pattern>
@@ -148,11 +153,13 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
-      {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridOpacity}/>}
+      {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridPaint(minorAlpha)}/>}
+      {privateAmbient&&majorVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid-major)`} pointerEvents="none" opacity={gridPaint(majorAlpha)}/>}
       <FloorScene animate={privateAmbient}>
       {!projection && !privateAmbient && regions && <RegionLayer regions={regions} palette={p}/>}
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap} dimUndisclosed={privateAmbient}/>
-      {gridVisible && !privateAmbient && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
+      {gridVisible && !privateAmbient && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridPaint(minorAlpha)}/>}
+      {majorVisible&&!privateAmbient&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid-major)`} pointerEvents="none" opacity={gridPaint(majorAlpha)}/>}
       {privateAmbient&&regions&&<g pointerEvents="none">{regions.map((region,i)=>{const path=shapePath(region.shape);return <g key={region.id??i} className="sc-map-region-appearance" data-revealed={region.revealed} data-selected={region.selected}>
         <path className="sc-map-region-surface" d={path} fillRule="evenodd" strokeWidth="6" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
         <path className="sc-map-region-texture" d={path} fill={`url(#${prefix}stone)`} fillRule="evenodd" stroke="none"/>

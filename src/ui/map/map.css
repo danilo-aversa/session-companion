@@ -341,3 +341,5 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-map-size-control select{min-width:65px;font-variant-numeric:tabular-nums;padding-inline:5px}
 .sc-map-resize-handle{cursor:nesw-resize}
 .sc-map-resize-handle:hover rect{fill:#bca8ff}
+
+.sc-map-snap-label{font-size:12px;white-space:nowrap;color:#a8e1ff;padding:0 6px;font-variant-numeric:tabular-nums}

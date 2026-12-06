@@ -36,3 +36,15 @@ function covered(mark:MapMark,s:CompiledShape){
  return true;
 }
 export function disclosedMarks(marks:MapMark[],regions:readonly CompiledShape[]){return marks.filter(m=>m.shared&&regions.some(s=>covered(m,s)))}
+
+/** Snap to the closest authored cell centre that is within the current bounds. */
+export function snapPinToGrid(point:Point,bounds:Bounds,gridMm:number):Point|null{
+ if(!Number.isInteger(gridMm)||gridMm<100||gridMm>100000)return null;
+ const offset=Math.round(gridMm/2);
+ const axis=(v:number,min:number,max:number)=>{const first=Math.ceil((min-offset)/gridMm),last=Math.floor((max-offset)/gridMm);return first>last?null:offset+gridMm*Math.max(first,Math.min(last,Math.round((v-offset)/gridMm)))};
+ const x=axis(point.x,bounds.x,bounds.x+bounds.width),y=axis(point.y,bounds.y,bounds.y+bounds.height);
+ return x===null||y===null?null:{x,y};
+}
+export function pinGridCell(point:Point,gridMm:number):Bounds{
+ const offset=Math.round(gridMm/2);return {x:point.x-offset,y:point.y-offset,width:gridMm,height:gridMm};
+}
