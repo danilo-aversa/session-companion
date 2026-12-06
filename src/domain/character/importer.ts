@@ -9,7 +9,7 @@ import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
 import {extendEquipmentBaselines} from "./foundry-combat.ts";
 import {extendRecordedBaselines,addActivityPools} from "./foundry-baselines.ts";
-import {extractFoundryDetails,foundryItemVisibility} from "./foundry-details.ts";
+import {extractFoundryDetails,foundryItemVisibility,foundryActivityVisibility,activityResourceId} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {digestBytes} from "../adventure/zip.ts";
 import {ABILITIES,SKILLS,CHARACTER_LIMITS,type CharacterRecord,type CharacterSource,type CharacterDiagnostic,type FoundryOptions,type Ability,type Proficiency,type Skill,type Progression,type Size,type ResourceInput,type ItemInput,type AttackInput,type SpellInput,type ClassInput,type Override,type ConditionInput} from "./contracts.ts";
@@ -185,13 +185,37 @@ export function groupCharacterDiagnostics(diagnostics:readonly CharacterDiagnost
  return groups.map(({id,label,action})=>({id,label,action,warnings:diagnostics.filter(w=>groups.find(g=>g.match.test(w.path))?.id===id)})).filter(g=>g.warnings.length);
 }
 /** Only omitted pools, not recovery warnings for pools already imported. One prompt per source pool. */
+/** Resolve missing pools by their real source identity, never by a user-entered name.
+ * A reviewed resource retains the same stable ID used by normal import and sheet controls.
+ */
+function resourceTarget(record:CharacterRecord,items:unknown[],path:string):Pick<ResourceInput,"id"|"kind"|"visibility">|undefined{
+ const source=characterViewSource(record);
+ const actor=/^foundry\/resources\/(primary|secondary|tertiary)\/(max|value)$/.exec(path);
+ if(actor)return {id:"resource-"+actor[1],kind:"custom",visibility:"player"};
+ const item=/^foundry\/items\/(\d+)\/uses\/(max|spent)$/.exec(path);
+ const activity=/^foundry\/items\/(\d+)\/activities\/([A-Za-z0-9_-]+)\/uses$/.exec(path);
+ const index=item?.[1]??activity?.[1];if(index===undefined)return undefined;
+ const raw=obj(items[Number(index)]),key=raw._id;if(typeof key!=="string"||!validReviewId(key))return undefined;
+ const entry=source.details?.entries.find(e=>e.id===key);
+ const hidden=foundryItemVisibility(raw)==="private"||entry?.visibility==="private"||source.items.some(i=>i.id===key&&i.visibility==="private")||source.spells.some(i=>i.id===key&&i.visibility==="private")||source.attacks.some(i=>i.id===key&&i.visibility==="private")||source.resources.some(r=>r.id==="uses-"+key&&r.visibility==="private");
+ const visibility=hidden?"private":"player";
+ if(item){const id="uses-"+key;return validReviewId(id)?{id,kind:"charge",visibility}:undefined;}
+ const aid=activity![2]!,rows=Object.entries(obj(read(raw,"system","activities"))).filter(([k,a])=>(obj(a)._id??k)===aid);
+ if(rows.length!==1)return undefined;
+ const id=activityResourceId(key,aid);if(!id)return undefined;
+ const detail=entry?.activities.find(a=>a.id===aid);
+ return {id,kind:"charge",visibility:detail?.visibility==="private"?"private":foundryActivityVisibility(rows[0]![1],visibility,true)};
+}
+const validReviewId=(v:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!["__proto__","prototype","constructor"].includes(v);
+function reviewItems(record:CharacterRecord):unknown[]{if(record.origin!=="foundry")return [];try{return arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{return [];}}
+export function resourceReviewTarget(record:CharacterRecord,path:string):Pick<ResourceInput,"id"|"kind"|"visibility">|undefined{
+ if(record.origin!=="foundry"||!record.diagnostics.some(d=>d.path===path))return undefined;
+ return resourceTarget(record,reviewItems(record),path);
+}
 export function resourceReviewDiagnostics(record:CharacterRecord):CharacterDiagnostic[]{
- const result:CharacterDiagnostic[]=[];const seen=new Set<string>();
- const resources=new Set(characterViewSource(record).resources.map(r=>r.id));let items:unknown[]=[];if(record.origin==="foundry")try{items=arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{/* retain unresolved warnings */}
- for(const d of record.diagnostics){
-  const pool=d.path.match(/^(foundry\/items\/\d+\/uses)\/(max|spent)$/)?.[1]??d.path.match(/^(foundry\/resources\/(primary|secondary|tertiary))\/(max|value)$/)?.[1];
-  if(pool&&!seen.has(pool)){const item=/^foundry\/items\/(\d+)\/uses$/.exec(pool),custom=/^foundry\/resources\/(primary|secondary|tertiary)$/.exec(pool),key=item?read(items[Number(item[1])],"_id"):undefined;if(typeof key==="string"&&resources.has("uses-"+key)||custom&&resources.has("resource-"+custom[1]))continue;seen.add(pool);result.push(d);}
- }
+ const result:CharacterDiagnostic[]=[],seen=new Set(characterViewSource(record).resources.map(r=>r.id)),items=reviewItems(record);
+ if(record.origin!=="foundry")return result;
+ for(const d of record.diagnostics){const pool=resourceTarget(record,items,d.path);if(pool&&!seen.has(pool.id)){seen.add(pool.id);result.push(d);}}
  return result;
 }
 export const nativeBytes=(source:CharacterSource)=>encoder.encode(JSON.stringify(validateCharacter(source),null,2)+"\n");

@@ -2,7 +2,7 @@ import {useMemo,useState} from "react";
 import type {CharacterRecord,CharacterSource,ResourceInput,Stat} from "../../domain/character/contracts";
 import {CHARACTER_LIMITS} from "../../domain/character/contracts";
 import {validId} from "../../domain/adventure/contracts";
-import {resourceReviewDiagnostics,characterViewSource} from "../../domain/character/importer";
+import {resourceReviewDiagnostics,resourceReviewTarget,characterViewSource} from "../../domain/character/importer";
 import {deriveCharacter} from "../../domain/character/rules";
 import {validateCharacter} from "../../domain/character/validate";
 import {initialCharacterSession} from "../../domain/character/session";
@@ -24,9 +24,11 @@ export function reviewedSource(record:CharacterRecord,revision:string,values:Sta
  for(const [path,row] of Object.entries(manual)){
   if(!allowed.has(path))throw Error("Resource does not match an unresolved import diagnostic.");
   const max=integer(row.max),current=integer(row.current);if(!row.name.trim()||!Number.isSafeInteger(max)||!Number.isSafeInteger(current)||!reason.trim())throw Error("Supply an explicit resource name, capacity, current value and review reason.");
-  const id="reviewed-"+path.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,100);
-  if(resources.some(r=>r.id===id))throw Error("Resource already exists in this revision.");
-  resources.push({id,name:row.name.trim(),kind:"custom",max,current,reset:row.reset,visibility:row.visibility});changed=true;
+  const target=resourceReviewTarget(record,path);
+  if(!target)throw Error("Resource source identity is unavailable.");
+  if(resources.some(r=>r.id===target.id))throw Error("Resource already exists in this revision.");
+  if(target.visibility==="private"&&row.visibility!=="private")throw Error("A hidden source resource must remain private.");
+  resources.push({...target,name:row.name.trim(),max,current,reset:row.reset,visibility:row.visibility});changed=true;
  }
  if(!changed)throw Error("Enter at least one reviewed correction.");
  const resourceNotes=Object.entries(manual).map(([path,row])=>"Reviewed resource "+row.name.trim()+" ("+path+"): "+reason.trim());
@@ -57,8 +59,8 @@ export function CharacterImportReview({record,disabled,onSave}:{record:Character
   {formulas.length>0&&<div className="sc-c-stack"><h3>{formulaOnly?"Unresolved resource formulas":"Unresolved resource pools"} ({formulas.length})</h3><p className="sc-meta">No formula is evaluated. Enter only independently verified numeric values and an explicit recovery policy.</p>{formulas.map(d=><div key={d.path} className="sc-c-diagnostic"><code>{d.path}</code><span>{d.message}</span>{editing&&!manual[d.path]&&<Button disabled={disabled||source.resources.length+Object.keys(manual).length>=CHARACTER_LIMITS.entries} onClick={()=>resource(d.path,{})}>Supply manual resource</Button>}{editing&&manual[d.path]&&<div className="sc-c-stack">
    <Field label="Resource name"><TextInput value={manual[d.path]!.name} maxLength={256} disabled={disabled} onChange={e=>resource(d.path,{name:e.currentTarget.value})}/></Field>
    <div className="sc-c-import-options"><Field label="Resource maximum"><TextInput inputMode="numeric" value={manual[d.path]!.max} disabled={disabled} onChange={e=>resource(d.path,{max:e.currentTarget.value})}/></Field><Field label="Resource current"><TextInput inputMode="numeric" value={manual[d.path]!.current} disabled={disabled} onChange={e=>resource(d.path,{current:e.currentTarget.value})}/></Field></div>
-   <ChoiceField label="Recovery" value={manual[d.path]!.reset} options={[{value:"none",label:"Manual / none"},{value:"short",label:"Short rest"},{value:"long",label:"Long rest"}]} disabled={disabled} onChange={v=>resource(d.path,{reset:v as ResourceInput["reset"]})}/>
-   <ChoiceField label="Visibility" value={manual[d.path]!.visibility} options={[{value:"private",label:"Private"},{value:"player",label:"Player"}]} disabled={disabled} onChange={v=>resource(d.path,{visibility:v as ResourceInput["visibility"]})}/>
+   <ChoiceField label="Recovery" value={manual[d.path]!.reset} options={[{value:"none",label:"Manual / none"},{value:"short",label:"Short rest"},{value:"long",label:"Long rest"},...(source.schemaVersion===2?[{value:"short-one-long",label:"+1 short rest / full long rest"}]:[])]} disabled={disabled} onChange={v=>resource(d.path,{reset:v as ResourceInput["reset"]})}/>
+   <ChoiceField label="Visibility" value={manual[d.path]!.visibility} options={[{value:"private",label:"Private"},...(resourceReviewTarget(record,d.path)?.visibility==="player"?[{value:"player",label:"Player"}]:[])]} disabled={disabled||resourceReviewTarget(record,d.path)?.visibility!=="player"} onChange={v=>resource(d.path,{visibility:v as ResourceInput["visibility"]})}/>
    <Button disabled={disabled} onClick={()=>setManual(old=>{const next={...old};delete next[d.path];return next;})}>Leave resource unresolved</Button>
   </div>}</div>)}</div>}
   {editing&&<div className="sc-c-stack"><p className="sc-meta">Blank values preserve the original normalized value. Corrections are explicit final statistics, not bonuses. Existing HP current must not exceed the reviewed maximum.</p>
