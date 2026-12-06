@@ -305,3 +305,5 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-projection-chrome .sc-glyph{width:17px;height:17px}
 @media(hover:none){.sc-projection-chrome{opacity:1}}
 @media(prefers-reduced-motion:reduce){.sc-projection-chrome{transition:none}}
+
+.sc-projection-qr{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:#090d17}.sc-projection-qr svg{display:block;width:min(78vw,78vh);height:min(78vw,78vh);max-width:100%;max-height:100%}

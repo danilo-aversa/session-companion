@@ -30,6 +30,8 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  // The data-layer host owns the only local-authority marker; LAN guests do not.
  const localAuthority=service.localAuthority===true;
  const [projectionTarget,setProjectionTarget]=useState<HTMLDivElement|null>(null);
+ const [qrProjection,setQrProjection]=useState(false);
+ useEffect(()=>setQrProjection(false),[sessionId]);
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
@@ -107,9 +109,9 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&!service.cloudRelay&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {!dm&&sessionAlerts}
-   {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"} target={projectionTarget}/> }
+   {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} sessionId={sessionId} showQR={qrProjection} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"} target={projectionTarget}/> }
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
-   :snapshot.capability==="owner"?<Director service={service} sessionAlerts={sessionAlerts} onProjectionTarget={localAuthority?setProjectionTarget:undefined} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
+   :snapshot.capability==="owner"?<Director service={service} sessionAlerts={sessionAlerts} onProjectionTarget={localAuthority?setProjectionTarget:undefined} qrProjection={qrProjection} onQrProjection={localAuthority?setQrProjection:undefined} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
    :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command} {...(snapshot.character.canonical===true&&service.transport==="lan"?{sendSheetAction:command,loadDetail:(request:DetailRequest)=>loadCharacterDetail(snapshot.character!.id,request)}:{})}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
