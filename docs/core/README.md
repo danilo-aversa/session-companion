@@ -32,3 +32,6 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 - [Session Companion Host — local-first deployment](local-host.md) — **active overriding mandate, 2026-12-06**. Master installs Host once, starts from browser, local pairing without Render; supersedes conflicting online-only/no-native-host requirements.
 
 - [UI/UX Design Doctrine](ui-ux-design-doctrine.md) — binding AI design/implementation rules; anti-template composition, icon-first interaction, minimal copy, art direction, motion, responsive and shared reference.
+
+
+- [Supabase-first transport](supabase-transport.md) — binding current browser-only multiplayer direction; native Host frozen.
