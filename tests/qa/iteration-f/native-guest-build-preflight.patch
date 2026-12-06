@@ -1,0 +1,107 @@
+diff --git a/native-host/main.go b/native-host/main.go
+--- a/native-host/main.go
++++ b/native-host/main.go
+@@ -311,1 +311,1 @@
+-				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli()})
++				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli(), "candidate": s.candidate})
+diff --git a/src/data/lan-signaling.ts b/src/data/lan-signaling.ts
+--- a/src/data/lan-signaling.ts
++++ b/src/data/lan-signaling.ts
+@@ -161,19 +161,20 @@
+-export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord):Promise<LanGuest>{
+- if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
+- let guest:LanGuest|null=null,confirmed=false,claimed=false;
+- const abort=()=>{controller.abort();guest?.close()};
+- signal?.throwIfAborted();
+- if(requiredResume&&activeJoin&&!activeJoin.controller.signal.aborted)throw Error("Another table connection is already in progress");
+- activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
+- signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
+- try{
+-  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
+-  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
+-  // Automatic reconnect is never a new admission, even if a stale route or
+-  // a different table returns a valid response. Match the retained identity.
+-  if(requiredResume&&(!resume||resume.token!==requiredResume.token||resume.sessionId!==requiredResume.sessionId||resume.memberId!==requiredResume.memberId||resume.secret!==requiredResume.secret||resume.tag!==requiredResume.tag||resume.role!==requiredResume.role))throw Error("Saved table identity changed; scan the current table QR");
+-  controller.signal.throwIfAborted();
+-  const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
+-  if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
+-  const candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;
+-  if(local&&(!candidate||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate)))throw Error("Update the guest application before pairing");
++/** Advisory build mismatch: authorization still requires the pinned host key and encrypted proof. */
++export class GuestBuildMismatch extends Error{constructor(){super("This public app and the installed Host are different versions. Close all Session Companion tabs on this device, reopen the current site and scan the QR again.");this.name="GuestBuildMismatch";}}
++function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
++export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord):Promise<LanGuest>{
++ if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
++ let guest:LanGuest|null=null,confirmed=false,claimed=false;
++ const abort=()=>{controller.abort();guest?.close()};
++ signal?.throwIfAborted();
++ if(requiredResume&&activeJoin&&!activeJoin.controller.signal.aborted)throw Error("Another table connection is already in progress");
++ activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
++ signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
++ try{
++  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
++  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
++  // Automatic reconnect is never a new admission, even if a stale route or
++  // a different table returns a valid response. Match the retained identity.
++  if(requiredResume&&(!resume||resume.token!==requiredResume.token||resume.sessionId!==requiredResume.sessionId||resume.memberId!==requiredResume.memberId||resume.secret!==requiredResume.secret||resume.tag!==requiredResume.tag||resume.role!==requiredResume.role))throw Error("Saved table identity changed; scan the current table QR");
++  controller.signal.throwIfAborted();
++  const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
++  if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
+diff --git a/src/views/live/TableJoin.tsx b/src/views/live/TableJoin.tsx
+--- a/src/views/live/TableJoin.tsx
++++ b/src/views/live/TableJoin.tsx
+@@ -4,27 +4,27 @@
+-import {joinTableAdmission,configuredSignaling} from "../../data/lan-signaling";
+-import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
+-import {Button,Field,TextInput,IconButton,Status} from "../../ui";
+-
+-const roles=[{id:"player",label:"Player",icon:"person"},{id:"projection",label:"Projection",icon:"project"},{id:"reader",label:"Reader",icon:"book"}] as const;
+-const secure=()=>window.isSecureContext&&typeof crypto!=="undefined"&&!!crypto.subtle;
+-const available=()=>{try{return secure()&&!!configuredSignaling()}catch{return false}};
+-/** A native invitation must include the actual LAN address and pinned ECDH key.
+- * A bare table token cannot discover a private Host. No arbitrary URL fetch. */
+-export function parsePastedNativeTableLink(raw:string):{ip:string;token:string;pin:string;proof:string|null}|null{
+- try{if(raw.length>1024)return null;const u=new URL(raw.trim());if(u.origin+u.pathname!==PUBLIC_APP||u.username||u.password||u.search)return null;
+- const m=/^#\/live\/join\/(local|local-reader)\/([0-9.]{7,15})\/([a-f0-9]{64})\/([a-f0-9]{64})(?:\/([a-f0-9]{32}))?$/.exec(u.hash);
+- if(!m||!privateLanIPv4(m[2])||(m[1]==="local-reader")!==!!m[5])return null;return {ip:m[2],token:m[3]!,pin:m[4]!,proof:m[5]??null};}catch{return null}
+-}
+-export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:string|null;privateProof?:string|null;onJoined:(guest:LanGuest)=>void;onInvitation?:(token:string,proof:string|null)=>void}){
+- const [token,setToken]=useState(prefill??""),[role,setRole]=useState<GuestCapability|null>(privateProof?"reader":null),[proof,setProof]=useState(privateProof??""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+- const controller=useRef<AbortController|null>(null),mounted=useRef(true),[pasted,setPasted]=useState(""),[pasteError,setPasteError]=useState<string|null>(null);
+- function applyLink(){if(busy||!onInvitation)return;const value=parsePastedNativeTableLink(pasted);if(!value){setPasteError("Paste the full current local table link from the Master, not just its code.");return;}try{retainNativeGuestRoute(value.token,value.ip,value.pin);setPasted("");setPasteError(null);onInvitation(value.token,value.proof)}catch{setPasteError("Open the table link in the public Session Companion application on this device.");}}
+- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort()}},[]);
+- async function join(choice:GuestCapability){
+-  if(controller.current||!available()||!/^[a-f0-9]{64}$/.test(token.trim().toLowerCase())||choice==="reader"&&!/^[a-f0-9]{32}$/.test(proof.trim().toLowerCase()))return;
+-  const abort=new AbortController();controller.current=abort;setBusy(true);setError(null);
+-  try{
+-   const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal);
+-   if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
+-   setProof("");onJoined(guest);
+-  }catch{if(mounted.current&&!abort.signal.aborted){const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
++import {joinTableAdmission,configuredSignaling,GuestBuildMismatch} from "../../data/lan-signaling";
++import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
++import {Button,Field,TextInput,IconButton,Status} from "../../ui";
++
++const roles=[{id:"player",label:"Player",icon:"person"},{id:"projection",label:"Projection",icon:"project"},{id:"reader",label:"Reader",icon:"book"}] as const;
++const secure=()=>window.isSecureContext&&typeof crypto!=="undefined"&&!!crypto.subtle;
++const available=()=>{try{return secure()&&!!configuredSignaling()}catch{return false}};
++/** A native invitation must include the actual LAN address and pinned ECDH key.
++ * A bare table token cannot discover a private Host. No arbitrary URL fetch. */
++export function parsePastedNativeTableLink(raw:string):{ip:string;token:string;pin:string;proof:string|null}|null{
++ try{if(raw.length>1024)return null;const u=new URL(raw.trim());if(u.origin+u.pathname!==PUBLIC_APP||u.username||u.password||u.search)return null;
++ const m=/^#\/live\/join\/(local|local-reader)\/([0-9.]{7,15})\/([a-f0-9]{64})\/([a-f0-9]{64})(?:\/([a-f0-9]{32}))?$/.exec(u.hash);
++ if(!m||!privateLanIPv4(m[2])||(m[1]==="local-reader")!==!!m[5])return null;return {ip:m[2],token:m[3]!,pin:m[4]!,proof:m[5]??null};}catch{return null}
++}
++export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:string|null;privateProof?:string|null;onJoined:(guest:LanGuest)=>void;onInvitation?:(token:string,proof:string|null)=>void}){
++ const [token,setToken]=useState(prefill??""),[role,setRole]=useState<GuestCapability|null>(privateProof?"reader":null),[proof,setProof]=useState(privateProof??""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
++ const controller=useRef<AbortController|null>(null),mounted=useRef(true),[pasted,setPasted]=useState(""),[pasteError,setPasteError]=useState<string|null>(null);
++ function applyLink(){if(busy||!onInvitation)return;const value=parsePastedNativeTableLink(pasted);if(!value){setPasteError("Paste the full current local table link from the Master, not just its code.");return;}try{retainNativeGuestRoute(value.token,value.ip,value.pin);setPasted("");setPasteError(null);onInvitation(value.token,value.proof)}catch{setPasteError("Open the table link in the public Session Companion application on this device.");}}
++ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort()}},[]);
++ async function join(choice:GuestCapability){
++  if(controller.current||!available()||!/^[a-f0-9]{64}$/.test(token.trim().toLowerCase())||choice==="reader"&&!/^[a-f0-9]{32}$/.test(proof.trim().toLowerCase()))return;
++  const abort=new AbortController();controller.current=abort;setBusy(true);setError(null);
++  try{
++   const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal);
++   if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
++   setProof("");onJoined(guest);
++  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof GuestBuildMismatch){setError(e.message);return;}const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
