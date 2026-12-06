@@ -63,9 +63,9 @@ export function hasStoredLanPending(sid:string,mid:string):boolean{
 }
 /** A late receipt cannot retire a different request. An explicit, confirmed
  * device leave may retire the entire member-scoped record. */
-export function clearStoredLanPending(sid:string,mid:string,requestId?:string):boolean{
+export function clearStoredLanPending(sid:string,mid:string,requestId?:string,requireStorage=false):boolean{
  try{
-  const storage=browserStorage();if(!storage)return !currentNativeGuestRoute();
+  const storage=browserStorage();if(!storage)return !requireStorage&&!currentNativeGuestRoute();
   const name=slot(sid,mid),raw=storage.getItem(name);if(raw===null)return true;
   if(requestId&&checked(raw).requestId!==requestId)return true;
   storage.removeItem(name);return storage.getItem(name)===null;
