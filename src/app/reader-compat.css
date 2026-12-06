@@ -159,3 +159,14 @@ html.sc-compat-reader[data-reader-theme=light]{--sc-canvas:#f5f7fb;--sc-atmosphe
 .sc-compat-reader .sc-compat-drawer .sc-compat-drawer-body,.sc-compat-reader .sc-compat-drawer .sc-compat-handle{background:var(--drawer-glass);-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
 }
 @media(max-width:599px){.sc-compat-reader #root>header{padding:10px 16px;margin-bottom:24px}}
+
+/* Legacy private QR admission, using only Safari 12-compatible CSS. */
+.sc-compat-reader .sc-compat-join{max-width:440px;margin:32px auto;padding:24px;border-radius:16px;animation:sc-compat-join-in .4s ease both}
+.sc-compat-reader .sc-compat-join-intro{text-align:center;margin-bottom:25px}
+.sc-compat-reader .sc-compat-join-intro h2{font-size:26px;letter-spacing:-.035em;margin:10px 0}
+.sc-compat-reader .sc-compat-join-seal{position:relative;width:76px;height:76px;border:1px solid var(--glass-line);border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;color:var(--sc-accent)}
+.sc-compat-reader .sc-compat-join-seal:after{content:"";position:absolute;top:-7px;bottom:-7px;left:-7px;right:-7px;border:1px dashed var(--glass-line);border-radius:50%;animation:sc-compat-join-orbit 30s linear infinite}
+.sc-compat-reader .sc-compat-join-seal svg{width:30px;height:30px}
+@keyframes sc-compat-join-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sc-compat-join-orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sc-compat-reader .sc-compat-join,.sc-compat-reader .sc-compat-join-seal:after{animation:none!important}}

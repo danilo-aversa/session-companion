@@ -105,3 +105,7 @@ Run 47698484726: 46/46 unit/integration and 9/10 browser PASS; build PASS, deplo
 
 ## 2026-12-06 — tablet Reader top bar and click-only drawer
 Maintainer physical iPad feedback: header inset and upward bottom swipe intercepted by iPadOS system navigation. Move compatibility header outside padded/animated document shell so its background spans viewport independently of rails; retain content measure and internal padding. Replace bottom grip and all vertical gesture interception with a Chrome-style icon tab opening/closing the animated frosted drawer, positioned at least 20px above the bottom plus safe-area inset when closed. Horizontal ebook swipe, authorized document/role/relay logic and desktop unchanged. Build and physical verification separate.
+
+
+## 2026-12-06 — device QR admission polish
+Maintainer requests better QR entry composition and motion. Modern TableJoin receives animated Meridian seal, full-width role choices with icon and short functional labels, real busy progress/cancel and compact mobile layout; actual character roster choice shares the visual language. Legacy Reader manual/recovery entry receives matching seal and title using safe static SVG and Safari 12 CSS. Reduced-motion honored. No new login requirement, simulated connectivity, transport or authorization changes. Publish via existing Pages workflow; physical device check pending.

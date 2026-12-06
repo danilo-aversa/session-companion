@@ -127,3 +127,38 @@
 .sc-meridian-pairing .sc-play-table{display:flex;flex-direction:column;align-items:center;gap:10px}
 .sc-meridian-pairing .sc-d-qr{width:min(180px,100%);height:auto;max-width:100%}
 .sc-meridian-pairing .sc-d-panel{border:0;padding:0}
+
+/* Guest QR admission: presentation only; no new role or authority state. */
+.sc-theme .sc-meridian-pair{max-width:460px;width:100%;margin:0 auto;padding:clamp(16px,4vw,36px) 0 30px;gap:14px;animation:sc-pair-enter .46s cubic-bezier(.22,.8,.25,1) both}
+.sc-pair-intro{text-align:center;display:grid;justify-items:center;gap:6px;margin-bottom:12px}
+.sc-pair-intro h1{font-size:clamp(28px,6vw,38px);letter-spacing:-.045em;line-height:1.15;margin:6px 0 0}
+.sc-pair-intro p{font-size:14px;color:var(--sc-muted);margin:0}
+.sc-pair-emblem{width:100px;height:100px;position:relative;display:grid;place-items:center;color:var(--sc-accent);margin-bottom:8px;isolation:isolate}
+.sc-pair-emblem>i{position:absolute;inset:9px;border:1px solid var(--sc-glass-edge,var(--sc-line));border-radius:50%;pointer-events:none}
+.sc-pair-emblem>i:nth-child(2){inset:0;border-style:dashed;opacity:.65;animation:sc-pair-orbit 36s linear infinite}
+.sc-pair-emblem>i:nth-child(3){inset:17px;border-radius:20%;transform:rotate(45deg);opacity:.5;animation:sc-pair-orbit 24s linear infinite reverse}
+.sc-pair-emblem>svg{width:34px;height:34px;filter:drop-shadow(0 0 14px var(--sc-accent))}
+.sc-pair-roles{display:flex;flex-direction:column;gap:9px}
+.sc-theme .sc-pair-role{display:flex;align-items:center;text-align:left;width:100%;min-height:77px;gap:13px;padding:13px 15px;border:1px solid var(--sc-line);border-radius:12px;color:var(--sc-text);background:var(--sc-surface);background:color-mix(in srgb,var(--sc-surface) 85%,transparent);font:inherit;cursor:pointer;transition:background .2s,border-color .2s,transform .2s;animation:sc-pair-enter .42s .07s both}
+.sc-theme .sc-pair-role:nth-child(2){animation-delay:.13s}.sc-theme .sc-pair-role:nth-child(3){animation-delay:.19s}
+.sc-theme .sc-pair-role:not(:disabled):hover,.sc-theme .sc-pair-role[aria-pressed=true]{border-color:var(--sc-accent);background:var(--sc-selected)}
+.sc-theme .sc-pair-role:not(:disabled):active{transform:scale(.985)}
+.sc-theme .sc-pair-role:disabled{opacity:.55;cursor:default}
+.sc-theme .sc-pair-role:focus-visible{outline:2px solid var(--sc-accent);outline-offset:3px}
+.sc-pair-role-icon{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--sc-selected);color:var(--sc-accent);flex:none}
+.sc-pair-role-icon svg{width:24px;height:24px}
+.sc-pair-role-copy{display:grid;flex:1;min-width:0;gap:2px}.sc-pair-role-copy strong{font-size:16px;font-weight:650}.sc-pair-role-copy small{font-size:12px;color:var(--sc-muted);line-height:1.4}
+.sc-pair-role>svg{width:17px;height:17px;color:var(--sc-muted);flex:none}
+.sc-meridian-pair details{border:0;border-radius:9px;padding:9px 5px;color:var(--sc-muted);font-size:13px}
+.sc-meridian-pair details summary{cursor:pointer;min-height:32px;line-height:32px}
+.sc-meridian-pair details[open]>.sc-d-form,.sc-meridian-pair details[open]>.sc-field{margin-top:8px}
+.sc-pair-progress{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--sc-line);border-radius:10px;background:var(--sc-surface)}
+.sc-pair-progress .sc-status{flex:1;min-width:0}
+.sc-pair-spinner{width:21px;height:21px;flex:none;border:2px solid var(--sc-line);border-top-color:var(--sc-accent);border-radius:50%;animation:sc-pair-orbit .9s linear infinite}
+.sc-meridian-pair[data-busy=true] .sc-pair-emblem>i:nth-child(2){animation-duration:4s}
+.sc-theme .sc-pair-character .sc-play-character-choices{gap:9px}
+.sc-theme .sc-pair-character .sc-play-character-choices>.sc-button{min-height:59px;border-radius:11px;padding:12px 16px;font-size:15px;animation:sc-pair-enter .3s ease both}
+@keyframes sc-pair-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sc-pair-orbit{to{transform:rotate(360deg)}}
+@media(max-height:650px){.sc-theme .sc-meridian-pair{padding-top:8px}.sc-pair-emblem{width:70px;height:70px}.sc-pair-intro{margin-bottom:3px}.sc-theme .sc-pair-role{min-height:65px;padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){.sc-theme .sc-meridian-pair,.sc-theme .sc-pair-role,.sc-pair-emblem>i,.sc-pair-spinner,.sc-theme .sc-pair-character .sc-play-character-choices>.sc-button{animation:none!important;transition:none!important}}

@@ -32,7 +32,7 @@ export function mountCompatReader(root:HTMLElement){
  typeControls.appendChild(smaller);typeControls.appendChild(sizeLabel);typeControls.appendChild(larger);
  const toolbar=element("div");toolbar.className="sc-compat-toolbar";toolbar.appendChild(identityBar);toolbar.appendChild(nav);head.appendChild(toolbar);root.appendChild(head);
  const joinBox=element("section"),label=element("label","Private Reader link"),link=element("input"),join=element("button","Connect Reader");
- joinBox.className="sc-compat-join";join.className="sc-compat-primary";join.type="button";
+ joinBox.className="sc-compat-join";const joinIntro=element("div"),joinSeal=element("div");joinIntro.className="sc-compat-join-intro";joinSeal.className="sc-compat-join-seal";joinSeal.appendChild(glyph("book"));joinIntro.appendChild(joinSeal);joinIntro.appendChild(element("h2","Connect Reader"));joinBox.appendChild(joinIntro);join.className="sc-compat-primary";join.type="button";
  link.type="text";link.autocomplete="off";link.spellcheck=false;link.maxLength=1024;link.placeholder="Paste the private link";label.appendChild(link);joinBox.appendChild(label);joinBox.appendChild(join);shell.appendChild(joinBox);
  const doc=element("article"),title=element("h1"),body=element("div"),docHead=element("div"),crumb=element("div"),bookmark=iconButton("bookmark","Save bookmark"),progress=element("div"),progressText=element("span"),track=element("span"),fill=element("i");
  docHead.className="sc-compat-doc-head";crumb.className="sc-compat-crumb";docHead.appendChild(crumb);docHead.appendChild(bookmark);progress.className="sc-compat-progress";track.className="sc-compat-track";track.appendChild(fill);progress.appendChild(progressText);progress.appendChild(track);
