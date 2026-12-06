@@ -16,7 +16,8 @@ test("B projection contains disclosed shapes only, no source metadata or unrevea
  assert.equal(d.blackout,false);assert.deepEqual(d.bounds,visibleBounds);
  assert.deepEqual(Object.keys(d).sort(),["blackout","bounds","gridMm","schemaVersion","shapes","version"]);
  for(const shape of d.shapes){
-  assert.deepEqual(Object.keys(shape).sort(),["kind","layer","material","shape"]);
+  assert.deepEqual(Object.keys(shape).sort(),["kind","layer","material","shape",...(shape.outline===false?["outline"]:[]),...(shape.variant?["variant"]:[])].sort());
+  if(shape.outline===false)assert.equal(shape.kind,"room");
   assert.ok(shape.shape.outer.every(p=>p.x>=0&&p.x<=6000&&p.y>=0&&p.y<=6000));
  }
  assertNoPrivateFields(d,privacyMarkers);

@@ -12,7 +12,10 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "version": {
       "type": "integer",
@@ -214,11 +217,144 @@
               "glass",
               "neutral"
             ]
+          },
+          "variant": {
+            "enum": [
+              "masonry",
+              "brick",
+              "rock",
+              "fence",
+              "metal",
+              "hinged",
+              "bulkhead",
+              "gate",
+              "sliding",
+              "archway"
+            ]
+          },
+          "outline": {
+            "const": false
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "wall"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "masonry",
+                    "brick",
+                    "rock",
+                    "fence",
+                    "metal"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "door"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "hinged",
+                    "bulkhead",
+                    "gate",
+                    "sliding",
+                    "archway"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "variant"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "wall",
+                    "door"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "outline"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "room"
+                }
+              }
+            }
+          }
+        ]
       },
       "maxItems": 8192,
       "minItems": 0
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "shapes": {
+            "items": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "variant"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "outline"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

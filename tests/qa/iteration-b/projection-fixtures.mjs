@@ -5,7 +5,10 @@ export function validProjection(version=1){
 }
 export function invalidProjectionCases(){
  const cases=[
- ["wrong-version",d=>d.schemaVersion=2],
+ ["wrong-version",d=>d.schemaVersion=3],
+ ["v1-variant",d=>d.shapes[0].variant="brick"],
+ ["v2-wrong-component-variant",d=>{d.schemaVersion=2;d.shapes[0].variant="brick";}],
+ ["v2-invalid-outline",d=>{d.schemaVersion=2;d.shapes[0].outline=true;}],
  ["extra-root",d=>d.private="QA_B_PRIVATE_METADATA_806"],
  ["extra-shape",d=>d.shapes[0].label="QA_B_PRIVATE_LABEL_802"],
  ["extra-point",d=>d.shapes[0].shape.outer[0].id="QA_B_HIDDEN_ROOM_801"],

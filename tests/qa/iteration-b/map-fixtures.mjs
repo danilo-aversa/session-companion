@@ -52,7 +52,7 @@ export function fullMap(){
 export function mapMutations(){
  const elementBy=(m,id)=>m.floors.flatMap(f=>f.elements).find(e=>e.id===id);
  return [
- ["unknown-schema",m=>m.schemaVersion=2],
+ ["unknown-schema",m=>m.schemaVersion=3],
  ["active-map-field",m=>m.svg="<svg onload='alert(1)'/>"],
  ["duplicate-floor",m=>m.floors[1].id="lower"],
  ["overlapping-levels",m=>m.floors[1].elevation=2500],

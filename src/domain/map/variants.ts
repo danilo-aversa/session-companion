@@ -1,0 +1,21 @@
+import type {ElementKind,Material,MapVariant} from "./contracts.ts";
+import {fail} from "./values.ts";
+
+/** Appearance only: the registry never changes source geometry, traversal or disclosure. */
+export const WALL_VARIANTS=["masonry","brick","rock","fence","metal"] as const;
+export const DOOR_VARIANTS=["hinged","bulkhead","gate","sliding","archway"] as const;
+export const MAP_VARIANTS={
+ wall:{masonry:"Regular masonry / neutral continuous wall",brick:"Brickwork, repeated joints",rock:"Bare natural rock, restrained irregular interior mark",fence:"Fence, rail and posts within the common section",metal:"Metal panel, rail and panel joints"},
+ door:{hinged:"Single hinged leaf, conventional plan arc",bulkhead:"Industrial double panel or fire bulkhead",gate:"Grated gate",sliding:"Sliding double panel",archway:"Open architectural arch; does not change game accessibility"}
+} as const;
+export function validateVariant(kind:ElementKind,value:unknown,path:string):MapVariant{
+ const allowed:readonly string[]=kind==="wall"?WALL_VARIANTS:kind==="door"?DOOR_VARIANTS:[];
+ if(typeof value!=="string"||!allowed.includes(value))fail(path,"Unsupported variant for component");
+ return value as MapVariant;
+}
+export function resolveWallVariant(variant:MapVariant|undefined,material:Material):typeof WALL_VARIANTS[number]{
+ return WALL_VARIANTS.includes(variant as typeof WALL_VARIANTS[number])?variant as typeof WALL_VARIANTS[number]:material==="metal"?"metal":"masonry";
+}
+export function resolveDoorVariant(variant:MapVariant|undefined,material:Material):typeof DOOR_VARIANTS[number]{
+ return DOOR_VARIANTS.includes(variant as typeof DOOR_VARIANTS[number])?variant as typeof DOOR_VARIANTS[number]:material==="metal"?"bulkhead":"hinged";
+}

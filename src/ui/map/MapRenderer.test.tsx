@@ -1,6 +1,8 @@
 import {describe,it,expect} from "vitest";
 import {renderToStaticMarkup} from "react-dom/server";
 import {MapRenderer,shapePath,crateHatch,crateBatches} from "./MapRenderer";
+import {buildWallNetwork,wallSection} from "./wall-network";
+import {WALL_VARIANTS,DOOR_VARIANTS} from "../../domain/map/variants";
 import type {CompiledShape,ProjectionShape} from "../../domain/map/contracts";
 const shape:CompiledShape={closed:true,outer:[{x:0,y:0},{x:4000,y:0},{x:4000,y:4000},{x:0,y:4000}],holes:[[{x:1000,y:1000},{x:1000,y:2000},{x:2000,y:2000},{x:2000,y:1000}]],bounds:{x:0,y:0,width:4000,height:4000}};
 describe("Shared compiled map renderer",()=>{
@@ -46,5 +48,27 @@ describe("Crate pattern paint optimization",()=>{
   const html=renderToStaticMarkup(<MapRenderer items={items} view={{x:0,y:0,width:4000,height:1000}} theme="blueprint" gridMm={1000} grid width={800} height={200} projection/>);
   for(const i of items)expect(html).toContain('d="'+shapePath(i.shape)+'"');
   expect(html).toContain('d="'+items.map(i=>crateHatch(i.shape)).join("")+'"');
+ });
+});
+
+ describe("Rev. 3 architectural family sections",()=>{
+ const wall=(x:number,y:number,X:number,Y:number,variant:typeof WALL_VARIANTS[number]="masonry"):ProjectionShape=>({kind:"wall",layer:"architecture",material:"stone",variant,shape:{closed:false,outer:[{x,y},{x:X,y:Y}],holes:[],bounds:{x:Math.min(x,X),y:Math.min(y,Y),width:Math.abs(X-x),height:Math.abs(Y-y)}}});
+ const {width,border}=wallSection(1500);
+ const network=(items:ProjectionShape[])=>buildWallNetwork(items,width,border,true);
+ // The generated footprint consists solely of positive-winding polygons.
+ const covers=(path:string,x:number,y:number)=>path.split("Z").filter(Boolean).some(ring=>{const points=ring.slice(1).split("L").map(pair=>pair.split(" ").map(Number));let inside=false;for(let i=0,j=points.length-1;i<points.length;j=i++){const [a,b]=points[i]!,[c,d]=points[j]!;if(a===undefined||b===undefined||c===undefined||d===undefined)continue;if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;}return inside;});
+ it("all 125 mixed variants share exact outer and core footprints",()=>{
+  const base=network([wall(0,0,5000,0),wall(2500,0,2500,3500),wall(5000,0,5000,3000)]);
+  for(const a of WALL_VARIANTS)for(const b of WALL_VARIANTS)for(const c of WALL_VARIANTS){const actual=network([wall(0,0,5000,0,a),wall(2500,0,2500,3500,b),wall(5000,0,5000,3000,c)]);expect(actual.outer).toBe(base.outer);expect(actual.core).toBe(base.core);}
+ });
+ it("deduplicates coincident wall spans and cuts only collinear hosted openings",()=>{
+  const a=wall(0,0,5000,0),cross=wall(2500,-2000,2500,2000),cut=wall(2000,0,3000,0);
+  const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant:"bulkhead",shape:cut.shape};
+  expect(network([a,a]).outer).toBe(network([a]).outer);
+  const actual=network([a,cross,door]);expect(covers(actual.outer,2100,0)).toBe(false);expect(covers(actual.core,2500,100)).toBe(true);expect(covers(actual.outer,1900,0)).toBe(true);expect(covers(actual.outer,3100,0)).toBe(true);
+ });
+ it("renders all registered door symbols and the same composed wall network",()=>{
+  const a=wall(0,0,5000,0),opening=wall(2000,0,3000,0).shape;
+  for(const variant of DOOR_VARIANTS){const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant,shape:opening};const html=renderToStaticMarkup(<MapRenderer items={[a,door]} view={{x:-500,y:-500,width:6000,height:4000}} theme="basalt" gridMm={1500} width={800} height={600} projection/>);expect(html).toContain('data-opening-variant="'+variant+'"');expect(html).toContain('data-wall-network="uniform"');}
  });
 });

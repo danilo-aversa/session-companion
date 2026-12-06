@@ -12,7 +12,10 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "id": {
       "type": "string",
@@ -456,8 +459,91 @@
           "type": "string",
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "variant": {
+          "enum": [
+            "masonry",
+            "brick",
+            "rock",
+            "fence",
+            "metal",
+            "hinged",
+            "bulkhead",
+            "gate",
+            "sliding",
+            "archway"
+          ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "wall"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "masonry",
+                  "brick",
+                  "rock",
+                  "fence",
+                  "metal"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "door"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "hinged",
+                  "bulkhead",
+                  "gate",
+                  "sliding",
+                  "archway"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wall",
+                  "door"
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "endpoint": {
       "type": "object",
@@ -578,5 +664,35 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "floors": {
+            "items": {
+              "properties": {
+                "elements": {
+                  "items": {
+                    "not": {
+                      "required": [
+                        "variant"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

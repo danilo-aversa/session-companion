@@ -1,6 +1,7 @@
 import {MAP_LIMITS,LAYERS,regionKey,type MapDocument,type MapFloor,type MapElement,type Region,type Endpoint,type Connection,type Geometry,type CompiledFloor,type CompiledElement,type CompiledShape} from "./contracts.ts";
 import {obj,array,id,label,integer,bool,choice,point,bounds,unique,insideBounds,envelope,fail} from "./values.ts";
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "./registry.ts";
+import {validateVariant} from "./variants.ts";
 import {geometryValue,compileGeometry,authoredPoints,derivedPoints} from "./curves.ts";
 import {newBudget,consume,boxesOverlap,containsPoint,containsLine,overlapArea2,outsideArea2,equal,pointOnSegment,filledArea2,type WorkBudget} from "./kernel.ts";
 type FloorData={floor:MapFloor;regions:Map<string,CompiledShape>;elements:Map<string,CompiledShape>};
@@ -9,7 +10,7 @@ const prepared=new WeakMap<MapDocument,Prepared>();
 function deepFreeze<T>(x:T):T{if(x&&typeof x==="object"&&!Object.isFrozen(x)){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x);}return x;}
 function optionalLocation(o:Record<string,unknown>,p:string,locations?:ReadonlySet<string>){if(!Object.hasOwn(o,"locationId"))return {};const locationId=id(o.locationId,p+"/locationId");if(locations&&!locations.has(locationId))fail(p+"/locationId","Unknown location entity");return {locationId};}
 function endpoint(v:unknown,p:string):Endpoint{const o=obj(v,["floorId","regionId","point"],p);return {floorId:id(o.floorId,p+"/floorId"),regionId:id(o.regionId,p+"/regionId"),point:point(o.point,p+"/point")};}
-function element(v:unknown,p:string,locations?:ReadonlySet<string>):MapElement{const o=obj(v,["id","kind","label","regionId","geometry","z","height","material"],p,["host","locationId"]),kind=choice(o.kind,KINDS,p+"/kind");let host:MapElement["host"];if(Object.hasOwn(o,"host")){const h=obj(o.host,["wallId","start","end"],p+"/host");host={wallId:id(h.wallId,p+"/host/wallId"),start:integer(h.start,p+"/host/start",0,3000000),end:integer(h.end,p+"/host/end",1,3000000)};}if((kind==="door"||kind==="window")!==Boolean(host))fail(p+"/host","Host required only for door/window");return {id:id(o.id,p+"/id"),kind,label:label(o.label,p+"/label"),regionId:id(o.regionId,p+"/regionId"),geometry:geometryValue(o.geometry,p+"/geometry"),z:integer(o.z,p+"/z"),height:integer(o.height,p+"/height",1,MAP_LIMITS.coordinate),material:choice(o.material,MATERIALS,p+"/material"),...(host?{host}:{}),...optionalLocation(o,p,locations)};}
+function element(v:unknown,p:string,locations?:ReadonlySet<string>):MapElement{const o=obj(v,["id","kind","label","regionId","geometry","z","height","material"],p,["host","locationId","variant"]),kind=choice(o.kind,KINDS,p+"/kind");let host:MapElement["host"];if(Object.hasOwn(o,"host")){const h=obj(o.host,["wallId","start","end"],p+"/host");host={wallId:id(h.wallId,p+"/host/wallId"),start:integer(h.start,p+"/host/start",0,3000000),end:integer(h.end,p+"/host/end",1,3000000)};}if((kind==="door"||kind==="window")!==Boolean(host))fail(p+"/host","Host required only for door/window");return {id:id(o.id,p+"/id"),kind,label:label(o.label,p+"/label"),regionId:id(o.regionId,p+"/regionId"),geometry:geometryValue(o.geometry,p+"/geometry"),z:integer(o.z,p+"/z"),height:integer(o.height,p+"/height",1,MAP_LIMITS.coordinate),material:choice(o.material,MATERIALS,p+"/material"),...(Object.hasOwn(o,"variant")?{variant:validateVariant(kind,o.variant,p+"/variant")} : {}),...(host?{host}:{}),...optionalLocation(o,p,locations)};}
 function region(v:unknown,p:string,locations?:ReadonlySet<string>):Region{const o=obj(v,["id","label","geometry","isolated"],p,["locationId"]);return {id:id(o.id,p+"/id"),label:label(o.label,p+"/label"),geometry:geometryValue(o.geometry,p+"/geometry"),isolated:bool(o.isolated,p+"/isolated"),...optionalLocation(o,p,locations)};}
 // Only canonical compiled, simple, closed four-corner rectangles with no holes qualify.
 function axisRectangle(s:CompiledShape){const b=s.bounds;return s.closed&&s.holes.length===0&&s.outer.length===4&&b.width>0&&b.height>0&&s.outer.every(p=>(p.x===b.x||p.x===b.x+b.width)&&(p.y===b.y||p.y===b.y+b.height));}
@@ -36,7 +37,7 @@ function hostLine(e:MapElement,wall:MapElement,shapes:Map<string,CompiledShape>,
 const sourcePointCount=(g:Geometry)=>authoredPoints(g);
 export function validateMap(value:unknown,path="map",locations?:ReadonlySet<string>):MapDocument{
  if(value&&typeof value==="object"&&!locations){const cached=prepared.get(value as MapDocument);if(cached)return cached.map;}
- const o=obj(value,["schemaVersion","id","title","gridMm","floors","connections"],path);if(o.schemaVersion!==1)fail(path+"/schemaVersion","Unsupported map schema");
+ const o=obj(value,["schemaVersion","id","title","gridMm","floors","connections"],path);if(o.schemaVersion!==1&&o.schemaVersion!==2)fail(path+"/schemaVersion","Unsupported map schema");const schemaVersion=o.schemaVersion as 1|2;
  const budget=newBudget();let count=0,sourcePoints=0,compiledPoints=0;const data=new Map<string,FloorData>();
  const compile=(g:Geometry,p:string)=>{sourcePoints+=sourcePointCount(g);if(sourcePoints>MAP_LIMITS.points)fail(p,"Authored point budget exceeded");const s=compileGeometry(g,p,budget);compiledPoints+=derivedPoints(s);if(compiledPoints>MAP_LIMITS.derived)fail(p,"Derived point budget exceeded");return s;};
  const floors=array(o.floors,path+"/floors",MAP_LIMITS.floors,1).map((value,index):MapFloor=>{
@@ -69,7 +70,8 @@ export function validateMap(value:unknown,path="map",locations?:ReadonlySet<stri
  }
  for(const f of floors)for(const e of f.elements)if(["door","stairs","ramp","bridge","shaft","lift"].includes(e.kind)&&!connectedElements.has(e.id))fail(path+"/element/"+e.id,"Missing topology connection");
  const reachable=floors.flatMap(f=>f.regions.filter(r=>!r.isolated).map(r=>regionKey(f.id,r.id)));if(reachable.length){const visited=new Set<string>(),queue=[reachable[0]!];for(let i=0;i<queue.length;i++){const k=queue[i]!;if(visited.has(k))continue;visited.add(k);for(const n of adjacency.get(k)??[])if(!visited.has(n))queue.push(n);}if(visited.size!==reachable.length)fail(path+"/connections","Disconnected non-isolated region");}
- const map:MapDocument={schemaVersion:1,id:id(o.id,path+"/id"),title:label(o.title,path+"/title"),gridMm:integer(o.gridMm,path+"/gridMm",100,100000),floors,connections};deepFreeze(map);prepared.set(map,{map,floors:data});return map;
+ if(schemaVersion===1&&floors.some(f=>f.elements.some(e=>e.variant!==undefined)))fail(path+"/schemaVersion","Variants require map schema 2");
+ const map:MapDocument={schemaVersion,id:id(o.id,path+"/id"),title:label(o.title,path+"/title"),gridMm:integer(o.gridMm,path+"/gridMm",100,100000),floors,connections};deepFreeze(map);prepared.set(map,{map,floors:data});return map;
 }
 function getPrepared(map:MapDocument):Prepared{const validated=validateMap(map);return prepared.get(validated)!;}
 export function compileFloor(map:MapDocument,floorId:string,disclosed?:ReadonlySet<string>):CompiledFloor{
@@ -78,7 +80,7 @@ export function compileFloor(map:MapDocument,floorId:string,disclosed?:ReadonlyS
  const byConnection=disclosed?new Map(p.map.connections.map(c=>[c.elementId,c])):null;
  const canRender=(e:MapElement)=>{if(!allowed(e.regionId))return false;if(!disclosed)return true;const c=byConnection?.get(e.id);return !c||disclosed.has(regionKey(c.from.floorId,c.from.regionId))&&disclosed.has(regionKey(c.to.floorId,c.to.regionId));};
  const visible=f.elements.filter(canRender),out:CompiledElement[]=[],byHost=new Map<string,MapElement[]>();for(const e of visible){if(e.host){const a=byHost.get(e.host.wallId)??[];a.push(e);byHost.set(e.host.wallId,a);}}
- const emit=(e:MapElement,shape:CompiledShape,derivedId=e.id)=>out.push({id:derivedId,kind:e.kind,layer:LAYERS[e.kind],label:e.label,regionId:e.regionId,shape,material:e.material});
+ const emit=(e:MapElement,shape:CompiledShape,derivedId=e.id)=>out.push({id:derivedId,kind:e.kind,layer:LAYERS[e.kind],label:e.label,regionId:e.regionId,shape,material:e.material,...(e.variant?{variant:e.variant}:{})});
  for(const e of visible){const shape=data.elements.get(e.id)!;const openings=e.kind==="wall"?(byHost.get(e.id)??[]).sort((a,b)=>a.host!.start-b.host!.start):[];if(!openings.length){emit(e,shape);continue;}const a=shape.outer[0]!,b=shape.outer[1]!,length=Math.hypot(b.x-a.x,b.y-a.y);let start=0,part=0;const at=(n:number)=>({x:Math.round(a.x+(b.x-a.x)*n/length),y:Math.round(a.y+(b.y-a.y)*n/length)});const cut=(end:number)=>{const points=[at(start),at(end)];if(!equal(points[0]!,points[1]!))emit(e,{closed:false,outer:points,holes:[],bounds:envelope(points)},e.id+":"+part++);};for(const o of openings){cut(o.host!.start);start=o.host!.end;}cut(length);}
  return structuredClone({id:f.id,label:f.label,elevation:f.elevation,bounds:f.bounds,regions:f.regions.filter(r=>allowed(r.id)).map(r=>({id:r.id,label:r.label,shape:data.regions.get(r.id)!})),elements:out});
 }

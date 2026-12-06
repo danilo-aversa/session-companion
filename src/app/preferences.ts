@@ -24,12 +24,12 @@ export async function readDirectoryTheme(repo:import("../data/directory-reposito
 export async function writeDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository,theme:AppTheme,expected:import("../data/directory-repository.ts").DiskPreimage){if(theme!=="light"&&theme!=="dark")throw Error("Invalid theme");const saved=await repo.commit("settings",expected,new TextEncoder().encode(theme));return {theme,generation:saved.generation,preimage:{generation:saved.generation,token:saved.token,recovered:saved.recovered}}}
 
 /** Map theme is a disposable local appearance preference, not game state. */
-export type MapAppearanceTheme="blueprint"|"obsidian";
+export type MapAppearanceTheme="blueprint"|"obsidian"|"basalt"|"limestone";
 const MAP_THEME_KEY="session-companion:map-theme:v1";
 let mapAppearance:MapAppearanceTheme|undefined;
 export function readMapAppearance():MapAppearanceTheme{
  if(mapAppearance)return mapAppearance;
- try{return localStorage.getItem(MAP_THEME_KEY)==="obsidian"?"obsidian":"blueprint"}catch{return "blueprint"}
+ try{const value=localStorage.getItem(MAP_THEME_KEY);return value==="obsidian"||value==="basalt"||value==="limestone"?value:"blueprint"}catch{return "blueprint"}
 }
 export function writeMapAppearance(theme:MapAppearanceTheme){
  mapAppearance=theme;try{localStorage.setItem(MAP_THEME_KEY,theme)}catch{/* memory-only preference */}
