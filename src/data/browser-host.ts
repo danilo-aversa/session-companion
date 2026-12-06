@@ -1,5 +1,6 @@
 import {directorySelectionEpoch,directorySelectionIdentity,directoryStatus,subscribeDirectory,reopenDirectory,reviewNativeHostTransfer,type DirectoryRepository} from "./directory-repository.ts";
-import {isNativeHostOrigin} from "./native-host.ts";
+import {isNativeHostOrigin,probeNativeHost,type NativeHostProbe} from "./native-host.ts";
+import {compatibleHostCandidate} from "../app/host-launch-contract.ts";
 import {discardLanGuestPending} from "./live-connection.ts";
 import {openLanHostService,requireLanOwner,type LanGuest,type LanHostService} from "./lan-service.ts";
 import type {OwnerSnapshot} from "../domain/live/contracts.ts";
@@ -9,7 +10,16 @@ import {parseStrictJson} from "../domain/adventure/json.ts";
 import {configuredSignaling,newTableLobbyCredential,ensureTableKey,checkedTableKey,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
 let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null,permissionTimer:ReturnType<typeof setTimeout>|null=null;
- function monitorHostPermission(service:LanHostService){if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=setTimeout(async()=>{if(host!==service)return;const status=await directoryStatus().catch(()=>null);if(host!==service)return;if(status?.state!=="ready"){void stopBrowserHost().catch(()=>undefined);return}monitorHostPermission(service)},5000)}
+const expectedNativeCandidate:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
+const matchesNative=(probe:NativeHostProbe)=>probe.state==="ready"&&compatibleHostCandidate(expectedNativeCandidate,probe.host.candidate);
+ function monitorHostPermission(service:LanHostService){if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=setTimeout(async()=>{
+  if(host!==service)return;const status=await directoryStatus().catch(()=>null);
+  if(host!==service)return;if(status?.state!=="ready"){void stopBrowserHost().catch(()=>undefined);return}
+  // A stopped process/network interruption is not a different executable.
+  // A positively identified incompatible build must release the old writer.
+  if(isNativeHostOrigin()){const probe=await probeNativeHost();if(host!==service)return;if(probe.state!=="unreachable"&&!matchesNative(probe)){void stopBrowserHost().catch(()=>undefined);return}}
+  monitorHostPermission(service)
+ },5000)}
 let guest:LanGuest|null=null,epoch=directorySelectionEpoch(),intent=0;
 const listeners=new Set<()=>void>();
 const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not own transport */}};
@@ -40,7 +50,7 @@ subscribeDirectory(()=>{const next=directorySelectionEpoch();if(next!==epoch){ep
 export function startBrowserHost():Promise<LanHostService>{
  if(host)return Promise.resolve(host);if(opening)return opening;
  const token=++intent,selectedEpoch=directorySelectionEpoch();
- const job=(async()=>{if(closing)await closing;if(isNativeHostOrigin()&&await reviewNativeHostTransfer())throw Error("Finish the transferred data folder recovery in Library before starting Play.");if(token!==intent||selectedEpoch!==directorySelectionEpoch())throw Error("Data directory changed while starting the host");const repository=await reopenDirectory();let opened:LanHostService|undefined;try{opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}const selection=await readSelection(repository);if(!selection||selection.selectionIdentity!==directorySelectionIdentity())await opened.fenceTableResumes();if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}
+ const job=(async()=>{if(closing)await closing;if(isNativeHostOrigin()){if(!matchesNative(await probeNativeHost()))throw Error("Open the matching installed Host before starting Play.");if(await reviewNativeHostTransfer())throw Error("Finish the transferred data folder recovery in Library before starting Play.");}if(token!==intent||selectedEpoch!==directorySelectionEpoch())throw Error("Data directory changed while starting the host");const repository=await reopenDirectory();let opened:LanHostService|undefined;try{opened=await openLanHostService({repository});if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}const selection=await readSelection(repository);if(!selection||selection.selectionIdentity!==directorySelectionIdentity())await opened.fenceTableResumes();if(token!==intent||selectedEpoch!==directorySelectionEpoch()){await opened.shutdown();throw Error("Data directory changed while starting the host")}
  host=opened;monitorHostPermission(opened);detachAdmission=opened.subscribeAdmissionClosed((sid,reason)=>{if(sid===null||sid===activeSession){const target=activeSession;stopTableAdmission();if(reason==="end"){activeSession=null;notify()}else if(reason==="rotate"&&target)void ensureTableAdmission(target)}});notify();return opened}catch(e){await opened?.shutdown().catch(()=>undefined);repository.close();throw e}})();
  opening=job;void job.finally(()=>{if(opening===job)opening=null}).catch(()=>undefined);return job;
 }

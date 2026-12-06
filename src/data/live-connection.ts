@@ -56,11 +56,11 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;
   // Do not display another user's cached data while checking a replaced credential.
   const g=++generation;lastConfirmed=0;update({...state,status:"connecting",snapshot:null});
-  void service.identity().then(i=>{if(closed||g!==generation)return;if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation)denied();}).finally(schedule);
+  void service.identity().then(i=>{if(closed||g!==generation)return;if(!i&&pendingScope){stale();return;}if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation)denied();}).finally(schedule);
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;
- if(pendingScope){const retained=pendingLanCommands.get(pendingScope);if(retained&&retained.requestId!==envelope.requestId)throw new LiveCommandNotSent("Resolve the retained device request first");if(!retained&&pendingLanCommands.size>=128)throw new LiveCommandNotSent("Too many unresolved device requests");pendingLanCommands.set(pendingScope,structuredClone(envelope));}
+ if(pendingScope){const retained=pendingLanCommands.get(pendingScope);if(retained&&retained.requestId!==envelope.requestId){pendingUid=uid;update({...state,pending:retained});throw new LiveCommandNotSent("Resolve the retained device request first");}if(!retained&&pendingLanCommands.size>=128)throw new LiveCommandNotSent("Too many unresolved device requests");pendingLanCommands.set(pendingScope,structuredClone(envelope));}
  busy=true;update({...state,pending:envelope});
  try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);
  // An explicit response resolves the original envelope, except an ambiguous
@@ -91,7 +91,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
  pendingUid=expectedUid;return issue(envelope);
  },
- async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
+ async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
  close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}
  };
 }
