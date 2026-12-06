@@ -13,15 +13,22 @@ export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnaps
 }
 /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
 export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
+// A WebRTC reconnect replaces the service and React connection, not the
+// approved device identity. Retain at most one exact ambiguous envelope per
+// LAN guest/session in memory; no game payload is written to browser storage.
+const pendingLanCommands=new Map<string,LiveCommand>();
+const pendingKey=(sessionId:string,uid:string)=>JSON.stringify([sessionId,uid]);
+export function discardLanGuestPending(sessionId:string,uid:string){pendingLanCommands.delete(pendingKey(sessionId,uid));}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
- let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
+ let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0,pendingScope:string|null=null;
  const canRead=()=>!closed&&!suspended&&(typeof document==="undefined"||document.visibilityState!=="hidden")&&liveNetworkAvailable(service);
  const eligible=()=>canRead()&&(uid!==null||state.status!=="denied");
  const listeners=new Set<(state:ConnectionState)=>void>();
  function update(next:ConnectionState){if(closed)return;state=next;for(const fn of listeners)fn(state);}
  function stale(){if(closed||state.status==="denied")return;update({...state,status:"stale",snapshot:state.snapshot?.capability==="projection"?null:state.snapshot});}
- function denied(){generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
+ function clearRetained(envelope:LiveCommand|null){if(pendingScope&&envelope&&pendingLanCommands.get(pendingScope)?.requestId===envelope.requestId)pendingLanCommands.delete(pendingScope);}
+ function denied(){clearRetained(state.pending);generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
  if(!eligible())return;
@@ -30,7 +37,8 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  while(refreshing){await refreshing;if(!eligible())return;if(!full)return;}
  const g=generation;
  const task=(async()=>{try{
- if(!uid){const identity=await service.identity();if(!canRead()||g!==generation)return;if(!identity){denied();return;}uid=identity.uid;}
+ if(!uid){const identity=await service.identity();if(!canRead()||g!==generation)return;if(!identity){denied();return;}uid=identity.uid;
+ if(service.transport==="lan"&&identity.anonymous){pendingScope=pendingKey(sessionId,uid);const retained=pendingLanCommands.get(pendingScope);if(retained){pendingUid=uid;update({...state,pending:retained});}}}
  const expectedUid=uid;
  const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version,expectedUid);
  if(closed||g!==generation)return;if(!canRead()){invalidate();return;}if(result.kind==="denied"){denied();return;}
@@ -51,8 +59,14 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   void service.identity().then(i=>{if(closed||g!==generation)return;if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation)denied();}).finally(schedule);
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
- if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;busy=true;update({...state,pending:envelope});
- try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
+ if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;
+ if(pendingScope){const retained=pendingLanCommands.get(pendingScope);if(retained&&retained.requestId!==envelope.requestId)throw new LiveCommandNotSent("Resolve the retained device request first");if(!retained&&pendingLanCommands.size>=128)throw new LiveCommandNotSent("Too many unresolved device requests");pendingLanCommands.set(pendingScope,structuredClone(envelope));}
+ busy=true;update({...state,pending:envelope});
+ try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);
+ // An explicit response resolves the original envelope, except an ambiguous
+ // retry rate limit. A late response cannot clear a different request.
+ if(!(retrying&&receipt.kind==="rate-limited"))clearRetained(envelope);
+ if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
@@ -72,7 +86,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  // Player data can stay identical while another role publishes a map. Obtain the
  // latest authorized full snapshot before the first dispatch, then compare the
  // exact assigned character preimage. Global server CAS still protects the race.
- if(before.capability==="player"&&before.character&&["hp","resource","condition"].includes(validated.kind))await refresh(true);
+ if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind))await refresh(true);
  if(closed||busy||state.status!=="confirmed"||state.pending||!state.snapshot||!sameCommandPreimage(before,state.snapshot,validated)||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
  const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
  pendingUid=expectedUid;return issue(envelope);
