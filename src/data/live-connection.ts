@@ -1,3 +1,4 @@
+import {timingStart,timingEnd} from "./live-timing.ts";
 import {LIVE_LIMITS,type LiveService,type LiveConnection,type LiveSnapshot,type ConnectionState,type LiveAction,type LiveCommand,type CommandResult} from "../domain/live/contracts.ts";
 import {uuid,validateAction} from "../domain/live/validate.ts";
 import {readStoredLanPending,storeLanPending,clearStoredLanPending,hasStoredLanPending} from "./lan-pending.ts";
@@ -99,7 +100,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  busy=true;update({...state,pending:envelope});
  try{const g=generation;
   if(pendingScope&&uid){
-   try{await storeLanPending(sessionId,uid,envelope,service.cloudRelay===true);}
+   try{const pendingStarted=timingStart();await storeLanPending(sessionId,uid,envelope,service.cloudRelay===true);timingEnd("guest.pending",pendingStarted);}
    catch(e){
     if(!retrying&&state.pending===envelope){if(pendingLanCommands.get(pendingScope)?.requestId===envelope.requestId)pendingLanCommands.delete(pendingScope);pendingUid=null;update({...state,pending:null,recoveryBlocked:true});throw new LiveCommandNotSent("Device recovery storage unavailable; command not sent");}
     throw e;
@@ -107,7 +108,8 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
    if(closed||g!==generation||!canRead()||state.status!=="confirmed"||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Authorization changed before dispatch; retry only the retained exact request");
   }
   if(envelope.writeScope&&(!service.commandWithView||service.supportsScopedPlayerWrites?.()!==true))throw Error("Scoped receipt recovery requires compatible Master");
-  const reply=service.commandWithView?await service.commandWithView(envelope,pendingUid??undefined):{receipt:await service.command(envelope,pendingUid??undefined),view:null};
+  const dispatchStarted=timingStart(),reply=service.commandWithView?await service.commandWithView(envelope,pendingUid??undefined):{receipt:await service.command(envelope,pendingUid??undefined),view:null};timingEnd("guest.roundtrip",dispatchStarted);
+ const confirmStarted=timingStart();
  const {receipt,view}=reply;
  // An explicit response resolves the original envelope, except an ambiguous
  // retry rate limit. A late response cannot clear a different request.
@@ -118,9 +120,9 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(!canRead()){invalidate();return receipt;}
  if(receipt.kind==="applied"||receipt.kind==="duplicate"){
   if(view?.kind==="denied"){denied();return receipt;}
-  if(view?.kind==="snapshot"&&view.snapshot.version>=receipt.version){accept(view.snapshot);if(state.status==="confirmed"&&state.snapshot&&state.snapshot.version>=receipt.version)return receipt;}
+  if(view?.kind==="snapshot"&&view.snapshot.version>=receipt.version){accept(view.snapshot);if(state.status==="confirmed"&&state.snapshot&&state.snapshot.version>=receipt.version){timingEnd("guest.confirm",confirmStarted);return receipt;}}
  }else if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);
- await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
+ await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);timingEnd("guest.confirm",confirmStarted);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
  return {
@@ -134,7 +136,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const before=rendered??state.snapshot,expectedUid=uid;if(!sameCommandPreimage(before,state.snapshot,action))throw new LiveCommandNotSent("Session changed; review current state");
  if(!expectedUid){denied();throw new LiveCommandNotSent("Authentication required");}
  let validated:LiveAction;try{validated=validateAction(action);}catch{throw new LiveCommandNotSent("Invalid action; command not sent");}
- let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
+ const preflightStarted=timingStart();let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
  if(!identity||identity.uid!==expectedUid){if(!identity&&service.cloudRelay)invalidate();else denied();throw new LiveCommandNotSent("Identity could not be confirmed; command not sent");}
  // Reuse a very recent authorized cloud snapshot when its exact rendered
  // character preimage still matches. Otherwise obtain the latest full snapshot.
@@ -145,7 +147,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind)&&!freshCloud&&!scoped)await refresh(true);
  if(closed||busy||state.status!=="confirmed"||state.pending||!state.snapshot||!sameCommandPreimage(before,state.snapshot,validated)||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
  const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:scoped?before.version:state.snapshot.version,action:validated,...(scoped?{writeScope:"assigned-canonical" as const}:{})};
- pendingUid=expectedUid;return issue(envelope);
+ timingEnd("guest.preflight",preflightStarted);pendingUid=expectedUid;return issue(envelope);
  },
  async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; verify the retained request with the Master");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
  close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);window.removeEventListener("focus",focus);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}

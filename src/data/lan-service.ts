@@ -1,3 +1,4 @@
+import {timingStart,timingEnd} from "./live-timing.ts";
 import type {CanonicalSeedMember} from "../domain/character/canonical-live.ts";
 import {validateDetailPage,validateDetailRequest} from "../domain/character/detail-read.ts";
 import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult,LiveSeed,InvitationStatus} from "../domain/live/contracts.ts";
@@ -89,7 +90,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "command-with-view":{
   if(capability!=="player"||args.length!==1)throw Error("Arguments");
   const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope&&!scopedNegotiated)throw Error("Scoped command not negotiated");
-  return peerQueue(()=>authority.commandWithView(actor,cmd));
+  const queued=timingStart();return peerQueue(()=>{timingEnd("host.queue",queued);return authority.commandWithView(actor,cmd)});
  }
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope)throw Error("Scoped command requires negotiated receipt transport");return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));

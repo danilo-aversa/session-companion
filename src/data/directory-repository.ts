@@ -78,7 +78,7 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage)||!sameContent(before.bytes))throw Error("Directory changed while saving");
  if(related&&relatedPreimage&&!sameDiskPreimage(snapshot(await readInternal(related)),relatedPreimage))throw Error("Related directory generation changed during recovery");
  const slot=current.slot==="a"?"b":"a";await write(dir,"commit-"+slot+".json",encoder.encode(JSON.stringify(next)));
- const confirmed=await readInternal(key);if(confirmed.marker?.token!==next.token||confirmed.recovered)throw Error("Disk commit readback failed");
+ const confirmed=await readInternal(key);if(confirmed.marker?.token!==next.token||confirmed.recovered||key==="live-authority"&&(confirmed.marker.digest!==next.digest||confirmed.marker.generation!==next.generation))throw Error("Disk commit readback failed");
  // Only the displaced known older generation is eligible for cleanup. Keep previous valid generation.
  if(current.other&&current.other.token!==current.marker?.token)try{await dir.removeEntry("generation-"+current.other.token+".bin")}catch{/* Never invalidate a confirmed save because cleanup failed */}
  lastSave=next.at;notify();return snapshot(confirmed)

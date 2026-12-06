@@ -1,3 +1,4 @@
+import {timingStart,timingEnd} from "./live-timing.ts";
 import {directorySelectionEpoch,directorySelectionIdentity,directoryStatus,subscribeDirectory,reopenDirectory,reviewNativeHostTransfer,type DirectoryRepository} from "./directory-repository.ts";
 import {isNativeHostOrigin,probeNativeHost,type NativeHostProbe} from "./native-host.ts";
 import {compatibleHostCandidate} from "../app/host-launch-contract.ts";
@@ -27,21 +28,49 @@ const notify=()=>{for(const fn of listeners)try{fn()}catch{/* observers do not o
 export const subscribeBrowserHost=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}};
 export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
-let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:{sessionId:string;controller:AbortController;promise:Promise<LanGuest|null>}|null=null,guestAbort:AbortController|null=null,guestIntent=0,terminalGuest:LanGuest|null=null,terminalResume:{sessionId:string;error:TableCredentialRecovery}|null=null;
- function scheduleRejoin(value:LanGuest,attempt=0){
-  if(guest!==value||terminalGuest===value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=8)return;
-  // Do not repeatedly hit the relay when the browser is offline or retry an
-  // authenticated terminal denial. A fresh explicit QR is then required.
-  if(value.service.cloudRelay&&(typeof navigator!=="undefined"&&navigator.onLine===false||typeof document!=="undefined"&&document.visibilityState==="hidden"))return;
-  if(guestRetry)clearTimeout(guestRetry);guestRetry=setTimeout(()=>{guestRetry=null;if(guest!==value||terminalGuest===value||value.service.cloudRelay&&(typeof navigator!=="undefined"&&navigator.onLine===false||typeof document!=="undefined"&&document.visibilityState==="hidden"))return;
-   void ensureBrowserGuest(value.sessionId).then(result=>{if(!result)scheduleRejoin(value,attempt+1)},e=>{if(e instanceof TableCredentialRecovery)terminalGuest=value;else scheduleRejoin(value,attempt+1)});
-  },Math.min(30000,1000*2**attempt))
+let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:{sessionId:string;controller:AbortController;promise:Promise<LanGuest|null>}|null=null,guestAbort:AbortController|null=null,guestIntent=0,terminalResume:{sessionId:string;error:TableCredentialRecovery}|null=null,resumeTarget:string|null=null,resumeAttempts=0,lastResumeWake=0;
+ function resumeEligible(sid:string){
+  return resumeTarget===sid&&terminalResume?.sessionId!==sid&&hasTableResume(sid)&&!(guest?.sessionId===sid&&!guest.isClosed())&&!(typeof document!=="undefined"&&document.visibilityState==="hidden")&&!(typeof navigator!=="undefined"&&navigator.onLine===false&&configuredSignaling()===CLOUD_ORIGIN);
  }
- export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;terminalGuest=null;terminalResume=null;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>{notify();scheduleRejoin(value)});async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
-export function closeBrowserGuest(){guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;terminalGuest=null;terminalResume=null;if(previous){discardLanGuestPending(previous.sessionId,previous.memberId);previous.close()}clearTableResume();notify()}
+ function cancelGuestRetry(){if(guestRetry)clearTimeout(guestRetry);guestRetry=null;}
+ function scheduleRejoin(sid:string){
+  if(guestRetry||guestOpening||resumeAttempts>=8||!resumeEligible(sid))return;
+  const wait=Math.min(30000,1000*2**resumeAttempts++);guestRetry=setTimeout(()=>{guestRetry=null;if(resumeEligible(sid))void ensureBrowserGuest(sid).catch(()=>undefined)},wait);
+ }
+ export function retainBrowserGuest(value:LanGuest){
+  if(guest===value)return;guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);cancelGuestRetry();guestTimer=null;
+  const previous=guest;guest=value;terminalResume=null;resumeTarget=value.sessionId;resumeAttempts=0;previous?.close();const id=value.sessionId;
+  detachGuest=value.subscribeClosed(()=>{notify();scheduleRejoin(id)});
+  async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{
+   if(value.service.cloudRelay&&(typeof document!=="undefined"&&document.visibilityState==="hidden"||typeof navigator!=="undefined"&&navigator.onLine===false))return;
+   const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)
+  }catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}
+  void refreshToken();notify();
+ }
+ export function closeBrowserGuest(){
+  guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);cancelGuestRetry();guestTimer=null;
+  const previous=guest;guest=null;terminalResume=null;resumeTarget=null;resumeAttempts=0;
+  if(previous){discardLanGuestPending(previous.sessionId,previous.memberId);previous.close()}clearTableResume();notify()
+ }
  /** Explicit exit confirms release of the character on the local authority before forgetting the device. */
  export async function leaveBrowserGuest(sessionId?:string){const target=sessionId??guest?.sessionId;let current=guest;if(target&&(!current||current.sessionId!==target||current.isClosed())){if(!hasTableResume(target))throw Error("Cannot confirm release. Ask the Director to remove this device.");current=await ensureBrowserGuest(target)}if(!current||current.isClosed()||target&&current.sessionId!==target)throw Error("Reconnect before leaving. Character release is not confirmed.");await current.leave();if(guest===current)closeBrowserGuest()}
- export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);if(!hasTableResume(sessionId))return Promise.resolve(null);if(terminalResume?.sessionId===sessionId)return Promise.reject(terminalResume.error);if(typeof navigator!=="undefined"&&navigator.onLine===false&&configuredSignaling()===CLOUD_ORIGIN)return Promise.resolve(null);if(guestOpening?.sessionId===sessionId&&!guestOpening.controller.signal.aborted)return guestOpening.promise;guestAbort?.abort();const ticket=++guestIntent,controller=new AbortController();guestAbort=controller;const job=resumeTableAdmission(sessionId,controller.signal).then(value=>{if(ticket!==guestIntent||controller.signal.aborted||value.sessionId!==sessionId){value.close();return null}if(guestAbort===controller)guestAbort=null;retainBrowserGuest(value);return value}).catch(e=>{if(e instanceof TableCredentialRecovery&&ticket===guestIntent){terminalResume={sessionId,error:e};if(guest?.sessionId===sessionId)terminalGuest=guest;}throw e});const request={sessionId,controller,promise:job};guestOpening=request;void job.finally(()=>{if(guestOpening===request)guestOpening=null;if(guestAbort===controller)guestAbort=null}).catch(()=>undefined);return job}
+
+ export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{
+  if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);
+  if(!hasTableResume(sessionId))return Promise.resolve(null);
+  if(terminalResume?.sessionId===sessionId)return Promise.reject(terminalResume.error);
+  if(resumeTarget!==sessionId){cancelGuestRetry();resumeTarget=sessionId;resumeAttempts=0;}
+  if(!resumeEligible(sessionId))return Promise.resolve(null);
+  if(guestOpening?.sessionId===sessionId&&!guestOpening.controller.signal.aborted)return guestOpening.promise;
+  cancelGuestRetry();guestAbort?.abort();const ticket=++guestIntent,controller=new AbortController(),started=timingStart();guestAbort=controller;
+  const job=resumeTableAdmission(sessionId,controller.signal).then(value=>{
+   if(ticket!==guestIntent||controller.signal.aborted||value.sessionId!==sessionId){value.close();return null}
+   if(guestAbort===controller)guestAbort=null;retainBrowserGuest(value);timingEnd("guest.reconnect",started);return value
+  }).catch(e=>{if(e instanceof TableCredentialRecovery&&ticket===guestIntent)terminalResume={sessionId,error:e};throw e});
+  const request={sessionId,controller,promise:job};guestOpening=request;
+  void job.finally(()=>{if(guestOpening===request){guestOpening=null;if(guestAbort===controller)guestAbort=null;scheduleRejoin(sessionId)}}).catch(()=>undefined);return job
+ }
+
 export function stopBrowserHost(){
  intent++;if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=null;stopTableAdmission();detachAdmission?.();detachAdmission=null;activeSession=null;
  const current=host,pending=opening,previous=closing;host=null;
@@ -155,9 +184,9 @@ export async function activateBrowserSession(service:LanHostService,snapshot:Own
 }
 /** Used by Play/Live entry on reload. Never guess when multiple sessions exist. */
 export async function resumeActiveBrowserSession():Promise<OwnerSnapshot|null>{
- const service=await startBrowserHost(),repo=service.repository!,saved=await readSelection(repo),rows=(await service.list()).filter(x=>x.status==="active");
+ const started=timingStart(),service=await startBrowserHost(),repo=service.repository!,saved=await readSelection(repo),rows=(await service.list()).filter(x=>x.status==="active");
  const selected=rows.find(x=>x.id===saved?.sessionId)??(rows.length===1?rows[0]:undefined);
- if(!selected)return null;return activateBrowserSession(service,await service.resume(selected.id));
+ if(!selected)return null;const result=await activateBrowserSession(service,await service.resume(selected.id));timingEnd("host.resume",started);return result;
 }
 export async function resumeBrowserSession(sessionId:string):Promise<OwnerSnapshot>{const service=await startBrowserHost();return activateBrowserSession(service,await service.resume(sessionId))}
 export type TableAdmissionState={sessionId:string;status:"loading"|"ready"|"error";token?:string;expiresAt?:string;readerProof?:string;message?:string};
@@ -187,10 +216,12 @@ if(typeof window!=="undefined"){
  const wake=()=>{
   if(typeof document!=="undefined"&&document.visibilityState==="hidden"||typeof navigator!=="undefined"&&navigator.onLine===false)return;
   if(activeSession&&tableState?.status==="error")void ensureTableAdmission(activeSession);
-  const current=guest;
-  if(current?.isClosed()&&terminalGuest!==current&&hasTableResume(current.sessionId)){
-   if(guestRetry)clearTimeout(guestRetry);guestRetry=null;
-   void ensureBrowserGuest(current.sessionId).then(result=>{if(!result)scheduleRejoin(current)},e=>{if(e instanceof TableCredentialRecovery)terminalGuest=current;else scheduleRejoin(current)});
+  const target=resumeTarget,now=Date.now();
+  // Also recover a freshly reloaded tab with no guest object yet.
+  if(target&&resumeEligible(target)&&!guestOpening&&now-lastResumeWake>=1000){
+   if(resumeAttempts>=8&&now-lastResumeWake<30000)return;
+   lastResumeWake=now;if(resumeAttempts>=8)resumeAttempts=0;cancelGuestRetry();
+   void ensureBrowserGuest(target).catch(()=>undefined);
   }
  };
  window.addEventListener("online",wake);window.addEventListener("pageshow",wake);window.addEventListener("focus",wake);

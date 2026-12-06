@@ -1,3 +1,4 @@
+import {timingStart,timingEnd} from "./live-timing.ts";
 import type {CharacterRecord,CharacterStore} from "../domain/character/contracts.ts";
 import {CHARACTER_LIMITS,characterKey} from "../domain/character/contracts.ts";
 import {createCanonicalBinding,verifyCanonicalSnapshot,prepareCanonicalMutation,readCanonicalDetail,canonicalInitiativeTotal,type CanonicalLiveBinding,type CanonicalSeedMember} from "../domain/character/canonical-live.ts";
@@ -83,10 +84,11 @@ export async function openLanAuthority(repository?:DirectoryRepository){
   decoded={disk:snapshot,rows};return {snapshot,rows:[...rows]};
  }
  async function all(){return repository?(await diskRows()).rows:await request<Row[]>(db!,"sessions",s=>s.getAll())}
- async function save(row:Row,bytes?:Uint8Array,playerSlot?:string){row.playerWrites=advancePlayerWriteFence(row.playerWrites,row.snapshot.version,playerSlot);if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const previous=preimages.get(row);if(!previous)throw Error("Live authority preimage unavailable");const {snapshot}=previous,rows=[...previous.rows];const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}const payload=enc.encode(JSON.stringify(rows));const committed=await repository.commit(diskKey,snapshot,payload);
+ async function save(row:Row,bytes?:Uint8Array,playerSlot?:string){row.playerWrites=advancePlayerWriteFence(row.playerWrites,row.snapshot.version,playerSlot);if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const previous=preimages.get(row);if(!previous)throw Error("Live authority preimage unavailable");const {snapshot}=previous,rows=[...previous.rows];const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}const verifiedRows=rows.map(checked),payload=enc.encode(JSON.stringify(verifiedRows)),diskStarted=timingStart();
+ const committed=await repository.commit(diskKey,snapshot,payload);timingEnd("host.disk",diskStarted);
  // The repository checked the exact prior bytes, staged generation and final
  // readback. Do not retain mutable row references in the parsed cache.
- decoded={disk:committed,rows:structuredClone(rows)};}
+ decoded={disk:committed,rows:structuredClone(verifiedRows)};}
  try{if(!repository)db=await openDb();const rows=await all();for(const raw of rows){const row=repository?await read(raw.id):checked(raw);if(!row)throw Error("Live session disappeared on disk");const s=row.snapshot;if(s.members.some(m=>m.status==="approved"&&!row.resumes[m.id]||m.status==="pending")||!s.projection.blackout||!active(s)&&Object.keys(row.resumes).length){s.version=version(s.version+1);for(const m of s.members){if(m.status==="approved"&&(!active(s)||!row.resumes[m.id])){m.status="revoked";delete row.resumes[m.id]}if(m.status==="pending")m.status="expired"}for(const c of s.characters)if(c.assignedMemberId&&!s.members.some(m=>m.id===c.assignedMemberId&&m.status==="approved"))c.assignedMemberId=null;s.projection=blank(s.version);row.pending={};if(!active(s))row.tableGeneration=version(row.tableGeneration+1);await save(row)}}}catch(e){db?.close();release();throw e}
  let closed=false,tail:Promise<unknown>=Promise.resolve();const rates=new Map<string,{time:number;count:number}>();
  function serial<T>(fn:()=>Promise<T>):Promise<T>{if(closed)return Promise.reject(Error("LAN host closed"));const p=tail.then(fn);tail=p.catch(()=>undefined);return p}
@@ -125,7 +127,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  async function create(seed:LiveSeed,bytes?:Uint8Array,members?:readonly CanonicalSeedMember[]){const row=newRow(seed,members);if(repository){const {snapshot,rows}=await diskRows();if(rows.length>=12)throw Error("LAN session capacity");preimages.set(row,{snapshot,rows})}else if((await all()).length>=12)throw Error("LAN session capacity");if(bytes){await verifyLivePackage(bytes,row.snapshot.adventure);row.snapshot.packageReady=true}await save(row,bytes);return structuredClone(row.snapshot)}
  async function executeCommand(actor:string,raw:LiveCommand,confirmed?:(row:Row)=>void):Promise<CommandResult>{
  let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
- const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
+ const readStarted=timingStart(),row=await read(command.sessionId);timingEnd("host.read",readStarted);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
  const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
  if(!owner&&(!active(s)||!["hp","resource","condition","play","inventory","rest"].includes(a.kind)||view.capability!=="player"))return {kind:"denied"};
  // An approved Player may recover only their own exact durable receipt even
@@ -146,7 +148,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  try{
  const binding=target&&row.bindings.find(b=>b.slotId===target.id);
  if(binding&&target&&(a.kind==="hp"||a.kind==="resource"||a.kind==="condition"||a.kind==="play"||a.kind==="inventory"||a.kind==="rest")){
-  const record=await canonicalRecord(binding.state.scope,binding.state.digest),mutation=prepareCanonicalMutation(record,binding,target.sheet,a,command.requestId);
+  const canonicalStarted=timingStart(),record=await canonicalRecord(binding.state.scope,binding.state.digest),mutation=prepareCanonicalMutation(record,binding,target.sheet,a,command.requestId);timingEnd("host.canonical",canonicalStarted);
   if(enc.encode(JSON.stringify(mutation.binding.state)).length>CHARACTER_LIMITS.sessionBytes)return {kind:"invalid"};
   target.sheet=validateSharedSheet(mutation.sheet);row.bindings[row.bindings.indexOf(binding)]=mutation.binding;
  }else switch(a.kind){
@@ -220,7 +222,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
   const receipt=await executeCommand(actor,raw,row=>{
    // Re-project *after* durable commit, while still in the authority queue.
    // If serialization of the view fails, retain the definitive receipt.
-   try{const current=projected(row.snapshot,actor);view=current?{kind:"snapshot",snapshot:structuredClone(current)}:{kind:"denied"};}catch{view=null}
+   const viewStarted=timingStart();try{const current=projected(row.snapshot,actor);view=current?{kind:"snapshot",snapshot:structuredClone(current)}:{kind:"denied"};}catch{view=null}finally{timingEnd("host.view",viewStarted)}
   });
   return {receipt,view};
  }),
