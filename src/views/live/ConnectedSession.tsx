@@ -35,7 +35,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const [projectionTarget,setProjectionTarget]=useState<HTMLDivElement|null>(null);
  const [qrProjection,setQrProjection]=useState(false);
  const [publicMarks,setPublicMarks]=useState<MarkPublication|null>(null),[handout,setHandout]=useState<ProjectionHandout|null>(null);
- useEffect(()=>{setQrProjection(false);setPublicMarks(null)},[sessionId]);
+ useEffect(()=>{setQrProjection(false);setPublicMarks(null);setHandout(null)},[sessionId]);
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
