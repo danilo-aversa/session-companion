@@ -138,7 +138,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  async function commitTransfer(){
   const selected=transfer,before=current.current,save=store.saveSessionCopy;if(!selected||!before||!save||active.current)return;
   const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
-  try{const state=await save.call(store,{target:selected.target,expectedVersion:selected.expectedVersion,state:selected.data.state});
+  try{const state=await save.call(store,{target:selected.target,expectedVersion:selected.expectedVersion,state:selected.data.state,sourceDigest:selected.data.sourceDigest});
    if(live.current!==token)return;
    setTransfer(null);if(characterScopeKey(state.scope)=== (scope?characterScopeKey(scope):"")){
     const value={...before,session:state};current.current=value;setLoaded(value);setNotice("Private play state restored.");
