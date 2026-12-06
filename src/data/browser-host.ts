@@ -80,6 +80,7 @@ async function readSelection(repo:DirectoryRepository):Promise<ActiveSelection|n
  const disk=await repo.read("live-selection");return decodeSelection(disk)}
 function decodeSelection(disk:import("./directory-repository.ts").DiskSnapshot):ActiveSelection|null{if(disk.recovered)throw Error("Recover the active session selection first");if(!disk.bytes)return null;
  const x=exact(parseStrictJson(disk.bytes,"active session"),["schemaVersion","selectionIdentity","sessionId","generation","credential"],"active session"),rawCredential=x.credential as Record<string,unknown>,hasKey=!!rawCredential&&Object.hasOwn(rawCredential,"privateKey"),c=exact(rawCredential,["token","hostAuth",...(hasKey?["privateKey"]:[])],"table credential");
+ if(hasKey&&typeof c.privateKey!=="string")throw Error("Invalid private table credential");
  if(x.schemaVersion!==1||typeof x.selectionIdentity!=="string"||! /^[a-f0-9-]{36}$/.test(x.selectionIdentity)||typeof c.token!=="string"||! /^[a-f0-9]{64}$/.test(c.token)||typeof c.hostAuth!=="string"||! /^[a-f0-9]{64}$/.test(c.hostAuth))throw Error("Invalid active session selection");
  return {schemaVersion:1,selectionIdentity:x.selectionIdentity,sessionId:uuid(x.sessionId),generation:version(x.generation),credential:{token:c.token,hostAuth:c.hostAuth,...(hasKey&&typeof c.privateKey==="string"?(checkedTableKey(c.privateKey),{privateKey:c.privateKey}):{})}};
 }

@@ -1,5 +1,5 @@
 import type {GuestCapability,Invite} from "../domain/live/contracts.ts";
-import {retainNativeGuestRoute,nativeTableLink,privateLanIPv4} from "../data/native-host.ts";
+import {retainNativeGuestRoute,nativeTableLink,privateLanIPv4,clearNativeGuestRoute} from "../data/native-host.ts";
 export type LiveRoute={page:"live-entry"}|{page:"live-join"}|{page:"live-session";sessionId:string};
 const session=/^#\/live\/session\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const join=/^#\/live\/join\/(reader|projection|player)\/([a-f0-9]{64})$/;
@@ -14,9 +14,9 @@ export function takeInviteFragment():{secret:string;capability:GuestCapability}|
 export function inviteLink(invite:Invite){return location.origin+location.pathname+"#/live/join/"+invite.capability+"/"+invite.nonce;}
 
 /** Strip the shared secret before rendering; no network request includes the fragment. */
-export function takeTableFragment():string|null{const local=localTable.exec(location.hash);if(local){history.replaceState(null,"",location.pathname+"#/live/join");if(!privateLanIPv4(local[1]))return null;retainNativeGuestRoute(local[2]!,local[1]!,local[3]!);return local[2]!}const match=table.exec(location.hash);if(!match)return null;history.replaceState(null,"",location.pathname+"#/live/join");return match[1]!}
+export function takeTableFragment():string|null{const local=localTable.exec(location.hash);if(local){history.replaceState(null,"",location.pathname+"#/live/join");if(!privateLanIPv4(local[1]))return null;retainNativeGuestRoute(local[2]!,local[1]!,local[3]!);return local[2]!}const match=table.exec(location.hash);if(!match)return null;clearNativeGuestRoute();history.replaceState(null,"",location.pathname+"#/live/join");return match[1]!}
 export function tableLink(token:string){if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table QR");return nativeTableLink(token)??location.origin+location.pathname+"#/live/join/table/"+token}
 
 /** The private Reader credential is consumed from the fragment, never from a query or a shared QR. */
-export function takePrivateReaderFragment():{token:string;proof:string}|null{const local=localReader.exec(location.hash);if(local){history.replaceState(null,"",location.pathname+"#/live/join");if(!privateLanIPv4(local[1]))return null;retainNativeGuestRoute(local[2]!,local[1]!,local[3]!);return {token:local[2]!,proof:local[4]!}}const match=privateReader.exec(location.hash);if(!match)return null;history.replaceState(null,"",location.pathname+"#/live/join");return {token:match[1]!,proof:match[2]!}}
+export function takePrivateReaderFragment():{token:string;proof:string}|null{const local=localReader.exec(location.hash);if(local){history.replaceState(null,"",location.pathname+"#/live/join");if(!privateLanIPv4(local[1]))return null;retainNativeGuestRoute(local[2]!,local[1]!,local[3]!);return {token:local[2]!,proof:local[4]!}}const match=privateReader.exec(location.hash);if(!match)return null;clearNativeGuestRoute();history.replaceState(null,"",location.pathname+"#/live/join");return {token:match[1]!,proof:match[2]!}}
 export function privateReaderLink(token:string,proof:string){if(!/^[a-f0-9]{64}$/.test(token)||! /^[a-f0-9]{32}$/.test(proof))throw Error("Invalid private Reader QR");return nativeTableLink(token,proof)??location.origin+location.pathname+"#/live/join/table-reader/"+token+"/"+proof}
