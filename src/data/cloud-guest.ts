@@ -13,7 +13,7 @@ function secureRequestId():string{
 /** Shared encrypted guest session. No Master storage, geometry or UI imports. */
 export function openCloudGuest(token:string,rawName:string,signal?:AbortSignal,maxIncoming:number=LIVE_LIMITS.packageBytes){
  signal?.throwIfAborted();const offer=decodeCloudOffer(token),sid=offer.sessionId,uid=offer.memberId,name=text(rawName,"name",80);
- let closed=false,paired=false,receiptView=false,wire:ReturnType<typeof cloudWire>|null=null,bulkTail:Promise<unknown>=Promise.resolve(),bulkQueued=0;const closeListeners=new Set<()=>void>();
+ let closed=false,paired=false,receiptView=false,scopedPlayerWrites=false,wire:ReturnType<typeof cloudWire>|null=null,bulkTail:Promise<unknown>=Promise.resolve(),bulkQueued=0;const closeListeners=new Set<()=>void>();
  const requests=new Map<string,{resolve:(v:unknown)=>void;reject:(e:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
  let resolveReady!:(v:PairRequest)=>void,rejectReady!:(e:unknown)=>void;
  const ready=new Promise<PairRequest>((r,j)=>{resolveReady=r;rejectReady=j});void ready.catch(()=>undefined);
@@ -38,6 +38,6 @@ export function openCloudGuest(token:string,rawName:string,signal?:AbortSignal,m
  }
  // Both new endpoints can receive multiplex frames immediately; transmit
  // interleaved frames only once the old/new host's feature response confirms it.
- void ready.then(()=>call("relay-features",[])).then(v=>{if(v&&typeof v==="object"){if("multiplex" in v&&v.multiplex===true)wire?.enableMultiplex();receiptView="receiptView" in v&&v.receiptView===true}},()=>undefined);
- return {offer,sid,uid,ready,call,close,supportsReceiptView:()=>receiptView,isClosed:()=>closed,closeListeners,answer:JSON.stringify({protocol:"sc-cloud-v1",inviteId:offer.inviteId,memberId:uid,relayId:offer.relayId,name})};
+ void ready.then(()=>call("relay-features",[])).then(v=>{if(v&&typeof v==="object"){if("multiplex" in v&&v.multiplex===true)wire?.enableMultiplex();receiptView="receiptView" in v&&v.receiptView===true;scopedPlayerWrites=receiptView&&"scopedPlayerWrites" in v&&v.scopedPlayerWrites===true}},()=>undefined);
+ return {offer,sid,uid,ready,call,close,supportsReceiptView:()=>receiptView,supportsScopedPlayerWrites:()=>scopedPlayerWrites,isClosed:()=>closed,closeListeners,answer:JSON.stringify({protocol:"sc-cloud-v1",inviteId:offer.inviteId,memberId:uid,relayId:offer.relayId,name})};
 }

@@ -63,7 +63,9 @@ export function validateAction(v:unknown):LiveAction{const o=object(v,"action");
  case "resource":exact(o,["kind","characterId","resourceId","current"],"action");return {kind:o.kind,characterId:uuid(o.characterId),resourceId:uuid(o.resourceId),current:number(o.current,"current")};
  case "condition":exact(o,["kind","characterId","name","active"],"action");return {kind:o.kind,characterId:uuid(o.characterId),name:label(o.name,"condition"),active:bool(o.active,"active")};
  default:return invalid("action","Unknown command");}}
-export function validateCommand(v:unknown):LiveCommand{limitBytes(v,LIVE_LIMITS.commandBytes,"command");const o=exact(v,["schemaVersion","sessionId","requestId","expectedVersion","action"],"command");if(o.schemaVersion!==1)invalid("command","Unsupported schema");return {schemaVersion:1,sessionId:uuid(o.sessionId),requestId:uuid(o.requestId),expectedVersion:version(o.expectedVersion),action:validateAction(o.action)};}
+export function validateCommand(v:unknown):LiveCommand{limitBytes(v,LIVE_LIMITS.commandBytes,"command");const o=exact(v,["schemaVersion","sessionId","requestId","expectedVersion","action"],"command",["writeScope"]);if(o.schemaVersion!==1)invalid("command","Unsupported schema");const action=validateAction(o.action);
+ if(Object.hasOwn(o,"writeScope")&&(o.writeScope!=="assigned-canonical"||!["hp","resource","condition","play","inventory","rest"].includes(action.kind)))invalid("command","Invalid write scope");
+ return {schemaVersion:1,sessionId:uuid(o.sessionId),requestId:uuid(o.requestId),expectedVersion:version(o.expectedVersion),action,...(o.writeScope==="assigned-canonical"?{writeScope:"assigned-canonical" as const}:{})};}
 export function validateLiveConfig(v:unknown):LiveConfig{
  const o=exact(v,["url","publishableKey"],"config");if(typeof o.url!=="string"||typeof o.publishableKey!=="string"||o.url.length>2048||o.publishableKey.length>4096)invalid("config","Invalid public configuration");
  let url:URL;try{url=new URL(o.url);}catch{return invalid("config/url","Invalid URL");}
