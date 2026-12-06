@@ -9,7 +9,7 @@ function tokenize(source:string):Token[]{
  while(i<source.length){
   const tail=source.slice(i);if(/^\s/.test(tail)){i++;continue;}
   const number=/^(?:0|[1-9]\d*)(?:\.\d{1,4})?/.exec(tail);
-  const reference=/^@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*/.exec(tail);
+  const reference=/^@(?:prof|details\.level|abilities\.[a-z]{3}\.(?:mod|value)|classes\.[a-z0-9-]+\.levels|scale\.[a-z0-9-]+\.[a-z0-9-]+)(?![A-Za-z0-9_.])/.exec(tail);
   const name=/^[A-Za-z]+/.exec(tail);
   const token:Token=number?{kind:"number",value:number[0]}:reference?{kind:"reference",value:reference[0]}:name?{kind:"name",value:name[0]}:/^[()+*/,-]/.test(tail)?{kind:"symbol",value:tail[0]!}:(()=>{throw Error("Unsupported token");})();
   tokens.push(token);i+=token.value.length;if(tokens.length>MAX_TOKENS)throw Error("Expression token budget");
