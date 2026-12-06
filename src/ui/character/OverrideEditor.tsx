@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { ABILITIES, SKILLS, type CharacterRecord, type CharacterSource, type DerivedCharacter, type Skill } from "../../domain/character/contracts";
+import {characterViewSource} from "../../domain/character/importer";
 import { validId } from "../../domain/adventure/contracts";
 import { Button, ChoiceField, Field, IconButton } from "../";
 import { SheetPanel } from "./SheetPrimitives";
 import { ABILITY_LABELS, SKILL_LABELS } from "./CharacterSheet";
 
 function fields(record:CharacterRecord,derived:DerivedCharacter){
- const c=record.source;
+ const c=characterViewSource(record);
  return [
   {value:"ac",label:"Armor class"},{value:"initiative",label:"Initiative"},{value:"speed",label:"Speed (ft)"},{value:"hpMax",label:"Maximum HP"},{value:"proficiency",label:"Proficiency"},
   {value:"capacityLb",label:"Capacity (lb)"},{value:"weightLb",label:"Weight (lb)"},
@@ -18,7 +19,7 @@ function fields(record:CharacterRecord,derived:DerivedCharacter){
 }
 /** A correction is an explicit new native archive revision, never an update of the current source or session. */
 export function OverrideEditor({record,derived,disabled,onSave,onCancel}:{record:CharacterRecord;derived:DerivedCharacter;disabled:boolean;onSave:(source:CharacterSource)=>void;onCancel:()=>void}){
- const options=fields(record,derived),c=record.source;
+ const options=fields(record,derived),c=characterViewSource(record);
  const [key,setKey]=useState(options[0]!.value);
  const [revision,setRevision]=useState("");
  const [value,setValue]=useState(c.overrides[options[0]!.value]?String(c.overrides[options[0]!.value]!.value):"");

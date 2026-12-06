@@ -1,8 +1,9 @@
 import {type CharacterStore,type CharacterRecord,type CharacterKey,type CharacterScope,type CharacterSession,type CharacterAction,type CharacterFile,type FoundryOptions,type CharacterSummary,type CharacterPartyMember,CHARACTER_LIMITS,characterKey,characterScopeKey} from "../domain/character/contracts.ts";
-import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes} from "../domain/character/importer.ts";
+import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes,sameCharacterImport} from "../domain/character/importer.ts";
 import {initialCharacterSession,validateCharacterSession,reduceCharacterSession} from "../domain/character/session.ts";
 import {keyValue,scopeValue,exact,arr,object,invalid,id} from "../domain/character/validate.ts";
 import {reject} from "../domain/adventure/contracts.ts";
+import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
 const ARCHIVE="archive",SESSIONS="sessions",META="meta",DB="session-companion-character";
 type Entry={key:string;record:CharacterRecord};type SessionEntry={key:string;archiveKey:string;state:CharacterSession};
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
@@ -22,7 +23,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts);
+  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"checks")?"complete-checks":Object.hasOwn(source,"combat")?"complete":Object.hasOwn(source,"play")?"play":"extended"):"current");
   const matches=(candidate:CharacterRecord)=>candidate.origin===o.origin&&candidate.digest===o.digest&&equal(candidate.source,o.source)&&equal(candidate.diagnostics,o.diagnostics);
   if(!matches(r)&&o.origin==="foundry")r=await importCharacterBytes(original,opts,"legacy");
   if(!matches(r))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
@@ -58,7 +59,7 @@ export async function openCharacterStore(repository?:import('./directory-reposit
  return {
  list:()=>tx("readonly",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>done((q.result as Entry[]).map(e=>summary(e.record)).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)||a.revision.localeCompare(b.revision))));}),
  async importCharacter(file,options){const r=await importCharacterBytes(await readFile(file,CHARACTER_LIMITS.file),options);sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"validation"}));const k=characterKey(r.source);
-  return tx("readwrite",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>{const entries=q.result as Entry[],old=entries.find(x=>x.key===k);if(old){if(old.record.digest!==r.digest||!equal(old.record.source,r.source))reject("CHARACTER_CONFLICT","archive","Same revision has different source; choose a new revision");done({status:"unchanged",record:old.record});return;}bounds([...entries.map(x=>x.record),r],[]);a.add({key:k,record:r});done({status:"imported",record:r});});});},
+  return tx("readwrite",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>{const entries=q.result as Entry[],old=entries.find(x=>x.key===k);if(old){if(!sameCharacterImport(old.record,r))reject("CHARACTER_CONFLICT","archive","Same revision has different source; choose a new revision");done({status:"unchanged",record:old.record});return;}bounds([...entries.map(x=>x.record),r],[]);a.add({key:k,record:r});done({status:"imported",record:r});});});},
  get,async exportCharacter(k){return nativeBytes(requireRecord(await get(k)).source);},async exportOriginal(k){return originalBytes(requireRecord(await get(k)));},
  remove(key,expectedDigest){const k=characterKey(keyValue(key));return tx("readwrite",(a,s,done,guard)=>{const q=a.get(k);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record);if(r.digest!==expectedDigest)reject("CHARACTER_CONFLICT","archive","Revision changed; reload before deleting");const keys=s.index("archiveKey").getAllKeys(k);keys.onsuccess=guard(()=>{for(const key of keys.result)s.delete(key);a.delete(k);done(undefined);});});});},
  readParty(sessionId){const sid=id(sessionId,"party/sessionId");return tx<CharacterPartyMember[]>("readonly",(a,s,done,guard)=>{
@@ -70,6 +71,10 @@ export async function openCharacterStore(repository?:import('./directory-reposit
  });},
  listSessions(key){const k=characterKey(keyValue(key));return tx("readonly",(_a,s,done,guard)=>{const q=s.index("archiveKey").getAll(k);q.onsuccess=guard(()=>done((q.result as SessionEntry[]).map(e=>e.state.scope)));});},
  openSession:scope=>state(scope,undefined,true),getSession:scope=>state(scope),apply:(scope,expectedVersion,action)=>state(scope,{version:expectedVersion,action}),
+ saveSessionCopy(request:SessionCopyRequest){const copy=structuredClone(request),scope=scopeValue(copy.target),k=characterScopeKey(scope),ak=characterKey(scope);
+  return tx("readwrite",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record),p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,result=prepareSessionCopy(r,copy,old);if(!result.changed){done(result.state);return;}
+   const save=()=>allocate(meta,(old?.version??0)+1,guard,v=>{const state={...result.state,version:v};sessionSize(state);s.put({key:k,archiveKey:ak,state});done(state);});if(old)save();else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");save();});}
+  });});});},
  async exportBackup(){const snapshot=await tx<{records:CharacterRecord[];sessions:CharacterSession[]}>("readonly",(a,s,done,guard)=>{const q=a.getAll(),p=s.getAll();let records:CharacterRecord[]|undefined,sessions:CharacterSession[]|undefined;const finish=()=>{if(records&&sessions)done({records,sessions});};q.onsuccess=guard(()=>{records=(q.result as Entry[]).map(x=>x.record);finish();});p.onsuccess=guard(()=>{sessions=(p.result as SessionEntry[]).map(x=>x.state);finish();});});return makeCharacterBackup(snapshot.records,snapshot.sessions);},
  async restoreBackup(file){const staged=await parseCharacterBackup(await readFile(file,CHARACTER_LIMITS.backup));return tx("readwrite",(a,s,done,guard,meta)=>{const min=staged.sessions.reduce((n,v)=>Math.max(n,v.version),0)+1;allocate(meta,min,guard,version=>{s.clear();a.clear();for(const r of staged.records)a.add({key:characterKey(r.source),record:r});for(const state of staged.sessions){state.version=version++;sessionSize(state);s.add({key:characterScopeKey(state.scope),archiveKey:characterKey(state.scope),state});}if(!Number.isSafeInteger(version)||version>=Number.MAX_SAFE_INTEGER-1)invalid("backup","Revision clock exhausted");meta.put(version,"clock");done(undefined);});});},
  close(){db.close();}

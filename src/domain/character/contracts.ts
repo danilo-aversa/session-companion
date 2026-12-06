@@ -1,3 +1,8 @@
+import type {CheckProfile} from "./check-profile.ts";
+import type {PublicSheetSummary} from "./public-summary.ts";
+import type {CombatProfile} from "./combat-profile.ts";
+import type {PlayState,PlayAction} from "./play-contracts.ts";
+import type {SheetDetails,PublicSheetDetails} from "./detail-contracts.ts";
 /** C-01 canonical interchange. No executable expressions or runtime Foundry dependency. */
 export const ABILITIES=["str","dex","con","int","wis","cha"] as const;
 export type Ability=typeof ABILITIES[number];
@@ -14,10 +19,11 @@ export interface ArmorInput {kind:"unarmored"|"light"|"medium"|"heavy"|"alternat
 export interface ItemInput {id:string;name:string;quantity:number;weightLb:number|null;visibility:"player"|"private"}
 export interface AttackInput {id:string;name:string;ability:Ability|null;proficient:boolean|null;bonus:number|null;itemId:string|null;visibility:"player"|"private"}
 export interface SpellInput {id:string;name:string;level:number;classId:string|null;visibility:"player"|"private"}
-export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:"none"|"short"|"long";visibility:"player"|"private"}
+export type RecoveryPolicy="none"|"short"|"long"|"short-one-long";
+export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private"}
 export interface ConditionInput {id:string;name:string;visibility:"player"|"private"}
 export interface CharacterSource {
- format:"session-companion-character";schemaVersion:1;system:"dnd-2024";id:string;revision:string;name:string;
+ format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;play?:PlayState;combat?:CombatProfile;checks?:CheckProfile;system:"dnd-2024";id:string;revision:string;name:string;
  classes:ClassInput[];abilities:Record<Ability,number|null>;saves:Record<Ability,Proficiency|null>;skills:Record<Skill,Proficiency|null>;
  armor:ArmorInput;initiativeBonus:number|null;speedFt:number|null;size:Size|null;xp:number|null;
  hp:{max:number|null;current:number|null;temp:number};items:ItemInput[];attacks:AttackInput[];spells:SpellInput[];resources:ResourceInput[];conditions:ConditionInput[];
@@ -28,10 +34,10 @@ export interface CharacterRecord {source:CharacterSource;digest:string;original:
 export interface CharacterKey {id:string;revision:string}
 export interface CharacterSummary extends CharacterKey {name:string;digest:string;origin:"native"|"foundry";warnings:number}
 export interface CharacterScope extends CharacterKey {sessionId:string}
-export interface SessionResource {id:string;name:string;kind:"slot"|"pact"|"charge"|"custom"|"consumable";max:number;current:number;reset:"none"|"short"|"long";visibility:"player"|"private";level?:number}
-export interface DerivedCharacter {level:Stat;proficiency:Stat;abilities:Record<Ability,Stat>;saves:Record<Ability,Stat>;skills:Record<Skill,Stat>;ac:Stat;initiative:Stat;speed:Stat;nextXp:Stat;capacityLb:Stat;weightLb:Stat;hpMax:Stat;attacks:{id:string;name:string;bonus:Stat}[];spellcasting:{classId:string;attack:Stat;dc:Stat}[];slots:SessionResource[];diagnostics:CharacterDiagnostic[]}
-export interface CharacterSession {scope:CharacterScope;digest:string;version:number;hp:{max:number|null;current:number|null;temp:number};resources:SessionResource[];inventory:Record<string,number>;conditions:ConditionInput[];notes:string}
-export type CharacterAction={kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true};
+export interface SessionResource {id:string;name:string;kind:"slot"|"pact"|"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private";level?:number}
+export interface DerivedCharacter {checks?:{abilities:Record<Ability,Stat>;passive:Record<"prc"|"ins"|"inv",Stat>;tools:{id:string;ability:Ability|null;training:Proficiency|null;stat:Stat}[];concentration:Stat};level:Stat;proficiency:Stat;abilities:Record<Ability,Stat>;saves:Record<Ability,Stat>;skills:Record<Skill,Stat>;ac:Stat;initiative:Stat;speed:Stat;nextXp:Stat;capacityLb:Stat;weightLb:Stat;hpMax:Stat;attacks:{id:string;name:string;bonus:Stat}[];spellcasting:{classId:string;attack:Stat;dc:Stat}[];slots:SessionResource[];diagnostics:CharacterDiagnostic[]}
+export interface CharacterSession {play?:PlayState;scope:CharacterScope;digest:string;version:number;hp:{max:number|null;current:number|null;temp:number};resources:SessionResource[];inventory:Record<string,number>;conditions:ConditionInput[];notes:string}
+export type CharacterAction={kind:"play";action:PlayAction}|{kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true};
 export interface RestPreview {next:CharacterSession;changes:string[];warnings:string[]}
 export interface CharacterFile {size:number;arrayBuffer():Promise<ArrayBuffer>}
 export interface CharacterPartyMember {summary:CharacterSummary;state:CharacterSession}
@@ -42,10 +48,12 @@ export interface CharacterStore {
  readParty?(sessionId:string):Promise<CharacterPartyMember[]>;
  listSessions(key:CharacterKey):Promise<CharacterScope[]>;openSession(scope:CharacterScope):Promise<CharacterSession>;getSession(scope:CharacterScope):Promise<CharacterSession>;
  apply(scope:CharacterScope,expectedVersion:number,action:CharacterAction):Promise<CharacterSession>;
+ /** Explicit owner-side copy/replace, never called as part of live command ACK. */
+ saveSessionCopy?(request:import("./session-transfer.ts").SessionCopyRequest):Promise<CharacterSession>;
  exportBackup():Promise<Uint8Array>;restoreBackup(file:CharacterFile):Promise<void>;close():void;
 }
 export interface FoundryOptions {id:string;revision:string;rules:"2024"}
-export interface PlayerSheetDTO {schemaVersion:1;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number}[];conditions:string[];inventory:{name:string;quantity:number}[];attacks:{name:string;bonus:number|null}[];spells:{name:string;level:number}[]}
+export interface PlayerSheetDTO {schemaVersion:1|2;details?:PublicSheetDetails;play?:PlayState;summary?:PublicSheetSummary;name:string;level:number|null;hp:CharacterSession["hp"];ac:number|null;initiative:number|null;speed:number|null;abilities:Record<Ability,number|null>;saves:Record<Ability,number|null>;skills:Record<Skill,number|null>;resources:{name:string;kind:SessionResource["kind"];current:number;max:number;level?:number;sourceId?:string;reset?:RecoveryPolicy;itemId?:string;activityId?:string}[];conditions:string[];inventory:{name:string;quantity:number;id?:string}[];attacks:{name:string;bonus:number|null;id?:string}[];spells:{name:string;level:number;id?:string}[]}
 export const CHARACTER_LIMITS={file:2*1024*1024,backup:64*1024*1024,archiveBytes:30*1024*1024,sessionBytes:64*1024,records:128,sessions:512,nodes:100000,array:4096,entries:512,text:65536,quantity:1000000,number:1000000} as const;
 export const characterKey=(k:CharacterKey)=>JSON.stringify([k.id,k.revision]);
 export const characterScopeKey=(k:CharacterScope)=>JSON.stringify([k.id,k.revision,k.sessionId]);
