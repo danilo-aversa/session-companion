@@ -28,3 +28,5 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 - [Browser-first — online pairing, local session authority](lan-first.md) — **active overriding mandate** for D/F/G shared transport and release; no offline multiplayer or mandatory hosted game-state requirement.
 
 - [Custom data directory — durable filesystem storage](local-storage.md) — **active overriding mandate** for DM persistence; replaces primary IndexedDB storage.
+
+- [Session Companion Host — local-first deployment](local-host.md) — **active overriding mandate, 2026-12-06**. Master installs Host once, starts from browser, local pairing without Render; supersedes conflicting online-only/no-native-host requirements.
