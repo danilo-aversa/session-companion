@@ -12,7 +12,14 @@ import {HOST_ORIGIN,localLanOrigin,isNativeHostOrigin,probeNativeHost,currentNat
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 const MAX=128*1024;
 function origin(raw:string){const u=new URL(raw);if((u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)))||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("Invalid signaling endpoint");return u.origin}
-export function configuredSignaling():string|null{if(isNativeHostOrigin())return HOST_ORIGIN;return CLOUD_ORIGIN}
+export function configuredSignaling():string|null{
+ if(isNativeHostOrigin())return HOST_ORIGIN;
+ // The public deployment always uses the authorized HTTPS relay. Only a
+ // non-public local development/QA origin can select an existing test endpoint.
+ const diagnostic=import.meta.env.VITE_SC_SIGNALING_URL as string|undefined;
+ if(typeof location!=="undefined"&&location.origin!=="https://danilo-aversa.github.io"&&diagnostic)return origin(diagnostic);
+ return CLOUD_ORIGIN;
+}
 async function guestAuth(key:string){return digestBytes(enc.encode("sc-signal-guest-v1:"+key))}
 async function aes(key:string){return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("sc-signal-encryption-v1:"+key)),{name:"AES-GCM"},false,["encrypt","decrypt"])}
 function b64(bytes:Uint8Array){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}

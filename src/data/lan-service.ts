@@ -136,7 +136,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
   confirm();peers.get(actor)?.close();cloudPeers.get(actor)?.wire.close();
   let outstanding=0;let entry:{sid:string;wire:ReturnType<typeof cloudWire>;terminal?:ReturnType<typeof setTimeout>};
   const peerQueue=<T>(fn:()=>Promise<T>)=>queue(()=>{if(cloudPeers.get(actor)!==entry)throw Error("Cloud peer replaced");return fn()});
-  const wire=cloudWire(offer,"o",peer.ownerAuth,1024*1024,(id,value)=>{
+  const wire:ReturnType<typeof cloudWire>=cloudWire(offer,"o",peer.ownerAuth,1024*1024,(id,value)=>{
    if(closed||++outstanding>8){wire.close();return;}
    void dispatchPeer(sid,actor,offer.capability,peerQueue,value).then(v=>wire.send(id,v instanceof Uint8Array?v:{ok:true,value:v}),()=>wire.send(id,{ok:false})).catch(()=>wire.close()).finally(()=>outstanding--);
   },()=>{if(cloudPeers.get(actor)===entry){if(entry.terminal)clearTimeout(entry.terminal);cloudPeers.delete(actor)}});
@@ -201,7 +201,7 @@ export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSigna
   const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("Cloud request denied"))}else throw Error("Invalid cloud response")
  }catch{close()}}
  wire=cloudWire(offer,"g",offer.guestAuth,LIVE_LIMITS.packageBytes,receive,close);
- async function call(method:string,args:unknown[],ms=15000){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms===60000?240000:ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
+ async function call(method:string,args:unknown[],ms=15000){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms===60000?300000:ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
  return guestView(offer,sid,uid,ready,call,close,()=>closed,closeListeners,JSON.stringify({protocol:"sc-cloud-v1",inviteId:offer.inviteId,memberId:uid,relayId:offer.relayId,name}),async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true);
 }
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}
