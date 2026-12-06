@@ -99,7 +99,7 @@ export function DraftingField() {
         <circle cx="-164" cy="0" r="32"/><circle cx="164" cy="0" r="32"/><circle cx="0" cy="-164" r="32"/><circle cx="0" cy="164" r="32"/>
       </g>
     </g>
-    <g className="sc-arcane-glints" fill="currentColor" stroke="none">{[[160,140],[400,260],[1100,100],[1460,670],[690,830],[260,610],[950,470]].map(([x,y],i)=><path key={i} style={{animationDelay:`${i*1.7}s`}} d={`M${x} ${y-7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z`}/>)}</g>
+    <g className="sc-arcane-glints" fill="currentColor" stroke="none">{([[160,140],[400,260],[1100,100],[1460,670],[690,830],[260,610],[950,470]] as const).map(([x,y],i)=><path key={i} style={{animationDelay:`${i*1.7}s`}} d={`M${x} ${y-7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z`}/>)}</g>
     <path d="M0 530H1600 M480 0V1000 M0 1000 1000 0 M580 1000 1580 0" opacity=".35"/>
     <g opacity=".35">
       <path d="M170 840 1320 290 M170 840 1320 550 M170 840 480 530 1320 290 M0 1000 480 530 1000 0"/>
