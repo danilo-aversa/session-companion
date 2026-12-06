@@ -16,7 +16,7 @@ import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
 import { LiveCommandNotSent, sameCommandPreimage,liveNetworkAvailable } from "../../data/live-connection";
 import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-state";
-import {VITAL_QUEUE_LIMIT,canPreviewSheetAction,planVitalEdit,matchesVitalEdit,optimisticVitals,type VitalEdit} from "./optimistic-vitals";
+import {VITAL_QUEUE_LIMIT,canPreviewSheetAction,planVitalEdit,matchesVitalEdit,optimisticVitals,replayVitalEdits,type VitalEdit} from "./optimistic-vitals";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
@@ -96,7 +96,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  }
  async function drainVitals(c:LiveConnection,token:number){
   if(drainingVitals.current)return;drainingVitals.current=true;
-  const cancel=(reason:string)=>{const count=vitalQueue.current.length;publishVitals([]);setError(previous=>(previous?previous+" ":"")+reason+" "+count+" local preview"+(count===1?"":"s")+" discarded. Check the confirmed sheet.");};
+  const cancel=(reason:string)=>{const count=vitalQueue.current.length,retained=!!c.getState().pending;publishVitals([]);setError(previous=>(previous?previous+" ":"")+reason+" "+count+" local preview"+(count===1?"":"s")+" cleared. "+(retained?"The exact in-flight request is still retained; resolve its receipt before editing. Unsent changes were discarded.":"Check the confirmed sheet before repeating any action."));};
   try{
    while(life.current===token&&connection.current===c&&vitalQueue.current.length){
     const edit=vitalQueue.current[0]!,before=c.getState();
@@ -118,9 +118,9 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   if(!c||!online||conflict||!foreground.current||!liveNetworkAvailable(service)||c.getState().recoveryBlocked||vitalQueue.current.length>=VITAL_QUEUE_LIMIT||!drainingVitals.current&&(active.current||c.getState().pending)){setError("Change not queued. Resolve synchronization or reconnect and review the current sheet.");return false;}
   const confirmed=c.getState();
   if(confirmed.status!=="confirmed")return false;
-  const rendered=optimisticVitals(state.snapshot,vitalEdits),actual=optimisticVitals(confirmed.snapshot,vitalQueue.current);
-  const edit=planVitalEdit(rendered,action);
-  if(!edit||!matchesVitalEdit(actual,edit)){
+  const rendered=replayVitalEdits(state.snapshot,vitalEdits),actual=replayVitalEdits(confirmed.snapshot,vitalQueue.current);
+  const edit=planVitalEdit(rendered.snapshot,action);
+  if(!rendered.complete||!actual.complete||!edit||!matchesVitalEdit(actual.snapshot,edit)){
    setError("Change not queued: the value changed or the operation requires review. Check the current sheet.");return false;
   }
   publishVitals([...vitalQueue.current,edit]);

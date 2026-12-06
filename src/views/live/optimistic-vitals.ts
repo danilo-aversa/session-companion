@@ -44,7 +44,7 @@ export function planVitalEdit(snapshot:LiveSnapshot|null,action:LiveAction):Vita
    const name=standardConditionName(validated.name),matches=(n:string)=>standardConditionName(n)===name;
    const conditions=validated.active?(sheet.conditions.some(matches)?sheet.conditions:[...sheet.conditions,name]):sheet.conditions.filter(n=>!matches(n));
    next={...sheet,conditions};
-   if(validated.active&&sheet.play){next.play=structuredClone(sheet.play);endIncompatibleConcentration(next.play,conditions);}
+   if(validated.active&&conditions!==sheet.conditions&&sheet.play){next.play=structuredClone(sheet.play);endIncompatibleConcentration(next.play,conditions);}
   }else{
    // Use precisely the same public deterministic preview as canonical
    // authority. The owner still verifies private source/state and derives stats.
@@ -56,18 +56,22 @@ export function planVitalEdit(snapshot:LiveSnapshot|null,action:LiveAction):Vita
 export function matchesVitalEdit(snapshot:LiveSnapshot|null,edit:VitalEdit,phase:"before"|"after"="before"):boolean{
  return scoped(snapshot,edit)&&signature(snapshot.character.sheet)===edit[phase];
 }
-export function optimisticVitals(snapshot:LiveSnapshot|null,edits:readonly VitalEdit[]):LiveSnapshot|null{
- if(!player(snapshot))return snapshot;
- let result=snapshot;
- // Only overlay a matching preimage. A snapshot can already contain the
- // in-flight write before the receipt arrives: do not apply it a second time.
- // If an unrelated same-slot mutation arrived, stop displaying the speculative
- // suffix; the drain will reconcile against the exact confirmed state.
+export function replayVitalEdits(snapshot:LiveSnapshot|null,edits:readonly VitalEdit[]):{snapshot:LiveSnapshot|null;complete:boolean}{
+ if(!edits.length)return {snapshot,complete:true};
+ if(!player(snapshot))return {snapshot,complete:false};
+ let result=snapshot,key=signature(snapshot.character.sheet);
+ // A snapshot can already contain the in-flight write before its receipt.
+ // Skip that overlay; never overwrite a mismatched confirmed preimage.
+ // Only hash once per replay; the immutable edits carry exact before/after keys.
  for(const e of edits){
-  if(!scoped(result,e))break;
-  if(matchesVitalEdit(result,e,"after"))continue;
-  if(!matchesVitalEdit(result,e))break;
+  if(!scoped(result,e))return {snapshot:result,complete:false};
+  if(key===e.after)continue;
+  if(key!==e.before)return {snapshot:result,complete:false};
   result={...result,character:{...result.character,sheet:{...result.character.sheet,...e.next}}};
+  key=e.after;
  }
- return result;
+ return {snapshot:result,complete:true};
+}
+export function optimisticVitals(snapshot:LiveSnapshot|null,edits:readonly VitalEdit[]):LiveSnapshot|null{
+ return replayVitalEdits(snapshot,edits).snapshot;
 }
