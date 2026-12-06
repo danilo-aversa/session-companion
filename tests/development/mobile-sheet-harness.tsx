@@ -1,0 +1,27 @@
+import {createRoot} from "react-dom/client";
+import {useState,useRef} from "react";
+import {SharedCharacterSheet} from "../../src/views/live/SharedCharacterSheet";
+import {importCharacterBytes} from "../../src/domain/character/importer";
+import {initialCharacterSession} from "../../src/domain/character/session";
+import {createCanonicalBinding} from "../../src/domain/character/canonical-live";
+import {readAssignedDetailPage,type DetailRequest} from "../../src/domain/character/detail-read";
+import type {LiveAction,PlayerSnapshot} from "../../src/domain/live/contracts";
+import {planVitalEdit,optimisticVitals} from "../../src/views/live/optimistic-vitals";
+import "../../src/ui/styles.css";
+import "../../src/ui/reader.css";
+import "../../src/ui/character/character.css";
+import "../../src/ui/live/live.css";
+export async function mountMobileSheet(raw:unknown){
+ const record=await importCharacterBytes(new TextEncoder().encode(JSON.stringify(raw)),{id:"synthetic-mobile",revision:"r1",rules:"2024"});
+ const state=initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"qa"});
+ const slotId=crypto.randomUUID(),sessionId=crypto.randomUUID(),{sheet}=createCanonicalBinding(record,state,slotId);
+ const initial:PlayerSnapshot={id:sessionId,version:0,status:"active",capability:"player",character:{id:slotId,canonical:true,sheet}};
+ const counts:Record<string,number>={};const w=window as unknown as {qaReads:Record<string,number>};w.qaReads=counts;
+ function Harness(){
+  const [snapshot,setSnapshot]=useState(initial),[pending,setPending]=useState(0),latest=useRef(initial);
+  const load=async(request:DetailRequest)=>{const key=JSON.stringify(request);counts[key]=(counts[key]??0)+1;await new Promise(r=>setTimeout(r,15));return readAssignedDetailPage(record,request,state);};
+  async function send(action:LiveAction){const edit=planVitalEdit(latest.current,action);if(!edit)return false;const next=optimisticVitals(latest.current,[edit]) as PlayerSnapshot;latest.current=next;setSnapshot(next);setPending(n=>n+1);setTimeout(()=>setPending(n=>Math.max(0,n-1)),300);return true;}
+  return <div className="sc-theme sc-live-workspace" data-theme="dark" style={{height:"100vh",display:"flex",flexDirection:"column",overflow:"hidden"}}><main className="sc-main" style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",padding:0,maxWidth:"none",width:"100%"}}><div className="sc-d-shell" style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}><SharedCharacterSheet characterId={slotId} sheet={snapshot.character!.sheet} disabled={false} pendingVitals={pending} send={send} sendVitals={send} loadDetail={load} sendSheetAction={async()=>false}/></div></main></div>;
+ }
+ const root=document.createElement("div");root.id="mobile-qa";document.body.replaceChildren(root);document.body.style.margin="0";createRoot(root).render(<Harness/>);
+}

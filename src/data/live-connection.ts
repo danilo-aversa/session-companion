@@ -137,8 +137,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(!expectedUid){denied();throw new LiveCommandNotSent("Authentication required");}
  let validated:LiveAction;try{validated=validateAction(action);}catch{throw new LiveCommandNotSent("Invalid action; command not sent");}
  const preflightStarted=timingStart();let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
- if(identity&&identity.uid!==expectedUid){denied();throw new LiveCommandNotSent("Identity changed; command not sent");}
- if(!identity){if(service.cloudRelay)invalidate();else denied();throw new LiveCommandNotSent("Identity could not be confirmed; command not sent");}
+ if(!identity||identity.uid!==expectedUid){if(!identity&&service.cloudRelay)invalidate();else denied();throw new LiveCommandNotSent(identity?"Identity changed; command not sent":"Identity could not be confirmed; command not sent");}
  // Reuse a very recent authorized cloud snapshot when its exact rendered
  // character preimage still matches. Otherwise obtain the latest full snapshot.
  // The authority still checks assignment, expected version, receipt and CAS;

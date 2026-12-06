@@ -24,6 +24,8 @@ function uses(rows:DetailField[],v:unknown,access:DetailVisibility){
  if(Array.isArray(u.recovery))for(const r of u.recovery.slice(0,8)){const x=obj(r);field(rows,"Recovery",join(x.period,x.type,x.formula),access);}
 }
 const kinds:Record<string,DetailKind>={spell:"spell",feat:"feature",weapon:"weapon",equipment:"equipment",consumable:"consumable",tool:"tool",loot:"loot",container:"container",backpack:"container",class:"class",subclass:"subclass",race:"species",background:"background"};
+/** Executable documents are not D&D item references; retain only in the original archive. */
+export function isExecutableFoundryDocument(raw:unknown):boolean{const o=obj(raw);return ["macro","script","rolltable"].includes(String(o.type).toLowerCase())||typeof o.command==="string";}
 export function foundryItemVisibility(raw:unknown):DetailVisibility{
  const o=obj(raw),s=obj(o.system);return s.identified===false||o.hidden===true||o.visibility==="private"||s.visibility==="private"?"private":"player";
 }
@@ -85,9 +87,9 @@ function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=f
  const desc=read(s,"description","value");
  return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility,enhanced,complete)};
 }
-export function extractFoundryDetails(value:unknown,enhanced=false,complete=false,castingV3=false):SheetDetails{
+export function extractFoundryDetails(value:unknown,enhanced=false,complete=false,castingV3=false,excludeExecutable=false):SheetDetails{
  const o=obj(value),system=obj(o.system),attr=obj(system.attributes),traits=obj(system.traits),details=obj(system.details);
- const rawItems=Array.isArray(o.items)?o.items.slice(0,DETAIL_LIMITS.entries):[];
+ const rawItems=Array.isArray(o.items)?o.items.slice(0,DETAIL_LIMITS.entries).filter(x=>!excludeExecutable||!isExecutableFoundryDocument(x)):[];
  const all=new Map<string,Record<string,unknown>>();
  for(const raw of rawItems){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
  const entries=rawItems.map(x=>itemEntry(x,all,enhanced,complete,castingV3)).filter((x):x is DetailEntry=>x!==null);

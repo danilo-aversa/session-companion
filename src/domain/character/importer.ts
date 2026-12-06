@@ -13,7 +13,7 @@ import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
 import {extendEquipmentBaselines} from "./foundry-combat.ts";
 import {extendRecordedBaselines,addActivityPools} from "./foundry-baselines.ts";
-import {extractFoundryDetails,foundryItemVisibility,foundryActivityVisibility,activityResourceId} from "./foundry-details.ts";
+import {extractFoundryDetails,foundryItemVisibility,foundryActivityVisibility,activityResourceId,isExecutableFoundryDocument} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {digestBytes} from "../adventure/zip.ts";
 import {ABILITIES,SKILLS,CHARACTER_LIMITS,type CharacterRecord,type CharacterSource,type CharacterDiagnostic,type FoundryOptions,type Ability,type Proficiency,type Skill,type Progression,type Size,type ResourceInput,type ItemInput,type AttackInput,type SpellInput,type ClassInput,type Override,type ConditionInput} from "./contracts.ts";
@@ -150,16 +150,19 @@ function completeFoundryStats(raw:unknown,source:CharacterSource):CharacterSourc
  return {...source,initiativeBonus:source.initiativeBonus??initiative,speedFt:walking?.units==="ft"?walking.value:source.speedFt};
 }
 
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay-v3"|"complete-gameplay-v2"|"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay-v3"):Promise<CharacterRecord>{
- const castingV3=normalization==="complete-gameplay-v3",currentGameplay=castingV3||normalization==="complete-gameplay-v2";if(currentGameplay)normalization="complete-gameplay";
- const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay-v4"|"complete-gameplay-v3"|"complete-gameplay-v2"|"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay-v4"):Promise<CharacterRecord>{
+ const hardened=normalization==="complete-gameplay-v4",castingV3=hardened||normalization==="complete-gameplay-v3",currentGameplay=castingV3||normalization==="complete-gameplay-v2";if(currentGameplay)normalization="complete-gameplay";
+ const parsed=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),sourceObject=object(parsed,"character");const digest=await digestBytes(bytes);
+ // Retain original byte identity and item indices for diagnostics, while
+ // preventing executable embedded documents from reaching gameplay extraction.
+ const value=hardened&&sourceObject.format!=="session-companion-character"&&Array.isArray(sourceObject.items)?{...sourceObject,items:sourceObject.items.map(item=>isExecutableFoundryDocument(item)?{_id:read(item,"_id"),name:"Unsupported embedded document",type:"macro",system:{}}:item)}:parsed,o=object(value,"character");
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy",normalization==="complete-gameplay");
  let source=base;
  const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay");
  if(normalization==="extended"||normalization==="play"||complete){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete,castingV3),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay,castingV3),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete,castingV3,hardened),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay,castingV3),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source,castingV3)});
