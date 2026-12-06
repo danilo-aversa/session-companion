@@ -207,7 +207,8 @@ function resourceTarget(record:CharacterRecord,items:unknown[],path:string):Pick
  return {id,kind:"charge",visibility:detail?.visibility==="private"?"private":foundryActivityVisibility(rows[0]![1],visibility,true)};
 }
 const validReviewId=(v:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!["__proto__","prototype","constructor"].includes(v);
-function reviewItems(record:CharacterRecord):unknown[]{if(record.origin!=="foundry")return [];try{return arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{return [];}}
+const reviewItemCache=new WeakMap<CharacterRecord,unknown[]>();
+function reviewItems(record:CharacterRecord):unknown[]{if(record.origin!=="foundry")return [];const cached=reviewItemCache.get(record);if(cached)return cached;let items:unknown[]=[];try{items=arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{/* unresolved source is not repairable */}reviewItemCache.set(record,items);return items;}
 export function resourceReviewTarget(record:CharacterRecord,path:string):Pick<ResourceInput,"id"|"kind"|"visibility">|undefined{
  if(record.origin!=="foundry"||!record.diagnostics.some(d=>d.path===path))return undefined;
  return resourceTarget(record,reviewItems(record),path);
