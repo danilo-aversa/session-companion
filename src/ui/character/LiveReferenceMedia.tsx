@@ -33,7 +33,7 @@ export function EmbeddedArtwork({scope,id,load,disabled,active=true,children,cla
 export function LiveEffects({load,disabled,active,revision}:{load?:LoadDetail|undefined;disabled:boolean;active:boolean;revision:string}){
  const [data,setData]=useState<{revision:string;rows:PublicDetailField[]}|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0),loader=useRef(load);loader.current=load;
  useEffect(()=>{if(!active||disabled||!loader.current||data?.revision===revision)return;let alive=true;setError("");const fn=loader.current;
-  void readAll({target:"section",id:"live-effects"},"fields",fn,()=>alive).then(result=>{if(alive)setData({revision,rows:result.fields})}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Effect reference unavailable");});
+  void readAll({target:"section",id:"live-effects"},"fields",fn,()=>alive).then(result=>{if(alive)setData({revision,rows:result.fields})}).catch(e=>{if(alive&&!(e instanceof Error&&e.name==="ReferenceInterrupted"))setError(e instanceof Error?e.message:"Effect reference unavailable");});
   return()=>{alive=false;};
  },[active,disabled,!!load,revision,retry,data?.revision]);
  if(!load)return <p className="sc-meta">Live effect reference unavailable for this sheet.</p>;
