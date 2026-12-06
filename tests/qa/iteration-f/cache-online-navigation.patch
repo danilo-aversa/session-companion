@@ -1,0 +1,255 @@
+diff --git a/scripts/offline.mjs b/scripts/offline.mjs
+--- a/scripts/offline.mjs
++++ b/scripts/offline.mjs
+@@ -1,72 +1,90 @@
+-import {readdir,readFile,writeFile} from "node:fs/promises";
+-import {createHash} from "node:crypto";
+-import {join} from "node:path";
+-const dir="dist";
+-async function walk(path){const result=[];for(const entry of await readdir(join(dir,path),{withFileTypes:true})){const relative=path?path+"/"+entry.name:entry.name;if(entry.isDirectory())result.push(...await walk(relative));else result.push(relative);}return result;}
+-const files=(await walk("")).filter(f=>f==="index.html"||f==="authoring-kit.zip"||f.startsWith("assets/")).sort();
+-if(!files.includes("index.html")||!files.some(f=>f.endsWith(".js")))throw new Error("Missing app shell");
+-const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));
+-const manifest=[];
+-for(const file of files){const digest=createHash("sha256").update(await readFile(join(dir,file))).digest("hex");manifest.push([file,digest]);hash.update(file);hash.update(digest);}
+-const version=hash.digest("hex");
+-const sw=`
+-const PREFIX="session-companion-shell:"+self.registration.scope+":";
+-const VERSION=${JSON.stringify(version)};
+-const CACHE=PREFIX+VERSION;
+-const scope=new URL(self.registration.scope);
+-const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
+-const index=new URL("index.html",scope).href;
+-let populating;
+-async function verified(url,digest){
+-  const response=await fetch(new Request(url,{cache:"reload",credentials:"same-origin"}));
+-  if(!response.ok||response.redirected)throw Error("Shell asset unavailable");
+-  const bytes=await response.clone().arrayBuffer();
+-  const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+-  if(actual!==digest)throw Error("Shell asset version mismatch");
+-  return [url,response];
+-}
+-function populate(){
+-  if(!populating)populating=(async()=>{
+-    // Verify all responses before writing any. A newer deployment cannot
+-    // accidentally populate an old worker's cache with a different index.
+-    const entries=await Promise.all([...assets].map(([url,digest])=>verified(url,digest)));
+-    const cache=await caches.open(CACHE);
+-    await Promise.all(entries.map(([url,response])=>cache.put(url,response)));
+-  })().finally(()=>{populating=undefined;});
+-  return populating;
+-}
+-async function complete(){
+-  const keys=await caches.keys();if(!keys.includes(CACHE))return false;
+-  const cache=await caches.open(CACHE);
+-  const responses=await Promise.all([...assets.keys()].map(url=>cache.match(url)));
+-  return responses.every(response=>response&&response.ok);
+-}
+-self.addEventListener("install",event=>event.waitUntil(populate()));
+-self.addEventListener("activate",event=>event.waitUntil((async()=>{
+-  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
+-  await self.clients.claim();
+-})()));
+-self.addEventListener("message",event=>{
+-  if(event.data?.type!=="SC_SHELL_STATUS"||!event.ports?.[0])return;
+-  const port=event.ports[0];
+-  event.waitUntil((async()=>{
+-    let ready=false;
+-    try{
+-      ready=await complete();
+-      if(!ready&&event.data.repair===true){await populate();ready=await complete();}
+-    }catch{ready=false;}
+-    port.postMessage({type:"SC_SHELL_STATUS",ready,version:VERSION});
+-  })());
+-});
+-self.addEventListener("fetch",event=>{
+-  const req=event.request;
+-  if(req.method!=="GET")return;
+-  const url=new URL(req.url);
+-  const navigation=req.mode==="navigate"&&(url.pathname===scope.pathname||url.pathname===new URL(index).pathname)&&url.origin===scope.origin;
+-  const key=navigation?index:req.url;
+-  if(!assets.has(key))return;
+-  event.respondWith((async()=>{const cache=await caches.open(CACHE);return await cache.match(key)||fetch(req);})());
+-});
+-`;
+-await writeFile(join(dir,"sw.js"),sw);
+-console.log("Offline shell:",version,files.length,"assets");
++import {readdir,readFile,writeFile} from "node:fs/promises";
++import {createHash} from "node:crypto";
++import {join} from "node:path";
++import {execFileSync} from "node:child_process";
++import {fileURLToPath} from "node:url";
++const dir="dist";
++const candidate=execFileSync("git",["rev-parse","HEAD"],{cwd:fileURLToPath(new URL("..",import.meta.url)),encoding:"utf8"}).trim();
++if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact offline shell candidate unavailable");
++async function walk(path){const result=[];for(const entry of await readdir(join(dir,path),{withFileTypes:true})){const relative=path?path+"/"+entry.name:entry.name;if(entry.isDirectory())result.push(...await walk(relative));else result.push(relative);}return result;}
++const files=(await walk("")).filter(f=>f==="index.html"||f==="authoring-kit.zip"||f.startsWith("assets/")).sort();
++if(!files.includes("index.html")||!files.some(f=>f.endsWith(".js")))throw new Error("Missing app shell");
++const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));hash.update(candidate);
++const manifest=[];
++for(const file of files){const digest=createHash("sha256").update(await readFile(join(dir,file))).digest("hex");manifest.push([file,digest]);hash.update(file);hash.update(digest);}
++const version=hash.digest("hex");
++const sw=`
++const PREFIX="session-companion-shell:"+self.registration.scope+":";
++const VERSION=${JSON.stringify(version)};
++const CANDIDATE=${JSON.stringify(candidate)};
++const CACHE=PREFIX+VERSION;
++const scope=new URL(self.registration.scope);
++const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
++const index=new URL("index.html",scope).href;
++let populating;
++async function verified(url,digest){
++  const response=await fetch(new Request(url,{cache:"reload",credentials:"same-origin"}));
++  if(!response.ok||response.redirected)throw Error("Shell asset unavailable");
++  const bytes=await response.clone().arrayBuffer();
++  const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
++  if(actual!==digest)throw Error("Shell asset version mismatch");
++  return [url,response];
++}
++function populate(){
++  if(!populating)populating=(async()=>{
++    // Verify all responses before writing any. A newer deployment cannot
++    // accidentally populate an old worker's cache with a different index.
++    const entries=await Promise.all([...assets].map(([url,digest])=>verified(url,digest)));
++    const cache=await caches.open(CACHE);
++    await Promise.all(entries.map(([url,response])=>cache.put(url,response)));
++  })().finally(()=>{populating=undefined;});
++  return populating;
++}
++async function complete(){
++  const keys=await caches.keys();if(!keys.includes(CACHE))return false;
++  const cache=await caches.open(CACHE);
++  const responses=await Promise.all([...assets.keys()].map(url=>cache.match(url)));
++  return responses.every(response=>response&&response.ok);
++}
++self.addEventListener("install",event=>event.waitUntil(populate()));
++self.addEventListener("activate",event=>event.waitUntil((async()=>{
++  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
++  await self.clients.claim();
++})()));
++self.addEventListener("message",event=>{
++  if(event.data?.type!=="SC_SHELL_STATUS"||!event.ports?.[0])return;
++  const port=event.ports[0];
++  event.waitUntil((async()=>{
++    let ready=false;
++    try{
++      ready=await complete();
++      if(!ready&&event.data.repair===true){await populate();ready=await complete();}
++    }catch{ready=false;}
++    port.postMessage({type:"SC_SHELL_STATUS",ready,version:VERSION,candidate:CANDIDATE});
++  })());
++});
++// A normal online navigation must not indefinitely return the old shell.
++// Never put a different deployment\u0027s HTML into this worker\u0027s verified cache.
++async function navigateShell(){
++  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
++  try{
++    const response=await fetch(new Request(index,{cache:"no-store",credentials:"same-origin",redirect:"error",signal:controller.signal}));
++    if(response.ok&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html"))return response;
++  }catch{/* Offline or unavailable: use only the last verified shell. */}finally{clearTimeout(timer);}
++  const cache=await caches.open(CACHE),saved=await cache.match(index);
++  if(saved&&saved.ok)return saved;
++  throw Error("No verified offline shell available");
++}
++self.addEventListener("fetch",event=>{
++  const req=event.request;
++  if(req.method!=="GET")return;
++  const url=new URL(req.url);
++  const navigation=req.mode==="navigate"&&(url.pathname===scope.pathname||url.pathname===new URL(index).pathname)&&url.origin===scope.origin;
++  const key=navigation?index:req.url;
++  if(!assets.has(key))return;
++  if(navigation){event.respondWith(navigateShell());return;}
++  event.respondWith((async()=>{const cache=await caches.open(CACHE),saved=await cache.match(key);if(saved&&saved.ok)return saved;const [,response]=await verified(key,assets.get(key));await cache.put(key,response.clone());return response;})());
++});
++`;
++await writeFile(join(dir,"sw.js"),sw);
++console.log("Offline shell:",version,files.length,"assets");
+diff --git a/src/app/offline.ts b/src/app/offline.ts
+--- a/src/app/offline.ts
++++ b/src/app/offline.ts
+@@ -1,42 +1,43 @@
+-import {useEffect,useState} from "react";
+-import {isNativeHostOrigin} from "../data/native-host";
+-/** Cache readiness is distinct from the existence of an active worker. */
+-export function useOfflineReady():boolean{
+-  const [ready,setReady]=useState(false);
+-  useEffect(()=>{
+-    if(!import.meta.env.PROD||!("serviceWorker" in navigator))return;
+-    const sw=navigator.serviceWorker;
+-    // Native Host already serves exact local assets. A worker from a previous
+-    // candidate must not indefinitely mask an installed update.
+-    if(isNativeHostOrigin()){const scope=new URL(import.meta.env.BASE_URL,location.origin).href;void sw.getRegistrations().then(rows=>Promise.all(rows.filter(r=>r.scope===scope).map(r=>r.unregister()))).catch(()=>{});return;}
+-    let disposed=false;let seq=0;
+-    let cancel:(()=>void)|undefined;
+-    function inspect(){
+-      cancel?.();const id=++seq;const controller=sw.controller;
+-      if(disposed)return;
+-      if(!controller){setReady(false);return;}
+-      const channel=new MessageChannel();
+-      let done=false;
+-      const finish=(value:boolean)=>{
+-        if(done)return;done=true;clearTimeout(timer);channel.port1.close();
+-        if(!disposed&&id===seq&&controller===sw.controller)setReady(value);
+-      };
+-      const timer=window.setTimeout(()=>finish(false),4000);
+-      cancel=()=>{done=true;clearTimeout(timer);channel.port1.close();};
+-      channel.port1.onmessage=(event:MessageEvent<unknown>)=>{
+-        const reply=event.data;
+-        finish(typeof reply==="object"&&reply!==null&&"type" in reply&&reply.type==="SC_SHELL_STATUS"&&"ready" in reply&&reply.ready===true);
+-      };
+-      try{controller.postMessage({type:"SC_SHELL_STATUS",repair:navigator.onLine},[channel.port2]);}catch{finish(false);}
+-    }
+-    const online=()=>{inspect();void sw.getRegistration().then(r=>r?.update()).catch(()=>{});};
+-    const visible=()=>{if(document.visibilityState==="visible")inspect();};
+-    sw.addEventListener("controllerchange",inspect);
+-    window.addEventListener("online",online);window.addEventListener("offline",inspect);window.addEventListener("focus",inspect);
+-    document.addEventListener("visibilitychange",visible);
+-    inspect();
+-    void sw.register(import.meta.env.BASE_URL+"sw.js",{updateViaCache:"none"}).then(()=>sw.ready).then(inspect,()=>{if(!disposed)setReady(false);});
+-    return()=>{disposed=true;cancel?.();sw.removeEventListener("controllerchange",inspect);window.removeEventListener("online",online);window.removeEventListener("offline",inspect);window.removeEventListener("focus",inspect);document.removeEventListener("visibilitychange",visible);};
+-  },[]);
+-  return ready;
+-}
++import {useEffect,useState} from "react";
++import {isNativeHostOrigin} from "../data/native-host";
++/** Cache readiness is distinct from the existence of an active worker. */
++export function useOfflineReady():boolean{
++  const [ready,setReady]=useState(false);
++  useEffect(()=>{
++    if(!import.meta.env.PROD||!("serviceWorker" in navigator))return;
++    const sw=navigator.serviceWorker;
++    const expected:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
++    // Native Host already serves exact local assets. A worker from a previous
++    // candidate must not indefinitely mask an installed update.
++    if(isNativeHostOrigin()){const scope=new URL(import.meta.env.BASE_URL,location.origin).href;void sw.getRegistrations().then(rows=>Promise.all(rows.filter(r=>r.scope===scope).map(r=>r.unregister()))).catch(()=>{});return;}
++    let disposed=false;let seq=0;
++    let cancel:(()=>void)|undefined;
++    function inspect(){
++      cancel?.();const id=++seq;const controller=sw.controller;
++      if(disposed)return;
++      if(!controller){setReady(false);return;}
++      const channel=new MessageChannel();
++      let done=false;
++      const finish=(value:boolean)=>{
++        if(done)return;done=true;clearTimeout(timer);channel.port1.close();
++        if(!disposed&&id===seq&&controller===sw.controller)setReady(value);
++      };
++      const timer=window.setTimeout(()=>finish(false),4000);
++      cancel=()=>{done=true;clearTimeout(timer);channel.port1.close();};
++      channel.port1.onmessage=(event:MessageEvent<unknown>)=>{
++        const reply=event.data;
++        finish(typeof reply==="object"&&reply!==null&&"type" in reply&&reply.type==="SC_SHELL_STATUS"&&"candidate" in reply&&typeof expected==="string"&&reply.candidate===expected&&"ready" in reply&&reply.ready===true);
++      };
++      try{controller.postMessage({type:"SC_SHELL_STATUS",repair:navigator.onLine},[channel.port2]);}catch{finish(false);}
++    }
++    const online=()=>{inspect();void sw.getRegistration().then(r=>r?.update()).catch(()=>{});};
++    const visible=()=>{if(document.visibilityState==="visible")inspect();};
++    sw.addEventListener("controllerchange",inspect);
++    window.addEventListener("online",online);window.addEventListener("offline",inspect);window.addEventListener("focus",inspect);
++    document.addEventListener("visibilitychange",visible);
++    inspect();
++    void sw.register(import.meta.env.BASE_URL+"sw.js",{updateViaCache:"none"}).then(()=>sw.ready).then(inspect,()=>{if(!disposed)setReady(false);});
++    return()=>{disposed=true;cancel?.();sw.removeEventListener("controllerchange",inspect);window.removeEventListener("online",online);window.removeEventListener("offline",inspect);window.removeEventListener("focus",inspect);document.removeEventListener("visibilitychange",visible);};
++  },[]);
++  return ready;
++}
