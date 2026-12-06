@@ -38,11 +38,11 @@ function ToggleButton({label,value,disabled,onChange}:{label:string;value:boolea
 function GearSwitch({label,value,disabled,onChange}:{label:string;value:boolean;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){return <div className="sc-c-entry-toggle"><span>{label}</span>{onChange?<ToggleButton label={label} value={value} disabled={disabled} onChange={onChange}/>:<strong>{value?"Yes":"No"}</strong>}</div>;}
 export function EntryPlayControls({entryId,state,disabled,send,canPrepare=true,castingMethod}:Props&{entryId:string;canPrepare?:boolean;castingMethod?:string|undefined}){
  const gear=state.gear.find(g=>g.id===entryId),spell=state.spells.find(s=>s.id===entryId),favorite=state.favorites.includes(entryId);
- const selected=castingMethod==="atwill"?3:spell?.prepared;
+ const selected=castingMethod==="atwill"?3:spell?.prepared,showPreparation=selected!==undefined;
  const options=["Unprepared","Prepared","Always Prepared","At Will"] as const;
- if(!spell&&gear?.equipped==null&&gear?.attuned==null&&!send)return null;
+ if(!showPreparation&&gear?.equipped==null&&gear?.attuned==null&&!send)return null;
  return <div className="sc-c-entry-actions sc-c-entry-footer">
-  {spell&&<div className="sc-c-preparation-switch" role="group" aria-label="Spell preparation">{options.map((label,i)=><button key={label} type="button" aria-pressed={selected===i} disabled={disabled||!send||!canPrepare||spell.prepared===2||i>1||selected===i} title={i>1&&selected!==i?"Defined by the spell source":undefined} onClick={()=>{if(send&&(i===0||i===1))void send({kind:"preparation",id:entryId,value:i})}}>{label}</button>)}</div>}
+  {showPreparation&&<div className="sc-c-preparation-switch" role="group" aria-label="Spell preparation">{options.map((label,i)=><button key={label} type="button" aria-pressed={selected===i} disabled={disabled||!send||!canPrepare||!spell||spell.prepared===2||castingMethod==="atwill"||i>1||selected===i} title={i>1&&selected!==i?"Defined by the spell source":undefined} onClick={()=>{if(send&&spell&&canPrepare&&!disabled&&castingMethod!=="atwill"&&spell.prepared!==2&&(i===0||i===1)&&selected!==i)void send({kind:"preparation",id:entryId,value:i})}}>{label}</button>)}</div>}
   {gear?.equipped!==null&&gear?.equipped!==undefined&&<GearSwitch label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
   {gear?.attuned!==null&&gear?.attuned!==undefined&&<GearSwitch label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
   {send&&<button type="button" className="sc-c-favorite-star" aria-label={favorite?"Remove favorite":"Favorite"} title={favorite?"Remove favorite":"Favorite"} aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}><MobileIcon name="star"/></button>}
