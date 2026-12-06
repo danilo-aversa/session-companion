@@ -24,7 +24,7 @@ export function StatValue({label,value,detail,icon,status,children}:{label:strin
 }
 /** Explicit integer editing. The parent owns limits and commits; never coerce a blank input to zero. */
 export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{label:string;value:number;min?:number;max:number;disabled?:boolean;onChange:(value:number)=>void}){
- const [draft,setDraft]=useState<string|null>(null),[editBase,setEditBase]=useState<number|null>(null);const number=draft===null?value:parseIntegerDraft(draft,min,max);
+ const [draft,setDraft]=useState<string|null>(null),[editBase,setEditBase]=useState<number|null>(null);const number=draft===null?(value>=min&&value<=max?value:null):parseIntegerDraft(draft,min,max);
  const stale=draft!==null&&editBase!==value&&draft!==String(value);
  const valid=number!==null;
  useEffect(()=>{if(draft===String(value))setDraft(null);},[draft,value]);
