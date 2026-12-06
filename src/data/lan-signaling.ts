@@ -189,6 +189,13 @@ function saveResume(record:ResumeRecord){
 export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);updateNativeGuestToken(saved.token,token);saveResume({...saved,token})}}
 export function clearTableResume(){activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
 export function hasTableResume(sessionId:string){return readResume()?.sessionId===sessionId}
+/** A tab-local pending command key exists only for this exact retained Player.
+ * No owner state, Reader credentials or plaintext resume secret leave this module. */
+export async function tableGuestPendingKey(sessionId:string,memberId:string):Promise<CryptoKey|null>{
+ const saved=readResume();if(!saved||saved.sessionId!==sessionId||saved.memberId!==memberId||saved.role!=="player")return null;
+ const material=await crypto.subtle.importKey("raw",fromHex(saved.secret,32).buffer as ArrayBuffer,"HKDF",false,["deriveKey"]);
+ return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:enc.encode("sc-table-pending-v1"),info:enc.encode(JSON.stringify([sessionId,memberId]))},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
 /** A role selection is encrypted per claim. Reader proof is never part of shared QR.
  * Rejoin only with the same locally retained credential; never fall back to new admission
  * after a denied resume. A fresh explicit scan after expiry is a separate choice. */

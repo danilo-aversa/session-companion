@@ -34,7 +34,7 @@ export type LiveAction=SheetLiveAction|
 export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction}
 export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number;snapshot?:LiveSnapshot}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
-export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null};
+export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null;recoveryBlocked?:boolean};
 export interface LiveService {
  transport?:"lan";
  /** Explicit local owner authority; unlike a remote LAN guest this service does not depend on Internet reachability. */

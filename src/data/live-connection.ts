@@ -1,5 +1,6 @@
 import {LIVE_LIMITS,type LiveService,type LiveConnection,type LiveSnapshot,type ConnectionState,type LiveAction,type LiveCommand,type CommandResult} from "../domain/live/contracts.ts";
 import {uuid,validateAction} from "../domain/live/validate.ts";
+import {readStoredLanPending,storeLanPending,clearStoredLanPending} from "./lan-pending.ts";
 /** A local pre-dispatch failure: no command reached the server. */
 export class LiveCommandNotSent extends Error{constructor(message:string){super(message);this.name="LiveCommandNotSent";}}
 /** D uses a single server CAS. Before first dispatch only, a player action may use a
@@ -15,10 +16,10 @@ export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnaps
 export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
 // A WebRTC reconnect replaces the service and React connection, not the
 // approved device identity. Retain at most one exact ambiguous envelope per
-// LAN guest/session in memory; no game payload is written to browser storage.
+// LAN guest/session in memory and an encrypted disposable Player recovery slot.
 const pendingLanCommands=new Map<string,LiveCommand>();
 const pendingKey=(sessionId:string,uid:string)=>JSON.stringify([sessionId,uid]);
-export function discardLanGuestPending(sessionId:string,uid:string){pendingLanCommands.delete(pendingKey(sessionId,uid));}
+export function discardLanGuestPending(sessionId:string,uid:string){pendingLanCommands.delete(pendingKey(sessionId,uid));clearStoredLanPending(sessionId,uid);}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0,pendingScope:string|null=null;
@@ -27,9 +28,13 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const listeners=new Set<(state:ConnectionState)=>void>();
  function update(next:ConnectionState){if(closed)return;state=next;for(const fn of listeners)fn(state);}
  function stale(){if(closed||state.status==="denied")return;update({...state,status:"stale",snapshot:state.snapshot?.capability==="projection"?null:state.snapshot});}
- function clearRetained(envelope:LiveCommand|null){if(pendingScope&&envelope&&pendingLanCommands.get(pendingScope)?.requestId===envelope.requestId)pendingLanCommands.delete(pendingScope);}
+ function clearRetained(envelope:LiveCommand|null):boolean{
+  if(!pendingScope||!uid||!envelope||pendingLanCommands.get(pendingScope)?.requestId!==envelope.requestId)return true;
+  if(!clearStoredLanPending(sessionId,uid,envelope.requestId))return false;
+  pendingLanCommands.delete(pendingScope);return true;
+ }
  function denied(){clearRetained(state.pending);generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
- function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot});}
+ function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot,recoveryBlocked:false});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
  if(!eligible())return;
  // A full refresh requested after receipt or resume is not interchangeable
@@ -38,11 +43,23 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const g=generation;
  const task=(async()=>{try{
  if(!uid){const identity=await service.identity();if(!canRead()||g!==generation)return;if(!identity){denied();return;}uid=identity.uid;
- if(service.transport==="lan"&&identity.anonymous){pendingScope=pendingKey(sessionId,uid);const retained=pendingLanCommands.get(pendingScope);if(retained){pendingUid=uid;update({...state,pending:retained});}}}
+ if(service.transport==="lan"&&identity.anonymous)pendingScope=pendingKey(sessionId,uid);}
  const expectedUid=uid;
  const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version,expectedUid);
  if(closed||g!==generation)return;if(!canRead()){invalidate();return;}if(result.kind==="denied"){denied();return;}
- if(result.kind==="unchanged"){if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed"});return;}
+ // Restore only after this exact identity is authorized by the current
+ // authority. Never dispatch from restoration or an online/focus event.
+ if(pendingScope&&!state.pending&&(result.kind==="snapshot"?result.snapshot.capability:state.snapshot?.capability)==="player"){
+  try{
+   const retained=pendingLanCommands.get(pendingScope)??await readStoredLanPending(sessionId,expectedUid);
+   if(closed||g!==generation||!canRead())return;
+   if(retained&&!state.pending){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
+  }catch{
+   if(!closed&&g===generation){const snapshot=result.kind==="snapshot"?result.snapshot:state.snapshot;update({...state,status:"stale",snapshot:snapshot?.capability==="projection"?null:snapshot,recoveryBlocked:true});}
+   return;
+  }
+ }
+ if(result.kind==="unchanged"){if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed",recoveryBlocked:false});return;}
  if(result.snapshot.version<minimumVersion){stale();return;}accept(result.snapshot);
  }catch{if(g===generation)stale();}})();
  refreshing=task;try{await task;}finally{if(refreshing===task)refreshing=null;}
@@ -62,11 +79,20 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;
  if(pendingScope){const retained=pendingLanCommands.get(pendingScope);if(retained&&retained.requestId!==envelope.requestId){pendingUid=uid;update({...state,pending:retained});throw new LiveCommandNotSent("Resolve the retained device request first");}if(!retained&&pendingLanCommands.size>=128)throw new LiveCommandNotSent("Too many unresolved device requests");pendingLanCommands.set(pendingScope,structuredClone(envelope));}
  busy=true;update({...state,pending:envelope});
- try{const g=generation;const receipt=await service.command(envelope,pendingUid??undefined);
+ try{const g=generation;
+  if(pendingScope&&uid){
+   try{await storeLanPending(sessionId,uid,envelope);}
+   catch(e){
+    if(!retrying&&state.pending===envelope){if(pendingLanCommands.get(pendingScope)?.requestId===envelope.requestId)pendingLanCommands.delete(pendingScope);pendingUid=null;update({...state,pending:null,recoveryBlocked:true});throw new LiveCommandNotSent("Device recovery storage unavailable; command not sent");}
+    throw e;
+   }
+   if(closed||g!==generation||!canRead()||state.status!=="confirmed"||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Authorization changed before dispatch; retry only the retained exact request");
+  }
+  const receipt=await service.command(envelope,pendingUid??undefined);
  // An explicit response resolves the original envelope, except an ambiguous
  // retry rate limit. A late response cannot clear a different request.
- if(!(retrying&&receipt.kind==="rate-limited"))clearRetained(envelope);
- if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
+ const resolved=retrying&&receipt.kind==="rate-limited"?false:clearRetained(envelope);
+ if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(!resolved){update({...state,status:"stale",recoveryBlocked:true});return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
