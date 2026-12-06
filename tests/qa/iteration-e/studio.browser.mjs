@@ -24,7 +24,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
  test("E original mapped adventure production workflow "+profile.name,async({page},info)=>{
   await page.setViewportSize({width:profile.width,height:profile.height});await page.emulateMedia({reducedMotion:"reduce"});
   const errors=[];page.on("pageerror",()=>errors.push("uncaught"));
-  await page.goto("./#/studio");await expect(page.getByRole("heading",{name:"Adventure Studio",exact:true,level:1})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/studio");await expect(page.getByRole("heading",{name:"Adventure Studio",exact:true,level:1})).toBeVisible();
   await btn(page,"Authoring kit").click();const kit=await download(page,()=>btn(page,"Download authoring kit").click());assert.equal(kit.subarray(0,4).toString("hex"),"504b0304");
   assert.deepEqual(kit,await readFile("dist/authoring-kit.zip"));
   await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
@@ -32,13 +32,13 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();const draftUrl=page.url();
   await btn(page,"Set manifest to target revision").click();
   await page.getByLabel("Adventure brief",{exact:true}).fill(JSON.stringify(brief));await page.getByLabel("Scene and spatial plan",{exact:true}).fill(brief.topology);
-  await fileButton(page,"chapters/repair.md").click();const text=page.getByLabel("Source text",{exact:true});const original=await text.inputValue();
+  await fileButton(page,"chapters/repair.md").click();const text=page.getByRole("textbox",{name:"Source text",exact:true});const original=await text.inputValue();
   await text.fill("# Invalid heading");await save(page);await page.reload();await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
   await fileButton(page,"chapters/repair.md").click();await expect(text).toHaveValue("# Invalid heading");
   await mode(page,"Validate / review").click();await btn(page,"Validate draft").click();await expect(btn(page,"Open diagnostic source")).toBeVisible();
   await expect(btn(page,"Approve and export")).toBeDisabled();await expect(page.getByRole("heading",{name:"Current validated preview"})).toHaveCount(0);
   await btn(page,"Open diagnostic source").click();await expect(text).toBeVisible();await text.fill(original);await save(page);
-  await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");
+  await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");
   await page.getByLabel("Object label",{exact:true}).fill("Banco strumenti revisionato");await save(page);
   await review(page);await expect(page.getByLabel("Draft Reader preview",{exact:true})).toBeVisible();
   await expect(page.getByText("Il sale incrosta i parapetti.",{exact:false}).first()).toBeVisible();await capture(page,info,"reader");
@@ -55,7 +55,7 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   const patch={schemaVersion:1,adventureId:identity.id,baseRevision:"r1",baseDigest:hash(raw),expectedDraftDigest:draftDigest,targetRevision:"r3",operations:ops};
   await page.getByLabel("Review revision patch JSON",{exact:true}).setInputFiles({name:"revision.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(patch))});
   await expect(page.getByText("Dry run validated · target r3",{exact:true})).toBeVisible();await expect(page.getByText("2 changed files",{exact:true})).toBeVisible();
-  await expect(page.getByText("Geometry unchanged",{exact:true})).toBeVisible();await expect(btn(page,"Approve and export")).toBeDisabled();await page.getByLabel("Inspect changed file",{exact:true}).selectOption(chapter);
+  await expect(page.getByText("Geometry unchanged",{exact:true})).toBeVisible();await expect(btn(page,"Approve and export")).toBeDisabled();await page.getByRole("combobox",{name:"Inspect changed file",exact:true}).selectOption(chapter);
   await expect(page.getByText("Un esito incerto costa sette minuti",{exact:false}).first()).toBeVisible();await capture(page,info,"patch-review");
   await btn(page,"Apply reviewed patch").click();await confirmed(page,"Apply patch");await expect(page.getByText("Reviewed patch applied to draft. Validate again before approval.",{exact:true})).toBeVisible();
   await expect(btn(page,"Approve and export")).toBeDisabled();await review(page);
@@ -63,8 +63,8 @@ for(const profile of [{name:"desktop",width:1440,height:900},{name:"tablet",widt
   assert.equal(next.adventure.manifest.revision,"r3");assert.notEqual(next.digest,prior.digest);assert.deepEqual(next.adventure.maps,prior.adventure.maps);
   assert.deepEqual(Object.keys(hashes(prior.files)).filter(p=>hash(prior.files.get(p))!==hash(next.files.get(p))).sort(),[chapter,manifest].sort());
   await btn(page,"Import approved revision into Library").click();await confirmed(page,"Import revision");await expect(page.getByText("New approved revision imported into Library.",{exact:true})).toBeVisible();
-  await page.goto("./#/adventures/"+identity.id+"/r3/reader");await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();
-  await page.goto("./#/adventures/"+identity.id+"/r3/map/tideworks");await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/adventures/"+identity.id+"/r3/reader");await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/adventures/"+identity.id+"/r3/map/tideworks");await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
   await page.goto(draftUrl);await expect(page.getByRole("heading",{name:title,exact:true,level:1})).toBeVisible();assert.deepEqual(errors,[]);
  });
 }
@@ -79,57 +79,60 @@ test("E production Studio survives actual stopped origin, offline edit and resta
  server.listen(0,"127.0.0.1");await once(server,"listening");const port=server.address().port,url="http://127.0.0.1:"+port+prefix;
  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}};
  try{
-  await page.goto(url+"#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
-  await page.getByLabel("Draft template",{exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
+  await page.goto(url+"?storage=browser-diagnostic#/studio");await page.getByRole("navigation",{name:"Studio library sections"}).getByRole("button",{name:"New draft",exact:true}).click();
+  await page.getByRole("combobox",{name:"Draft template",exact:true}).selectOption("mapped");await page.getByLabel("Draft title",{exact:true}).fill("QA offline mapped");await btn(page,"Create draft").click();
   await expect(page.getByRole("heading",{name:"QA offline mapped",exact:true,level:1})).toBeVisible();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
   await stop();const fresh=await browser.newContext();try{const p=await fresh.newPage();await expect(p.goto(url,{timeout:10000})).rejects.toThrow();}finally{await fresh.close();}
   const response=await page.reload();expect(response?.fromServiceWorker()).toBe(true);
-  await fileButton(page,"chapters/start.md").click();const field=page.getByLabel("Source text",{exact:true});
-  await field.fill("# Start {#start}\\n\\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  await fileButton(page,"chapters/start.md").click();const field=page.getByRole("textbox",{name:"Source text",exact:true});
+  await field.fill("# Start {#start}\n\nQA offline text");await save(page);await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
   await review(page);await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
-  server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\\n\\nQA offline text");
+  server.listen(port,"127.0.0.1");await once(server,"listening");await page.reload();await fileButton(page,"chapters/start.md").click();await expect(field).toHaveValue("# Start {#start}\n\nQA offline text");
   await capture(page,info,"offline-recovered");
  }finally{await page.close();await stop();}
 });
 
 test("E production UI response and preview budgets, 50 real text/property edits",async({page,browser},info)=>{
- await page.setViewportSize({width:1440,height:900});await page.goto("./#/studio");
+ await page.setViewportSize({width:1440,height:900});await page.goto("./?storage=browser-diagnostic#/studio");
  await btn(page,"Fork revision").click();await page.getByLabel("Target revision",{exact:true}).fill("r2");
  await page.getByLabel("Import draft from native package",{exact:true}).setInputFiles({name:"qa-large.scadventure",mimeType:"application/zip",buffer:archive(sourceEntries("r1",5*1024*1024))});
  await expect(page.getByRole("heading",{name:title,level:1,exact:true})).toBeVisible();
+ await btn(page,"Set manifest to target revision").click();
  const text=[],property=[],reader=[],map=[],persistence=[];
  // Capture the real input event, then wait for the UI's visible unsaved-state marker and next animation frame.
  async function arm(label){
   await page.evaluate(label=>{
    window.__qaEInput=new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>{document.removeEventListener("input",handler,true);reject(Error("No matching real input event"));},12000);
     const handler=e=>{
      const target=e.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement))return;
-     const field=target.closest("label");const name=field?.textContent??target.getAttribute("aria-label")??"";
-     if(!name.includes(label))return;
-     document.removeEventListener("input",handler,true);const start=performance.now();
+     const field=target.closest("label");const name=field?.querySelector(".sc-label")?.textContent??target.getAttribute("aria-label")??"";
+     if(name!==label)return;
+     document.removeEventListener("input",handler,true);clearTimeout(timeout);const start=performance.now();
      const tick=()=>{if(document.querySelector(".sc-e-heading")?.textContent.includes("Unsaved changes"))requestAnimationFrame(()=>resolve(performance.now()-start));else if(performance.now()-start>10000)reject(Error("No visible edit state"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
     };document.addEventListener("input",handler,true);
-   });
+   });window.__qaEInput.catch(()=>{});
   },label);
  }
- await fileButton(page,"chapters/repair.md").click();const field=page.getByLabel("Source text",{exact:true}),source=await field.inputValue();
- for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
+ await fileButton(page,"chapters/repair.md").click();const field=page.getByRole("textbox",{name:"Source text",exact:true}),source=await field.inputValue();
+ for(let i=0;i<50;i++){await arm("Source text");await field.fill(source+"\nQA timing "+i);text.push(await page.evaluate(()=>window.__qaEInput));}
  let started=performance.now();await save(page);persistence.push(performance.now()-started);
- await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");
+ await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");
  for(let i=0;i<50;i++){await arm("Object label");await page.getByLabel("Object label",{exact:true}).fill("Banco "+i);property.push(await page.evaluate(()=>window.__qaEInput));}
  started=performance.now();await save(page);persistence.push(performance.now()-started);
  // Five actual changes followed by explicit validation: measure preview rendering separately from validation.
  for(let i=0;i<5;i++){
-  await mode(page,"Map").click();await page.getByLabel("Map object",{exact:true}).selectOption("element:bench");await page.getByLabel("Object label",{exact:true}).fill("Banco preview "+i);await save(page);await review(page);
+  await mode(page,"Map").click();await page.getByRole("combobox",{name:"Map object",exact:true}).selectOption("element:bench");await page.getByLabel("Object label",{exact:true}).fill("Banco preview "+i);await save(page);await review(page);
   await btn(page,"Map preview").click();await expect(page.getByRole("img",{name:"Map plan"})).toBeVisible();
   for(const [label,selector,samples] of [["Reader preview",".sc-e-reader-preview .sc-a-document",reader],["Map preview",'.sc-e-map-preview [aria-label="Map plan"]',map]]){
    await page.evaluate(({label,selector})=>{
     window.__qaEPreview=new Promise((resolve,reject)=>{
-     function handler(e){const b=e.target instanceof Element?e.target.closest("button"):null;if(!b||b.textContent.trim()!==label)return;document.removeEventListener("click",handler,true);const t=performance.now();
+     const timeout=setTimeout(()=>{document.removeEventListener("click",handler,true);reject(Error("No matching real preview click"));},12000);
+     function handler(e){const b=e.target instanceof Element?e.target.closest("button"):null;if(!b||b.textContent.trim()!==label)return;document.removeEventListener("click",handler,true);clearTimeout(timeout);const t=performance.now();
       const tick=()=>{if(document.querySelector(selector))requestAnimationFrame(()=>resolve(performance.now()-t));else if(performance.now()-t>10000)reject(Error("Preview missing"));else requestAnimationFrame(tick);};requestAnimationFrame(tick);
      }document.addEventListener("click",handler,true);
-    });
+    });window.__qaEPreview.catch(()=>{});
    },{label,selector});
    await btn(page,label).click();samples.push(await page.evaluate(()=>window.__qaEPreview));
   }

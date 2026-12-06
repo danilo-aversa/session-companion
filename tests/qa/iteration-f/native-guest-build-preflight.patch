@@ -1,0 +1,46 @@
+diff --git a/native-host/main.go b/native-host/main.go
+--- a/native-host/main.go
++++ b/native-host/main.go
+@@ -311,1 +311,1 @@
+-				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli()})
++				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli(), "candidate": s.candidate})
+diff --git a/src/data/lan-signaling.ts b/src/data/lan-signaling.ts
+--- a/src/data/lan-signaling.ts
++++ b/src/data/lan-signaling.ts
+@@ -161,3 +161,6 @@
++/** Advisory build mismatch: authorization still requires the pinned host key and encrypted proof. */
++export class GuestBuildMismatch extends Error{constructor(){super("This public app and the installed Host are different versions. Close all Session Companion tabs on this device, reopen the current site and scan the QR again.");this.name="GuestBuildMismatch";}}
++function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
+ export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord):Promise<LanGuest>{
+  if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
+  let guest:LanGuest|null=null,confirmed=false,claimed=false;
+@@ -167,7 +170,7 @@
+  activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
+  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
+  try{
+-  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
++  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
+   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
+   // Automatic reconnect is never a new admission, even if a stale route or
+   // a different table returns a valid response. Match the retained identity.
+@@ -175,5 +178,3 @@
+   controller.signal.throwIfAborted();
+   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
+   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
+-  const candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;
+-  if(local&&(!candidate||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate)))throw Error("Update the guest application before pairing");
+diff --git a/src/views/live/TableJoin.tsx b/src/views/live/TableJoin.tsx
+--- a/src/views/live/TableJoin.tsx
++++ b/src/views/live/TableJoin.tsx
+@@ -4,4 +4,4 @@
+-import {joinTableAdmission,configuredSignaling} from "../../data/lan-signaling";
++import {joinTableAdmission,configuredSignaling,GuestBuildMismatch} from "../../data/lan-signaling";
+ import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
+ import {Button,Field,TextInput,IconButton,Status} from "../../ui";
+ 
+@@ -27,4 +27,4 @@
+    const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal);
+    if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
+    setProof("");onJoined(guest);
+-  }catch{if(mounted.current&&!abort.signal.aborted){const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
++  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof GuestBuildMismatch){setError(e.message);return;}const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}

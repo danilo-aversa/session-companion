@@ -14,8 +14,9 @@ const list=p=>p.getByRole("region",{name:"Adventures"});
 const file=(text,name="qa.json")=>({name,mimeType:"application/json",buffer:Buffer.from(text)});
 const dialog=(p,name)=>p.getByRole("dialog",{name,exact:true});
 async function ready(p){await expect(importControl(p)).toBeEnabled();await expect(p.locator("main")).toHaveAttribute("aria-busy","false");}
-async function library(p){await nav(p,"Library").click();await ready(p);}
+async function library(p){await p.evaluate(()=>{location.hash="#/library";});await ready(p);}
 async function settings(p){await nav(p,"Preferences").click();await expect(p.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();}
+async function storage(p){await settings(p);await p.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();await expect(restoreControl(p)).toBeEnabled();}
 async function upload(p,text){await importControl(p).setInputFiles(file(text));}
 async function seed(p,item=original){await ready(p);await upload(p,JSON.stringify(item));await expect(detail(p).getByRole("heading",{name:item.title,exact:true})).toBeVisible();}
 async function exported(p){
@@ -45,7 +46,7 @@ async function persisted(p){
   }));
 }
 async function restore(p,text,confirm=true){
-  await settings(p);
+  await storage(p);
   await restoreControl(p).setInputFiles(file(text,"qa-backup.json"));
   const d=dialog(p,"Replace local library?");
   await expect(d).toBeVisible();
@@ -63,7 +64,7 @@ async function remove(p,confirm=true){
 let exceptions;
 test.beforeEach(async({page})=>{
   exceptions=[];page.on("pageerror",e=>exceptions.push(String(e)));
-  await page.goto("./#/library");await ready(page);
+  await page.goto("./?storage=browser-diagnostic#/library");await ready(page);
   await expect(list(page)).toContainText("Your library is empty.");
 });
 test.afterEach(()=>expect(exceptions,"Unhandled runtime exceptions").toEqual([]));
@@ -79,8 +80,8 @@ test("F01 UI round trip, cancel, delete, backup restore, deep link",async({page}
   await restore(page,JSON.stringify(saved));await library(page);
   await list(page).getByRole("button",{name:new RegExp(original.title)}).click();
   await expect(detail(page)).toContainText(original.summary);
-  await page.goto("./#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
-  await page.goto("./#/unknown");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/library/qa-original");await expect(detail(page)).toContainText(original.summary);
+  await page.goto("./?storage=browser-diagnostic#/unknown");await expect(page.getByRole("region",{name:"Native adventures",exact:true})).toBeVisible();
 });
 test("F02 invalid manifests, duplicate, byte boundaries",async({page})=>{
   await seed(page);
@@ -113,7 +114,7 @@ test("F03 invalid restores and cancellation preserve existing library",async({pa
     });
   }
   await restore(page,backup([second]));expect((await exported(page)).adventures).toEqual([second]);
-  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  await page.reload();await storage(page);
   expect((await exported(page)).adventures).toEqual([second]);
 });
 test("F04 transaction fails after clear and first add, original survives reload",async({page})=>{
@@ -130,7 +131,7 @@ test("F04 transaction fails after clear and first add, original survives reload"
   await expect(page.getByRole("alert")).toBeVisible();
   expect(await page.evaluate(()=>window.__qaWrites)).toBe(2);
   expect((await exported(page)).adventures).toEqual([original]);
-  await page.reload();await expect(restoreControl(page)).toBeEnabled();
+  await page.reload();await storage(page);
   expect((await exported(page)).adventures).toEqual([original]);
 });
 test("F04 storage open denial shows error without destructive recovery",async({page})=>{
@@ -195,7 +196,7 @@ test("F06 offline emulation after controlled online load: full local round trip"
   }finally{await context.setOffline(false);}
 });
 test("F07 production gallery inaccessible; subpath and assets",async({page})=>{
-  await page.goto("./#/gallery");await expect(page.getByRole("heading",{name:"Library",exact:true})).toBeVisible();
+  await page.goto("./?storage=browser-diagnostic#/gallery");await expect(page.getByRole("heading",{name:"Legacy library",exact:true})).toBeVisible();
   await expect(page.getByText("Production primitives")).toHaveCount(0);
   const resources=await page.evaluate(()=>performance.getEntriesByType("resource").map(x=>x.name));
   expect(resources.filter(x=>x.endsWith(".js")).length).toBeGreaterThan(0);
@@ -246,7 +247,7 @@ for(const [name,width,height] of [["desktop",1440,900],["tablet",820,1180],["pho
       if(prefs){
         await expect(page).toHaveURL(/#\/settings$/);
         await expect(page.getByRole("heading",{name:"Preferences",exact:true})).toBeVisible();
-        await expect(restoreControl(page)).toBeEnabled();
+        await expect(page.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Appearance",exact:true})).toHaveAttribute("aria-current","page");
         // The single footer readiness signal remains authoritative in Minimal Polish.
         await expect(page.getByText("Offline assets ready",{exact:true})).toHaveCount(1);
         await expect(page.getByRole("button",{name:dark?"Slate · Dark":"Paper · Light",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -416,7 +417,13 @@ test("F05 service worker cache contains app assets only, not imported content",a
     const result=[];
     for(const key of await caches.keys()){
       const cache=await caches.open(key);
-      for(const request of await cache.keys())result.push({key,url:request.url,text:await (await cache.match(request)).text()});
+      for(const request of await cache.keys()){
+        const response=await cache.match(request);
+        if(new URL(request.url).pathname==="/session-companion/authoring-kit.zip"){
+          const bytes=await response.arrayBuffer(),digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+          result.push({key,url:request.url,digest,bytes:bytes.byteLength});
+        }else result.push({key,url:request.url,text:await response.text()});
+      }
     }
     return result;
   });
@@ -424,6 +431,12 @@ test("F05 service worker cache contains app assets only, not imported content",a
   for(const item of items){
     const u=new URL(item.url);
     expect(u.origin).toBe(new URL(page.url()).origin);
+    if(u.pathname==="/session-companion/authoring-kit.zip"){
+      // The exact generated public kit is a build asset, never a user import.
+      const built=await readFile(resolve("dist/authoring-kit.zip"));
+      expect(u.search).toBe("");expect(item.bytes).toBe(built.byteLength);expect(item.digest).toBe(createHash("sha256").update(built).digest("hex"));
+      continue;
+    }
     expect(u.pathname).toMatch(/^\/session-companion\/(?:index\.html|assets\/[^?]+)$/);
     expect(item.text).not.toContain(original.summary);
     expect(item.text).not.toContain(original.id);
@@ -433,7 +446,7 @@ test("F06 first launch offline in fresh context is not falsely usable",async({br
   const fresh=await browser.newContext({offline:true});
   try {
     const other=await fresh.newPage();
-    try{await other.goto(new URL("./#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
+    try{await other.goto(new URL("./?storage=browser-diagnostic#/library",page.url()).href,{timeout:10000});}catch{/* expected network failure on an uncached origin */}
     await expect(importControl(other)).toHaveCount(0);
   }finally{await fresh.close();}
 });
@@ -464,7 +477,7 @@ test("FND-QA-03 malformed UTF-8 manifest and restore reject without replacing va
   await importControl(page).setInputFiles(raw);
   await expect(page.getByRole("alert")).toContainText(/UTF-8/i);
   expect((await exported(page)).adventures).toEqual([original]);
-  await settings(page);
+  await storage(page);
   const wrapped=Buffer.concat([Buffer.from('{"schemaVersion":1,"kind":"session-companion-backup","adventures":['),bytes,Buffer.from(']}')]);
   await restoreControl(page).setInputFiles({...raw,buffer:wrapped});
   const d=dialog(page,"Replace local library?");

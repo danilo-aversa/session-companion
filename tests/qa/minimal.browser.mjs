@@ -6,7 +6,8 @@ import {textContrast} from "./appearance-oracle.mjs";
 const views=[["desktop",1440,900],["tablet",820,1180],["phone",390,844]];
 const nav=p=>p.getByRole("navigation",{name:"Main navigation"});
 const prefs=p=>nav(p).getByRole("button",{name:"Preferences",exact:true});
-const library=p=>nav(p).getByRole("button",{name:"Library",exact:true});
+const library=async p=>{await p.evaluate(()=>{location.hash="#/library";});};
+const storage=async p=>{await p.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();await expect(restore(p)).toBeEnabled();};
 const detail=p=>p.getByRole("article",{name:"Adventure detail"});
 const list=p=>p.getByRole("region",{name:"Adventures",exact:true});
 const file=p=>p.getByLabel("Adventure manifest (JSON)",{exact:true});
@@ -134,10 +135,10 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
     }
     try{
       await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
-      await page.goto("./#/library");await ready(page);await expect(file(page)).toBeEnabled();
-      if(theme==="dark"){await prefs(page).click();await icon(page,"Slate · Dark").click();await library(page).click();}
+      await page.goto("./?storage=browser-diagnostic#/library");await ready(page);await expect(file(page)).toBeEnabled();
+      if(theme==="dark"){await prefs(page).click();await icon(page,"Slate · Dark").click();await library(page);}
       await expect(page.locator("footer")).toContainText("Offline assets ready");
-      await expect(page.getByRole("heading",{level:1,name:"Library",exact:true})).toHaveCount(1);
+      await expect(page.getByRole("heading",{level:1,name:"Legacy library",exact:true})).toHaveCount(1);
       await expect(page.getByText("Your library is empty.",{exact:true})).toHaveCount(1);
       await expect(page.getByRole("heading",{name:"Start your library",exact:true})).toHaveCount(0);
       await expect(page.locator(".sc-eyebrow,.sc-intro")).toHaveCount(0);
@@ -146,6 +147,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       await record("empty");
       await verifyIcon(prefs(page),"Preferences");await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/#\/settings$/);await expect(page.getByRole("heading",{level:1,name:"Preferences",exact:true})).toBeFocused();
+      await storage(page);
       const backup=icon(page,"Export backup");
       await expect(backup).toHaveText("Export backup");
       await expect(restore(page)).toBeEnabled();
@@ -153,7 +155,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       await expect(page.getByText("Application assets are ready for offline use.",{exact:true})).toHaveCount(0);
       await expect(page.getByText(/browser storage.*(?:clear|evict)|browser may clear|browser can clear|browser data.*clear/i)).toBeVisible();
       await record("settings");
-      await library(page).click();await expect(file(page)).toBeEnabled();
+      await library(page);await expect(file(page)).toBeEnabled();
       await upload(file(page),longTitle);await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
       await expect(detail(page)).toContainText(longTitle.id);
       await expect(detail(page).getByText(longTitle.summary,{exact:true})).toBeVisible();
@@ -175,7 +177,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       const target=info.outputPath("actual-backup.json");await saved.saveAs(target);
       const exported=JSON.parse(await readFile(target,"utf8"));
       expect(exported.adventures).toEqual([longTitle]);
-      await prefs(page).click();await expect(restore(page)).toBeEnabled();
+      await prefs(page).click();await storage(page);
       await upload(restore(page),{schemaVersion:1,kind:"session-companion-backup",adventures:[original]},"qa-restore.json");
       const replace=page.getByRole("dialog",{name:"Replace local library?"});
       await expect(replace.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
@@ -183,7 +185,7 @@ for(const [viewport,width,height] of views)for(const theme of ["light","dark"]){
       await expect(replace).toContainText(/replaces every existing adventure|replaces the entire library/i);
       await record("restore-confirm");
       await page.keyboard.press("Escape");await expect(replace).toHaveCount(0);
-      await library(page).click();await list(page).getByRole("button",{name:new RegExp(longTitle.title)}).click();
+      await library(page);await list(page).getByRole("button",{name:new RegExp(longTitle.title)}).click();
       await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
       await page.reload();await expect(detail(page).getByRole("heading",{name:longTitle.title,exact:true})).toBeVisible();
       await expect(page.locator(".sc-theme")).toHaveAttribute("data-theme",theme);

@@ -1,0 +1,103 @@
+diff --git a/src/data/directory-repository.ts b/src/data/directory-repository.ts
+--- a/src/data/directory-repository.ts
++++ b/src/data/directory-repository.ts
+@@ -41,23 +41,24 @@
+ function checkedHandoffPlay(value:unknown):HostHandoffPlay|null{if(value===null)return null;const p=exact(value,["id","revision","digest"],"Host Play selection");if(!validId(p.id)||!validId(p.revision)||!validHash(p.digest))throw Error("Invalid Host Play selection");return {id:p.id,revision:p.revision,digest:p.digest}}
+ function sameHandoffPlay(a:HostHandoffPlay|null,b:HostHandoffPlay|null){return a===null||b===null?a===b:a.id===b.id&&a.revision===b.revision&&a.digest===b.digest}
+-async function readRoot(root:FileSystemDirectoryHandle):Promise<RootMarker>{
+- const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");
++function decodeRootMarker(bytes:Uint8Array,expectedScope:string):RootMarker{
+  const raw=parseStrictJson(bytes,"repository");
+  if(raw&&typeof raw==="object"&&"schemaVersion" in raw&&raw.schemaVersion===2){
+   const o=exact(raw,["schemaVersion","scope","handoff"],"repository"),t=exact(o.handoff,["nonceHash","candidate","play","expiresAt"],"Host handoff");
+-  if(o.scope!==HOST_APP||scope()!==HOST_APP||!validHash(t.nonceHash)||!validCandidate(t.candidate)||typeof t.expiresAt!=="number"||!Number.isSafeInteger(t.expiresAt)||t.expiresAt<=0)throw Error("Repository belongs to a different application origin or invalid Host handoff");
++  if(o.scope!==HOST_APP||expectedScope!==HOST_APP||!validHash(t.nonceHash)||!validCandidate(t.candidate)||typeof t.expiresAt!=="number"||!Number.isSafeInteger(t.expiresAt)||t.expiresAt<=0)throw Error("Repository belongs to a different application origin or invalid Host handoff");
+   return {schemaVersion:2,scope:HOST_APP,handoff:{nonceHash:t.nonceHash,candidate:t.candidate,play:checkedHandoffPlay(t.play),expiresAt:t.expiresAt}};
+  }
+- const o=exact(raw,["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==scope())throw Error("Repository belongs to a different application origin or channel");return {schemaVersion:1,scope:scope()};
++ const o=exact(raw,["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==expectedScope)throw Error("Repository belongs to a different application origin or channel");return {schemaVersion:1,scope:expectedScope};
+ }
++async function readRoot(root:FileSystemDirectoryHandle):Promise<RootMarker>{const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");return decodeRootMarker(bytes,scope());}
+ async function openRoot(handle:FileSystemDirectoryHandle,initialize:boolean){let root:FileSystemDirectoryHandle;try{root=await handle.getDirectoryHandle(ROOT)}catch(e){if(!missing(e)||!initialize)throw e;root=await handle.getDirectoryHandle(ROOT,{create:true});await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})))}await readRoot(root);return root}
+-export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false,selectionGuard?:()=>Promise<void>):Promise<DirectoryRepository>{
+- if(!navigator.locks)throw Error("Exclusive directory writes unavailable");const root=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{await selectionGuard?.();return openRoot(handle,initialize)});let closed=false;
+- function active(){if(closed)throw Error("Directory repository closed")}
+- async function readInternal(key:string){active();await readRoot(root);let dir:FileSystemDirectoryHandle;try{dir=await root.getDirectoryHandle(validKey(key))}catch(e){if(missing(e))return {dir:null,marker:null,slot:null,other:null,bytes:null,recovered:false};throw e}
++async function readNamespace(root:FileSystemDirectoryHandle,key:string){let dir:FileSystemDirectoryHandle;try{dir=await root.getDirectoryHandle(validKey(key))}catch(e){if(missing(e))return {dir:null,marker:null,slot:null,other:null,bytes:null,recovered:false};throw e}
+  const valid:{marker:Marker;slot:"a"|"b";bytes:Uint8Array}[]=[];let damaged=0;
+  for(const slot of ["a","b"] as const){let raw:Uint8Array|null;try{raw=await file(dir,"commit-"+slot+".json",4096);if(!raw)continue;const m=marker(raw),b=await file(dir,"generation-"+m.token+".bin",MAX);if(!b||b.length!==m.bytes||await digestBytes(b)!==m.digest)throw Error("Invalid generation");valid.push({marker:m,slot,bytes:b})}catch(e){if(e instanceof DOMException&&e.name!=="NotFoundError")throw e;damaged++}}
+  valid.sort((a,b)=>b.marker.generation-a.marker.generation);if(!valid.length&&damaged)throw Error("No verified generation available");if(valid.length===2&&valid[0]!.marker.generation===valid[1]!.marker.generation)throw Error("Conflicting disk generations");const best=valid[0];return {dir,marker:best?.marker??null,slot:best?.slot??null,other:valid[1]?.marker??null,bytes:best?.bytes??null,recovered:damaged>0};
+  }
++export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false,selectionGuard?:()=>Promise<void>):Promise<DirectoryRepository>{
++ if(!navigator.locks)throw Error("Exclusive directory writes unavailable");const root=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{await selectionGuard?.();return openRoot(handle,initialize)});let closed=false;
++ function active(){if(closed)throw Error("Directory repository closed")}
++ async function readInternal(key:string){active();await readRoot(root);return readNamespace(root,key)}
+  const snapshot=(x:Awaited<ReturnType<typeof readInternal>>):DiskSnapshot=>({generation:x.marker?.generation??0,token:x.marker?.token??null,bytes:x.bytes,lastSave:x.marker?.at??null,recovered:x.recovered});
+  const lock=async <T>(fn:()=>Promise<T>):Promise<T>=>await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{active();await selectionGuard?.();return await fn()});
+@@ -342,2 +343,66 @@
+ }
+ 
++/** One-time return to the exact public application after the native Host is paused.
++ * Old loopback Web Locks cannot be acquired from this origin. The caller must
++ * explicitly obtain confirmation that ALL old loopback browser tabs are closed
++ * and the old Host stopped. This is a human prerequisite, not a network probe.
++ * Review does not write, initialize a directory, or consume an old Play ticket. */
++export type PublicDirectoryReturnReview={folder:string;pendingTransfer:boolean;namespaces:number;bytes:number};
++type ReturnPreimage={markerDigest:string;heads:string;namespaces:number;bytes:number;pendingTransfer:boolean};
++const returnReviews=new WeakMap<PublicDirectoryReturnReview,{handle:PermissionHandle;epoch:number;intent:number;preimage:ReturnPreimage}>();
++async function inspectNativeReturn(handle:PermissionHandle):Promise<ReturnPreimage>{
++ if(scope()!==PUBLIC_APP||isNativeHostOrigin())throw Error("Open the current public Master application");
++ const root=await handle.getDirectoryHandle(ROOT),raw=await file(root,"repository.json",4096);
++ if(!raw)throw Error("Existing repository marker missing; do not initialize a replacement");
++ const checked=decodeRootMarker(raw,HOST_APP),markerDigest=await digestBytes(raw),keys:string[]=[];
++ const entries=root as FileSystemDirectoryHandle&{entries():AsyncIterableIterator<[string,FileSystemHandle]>};
++ for await(const [name,entry] of entries.entries()){
++  if(name==="repository.json"&&entry.kind==="file")continue;
++  if(entry.kind!=="directory"||!canonicalNamespace(name))throw Error("Unrecognized entry in existing data folder");
++  keys.push(name);if(keys.length>2048)throw Error("Directory namespace limit");
++ }
++ const heads:unknown[]=[];let bytes=0;
++ for(const key of keys.sort()){
++  const row=await readNamespace(root,key);
++  if(row.recovered)throw Error("Recover the damaged "+key+" namespace before returning this folder");
++  bytes+=row.bytes?.length??0;if(bytes>512*1024*1024)throw Error("Directory review exceeds 512 MiB");
++  heads.push([key,row.marker,row.other]);
++ }
++ const after=await file(root,"repository.json",4096);
++ if(!after||await digestBytes(after)!==markerDigest)throw Error("Repository ownership changed during review");
++ return {markerDigest,heads:await digestBytes(encoder.encode(JSON.stringify(heads))),namespaces:keys.length,bytes,pendingTransfer:checked.schemaVersion===2};
++}
++export async function reviewNativeDirectoryReturn():Promise<PublicDirectoryReturnReview>{
++ const picker=(window as Picker).showDirectoryPicker;
++ if(scope()!==PUBLIC_APP||!supportsDirectory()||!picker)throw Error("Public data folder recovery unavailable");
++ const epoch=selectionEpoch,intent=++selectionIntent,handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});
++ if(epoch!==selectionEpoch||intent!==selectionIntent||await handle.queryPermission(permission)!=="granted")throw Error("Folder selection changed");
++ const preimage=await inspectNativeReturn(handle);
++ if(epoch!==selectionEpoch||intent!==selectionIntent)throw Error("Folder selection changed");
++ const review:PublicDirectoryReturnReview=Object.freeze({folder:handle.name,pendingTransfer:preimage.pendingTransfer,namespaces:preimage.namespaces,bytes:preimage.bytes});
++ returnReviews.set(review,{handle,epoch,intent,preimage});return review;
++}
++export async function confirmNativeDirectoryReturn(review:PublicDirectoryReturnReview,oldHostStoppedAndTabsClosed:boolean):Promise<void>{
++ const selectedReview=returnReviews.get(review);
++ if(scope()!==PUBLIC_APP||!selectedReview||oldHostStoppedAndTabsClosed!==true)throw Error("Review the existing folder and confirm the old Host and all its browser tabs are closed");
++ const {handle,epoch,intent,preimage}=selectedReview;
++ return navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async hostLock=>{
++  if(!hostLock)throw Error("Stop the current public Master session before recovering its folder");
++  return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
++   if(epoch!==selectionEpoch||intent!==selectionIntent||await handle.queryPermission(permission)!=="granted")throw Error("Folder selection changed; review again");
++   const actual=await inspectNativeReturn(handle);
++   if(actual.markerDigest!==preimage.markerDigest||actual.heads!==preimage.heads||actual.bytes!==preimage.bytes||actual.namespaces!==preimage.namespaces)throw Error("Existing data changed after review; close all old tabs and review again");
++   if(epoch!==selectionEpoch||intent!==selectionIntent)throw Error("Folder selection changed; review again");
++   const root=await handle.getDirectoryHandle(ROOT),before=await file(root,"repository.json",4096);
++   if(!before||await digestBytes(before)!==preimage.markerDigest)throw Error("Repository ownership changed; review again");
++   // Publish only the public-origin root marker. No archive, session, receipt
++   // or map generation is rewritten, copied or initialized. Old Play is discarded.
++   await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:PUBLIC_APP} satisfies RootMarker)));
++   if((await readRoot(root)).schemaVersion!==1)throw Error("Public ownership readback failed");
++   returnReviews.delete(review);
++   try{
++    const saved=await handleCache(handle);invalidateOpened();selected=handle;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;selectionIntent++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify();
++   }catch(e){forgetSelection();throw Error("Folder ownership returned to the public site. Select this SAME existing folder again; do not initialize a replacement.",{cause:e})}
++  })
++ });
++}

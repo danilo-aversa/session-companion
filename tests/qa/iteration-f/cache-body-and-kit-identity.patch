@@ -1,0 +1,65 @@
+diff --git a/scripts/offline.mjs b/scripts/offline.mjs
+--- a/scripts/offline.mjs
++++ b/scripts/offline.mjs
+@@ -22,4 +22,5 @@
+ const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
+ const index=new URL("index.html",scope).href;
++const kit=new URL("authoring-kit.zip",scope).href;
+ let populating;
+ async function verified(url,digest){
+@@ -70,6 +71,14 @@
+   try{
+     const response=await fetch(new Request(index,{cache:"no-store",credentials:"same-origin",redirect:"error",signal:controller.signal}));
+-    if(response.ok&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html"))return response;
++    if(response.status===200&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html")){
++      // Fetch resolves at headers. Do not commit navigation to a truncated or
++      // indefinitely stalled body. The other tee branch stays bounded by this read.
++      const reader=response.clone().body?.getReader();let total=0;
++      if(reader){try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>256*1024){controller.abort();throw Error("Shell HTML exceeds limit");}}}finally{reader.releaseLock();}
++        if(total>0&&!controller.signal.aborted)return response;
++      }
++    }
+   }catch{/* Offline or unavailable: use only the last verified shell. */}finally{clearTimeout(timer);}
++  controller.abort();
+   const cache=await caches.open(CACHE),saved=await cache.match(index);
+   if(saved&&saved.ok)return saved;
+@@ -81,5 +90,5 @@
+   const url=new URL(req.url);
+   const navigation=req.mode==="navigate"&&(url.pathname===scope.pathname||url.pathname===new URL(index).pathname)&&url.origin===scope.origin;
+-  const key=navigation?index:req.url;
++  const key=navigation?index:assets.has(kit)&&req.url===kit+"?sha256="+assets.get(kit)?kit:req.url;
+   if(!assets.has(key))return;
+   if(navigation){event.respondWith(navigateShell());return;}
+diff --git a/vite.config.ts b/vite.config.ts
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -2,3 +2,5 @@
+ import {execFileSync} from "node:child_process";
+ import {fileURLToPath} from "node:url";
+-export default defineConfig(({command})=>{let candidate="";if(command==="build"){candidate=execFileSync("git",["rev-parse","HEAD"],{cwd:fileURLToPath(new URL(".",import.meta.url)),encoding:"utf8"}).trim();if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact build candidate unavailable");}return {base:"/session-companion/",define:{"import.meta.env.VITE_SC_BUILD_CANDIDATE":JSON.stringify(candidate)},build:{manifest:true},test:{include:["tests/development/**/*.test.ts","src/ui/**/*.test.{ts,tsx}","src/views/**/*.test.{ts,tsx}"]}};});
++import {readFileSync} from "node:fs";
++import {createHash} from "node:crypto";
++export default defineConfig(({command})=>{let candidate="",kitDigest="";if(command==="build"){candidate=execFileSync("git",["rev-parse","HEAD"],{cwd:fileURLToPath(new URL(".",import.meta.url)),encoding:"utf8"}).trim();if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact build candidate unavailable");kitDigest=createHash("sha256").update(readFileSync(new URL("./public/authoring-kit.zip",import.meta.url))).digest("hex");}return {base:"/session-companion/",define:{"import.meta.env.VITE_SC_BUILD_CANDIDATE":JSON.stringify(candidate),"import.meta.env.VITE_SC_KIT_SHA256":JSON.stringify(kitDigest)},build:{manifest:true},test:{include:["tests/development/**/*.test.ts","src/ui/**/*.test.{ts,tsx}","src/views/**/*.test.{ts,tsx}"]}};});
+diff --git a/src/views/Preferences.tsx b/src/views/Preferences.tsx
+--- a/src/views/Preferences.tsx
++++ b/src/views/Preferences.tsx
+@@ -6,4 +6,5 @@
+ import {configuredSignaling} from "../data/lan-signaling";
+ import {HostEntryPanel,hostLaunchMode,useHostLaunch} from "../app/host-launch";
++import {digestBytes} from "../domain/adventure/zip";
+ function signalingConfigured(){try{return !!configuredSignaling()}catch{return false}}
+ const categories=[
+@@ -18,5 +19,5 @@
+  const [mapTheme,setMapTheme]=useState(readMapAppearance);
+  const [kitBusy,setKitBusy]=useState(false),[kitError,setKitError]=useState(false);
+- async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip",{credentials:"same-origin"});if(!response.ok)throw Error("Kit unavailable");const blob=await response.blob();const magic=new Uint8Array(await blob.slice(0,4).arrayBuffer());if(blob.size<22||magic[0]!==80||magic[1]!==75||magic[2]!==3||magic[3]!==4)throw Error("Invalid kit");requestDownload(blob,"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
++ async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const expected:unknown=import.meta.env.VITE_SC_KIT_SHA256,pinned=typeof expected==="string"&&/^[a-f0-9]{64}$/.test(expected);if(import.meta.env.PROD&&!pinned)throw Error("Kit identity unavailable");const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip"+(pinned?"?sha256="+expected:""),{credentials:"same-origin",cache:"no-store",redirect:"error"});if(!response.ok||!response.body)throw Error("Kit unavailable");const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>32*1024*1024){await reader.cancel();throw Error("Kit exceeds limit");}chunks.push(value);}}finally{reader.releaseLock();}const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}if(total<22||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4||pinned&&await digestBytes(bytes)!==expected)throw Error("Kit differs from this build");requestDownload(new Blob([bytes],{type:"application/zip"}),"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
+  const active=categories.find(c=>c.id===category)!;
+  const launch=useHostLaunch();const locked=busy||storageBusy||launch.busy;
+@@ -42,5 +43,5 @@
+     <div className="sc-actions"><Button variant="primary" icon="project" onClick={()=>{location.hash="#/live";}}>Open live sessions</Button><Button icon="person" onClick={()=>{location.hash="#/live/join";}}>Join a session</Button></div>
+     
+-   </div>:<div className="sc-preferences-group"><div className="sc-preferences-row"><h3>AI Authoring Kit</h3><IconButton label="Download AI Authoring Kit" icon="download" disabled={kitBusy} onClick={()=>void downloadKit()}/></div>{kitError&&<Status tone="error">Authoring kit unavailable</Status>}<h3>Application readiness</h3>
++   </div>:<div className="sc-preferences-group"><div className="sc-preferences-row"><h3>AI Authoring Kit</h3><IconButton label="Download AI Authoring Kit" icon="download" disabled={kitBusy} onClick={()=>void downloadKit()}/></div>{kitError&&<Status tone="error">Authoring kit unavailable for this version. Reopen the current app and retry.</Status>}<h3>Application readiness</h3>
+     <dl className="sc-pref-facts"><div><dt>Application</dt><dd>Session Companion</dd></div><div><dt>Secure context</dt><dd>{window.isSecureContext?"Available":"Unavailable"}</dd></div><div><dt>Offline app assets</dt><dd>{hostLaunchMode()==="owner"?(launch.state.state==="ready"?"Served by installed Host":"Host not confirmed"):offlineReady===true?"Ready":"Not confirmed"}</dd></div><div><dt>Folder picker</dt><dd>{window.isSecureContext&&typeof (window as Window&{showDirectoryPicker?:unknown}).showDirectoryPicker==="function"&&!!navigator.locks?"Supported":"Unavailable"}</dd></div><div><dt>Browser connection</dt><dd>{online?"Online":"Offline"}</dd></div></dl>
+     

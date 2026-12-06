@@ -4,7 +4,7 @@ import {packageBytes,key} from "./adventure-fixtures.mjs";
 const p95=a=>[...a].sort((a,b)=>a-b)[Math.ceil(a.length*.95)-1];
 test("A09 actual production Reader navigation 50 real clicks",async({page,browser},info)=>{
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
- await page.setViewportSize({width:1440,height:900});await page.goto("./#/adventures");
+ await page.setViewportSize({width:1440,height:900});await page.goto("./?storage=browser-diagnostic#/adventures");
  const input=page.getByLabel("Adventure package (.scadventure)",{exact:true});
  await expect(input).toBeEnabled();await input.setInputFiles({name:"qa-clockwork.scadventure",mimeType:"application/zip",buffer:packageBytes()});
  await page.getByRole("button",{name:"Open reader",exact:true}).click();

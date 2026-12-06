@@ -1,0 +1,27 @@
+diff --git a/src/data/live-connection.ts b/src/data/live-connection.ts
+--- a/src/data/live-connection.ts
++++ b/src/data/live-connection.ts
+@@ -14,1 +14,1 @@
+-/** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
++/** A LAN connection is confirmed by authenticated RPC and its lease, not an Internet hint. */
+@@ -15,1 +15,1 @@
+-export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
++export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||service.transport==="lan"||typeof navigator==="undefined"||navigator.onLine!==false;}
+@@ -45,1 +45,1 @@
+- const offline=()=>{if(service.localAuthority!==true)invalidate();},online=()=>{void refresh(true).finally(schedule);};
++ const offline=()=>{if(service.localAuthority!==true){invalidate();if(service.transport==="lan")void refresh(true).finally(schedule);}},online=()=>{void refresh(true).finally(schedule);};
+diff --git a/src/views/live/ConnectedSession.tsx b/src/views/live/ConnectedSession.tsx
+--- a/src/views/live/ConnectedSession.tsx
++++ b/src/views/live/ConnectedSession.tsx
+@@ -45,1 +45,1 @@
+-  const off=()=>{setNetwork(false);if(!liveNetworkAvailable(service))setFresh(false);else void c.refresh().catch(()=>{});};
++  const off=()=>{setNetwork(false);setFresh(false);if(liveNetworkAvailable(service))void c.refresh().catch(()=>{});};
+@@ -86,1 +86,1 @@
+- const status=localAuthority||network?connectionLabel(state,conflict):"offline";
++ const status=liveNetworkAvailable(service)?connectionLabel(state,conflict):"offline";
+@@ -93,1 +93,1 @@
+-   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={(!localAuthority&&!network)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
++   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
+@@ -95,1 +95,1 @@
+-   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":(localAuthority||network)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
++   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
