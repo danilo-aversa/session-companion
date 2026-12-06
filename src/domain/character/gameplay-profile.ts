@@ -31,7 +31,7 @@ export function validateSourceGameplay(raw:unknown,source:CharacterSource):Gamep
  * remain explicitly unresolved, never executed or resolved through external UUIDs. */
 export function buildGameplayProfile(raw:unknown,source:CharacterSource):GameplayProfile{
  const items=rows(read(raw,"items")).map(obj),index=new Map(items.map(i=>[i._id,i])),refs=sourceNumericReferences(source);
- const max=read(raw,"system","attributes","attunement","max"),attunementMax=typeof max==="number"&&Number.isSafeInteger(max)&&max>=0&&max<=100?max:null;
+ const max=read(raw,"system","attributes","attunement","max"),effects=[...rows(read(raw,"effects")),...items.flatMap(i=>rows(i.effects).filter(e=>read(e,"transfer")===true))],uncertain=effects.some(e=>read(e,"disabled")!==true&&rows(read(e,"system","changes")).some(c=>String(read(c,"key")).startsWith("system.attributes.attunement"))),attunementMax=!uncertain&&typeof max==="number"&&Number.isSafeInteger(max)&&max>=0&&max<=100?max:null;
  const methods=source.spells.map(s=>{const v=read(index.get(s.id),"system","method");return {id:s.id,method:SPELL_METHODS.includes(v as SpellMethod)?v as SpellMethod:"unknown" as const};});
  const activities:ActivityCost[]=[];
  for(const entry of source.details?.entries??[]){

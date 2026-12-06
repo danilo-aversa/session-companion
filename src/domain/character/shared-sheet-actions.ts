@@ -1,3 +1,4 @@
+import {validateGearChange,clearEmptyGear} from "./gameplay-state.ts";
 import {applyShortRestSelection,validateShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
 import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
@@ -33,6 +34,7 @@ export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>Play
  const legacy=validateV1({...base,schemaVersion:1,inventory:itemRows.map(({id:_id,...r})=>r),spells:spellRows.map(({id:_id,...r})=>r),attacks:attackRows.map(({id:_id,...r})=>r),resources:resourceRows.map(r=>r.legacy)});
  const visibleIds=new Set([...itemIds,...spellIds,...attackRows.map(r=>r.id),...details.entries.map(r=>r.id)]);
  const play=Object.hasOwn(x,"play")?validatePlayState(x.play):undefined;
+ if(summary?.gameplay){const g=summary.gameplay;if(g.methods.some(m=>!spellIds.has(m.id))||g.activities.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))||a.costs.some(c=>c.kind==="item"?!itemIds.has(c.id):!resourceRows.some(r=>r.sourceId===c.id))))invalid(p,"Gameplay reference outside visible sheet");}
  if(play&&(play.gear.some(g=>!itemIds.has(g.id))||play.spells.some(s=>!spellIds.has(s.id))||play.favorites.some(f=>!visibleIds.has(f))))invalid(p,"Play entry outside visible sheet");
  for(const [i,r] of resourceRows.entries()){
   const source=legacy.resources[i]!;if(source.kind==="slot"&&r.reset!=="long"||source.kind==="pact"&&r.reset!=="short")invalid(p,"Slot recovery mismatch");
@@ -80,12 +82,13 @@ export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:
  const next=structuredClone(sheet);
  if(action.kind==="inventory"){
   const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
-  item.quantity=bounded(action.quantity,"action/quantity");return next;
+  item.quantity=bounded(action.quantity,"action/quantity");if(next.play)clearEmptyGear(next.play,item.id!,item.quantity);return next;
  }
  if(!next.play)invalid(p,"Mutable play state unavailable");
- if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;if(plan.inventory)next.inventory.find(i=>i.id===plan.inventory!.id)!.quantity=plan.inventory.quantity;if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
+ if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;for(const cost of plan.inventory){next.inventory.find(i=>i.id===cost.id)!.quantity=cost.quantity;clearEmptyGear(next.play,cost.id,cost.quantity);}if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
  const visible=new Set<string>();
  for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
+ if(action.action.kind==="gear")validateGearChange(next.play,Object.fromEntries(next.inventory.flatMap(i=>i.id?[[i.id,i.quantity]]:[])),next.summary?.gameplay?.attunementMax??null,action.action);
  next.play=applyPlayAction(next.play,action.action,visible);
  return next;
 }

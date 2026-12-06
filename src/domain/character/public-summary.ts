@@ -1,10 +1,11 @@
+import {validateGameplayProfile,type GameplayProfile} from "./gameplay-profile.ts";
 import {validateInitiativeProfile,type InitiativeProfile} from "./initiative-profile.ts";
 import type {MovementSummary} from "./movement-profile.ts";
 import {validateMovementSummary} from "./movement-validation.ts";
 import {ABILITIES,SKILLS,type Ability,type Skill,type Proficiency,type Progression,type CharacterRecord,type CharacterSession,type DerivedCharacter,type CharacterSource} from "./contracts.ts";
 import {arr,exact,id,invalid,choice,num,text,nullable,record,unique} from "./validate.ts";
 export interface PublicSheetSummary{
- version:1;movement?:MovementSummary;initiative?:InitiativeProfile;proficiency:number|null;xp:number|null;nextXp:number|null;
+ version:1;gameplay?:GameplayProfile;movement?:MovementSummary;initiative?:InitiativeProfile;proficiency:number|null;xp:number|null;nextXp:number|null;
  abilityModifiers:Record<Ability,number|null>;saveTraining:Record<Ability,Proficiency|null>;skillTraining:Record<Skill,Proficiency|null>;
  passive:Record<"prc"|"ins"|"inv",number|null>;
  checks?:{abilities:Record<Ability,number|null>;skillAbilities:Record<Skill,Ability|null>;tools:{id:string;ability:Ability|null;training:Proficiency|null;total:number|null}[];concentration:number|null};
@@ -17,11 +18,11 @@ const stat=(v:unknown,path:string)=>nullable(v,v=>num(v,path,-100000,1000010));
 const count=(v:unknown,path:string)=>nullable(v,v=>num(v,path,0,1000000));
 const training=(v:unknown,path:string):Proficiency|null=>{if(v===null||v===0||v===0.5||v===1||v===2)return v;return invalid(path,"Unsupported proficiency");};
 export function validatePublicSummary(v:unknown):PublicSheetSummary{
- const o=exact(v,["version","proficiency","xp","nextXp","abilityModifiers","saveTraining","skillTraining","passive","casting","carrying"],p,["checks","movement","initiative"]);
+ const o=exact(v,["version","proficiency","xp","nextXp","abilityModifiers","saveTraining","skillTraining","passive","casting","carrying"],p,["checks","movement","initiative","gameplay"]);
  if(o.version!==1)invalid(p,"Unsupported summary version");
  const carrying=exact(o.carrying,["visibleWeightLb","capacityLb"],p+"/carrying"),casting=unique(arr(o.casting,p+"/casting",20).map(v=>{const c=exact(v,["id","name","ability","progression","attack","dc"],p+"/casting");return {id:id(c.id,p),name:text(c.name,p),ability:nullable(c.ability,v=>choice(v,ABILITIES,p)),progression:choice(c.progression,["none","full","half","third","pact","unknown"] as const,p),attack:stat(c.attack,p),dc:stat(c.dc,p)};}),p);
  const checks=Object.hasOwn(o,"checks")?validateChecks(o.checks):undefined;
- return {version:1,...(Object.hasOwn(o,"initiative")?{initiative:validateInitiativeProfile(o.initiative)}:{}),...(Object.hasOwn(o,"movement")?{movement:validateMovementSummary(o.movement)}:{}),...(checks?{checks}:{}),proficiency:count(o.proficiency,p),xp:count(o.xp,p),nextXp:count(o.nextXp,p),abilityModifiers:record(o.abilityModifiers,ABILITIES,p,stat),saveTraining:record(o.saveTraining,ABILITIES,p,training),skillTraining:record(o.skillTraining,Object.keys(SKILLS) as Skill[],p,training),passive:record(o.passive,PASSIVE,p,stat),casting,carrying:{visibleWeightLb:nullable(carrying.visibleWeightLb,v=>num(v,p,0,Number.MAX_SAFE_INTEGER,false)),capacityLb:nullable(carrying.capacityLb,v=>num(v,p,0,1000000,false))}};
+ return {version:1,...(Object.hasOwn(o,"gameplay")?{gameplay:validateGameplayProfile(o.gameplay)}:{}),...(Object.hasOwn(o,"initiative")?{initiative:validateInitiativeProfile(o.initiative)}:{}),...(Object.hasOwn(o,"movement")?{movement:validateMovementSummary(o.movement)}:{}),...(checks?{checks}:{}),proficiency:count(o.proficiency,p),xp:count(o.xp,p),nextXp:count(o.nextXp,p),abilityModifiers:record(o.abilityModifiers,ABILITIES,p,stat),saveTraining:record(o.saveTraining,ABILITIES,p,training),skillTraining:record(o.skillTraining,Object.keys(SKILLS) as Skill[],p,training),passive:record(o.passive,PASSIVE,p,stat),casting,carrying:{visibleWeightLb:nullable(carrying.visibleWeightLb,v=>num(v,p,0,Number.MAX_SAFE_INTEGER,false)),capacityLb:nullable(carrying.capacityLb,v=>num(v,p,0,1000000,false))}};
 }
 function validateChecks(v:unknown):NonNullable<PublicSheetSummary["checks"]>{
  const x=exact(v,["abilities","skillAbilities","tools","concentration"],p+"/checks"),ability=(v:unknown)=>nullable(v,v=>choice(v,ABILITIES,p));
