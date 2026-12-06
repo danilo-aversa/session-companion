@@ -28,7 +28,7 @@ export function validateUseAction(raw:unknown):UseAction{
 }
 export function linkedActivityCost(context:UseContext,entryId:string,activityId:string|null){return context.gameplay?.activities.find(a=>a.entryId===entryId&&a.activityId===activityId);}
 export function spellMethod(context:UseContext,id:string):SpellMethod{return context.gameplay?.methods.find(m=>m.id===id)?.method??"unknown";}
-export function slotUseAllowed(context:UseContext,id:string,activityId:string|null=null){const method=spellMethod(context,id);return method!=="atwill"&&method!=="ritual"&&linkedActivityCost(context,id,activityId)?.slot!=="none";}
+export function slotUseAllowed(context:UseContext,id:string,activityId:string|null=null){const method=spellMethod(context,id);return method!=="atwill"&&method!=="ritual"&&method!=="innate"&&linkedActivityCost(context,id,activityId)?.slot!=="none";}
 /** Ordinary leveled casting is slot-based unless the activity explicitly
  * says otherwise. Missing Foundry consumption metadata is not evidence of
  * a free cast; the table can still explicitly waive ordinary slot use. */

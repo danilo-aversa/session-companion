@@ -159,7 +159,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  let source=base;
  const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay");
  if(normalization==="extended"||normalization==="play"||complete){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay,castingV3),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete,castingV3),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay,castingV3),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source,castingV3)});

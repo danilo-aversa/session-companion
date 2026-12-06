@@ -1,3 +1,4 @@
+import {foundrySpellMethod,foundrySpellPreparation,resolveFoundryCastingClass} from "./foundry-casting.ts";
 import type {DetailField,DetailActivity,DetailEntry,DetailSection,DetailVisibility,DetailKind,SheetDetails} from "./detail-contracts.ts";
 import {DETAIL_LIMITS} from "./detail-contracts.ts";
 import {descriptionText,inertText} from "./detail-text.ts";
@@ -65,7 +66,7 @@ function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=fa
  }
  return result;
 }
-function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=false,complete=false):DetailEntry|null{
+function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=false,complete=false,castingV3=false):DetailEntry|null{
  const o=obj(raw),s=obj(o.system),key=o._id;if(!idOk(key))return null;
  const name=scalar(o.name).slice(0,256);if(!name)return null;
  const kind=kinds[String(o.type)]??"other",visibility=foundryItemVisibility(o),fields:DetailField[]=[];
@@ -76,7 +77,7 @@ function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=f
  add("Price",join(read(s,"price","value"),read(s,"price","denomination")));add("Weight per item",join(read(s,"weight","value"),read(s,"weight","units")));
  if(typeof s.container==="string"){const parent=all.get(s.container);if(parent)add("Container",parent.name,foundryItemVisibility(parent)==="private"?"private":visibility);}
  if(kind==="weapon"){for(const k of ["base","versatile"]){const d=obj(read(s,"damage",k));const dice=d.number!=null&&d.denomination?scalar(d.number)+"d"+scalar(d.denomination):"";add(k==="base"?"Weapon damage (reference)":"Versatile damage (reference)",join(dice,d.bonus,list(d.types),read(d,"custom","enabled")===true?read(d,"custom","formula"):""));}add("Weapon reach / range",join(read(s,"range","reach"),read(s,"range","value"),read(s,"range","long"),read(s,"range","units")));}
- if(kind==="spell"){if(enhanced&&Array.isArray(s.properties)){const props=s.properties;add("Components",[props.includes("vocal")?"V":"",props.includes("somatic")?"S":"",props.includes("material")?"M":""].filter(Boolean));add("Ritual",props.includes("ritual"));add("Concentration",props.includes("concentration"));}add("Level",s.level);add("School",s.school);add("Casting method",s.method);add("Preparation",s.prepared===2?"Always prepared":s.prepared===1?"Prepared":s.prepared===0?"Not prepared":s.prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);if(typeof s.sourceItem==="string"&&/^class:[a-z0-9-]+$/.test(s.sourceItem)){const identifier=s.sourceItem.slice(6);const cls=Array.from(all.values()).find(x=>x.type==="class"&&read(x,"system","identifier")===identifier);if(cls)add("Casting class",cls.name,foundryItemVisibility(cls)==="private"?"private":visibility);}}
+ if(kind==="spell"){if(enhanced&&Array.isArray(s.properties)){const props=s.properties;add("Components",[props.includes("vocal")?"V":"",props.includes("somatic")?"S":"",props.includes("material")?"M":""].filter(Boolean));add("Ritual",props.includes("ritual"));add("Concentration",props.includes("concentration"));}add("Level",s.level);add("School",s.school);const prepared=castingV3?foundrySpellPreparation(raw):s.prepared;add("Casting method",castingV3?foundrySpellMethod(raw):s.method);add("Preparation",prepared===2?"Always prepared":prepared===1?"Prepared":prepared===0?"Not prepared":prepared);add("Materials",read(s,"materials","value"));add("Material cost",read(s,"materials","cost"));add("Material consumed",read(s,"materials","consumed"));add("Spellcasting ability",s.ability);if(castingV3){const clsId=resolveFoundryCastingClass(raw,[...all.values()],item=>foundryItemVisibility(item)==="player"),cls=clsId?all.get(clsId):undefined;if(cls)add("Casting class",cls.name,visibility);}else if(typeof s.sourceItem==="string"&&/^class:[a-z0-9-]+$/.test(s.sourceItem)){const identifier=s.sourceItem.slice(6);const cls=Array.from(all.values()).find(x=>x.type==="class"&&read(x,"system","identifier")===identifier);if(cls)add("Casting class",cls.name,foundryItemVisibility(cls)==="private"?"private":visibility);}}
  if(kind==="class"){add("Levels",s.levels);add("Hit die",read(s,"hd","denomination"));add("Hit dice spent at import",read(s,"hd","spent"));add("Spell progression",read(s,"spellcasting","progression"));add("Spellcasting ability",read(s,"spellcasting","ability"));}
  if(kind==="subclass")add("Class",s.classIdentifier);
  range(fields,s,visibility);uses(fields,s.uses,visibility);
@@ -84,12 +85,12 @@ function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=f
  const desc=read(s,"description","value");
  return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility,enhanced,complete)};
 }
-export function extractFoundryDetails(value:unknown,enhanced=false,complete=false):SheetDetails{
+export function extractFoundryDetails(value:unknown,enhanced=false,complete=false,castingV3=false):SheetDetails{
  const o=obj(value),system=obj(o.system),attr=obj(system.attributes),traits=obj(system.traits),details=obj(system.details);
  const rawItems=Array.isArray(o.items)?o.items.slice(0,DETAIL_LIMITS.entries):[];
  const all=new Map<string,Record<string,unknown>>();
  for(const raw of rawItems){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
- const entries=rawItems.map(x=>itemEntry(x,all,enhanced,complete)).filter((x):x is DetailEntry=>x!==null);
+ const entries=rawItems.map(x=>itemEntry(x,all,enhanced,complete,castingV3)).filter((x):x is DetailEntry=>x!==null);
  const sections:DetailSection[]=[];
  function section(id:string,title:string,visibility:DetailVisibility,fields:DetailField[],description="",publicDescription=""){
   if(fields.length||description||publicDescription)sections.push({id,title,visibility,fields,description,publicDescription});
@@ -138,11 +139,11 @@ export function extractFoundryDetails(value:unknown,enhanced=false,complete=fals
 
 /** Targeted source view avoids dropping a description merely because the aggregate
  * normalized archive exceeded its bounded metadata budget. */
-export function extractFoundryEntry(value:unknown,entryId:string):DetailEntry|undefined{
+export function extractFoundryEntry(value:unknown,entryId:string,castingV3=false):DetailEntry|undefined{
  const items=obj(value).items;if(!Array.isArray(items))return undefined;
  const all=new Map<string,Record<string,unknown>>();for(const raw of items.slice(0,DETAIL_LIMITS.entries)){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
  const raw=all.get(entryId);if(!raw)return undefined;
- const entry=itemEntry(raw,all,true,true);if(!entry)return undefined;
+ const entry=itemEntry(raw,all,true,true,castingV3);if(!entry)return undefined;
  // Enrich only the targeted read; historical archived normalizations remain exact.
  if(entry.kind==="container"){
   const system=obj(obj(raw).system),capacity=obj(system.capacity);
