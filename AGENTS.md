@@ -20,3 +20,5 @@ Maintainer binding [Play-first product directive](docs/core/play-first.md): mini
 Manual Adventure Studio retired by maintainer. See docs/core/adventure-studio.md superseding decision. Do not mount or develop manual editor or run its qualification. Preserve AI kit, validators, shared engines and existing user data. Exactly four global tabs.
 
 Maintainer adds fifth persistent role: CHAT 05 — Character Sheets & D&D adapter. Exclusive functional/mobile character sheet owner, #69 / #70, see docs/core/character-sheets.md. CHAT02 owns application shell/Play/join and coordinates character import changes with 05; CHAT03 owns live authority/transport and coordinates DTO/command changes with 05. No automatic tests, no proprietary code/assets or private archive upload.
+
+Maintainer override 2026-12-06: [Session Companion Host](docs/core/local-host.md) is the active deployment/transport mandate. One-time native Host installation on Master, browser-triggered Play, local LAN pairing, no Render dependency. Supersedes conflicting no-installation/online rendezvous text; preserve local authority, privacy, existing code and role ownership. No automatic test workflows.
