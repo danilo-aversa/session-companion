@@ -38,7 +38,7 @@ export function planUse(context:UseContext,raw:unknown){
  if(a.activityId!==null&&!entry?.activities.some(v=>v.id===a.activityId))invalid(p,"Unknown or unavailable activity");
  if(item&&item.quantity===0)invalid(p,"Item no longer available");
  const changes:{id:string;current:number}[]=[],inventory:{id:string;quantity:number}[]=[],labels:string[]=[];
- const linked=linkedActivityCost(context,a.entryId,a.activityId);
+ const linked=linkedActivityCost(context,a.entryId,a.activityId),preparation=spell?context.play.spells.find(s=>s.id===spell.id)?.prepared:undefined;
  const spendItem=(key:string,amount:number)=>{const target=context.inventory.find(i=>i.id===key);
   if(!target||target.quantity<amount||inventory.some(i=>i.id===key))invalid(p,"Insufficient, duplicate or unavailable material");
   inventory.push({id:key,quantity:target.quantity-amount});labels.push((target.name??"Item quantity")+": "+target.quantity+" → "+(target.quantity-amount));
@@ -56,13 +56,13 @@ export function planUse(context:UseContext,raw:unknown){
   const pool=context.pools.find(r=>r.id===cost.id);
   const explicit=linked?.costs.some(c=>c.kind==="pool"&&c.id===cost.id);
   if(!pool||!explicit&&(pool.kind==="slot"||pool.kind==="pact"))invalid(p,"Unavailable resource or incompatible slot cost");
+  if(spell&&(pool.kind==="slot"||pool.kind==="pact")&&(!slotUseAllowed(context,a.entryId)||preparation===0||spell.level===0||pool.level===undefined||pool.level<spell.level))invalid(p,"Incompatible spell slot cost");
   if(!poolLinked(context,a.entryId,a.activityId,cost.id)||!explicit&&(pool.itemId!==undefined&&pool.itemId!==a.entryId||pool.activityId!==undefined&&pool.activityId!==a.activityId))invalid(p,"Resource does not belong to selected entry/activity");
   spend(pool,cost.amount);
  }
  if(a.consumeItem){if(entry?.kind!=="consumable"||!item||item.quantity<1)invalid(p,"Only an available consumable can be consumed");spendItem(a.entryId,1);}
  for(const cost of a.items??[]){if(!linked?.costs.some(c=>c.kind==="item"&&c.id===cost.id))invalid(p,"Material is not linked to the selected activity");spendItem(cost.id,cost.amount);}
  if(a.startConcentration&&(!spell||entry?.concentration===false))invalid(p,"Concentration selection requires a compatible spell");
- const preparation=spell?context.play.spells.find(s=>s.id===spell.id)?.prepared:undefined;
  if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell or use an explicitly tracked non-slot cost");
  if(!changes.length&&!inventory.length&&!a.startConcentration)invalid(p,"Select at least one confirmed state change");
  if(a.startConcentration)labels.push(context.play.concentration===true?"Replace existing concentration":"Start concentration");
