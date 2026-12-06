@@ -214,3 +214,7 @@ User requested latest web build for manual testing. Repinned existing Pages buil
 
 ### 2026-12-06 — Pages compile correction
 Run 47632345419 failed in build job 146027540925 with TS2339 in host-launch.tsx lines 141–150: destructured discriminant string rather than readiness object. Direction corrected exact f87aa53a preimage 826dc2a5 to const state=launch.state; candidate a9847b9181c03da824134ad558d9152b85b1c499850b7eac14c07d982073543d, readback confirmed. CHAT02 latest b7434a36 already includes equivalent fix; notified #63/7455300750. Repinned main 927117d2, run 47634455832 in_progress at first read. Last confirmed published a128cb36 has four-tab source without Studio, so user's screenshot showing Studio may be even older cached app; actual browser/HTTPS preview-info not independently verified. Do not clear site data or delete archives; bypass/update service worker only if needed. No automatic test suite, no installer/release claim.
+
+
+### 2026-12-06 — Visual design correction
+Maintainer rejects visible UI. Existing PD-05 has incomplete approved screen-by-screen reference. Established docs/core/visual-design-reference.md and linked from PD-05; CHAT02 #63/7455391555 to produce isolated navigable high-fidelity prototype with two compositions for Library/Director/Player before approval and production migration; functional work proceeds independently. No visual baseline selected without maintainer, no mock site replacing real app, no new automatic tests. Pages47634455832 confirmed SUCCESS a9847b91; not visual approval or Host acceptance.
