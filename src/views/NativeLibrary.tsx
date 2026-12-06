@@ -59,7 +59,8 @@ async function previewUpdate(store:NativeStore,source:RevisionSummary,file:File)
     {label:"References",count:countChanges(a.entities,b.entities,item=>JSON.stringify([item.type,item.id]),sameContent)},
     {label:"Images",count:countChanges(a.assets,b.assets,item=>item.id,(x,y)=>sameContent(x,y)&&sameBytes(old.files.get(x.path),next.files.get(y.path)))}
   ];
-  const metadataChanged=!sameContent([a.manifest.title,a.manifest.summary,a.manifest.schemaVersion,a.chapters.map(x=>x.id),a.maps?.map(x=>x.id),a.interactions],[b.manifest.title,b.manifest.summary,b.manifest.schemaVersion,b.chapters.map(x=>x.id),b.maps?.map(x=>x.id),b.interactions]);
+  const metadata=(adventure:Adventure)=>[adventure.manifest.title,adventure.manifest.summary,adventure.manifest.schemaVersion,adventure.chapters.map(chapter=>[chapter.id,chapter.sections.map(section=>section.id)]),adventure.maps?.map(x=>x.id),adventure.entities.map(x=>[x.type,x.id]),adventure.assets.map(x=>x.id),adventure.interactions];
+  const metadataChanged=!sameContent(metadata(a),metadata(b));
   return {source,candidate,file,changes,metadataChanged,existing:!!existing};
 }
 const fileLimit = (file: File, max: number) => {
@@ -191,27 +192,31 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   }
   function applyUpdate(){
     const reviewed=updatePreview;if(!reviewed)return;
+    // Capture only the choice actually offered in the reviewed dialog.
+    const copyReviewedParty=!reviewed.existing&&copyParty&&!!repository;
     void perform("Adventure update failed.",async generation=>{
       try{
         const current=await store.list(),source=current.find(x=>revisionKey(x)===revisionKey(reviewed.source));
         if(!source||source.digest!==reviewed.source.digest)throw Error("Source revision changed. Review the update again.");
         const target=current.find(x=>revisionKey(x)===revisionKey(reviewed.candidate));
-        if(target&&target.digest!==reviewed.candidate.digest)throw Error("Target revision changed. Review the update again.");
+        if(!!target!==reviewed.existing||target&&target.digest!==reviewed.candidate.digest)throw Error("Target revision changed. Review the update again.");
         let setup:Awaited<ReturnType<typeof loadCampaignParty>>|null=null;
-        if(copyParty&&repository&&!target){
+        if(copyReviewedParty&&repository){
           const from=await loadCampaignParty(repository,source),to=await loadCampaignParty(repository,reviewed.candidate);
           if(!sameDiskPreimage(from.preimage,to.preimage))throw Error("Party setup changed. Review the update again.");
           if(from.characters.length&&!to.characters.length)setup={characters:from.characters,preimage:to.preimage};
         }
         const result=await store.importPackage(reviewed.file);
         if(result.revision.digest!==reviewed.candidate.digest||revisionKey(result.revision)!==revisionKey(reviewed.candidate))throw Error("Imported revision differs from the reviewed package.");
-        let partyWarning=false;
+        // A concurrent exact import can win the race after the list check.
+        // Never overwrite that revision\'s setup, and report a skipped copy.
+        let partyWarning=!!setup&&result.status!=="imported";
         if(setup&&repository&&result.status==="imported"){
           try{await saveCampaignParty(repository,result.revision,setup.characters,setup.preimage);}catch{partyWarning=true;}
         }
         if(life.current!==generation)return;
         setSelectedKey(revisionKey(result.revision));setQuery("");setPartyOpen(false);
-        setNotice({tone:partyWarning?"info":"success",message:partyWarning?"Revision imported. Party setup was not copied; open Party to review it.":"Revision ready. Previous revisions and existing live sessions are unchanged."});
+        setNotice({tone:partyWarning?"info":"success",message:partyWarning?"Revision ready. Party setup was not copied; open Party to review it.":"Revision ready. Previous revisions and existing live sessions are unchanged."});
         await refresh(generation);
       }finally{if(life.current===generation)setUpdatePreview(null);}
     });
