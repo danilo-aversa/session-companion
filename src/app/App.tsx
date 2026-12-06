@@ -55,7 +55,7 @@ export function App(){
  const guestSessionRoute=liveRoute?.page==="live-session"&&(liveRoute.audience==="guest"||hostGuest);
  const mode=projection||gallery||liveRoute?.page==="live-join"||guestSessionRoute?"guest":liveRoute?.page==="live-session"?"session":"dm";
  const sessionId=liveRoute?.page==="live-session"?liveRoute.sessionId:undefined;
- const browserTransport=new URLSearchParams(location.search).get("transport")!=="supabase-diagnostic";
+ const browserTransport=true; // Supabase relay uses the existing local browser authority; never the legacy cloud reducer.
  // Only a confirmed owner route may remain mounted behind other DM workspaces.
  // Guest/Projection routes never retain private owner DOM or subscriptions.
  const slotId=browserTransport&&mode!=="guest"?(sessionId??(mode==="dm"?ownerSession:null)):null;

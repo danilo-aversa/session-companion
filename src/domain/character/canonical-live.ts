@@ -7,6 +7,7 @@ import {exact,id,invalid,object,text,num} from "./validate.ts";
 import {readPublicDetailPage} from "./detail-read.ts";
 import {characterViewSource} from "./importer.ts";
 import {validatePlayAction} from "./play-state.ts";
+import {standardConditionName} from "./gameplay-state.ts";
 
 /** PRIVATE owner-side state only. Persist in the same authority record/transaction as
  * the public snapshot and command receipt. Never put this in a Player/Reader DTO
@@ -33,8 +34,11 @@ export function validateCanonicalBinding(record:CharacterRecord,value:unknown,ex
  if(state.version<archiveVersion)invalid(p,"Canonical state predates its archive origin");
  return {schemaVersion:1,slotId:expectedSlot,archiveVersion,state};
 }
-function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string):CanonicalSharedSheet{
- const dto=playerSheetV2(record,state);
+function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string,policy:"legacy"|"gameplay-first"="gameplay-first"):CanonicalSharedSheet{
+ const preferred=playerSheetV2(record,state,policy);
+ // Keep basic play available for an extreme sheet that cannot carry the
+ // full visible policy. Its old projection remains subject to parity checks.
+ const dto=preferred.schemaVersion===2?preferred:playerSheetV2(record,state,"legacy");
  if(dto.schemaVersion!==2)invalid(p,"Character cannot be projected as a complete bounded v2 sheet");
  const seen=new Set<string>(),resources=dto.resources.map(r=>{
   if(!r.sourceId)invalid(p,"Resource source identity absent");
@@ -67,7 +71,8 @@ function equal(a:unknown,b:unknown):boolean{
 }
 export function verifyCanonicalSnapshot(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet):CanonicalLiveBinding{
  const binding=validateCanonicalBinding(record,raw,slotId);
- if(!equal(project(record,binding.state,resourceMapping(sheet)),sheet))invalid(p,"Persisted public sheet differs from canonical state");
+ const ids=resourceMapping(sheet);
+ if(!equal(project(record,binding.state,ids),sheet)&&!equal(project(record,binding.state,ids,undefined,"legacy"),sheet))invalid(p,"Persisted public sheet differs from canonical state");
  return binding;
 }
 /** Caller MUST first validate command, role, assignment, expected live version and receipt.
@@ -82,7 +87,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  case "hp":if(state.hp.max===null)invalid(p,"Maximum HP unavailable");apply({kind:"hp",current:action.current,max:state.hp.max,temp:action.temp});break;
  case "resource":{const row=sheet.resources.find(r=>r.id===action.resourceId);if(!row?.sourceId)invalid(p,"Unknown visible resource");apply({kind:"resource",id:row.sourceId,current:action.current});break;}
  case "condition":{
-  const name=text(action.name,p+"/condition"),visible=state.conditions.filter(c=>c.visibility==="player"&&c.name===name);
+  const name=standardConditionName(text(action.name,p+"/condition")),visible=state.conditions.filter(c=>c.visibility==="player"&&standardConditionName(c.name)===name);
   if(action.active){if(!visible.length)apply({kind:"condition",condition:{id:"live-"+requestId,name,visibility:"player"},active:true});}
   else for(const c of visible)apply({kind:"condition",condition:c,active:false});
   break;
@@ -90,7 +95,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  case "play":case "inventory":case "rest":{
   // This checks the public allowlist/known IDs before any canonical mutation.
   const preview=applySharedSheetAction(sheet,action);
-  if(action.kind==="play"&&action.action.kind==="use"||action.kind==="inventory"||action.kind==="rest")expectedUse=preview;
+  expectedUse=preview;
   if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
   else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
   else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{}),...(action.restoreMaximum?{restoreMaximum:action.restoreMaximum}:{})});
@@ -100,8 +105,19 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  }
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
  const projected=project(record,state,ids);
- // No invisible cost side effects or quantity differences beyond the reviewed public preview.
- if(expectedUse&&(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||!equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||!equal(expectedUse.hp,projected.hp)||expectedUse.play?.concentration!==projected.play?.concentration))invalid(p,"Operation requires owner review: projected costs differ from preview");
+ // All mutable visible outcomes must match the reviewed public preview.
+ // Favorite visibility may change when the bounded reference catalogue changes;
+ // compare explicit favorite intent separately, not unrelated omitted rows.
+ if(expectedUse){
+  const before=expectedUse.play,after=projected.play;
+  const comparable=(play:PlayerSheetDTO["play"])=>{if(!play)return null;const {favorites:_favorites,...rest}=play;return rest;};
+  if(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||
+     !equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||
+     !equal(expectedUse.hp,projected.hp)||!equal(comparable(before),comparable(after)))invalid(p,"Operation requires owner review: projected changes differ from preview");
+  if(action.kind==="play"&&action.action.kind==="favorite"){
+   const key=action.action.id;if(after?.favorites.includes(key)!==action.action.value)invalid(p,"Favorite is not present in the updated visible sheet");
+  }
+ }
  return {binding:{...binding,state},sheet:projected};
 }
 
@@ -136,7 +152,7 @@ export function prepareLegacyBinding(record:CharacterRecord,state:CharacterSessi
  const binding:CanonicalLiveBinding={schemaVersion:1,slotId:uuid(slotId),archiveVersion:state.version,state:validateCharacterSession(record,state,state.scope)};
  if(previous.schemaVersion===2){
   const sheet=project(record,binding.state,resourceMapping(previous));
-  if(!equalStateValue(sheet,previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
+  if(!equalStateValue(sheet,previous)&&!equalStateValue(project(record,binding.state,resourceMapping(previous),undefined,"legacy"),previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
   return {binding,sheet};
  }
  if(previous.schemaVersion!==1)invalid(p,"Unsupported legacy sheet");

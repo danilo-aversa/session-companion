@@ -32,8 +32,9 @@ function ConfigForm({initial,onSave,onBack}:{initial:LiveConfig|null;onSave:(con
  </LivePanel></div>;
 }
 export function LiveWorkspace(props:LiveWorkspaceProps){
- const mode=hostLaunchMode(),legacy=mode!=="guest"&&new URLSearchParams(location.search).get("transport")==="supabase-diagnostic";
- if(legacy)return <LegacyLiveWorkspace {...props}/>;
+ const mode=hostLaunchMode();
+ // Legacy authority source is preserved, but never mounted by the relay build.
+ void LegacyLiveWorkspace;
  if(mode==="entry"&&props.route.page!=="live-join"&&!(props.route.page==="live-session"&&props.route.audience==="guest"))return <LiveShell theme={props.theme} role="Live sessions" state="local-required" dm={props.route.page==="live-entry"} onExit={props.onBack}><HostEntryPanel/></LiveShell>;
  return <BrowserHostWorkspace {...props}/>;
 }

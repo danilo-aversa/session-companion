@@ -5,7 +5,7 @@ import {publicSummary} from "./public-summary.ts";
 import {activityResourceId} from "./foundry-details.ts";
 import {characterViewSource} from "./importer.ts";
 import {publicPlayState} from "./public-play.ts";
-import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
+import {privateDetailIds,publicSheetDetails,publicDetailEntries} from "./public-details.ts";
 import {deriveCharacter} from "./rules.ts";
 import {validateCharacterSession} from "./session.ts";
 /** Contradictory native visibility must not leak a private activity's name or ID. */
@@ -23,6 +23,9 @@ function visibleResource(r:SessionResource,c:ReturnType<typeof characterViewSour
 /** Public allowlist; no source, notes, provenance, diagnostics, private identifiers or reasons. */
 export function playerSheet(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
  const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record);
+ return baseSheet(c,s,d,hidden);
+}
+function baseSheet(c:ReturnType<typeof characterViewSource>,s:CharacterSession,d:ReturnType<typeof deriveCharacter>,hidden:ReadonlySet<string>):PlayerSheetDTO{
  return {schemaVersion:1,name:c.name,level:d.level.value,hp:{...s.hp},ac:d.ac.value,initiative:d.initiative.value,speed:d.speed.value,
  abilities:Object.fromEntries(ABILITIES.map(k=>[k,c.abilities[k]])) as Record<Ability,number|null>,
  saves:Object.fromEntries(ABILITIES.map(k=>[k,d.saves[k].value])) as Record<Ability,number|null>,
@@ -34,12 +37,12 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 }
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
-export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),hidden=privateDetailIds(record);
+export function playerSheetV2(record:CharacterRecord,state:CharacterSession,policy:"legacy"|"gameplay-first"="legacy"):PlayerSheetDTO{
+ const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record),base=baseSheet(c,s,d,hidden);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>visibleResource(r,c,hidden));
  const play=s.play?publicPlayState(record,s.play):undefined;
- const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,deriveCharacter(c,s),hidden),...(play?{play}:{}),
+ const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,d,hidden),...(play?{play}:{}),
   inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
@@ -50,7 +53,13 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
  };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
  const initialBudget=64*1024-size-128;
- const budget=initialBudget-(c.gameplay?Math.min(Math.max(0,initialBudget-512),12000,new TextEncoder().encode(JSON.stringify(c.gameplay)).length+64):0);
+ // New live projections reserve space for the actual visible gameplay policy
+ // before reference descriptions. Legacy projections remain reproducible for
+ // exact persisted canonical bindings. Private entries cannot inflate this estimate.
+ const reserve=c.gameplay?(policy==="gameplay-first"
+  ?new TextEncoder().encode(JSON.stringify(projectGameplay(c.gameplay,{...head,details:{version:1,sections:[],entries:publicDetailEntries(record),omittedEntries:0,omittedSections:0,omittedDescriptions:0}}))).length+64
+  :Math.min(12000,new TextEncoder().encode(JSON.stringify(c.gameplay)).length+64)):0;
+ const budget=initialBudget-Math.min(Math.max(0,initialBudget-512),reserve);
  const details=publicSheetDetails(record,budget)??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
@@ -62,8 +71,13 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   // Keep the projection bounded even for very large imports; never disclose an omitted target.
   const projected={...gameplay,activities:[] as typeof gameplay.activities};
   const fits=()=>new TextEncoder().encode(JSON.stringify(projected)).length<=available;
-  if(fits()){for(const a of gameplay.activities){projected.activities.push(a);if(!fits()){projected.activities.pop();break;}}result.summary={...result.summary,gameplay:projected};}
-  const stats=activityStatValues(c,s,deriveCharacter(c,s)).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
+  if(policy==="gameplay-first"){
+   // Never silently remove recovery/depletion or costs for an activity that
+   // remains in the editable snapshot. Reference pages still carry omitted text.
+   if(new TextEncoder().encode(JSON.stringify(gameplay)).length>available)return base;
+   result.summary={...result.summary,gameplay};
+  }else if(fits()){for(const a of gameplay.activities){projected.activities.push(a);if(!fits()){projected.activities.pop();break;}}result.summary={...result.summary,gameplay:projected};}
+  const stats=activityStatValues(c,s,d).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
   const included:typeof stats=[];
   for(const a of stats){included.push(a);if(new TextEncoder().encode(JSON.stringify({...result,summary:{...result.summary,activityStats:included}})).length>64*1024-128){included.pop();break;}}
   if(included.length)result.summary={...result.summary,activityStats:included};
