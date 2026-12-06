@@ -63,13 +63,14 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   try{
    const retained=pendingLanCommands.get(pendingScope)??await readStoredLanPending(sessionId,expectedUid,service.cloudRelay===true);
    if(closed||g!==generation||!canRead())return;
-   if(retained&&!state.pending){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
+   if(retained&&!state.pending&&(pendingLanCommands.has(pendingScope)||hasStoredLanPending(sessionId,expectedUid))){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
   }catch{
    if(!closed&&g===generation){const snapshot=result.kind==="snapshot"?result.snapshot:state.snapshot;update({...state,status:"stale",snapshot:snapshot?.capability==="projection"?null:snapshot,recoveryBlocked:true});}
    return;
   }
  }
  if(result.kind==="unchanged"){if(state.status==="confirmed"&&state.snapshot&&result.version<state.snapshot.version&&state.snapshot.version>=minimumVersion)return;if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed",recoveryBlocked:false});return;}
+ if(state.status==="confirmed"&&state.snapshot&&result.snapshot.version<state.snapshot.version&&state.snapshot.version>=minimumVersion)return;
  if(result.snapshot.version<minimumVersion){stale();return;}accept(result.snapshot);
  }catch{if(g===generation)stale();}})();
  refreshing=task;try{await task;}finally{if(refreshing===task)refreshing=null;}
