@@ -6,7 +6,7 @@ import type {NativeStore} from "../domain/adventure/contracts";
 import {navigate,readRoute} from "./router";
 import {readNativeRoute,navigateNative,type NativeRoute,type MapRoute} from "./native-router";
 import {readTheme,type ThemePreference,type AppTheme} from "./preferences";
-import {DirectoryGate,MasterStorageProvider,useMasterAccess,useMasterTheme,type MasterAccess} from "./master-storage";
+import {DirectoryGate,MasterStorageProvider,useMasterAccess,useMasterTheme,useNativeTransferRecovery,type MasterAccess} from "./master-storage";
 import {DMNavigationFrame,type DMSection} from "./dm-navigation";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
@@ -81,11 +81,12 @@ export function App(){
 }
 function DMApp({hash,preference,onPreference,offlineReady}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void;offlineReady:boolean}){
  const access=useMasterAccess(),launch=useHostLaunch();
+ const recovery=useNativeTransferRecovery(access,launch.incomingState!=="none");
  useEffect(()=>{if(access.mode==="directory"&&launch.incomingState!=="none")void launch.verifyIncoming();},[access.mode,access.epoch,launch.incomingState]);
  const changeTheme=useMasterTheme(access,onPreference);
  const canonical=!!(readNativeRoute(hash)||readCharacterRoute(hash));
  const ready=access.mode==="directory"||access.mode==="diagnostic";
- if(launch.incomingState!=="none"||canonical&&!ready)return <DirectoryGate access={access}/>;
+ if(launch.incomingState!=="none"||recovery.checking||recovery.review||recovery.error||canonical&&!ready)return <DirectoryGate access={access} recovery={recovery}/>;
  const scope=canonical?access.mode+":"+access.epoch:"legacy";
  return <MasterStorageProvider access={access}><div className="sc-master-content" data-diagnostic={access.mode==="diagnostic"}>
   {canonical&&access.mode==="diagnostic"&&<p className="sc-diagnostic-banner" role="status">Browser diagnostics · data is not saved to the selected directory</p>}

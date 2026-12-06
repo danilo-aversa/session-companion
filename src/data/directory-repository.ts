@@ -307,3 +307,31 @@ export async function consumeNativeHostHandoff(claim:HostHandoffClaim):Promise<{
   return {identity:revision,play};
  });
 }
+
+/** Review/abandon an interrupted local transfer. The directory is already
+ * fenced to HOST_APP; never restore public ownership or authorize Play. */
+export type NativeTransferReview={identity:string;folder:string;markerDigest:string;expired:boolean};
+export async function reviewNativeHostTransfer():Promise<NativeTransferReview|null>{
+ if(!isNativeHostOrigin()||scope()!==HOST_APP)return null;
+ const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle||!revision)throw Error("Grant access to the existing data folder.");
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Data folder changed; select it again.");
+  const root=await handle.getDirectoryHandle(ROOT),marker=await readRoot(root);
+  if(marker.schemaVersion===1)return null;
+  const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Transfer marker missing.");
+  return {identity:revision,folder:handle.name,markerDigest:await digestBytes(bytes),expired:marker.handoff.expiresAt<=Date.now()};
+ });
+}
+export async function abandonNativeHostTransfer(review:NativeTransferReview):Promise<void>{
+ if(!isNativeHostOrigin()||scope()!==HOST_APP||!validHash(review.markerDigest))throw Error("Review the local transferred folder first.");
+ const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle||revision!==review.identity||handle.name!==review.folder)throw Error("Data folder changed; review it again.");
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Data folder changed; review it again.");
+  const root=await handle.getDirectoryHandle(ROOT),marker=await readRoot(root),bytes=await file(root,"repository.json",4096);
+  if(marker.schemaVersion!==2||!bytes||await digestBytes(bytes)!==review.markerDigest)throw Error("Transfer changed or was already completed. Refresh the folder.");
+  await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP} satisfies RootMarker)));
+  const confirmed=await readRoot(root);if(confirmed.schemaVersion!==1)throw Error("Local transfer recovery not confirmed.");
+ });
+}
