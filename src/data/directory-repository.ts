@@ -63,7 +63,10 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  const lock=async <T>(fn:()=>Promise<T>):Promise<T>=>await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{active();await selectionGuard?.();return await fn()});
  async function commitInternal(key:string,expected:DiskPreimage,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
  active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes),preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};
- return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
+ const full=key==="live-authority"&&!repair&&"bytes" in expected?expected as DiskSnapshot:null;
+ const expectedBytes=full?(full.bytes===null?null:Uint8Array.from(full.bytes)):undefined;
+ const sameContent=(actual:Uint8Array|null)=>expectedBytes===undefined||expectedBytes===actual||!!expectedBytes&&!!actual&&expectedBytes.length===actual.length&&expectedBytes.every((v,i)=>v===actual[i]);
+ return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage)||!sameContent(current.bytes))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
  const related=repair?(key==="characters"?"live-authority":key==="live-authority"?"characters":null):null;
  const relatedPreimage=related?snapshot(await readInternal(related)):null;
  if(relatedPreimage){if(relatedPreimage.recovered)throw Error("Related directory generation also needs recovery. Restore a compatible complete directory backup.");const {verifyCanonicalRecoveryPair}=await import("./lan-authority.ts");await verifyCanonicalRecoveryPair(key==="live-authority"?detached:relatedPreimage.bytes,key==="characters"?detached:relatedPreimage.bytes);}
@@ -72,7 +75,7 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  if(!Number.isSafeInteger(next.generation))throw Error("Generation exhausted");
  await write(dir,"generation-"+next.token+".bin",detached);
  // Recheck the disk head after staging immutable bytes; this detects observable external writes.
- const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage))throw Error("Directory changed while saving");
+ const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage)||!sameContent(before.bytes))throw Error("Directory changed while saving");
  if(related&&relatedPreimage&&!sameDiskPreimage(snapshot(await readInternal(related)),relatedPreimage))throw Error("Related directory generation changed during recovery");
  const slot=current.slot==="a"?"b":"a";await write(dir,"commit-"+slot+".json",encoder.encode(JSON.stringify(next)));
  const confirmed=await readInternal(key);if(confirmed.marker?.token!==next.token||confirmed.recovered)throw Error("Disk commit readback failed");
