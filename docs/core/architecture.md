@@ -17,3 +17,6 @@ Use a modular monolith in a single repository: strict TypeScript, React, Vite, S
 
 ## Implementation
 [LAN-first mandate](lan-first.md) governs replacement of the shared transport and first release. Existing source and exact test history remain intact pending qualified replacement. No new hosted Supabase deployment gate.
+
+## Maintainer override — 2026-12-06
+[Session Companion Host](local-host.md) is now the binding deployment architecture: native Master-only helper, browser-triggered launch, LAN pairing, local durable state. The earlier no-installation and required online signaling choices are superseded; preserve existing domain/UI/storage and security boundaries. Public GitHub Pages remains entry/distribution. No Render provisioning.
