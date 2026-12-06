@@ -36,7 +36,7 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
    // Strip the one-use capability from browser history immediately. Retain it
    // only in this App instance across the required picker/repository remount.
    history.replaceState(history.state,"",location.pathname+location.search+safe);onSanitize(safe);
-  }else if(autoRef.current&&routeHash!==hostPlayHash(autoRef.current.play)){autoRef.current=null;setAutoPlay(null);}
+  }else{if(incomingRef.current&&routeHash!==cleanHostIncoming(incomingRef.current)&&!verifying.current){incomingRef.current=null;attemptedIdentity.current=null;setIncomingError(null);setIncomingState("none");}if(autoRef.current&&routeHash!==hostPlayHash(autoRef.current.play)){autoRef.current=null;setAutoPlay(null);}}
  },[routeHash,mode,onSanitize]);
  async function verifyIncoming(force=false){
   const claim=incomingRef.current,identity=directorySelectionIdentity();
@@ -94,8 +94,9 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
    pending.current=null;update(result);
   }
   const wake=()=>{if(document.visibilityState!=="hidden"&&phase.current.state!=="error"){if(timer!==undefined)window.clearTimeout(timer);void check()}};
-  void check();window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
-  return()=>{alive=false;controller?.abort();if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)};
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted&&!running.current){serial.current++;pending.current=null;setReview(null);setRequested(null);update({state:"checking"});setAttempt(n=>n+1)}};
+  void check();window.addEventListener("focus",wake);window.addEventListener("pageshow",restore);document.addEventListener("visibilitychange",wake);
+  return()=>{alive=false;controller?.abort();if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",restore);document.removeEventListener("visibilitychange",wake)};
  },[enabled,mode,attempt]);
  function begin(intent?:HostPlayIntent){
   if(mode!=="entry"||!enabled||running.current||pending.current||["incompatible","confirming","reviewing","transferring"].includes(phase.current.state))return;

@@ -2,15 +2,23 @@ import {useEffect,useRef,useState} from "react";
 import type {GuestCapability} from "../../domain/live/contracts";
 import type {LanGuest} from "../../data/lan-service";
 import {joinTableAdmission,configuredSignaling} from "../../data/lan-signaling";
-import {currentNativeGuestRoute} from "../../data/native-host";
+import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
 import {Button,Field,TextInput,IconButton,Status} from "../../ui";
 
 const roles=[{id:"player",label:"Player",icon:"person"},{id:"projection",label:"Projection",icon:"project"},{id:"reader",label:"Reader",icon:"book"}] as const;
 const secure=()=>window.isSecureContext&&typeof crypto!=="undefined"&&!!crypto.subtle;
 const available=()=>{try{return secure()&&!!configuredSignaling()}catch{return false}};
-export function TableJoin({prefill,privateProof,onJoined}:{prefill:string|null;privateProof?:string|null;onJoined:(guest:LanGuest)=>void}){
+/** A native invitation must include the actual LAN address and pinned ECDH key.
+ * A bare table token cannot discover a private Host. No arbitrary URL fetch. */
+export function parsePastedNativeTableLink(raw:string):{ip:string;token:string;pin:string;proof:string|null}|null{
+ try{if(raw.length>1024)return null;const u=new URL(raw.trim());if(u.origin+u.pathname!==PUBLIC_APP||u.username||u.password||u.search)return null;
+ const m=/^#\/live\/join\/(local|local-reader)\/([0-9.]{7,15})\/([a-f0-9]{64})\/([a-f0-9]{64})(?:\/([a-f0-9]{32}))?$/.exec(u.hash);
+ if(!m||!privateLanIPv4(m[2])||(m[1]==="local-reader")!==!!m[5])return null;return {ip:m[2],token:m[3]!,pin:m[4]!,proof:m[5]??null};}catch{return null}
+}
+export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:string|null;privateProof?:string|null;onJoined:(guest:LanGuest)=>void;onInvitation?:(token:string,proof:string|null)=>void}){
  const [token,setToken]=useState(prefill??""),[role,setRole]=useState<GuestCapability|null>(privateProof?"reader":null),[proof,setProof]=useState(privateProof??""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
- const controller=useRef<AbortController|null>(null),mounted=useRef(true);
+ const controller=useRef<AbortController|null>(null),mounted=useRef(true),[pasted,setPasted]=useState(""),[pasteError,setPasteError]=useState<string|null>(null);
+ function applyLink(){if(busy||!onInvitation)return;const value=parsePastedNativeTableLink(pasted);if(!value){setPasteError("Paste the full current local table link from the Master, not just its code.");return;}try{retainNativeGuestRoute(value.token,value.ip,value.pin);setPasted("");setPasteError(null);onInvitation(value.token,value.proof)}catch{setPasteError("Open the table link in the public Session Companion application on this device.");}}
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort()}},[]);
  async function join(choice:GuestCapability){
   if(controller.current||!available()||!/^[a-f0-9]{64}$/.test(token.trim().toLowerCase())||choice==="reader"&&!/^[a-f0-9]{32}$/.test(proof.trim().toLowerCase()))return;
@@ -23,7 +31,8 @@ export function TableJoin({prefill,privateProof,onJoined}:{prefill:string|null;p
   finally{if(controller.current===abort){controller.current=null;if(mounted.current)setBusy(false)}}
  }
  return <section className="sc-d-join" aria-label="Join table">
-  {!secure()?<Status tone="error">A secure connection is required. Ask the Master for the current secure table link.</Status>:!available()?<Status tone="error">Pairing unavailable. Ask the Master for the current table QR.</Status>:<>
+  {secure()&&onInvitation&&(!prefill||error)&&<details open={!prefill&&!available()}><summary>Use a table link</summary><div className="sc-d-form"><Field label="Full table link"><TextInput value={pasted} onChange={event=>setPasted(event.currentTarget.value)} maxLength={1024} autoComplete="off" spellCheck={false} disabled={busy}/></Field><Button icon="check" disabled={busy||!pasted.trim()} onClick={applyLink}>Use link</Button>{pasteError&&<Status tone="error">{pasteError}</Status>}</div></details>}
+  {!secure()?<Status tone="error">A secure connection is required. Ask the Master for the current secure table link.</Status>:!available()?<Status tone="error">Pairing unavailable. Scan the current table QR or paste its full link.</Status>:<>
    {!prefill&&<Field label="Table code"><TextInput value={token} maxLength={64} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setToken(e.currentTarget.value)}/></Field>}
    <div className="sc-play-role-buttons" data-private={!!privateProof}>{(privateProof?roles.filter(item=>item.id==="reader"):roles).map(item=><Button key={item.id} icon={item.icon} disabled={busy||!/^[a-f0-9]{64}$/i.test(token.trim())} aria-pressed={role===item.id} onClick={()=>{setRole(item.id);setError(null);setProof(item.id==="reader"?privateProof??"":"");if(item.id!=="reader"||privateProof)void join(item.id)}}>{item.label}</Button>)}</div>
    {role==="reader"&&!privateProof&&<div className="sc-d-form"><Field label="Private Reader proof"><TextInput type="password" autoComplete="off" spellCheck={false} value={proof} maxLength={32} disabled={busy} onChange={e=>setProof(e.currentTarget.value)}/></Field><Button variant="primary" disabled={busy||!/^[a-f0-9]{32}$/i.test(proof.trim())} onClick={()=>void join("reader")}>Connect Reader</Button></div>}

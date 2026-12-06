@@ -184,7 +184,7 @@ export async function chooseDirectory(options:{existingOnly?:boolean}={}):Promis
  if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");
  const intent=++selectionIntent,handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});
  if(intent!==selectionIntent)throw Error("Directory selection superseded");
- const probe=await openDirectoryRepository(handle,!options.existingOnly);probe.close();
+ let probe:DirectoryRepository;try{probe=await openDirectoryRepository(handle,!options.existingOnly)}catch(e){if(options.existingOnly&&missing(e))throw Error("This folder does not contain an existing Session Companion repository. Select the transferred folder.");throw e}probe.close();
  await replaceSelection(handle,intent);
  if(intent!==selectionIntent||!selected||!await handle.isSameEntry(selected))throw Error("Directory selection superseded");
  return openSelected(handle,selectionEpoch,selectedRevision)
