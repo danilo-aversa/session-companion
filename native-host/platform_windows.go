@@ -5,17 +5,52 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
+// Runtime state belongs alongside the executable, including portable mode.
 func dataDir() (string, error) {
-	p := os.Getenv("LOCALAPPDATA")
-	if p == "" {
-		return "", errors.New("LOCALAPPDATA unavailable")
+	self,e:=os.Executable();if e!=nil{return "",e}
+	dir,e:=filepath.EvalSymlinks(filepath.Dir(self));if e!=nil{return "",e}
+	if e=checkDestination(dir);e!=nil{return "",e}
+	return dir,nil
+}
+func insidePath(dir,root string)bool{
+	if root==""{return false};rel,e:=filepath.Rel(root,dir)
+	return e==nil&&(rel=="."||rel!=".."&&!strings.HasPrefix(rel,".."+string(os.PathSeparator))&&!filepath.IsAbs(rel))
+}
+func checkDestination(dir string)error{
+	if !filepath.IsAbs(dir){return errors.New("Choose an absolute installation directory")}
+	for _,key:=range []string{"LOCALAPPDATA","APPDATA"}{
+		p:=os.Getenv(key);if p!=""&&insidePath(dir,filepath.Dir(p)){return errors.New("AppData is not an allowed Host directory. Choose another location.")}
 	}
-	return filepath.Join(p, "SessionCompanionHost"), nil
+	return nil
+}
+func windowsPS(script string)(string,error){
+	c:=exec.Command(sys(`WindowsPowerShell\v1.0\powershell.exe`),"-NoProfile","-STA","-Command",script)
+	c.SysProcAttr=&syscall.SysProcAttr{HideWindow:true};b,e:=c.Output()
+	return strings.TrimSpace(string(b)),e
+}
+func installedLocation()(string,error){
+	return windowsPS(`$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $k='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SessionCompanionHost'; if(Test-Path -LiteralPath $k){[Console]::Write((Get-ItemProperty -LiteralPath $k -Name InstallLocation).InstallLocation)}`)
+}
+func chooseInstallDir()(string,error){
+	existing,e:=installedLocation();if e!=nil{return "",e}
+	if existing!=""{
+		dir,e:=filepath.EvalSymlinks(existing);if e!=nil{return "",errors.New("Existing installation must be removed before choosing a new directory")}
+		if e=checkDestination(dir);e!=nil{return "",errors.New("Uninstall the old AppData installation first, then run Setup again. Game data is not removed.")}
+		if box("Update the existing installation at:\n"+dir+"\n\nTo move it, uninstall the existing Host first.",0x41)!=1{return "",nil}
+		return dir,nil
+	}
+	dir,e:=windowsPS(`$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Choose an empty dedicated Session Companion Host installation folder (any drive)'; $d.ShowNewFolderButton=$true; try{if($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK){[Console]::Write($d.SelectedPath)}}finally{$d.Dispose()}`)
+	if e!=nil||dir==""{return dir,e};dir,e=filepath.EvalSymlinks(dir);if e!=nil{return "",e}
+	if e=checkDestination(dir);e!=nil{return "",e}
+	rows,e:=os.ReadDir(dir);if e!=nil{return "",e};if len(rows)!=0{return "",errors.New("Choose or create an empty dedicated installation folder. No files have been overwritten.")}
+	if box("Install Session Companion Host in:\n"+dir,0x41)!=1{return "",nil}
+	return dir,nil
 }
 func sys(name string) string { return filepath.Join(os.Getenv("SystemRoot"), "System32", name) }
 func reg(args ...string) error {
@@ -65,13 +100,9 @@ func install() error {
 	if box("Install Session Companion Host for this Windows user?\n\nNo data folder will be modified. Allow private network access if Windows Firewall asks; do not allow public networks.", 0x41) != 1 {
 		return nil
 	}
-	dir, e := dataDir()
-	if e != nil {
-		return e
-	}
-	if e = os.MkdirAll(dir, 0700); e != nil {
-		return e
-	}
+	dir, e := chooseInstallDir()
+	if e != nil {return e}
+	if dir==""{return nil}
 	if e = stopExisting(dir); e != nil {
 		return e
 	}
@@ -129,9 +160,10 @@ func uninstall() error {
 		return nil
 	}
 	dir, e := dataDir()
-	if e != nil {
-		return e
-	}
+	if e != nil {return e}
+	registered,e:=installedLocation();if e!=nil{return e}
+	if registered==""{return errors.New("No registered Host installation to remove")}
+	registered,e=filepath.EvalSymlinks(registered);if e!=nil||!strings.EqualFold(registered,dir){return errors.New("Run the uninstaller from the registered Host installation directory")}
 	if e = stopExisting(dir); e != nil {
 		return e
 	}
