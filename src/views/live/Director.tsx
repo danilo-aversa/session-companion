@@ -54,7 +54,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  useEffect(()=>{if(mapIntent)setView("map")},[mapIntent]);
  useEffect(()=>{if(externalToolsIntent){setMapToolsIntent(null);setView("tools")}},[externalToolsIntent]);
  function openMapTools(context:ContextRef|undefined){setMapToolsIntent({sessionId:snapshot.id,context,ticket:++toolTicket.current});setView("tools");}
- function openReader(){navigateNative({page:"reader",id:snapshot.adventure.id,revision:snapshot.adventure.revision});}
+ function openReader(){const route=location.hash,identity=snapshot.adventure,token=life.current;void perform(async()=>{await exactLocalPackage(identity,hostDirectory(service));if(life.current===token&&location.hash===route)navigateNative({page:"reader",id:identity.id,revision:identity.revision});});}
  const pairingConfigured=service.transport!=="lan"||(()=>{try{return !!configuredSignaling()}catch{return false}})();
  const pairingAvailable=pairingConfigured&&internetAvailable&&!disabled&&snapshot.status==="active";
  const pairingCurrent=useRef(pairingAvailable);pairingCurrent.current=pairingAvailable;

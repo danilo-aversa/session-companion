@@ -34,7 +34,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
-  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
+  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setProjection(!localAuthority&&(guest?.capability==="projection"||projectionHint(sessionId)));setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
   const c=createConnection(service,sessionId);connection.current=c;
   const unsubscribe=c.subscribe(next=>{
    if(!live||life.current!==token)return;
@@ -49,7 +49,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   const visibility=()=>{foreground.current=document.visibilityState!=="hidden";if(!foreground.current)setFresh(false);else on();};
   window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
   return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
- },[service,sessionId,createConnection,localAuthority]);
+ },[service,sessionId,createConnection,localAuthority,guest?.capability]);
  const online=confirmedOnline(state,liveNetworkAvailable(service),fresh);
  const locked=!online||busy||!!state.pending||conflict;
  async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
@@ -89,7 +89,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} recovery={!online&&state.status==="stale"?<button type="button" className="sc-projection-retry" onClick={()=>void refresh()}>Reconnect projection</button>:undefined} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=online?connectionLabel(state,conflict):state.status==="denied"?"revoked":state.status==="connecting"?"connecting":"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
