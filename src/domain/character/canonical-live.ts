@@ -1,5 +1,6 @@
 import {type CharacterAction,type CharacterRecord,type CharacterSession,type PlayerSheetDTO,characterScopeKey} from "./contracts.ts";
-import {playerSheetV2} from "./player.ts";
+import {playerSheet,playerSheetV2} from "./player.ts";
+import {makeSessionTransfer,equalStateValue} from "./session-transfer.ts";
 import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
 import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
 import {exact,id,invalid,object,text,num} from "./validate.ts";
@@ -103,4 +104,46 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  */
 export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown){
  verifyCanonicalSnapshot(record,raw,slotId,sheet);return readPublicDetailPage(record,request);
+}
+
+/** Owner explicitly selects an exact archive record and a reviewed saved state.
+ * A legacy slot is not evidence of archive identity. Refuse when ANY public
+ * field differs or resource mapping is ambiguous; no guessing by name/position.
+ * Only caller's owner-authorized live CAS may persist the resulting binding.
+ */
+export function prepareLegacyBinding(record:CharacterRecord,state:CharacterSession,slotId:string,previous:CanonicalSharedSheet){
+ const binding:CanonicalLiveBinding={schemaVersion:1,slotId:uuid(slotId),archiveVersion:state.version,state:validateCharacterSession(record,state,state.scope)};
+ if(previous.schemaVersion===2){
+  const sheet=project(record,binding.state,resourceMapping(previous));
+  if(!equalStateValue(sheet,previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
+  return {binding,sheet};
+ }
+ if(previous.schemaVersion!==1)invalid(p,"Unsupported legacy sheet");
+ const expected=playerSheet(record,binding.state),{resources,...rest}=previous;
+ const bare={...rest,resources:resources.map(({id:_id,...r})=>r)};
+ if(!equalStateValue(expected,bare))invalid(p,"Selected archive state differs from legacy sheet; retain it or explicitly start a new character");
+ const v2=playerSheetV2(record,binding.state);
+ if(v2.schemaVersion!==2||v2.resources.length!==resources.length)invalid(p,"Legacy resources cannot be mapped");
+ const identities=new Map<string,string>(),seen=new Set<string>();
+ const signature=(r:PlayerSheetDTO["resources"][number])=>JSON.stringify([r.kind,r.level??null,r.name]);
+ for(const r of resources){const k=signature(r),transport=uuid(r.id);if(identities.has(k)||seen.has(transport))invalid(p,"Ambiguous legacy resource identity");identities.set(k,transport);seen.add(transport);}
+ const mapping=new Map<string,string>();
+ for(const r of v2.resources){const transport=identities.get(signature(r));if(!transport||!r.sourceId||mapping.has(r.sourceId))invalid(p,"Missing legacy resource identity");mapping.set(r.sourceId,transport);}
+ if(new Set(mapping.values()).size!==resources.length)invalid(p,"Ambiguous resource mapping");
+ return {binding,sheet:project(record,binding.state,mapping)};
+}
+/** Export a private, independently reviewable copy. Caller must be the current
+ * owner and use the exact committed row, not a guest snapshot or pending command.
+ * This performs NO archive write. Import requires the same archive digest.
+ */
+export async function exportCanonicalSession(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet){
+ const binding=verifyCanonicalSnapshot(record,raw,slotId,sheet);return makeSessionTransfer(record,binding.state);
+}
+/** Owner-side recovery of a previously committed binding with its exact resource
+ * identities. The caller must fence the live version/slot and commit both at once.
+ * A different source/digest or changed state is not silently reconciled.
+ */
+export function recoverCanonicalBinding(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet){
+ const binding=verifyCanonicalSnapshot(record,raw,slotId,sheet);
+ return {binding,sheet:project(record,binding.state,resourceMapping(sheet))};
 }

@@ -5,6 +5,7 @@ import {initialCharacterSession,reduceCharacterSession,validateCharacterSession}
 import {keyValue,scopeValue,exact,invalid,id} from "../domain/character/validate.ts";
 import {makeCharacterBackup,parseCharacterBackup} from "./character-store.ts";
 import {reject} from "../domain/adventure/contracts.ts";
+import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
 import {readBounded} from "../domain/adventure/zip.ts";
 const KEY="characters",enc=new TextEncoder();
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
@@ -33,6 +34,7 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async readParty(sessionId){const sid=id(sessionId,"party/sessionId"),data=(await read()).data;return data.sessions.filter(s=>s.scope.sessionId===sid).map(s=>({summary:summary(required(data,s.scope)),state:validateCharacterSession(required(data,s.scope),s,s.scope)})).sort((a,b)=>a.summary.name.localeCompare(b.summary.name)||a.summary.id.localeCompare(b.summary.id)||a.summary.revision.localeCompare(b.summary.revision))},
  async listSessions(key){const k=characterKey(keyValue(key));return (await read()).data.sessions.filter(s=>characterKey(s.scope)===k).map(s=>s.scope)},
  openSession:s=>state(s,undefined,true),getSession:s=>state(s),apply:(s,version,action)=>state(s,{version,action}),
+ async saveSessionCopy(request:SessionCopyRequest){const copy=structuredClone(request),scope=scopeValue(copy.target);return mutate(async data=>{const record=required(data,scope),old=data.sessions.find(s=>characterScopeKey(s.scope)===characterScopeKey(scope)),result=prepareSessionCopy(record,copy,old);if(!result.changed)return {value:result.state,changed:false};const value={...result.state,version:next(data,(old?.version??0)+1)};if(old)data.sessions[data.sessions.indexOf(old)]=value;else data.sessions.push(value);return {value,changed:true};});},
  async exportBackup(){const {data}=await read();return makeCharacterBackup(data.records,data.sessions)},
  async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await mutate(async data=>{next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}})},
  close(){closed=true;cache=null}

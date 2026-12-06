@@ -47,6 +47,8 @@ export interface CharacterStore {
  readParty?(sessionId:string):Promise<CharacterPartyMember[]>;
  listSessions(key:CharacterKey):Promise<CharacterScope[]>;openSession(scope:CharacterScope):Promise<CharacterSession>;getSession(scope:CharacterScope):Promise<CharacterSession>;
  apply(scope:CharacterScope,expectedVersion:number,action:CharacterAction):Promise<CharacterSession>;
+ /** Explicit owner-side copy/replace, never called as part of live command ACK. */
+ saveSessionCopy?(request:import("./session-transfer.ts").SessionCopyRequest):Promise<CharacterSession>;
  exportBackup():Promise<Uint8Array>;restoreBackup(file:CharacterFile):Promise<void>;close():void;
 }
 export interface FoundryOptions {id:string;revision:string;rules:"2024"}
