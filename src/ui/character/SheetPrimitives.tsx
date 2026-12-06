@@ -44,8 +44,9 @@ export function ResourceControl({label,current,max,disabled,onChange,detail}:{la
  <IntegerControl label={label} value={current} max={max} disabled={disabled} onChange={onChange}/></div>;
 }
 export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:string|null;setDraft:(value:string|null)=>void}){
- const shown=draft??value;
- useEffect(()=>{if(draft===value)setDraft(null);},[draft,value,setDraft]);
- return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled} onChange={event=>setDraft(event.currentTarget.value)}/></Field>
- {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
+ const [base,setBase]=useState(value),shown=draft??value;
+ const stale=draft!==null&&draft!==value&&base!==value;
+ useEffect(()=>{if(draft===value)setDraft(null);if(draft===null)setBase(value);},[draft,value,setDraft]);
+ return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled||stale} onChange={event=>{if(draft===null)setBase(value);setDraft(event.currentTarget.value);}}/></Field>
+ {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled||stale} onClick={()=>{onSave(draft);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button>{stale&&<span role="status" className="sc-meta">The confirmed notes changed. Cancel and review the current notes before saving.</span>}</div>}</div>;
 }

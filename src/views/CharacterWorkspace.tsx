@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { characterKey, characterScopeKey, type CharacterAction, type CharacterRecord, type CharacterScope, type CharacterSession, type CharacterSource, type CharacterStore, type RestPreview } from "../domain/character/contracts";
 import { deriveCharacter } from "../domain/character/rules";
 import { previewRest } from "../domain/character/session";
+import {makeSessionTransfer,parseSessionTransfer,SESSION_TRANSFER_BYTES,type CharacterSessionTransfer} from "../domain/character/session-transfer";
 import { nativeBytes,characterViewSource } from "../domain/character/importer";
 import { type CharacterRoute } from "../app/character-router";
-import { Button, ChoiceField, DraftingField, IconButton, Status, ConfirmDialog, type Theme } from "../ui";
+import { Button, ChoiceField, DraftingField, IconButton, Status, ConfirmDialog, Field, requestDownload, type Theme } from "../ui";
 import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
 import { errorText } from "../ui/presentation";
 import { CharacterLibrary } from "./CharacterLibrary";
@@ -42,11 +43,13 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  const [section,setSection]=useState<SheetSection>("overview");
  const [override,setOverride]=useState(false);
  const [rest,setRest]=useState<{kind:"short"|"long";preview:RestPreview;version:number}|null>(null);
+ const [transfer,setTransfer]=useState<{data:CharacterSessionTransfer;target:CharacterScope;expectedVersion:number|null;replace:boolean}|null>(null);
+ const [transferOpen,setTransferOpen]=useState(false);
  const live=useRef(0),active=useRef(false),current=useRef<Loaded|null>(null);
  const heading=useRef<HTMLHeadingElement>(null),sectionAnchor=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   let disposed=false;const token=++live.current;
-  setLoaded(null);current.current=null;setLoading(true);setError(null);setNotice(null);setOverride(false);setRest(null);
+  setLoaded(null);current.current=null;setLoading(true);setError(null);setNotice(null);setOverride(false);setRest(null);setTransfer(null);setTransferOpen(false);
   void (async()=>{
    try{
     const record=await store.get(key);
@@ -116,6 +119,32 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   }catch(e){if(live.current===token)setError(errorText(e));}
   finally{active.current=false;if(live.current===token)setBusy(false);}
  }
+ async function exportState(){
+  const before=current.current;if(!before?.session||!scope||active.current||!before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope)))return;
+  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
+  try{const saved=await store.getSession(scope);if(saved.version!==before.session.version||saved.digest!==before.record.digest)throw Error("Session changed. Reload before downloading.");const bytes=await makeSessionTransfer(before.record,saved);if(live.current!==token)return;
+   requestDownload(new Blob([Uint8Array.from(bytes)],{type:"application/json"}),before.record.source.id+"-"+before.record.source.revision+".state.json");setNotice("Private state download requested.");
+  }catch(e){if(live.current===token)setError(errorText(e));}finally{active.current=false;if(live.current===token)setBusy(false);}
+ }
+ async function stageTransfer(file:File,replace:boolean){
+  const before=current.current;if(!before||active.current||!store.saveSessionCopy)return;
+  if(replace&&(!scope||!before.session||!before.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope))))return;
+  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);setTransfer(null);
+  try{if(file.size<1||file.size>SESSION_TRANSFER_BYTES)throw Error("Private state file size outside limits.");const bytes=new Uint8Array(await file.arrayBuffer());if(bytes.byteLength!==file.size)throw Error("File changed during read.");const data=await parseSessionTransfer(before.record,bytes);
+   const target=replace?scope!:{...key,sessionId:crypto.randomUUID()},expectedVersion=replace?before.session!.version:null;
+   if(live.current===token)setTransfer({data,target,expectedVersion,replace});
+  }catch(e){if(live.current===token)setError(errorText(e));}finally{active.current=false;if(live.current===token)setBusy(false);}
+ }
+ async function commitTransfer(){
+  const selected=transfer,before=current.current,save=store.saveSessionCopy;if(!selected||!before||!save||active.current)return;
+  const token=live.current;active.current=true;setBusy(true);setError(null);setNotice(null);
+  try{const state=await save.call(store,{target:selected.target,expectedVersion:selected.expectedVersion,state:selected.data.state});
+   if(live.current!==token)return;
+   setTransfer(null);if(characterScopeKey(state.scope)=== (scope?characterScopeKey(scope):"")){
+    const value={...before,session:state};current.current=value;setLoaded(value);setNotice("Private play state restored.");
+   }else onNavigate({page:"character-sheet",...state.scope});
+  }catch(e){if(live.current===token){setError(errorText(e));setTransfer(null);}}finally{active.current=false;if(live.current===token)setBusy(false);}
+ }
  function restPreview(kind:"short"|"long"){
   if(!loaded?.session||active.current||!scope||!loaded.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope)))return;
   try{setError(null);setRest({kind,preview:previewRest(loaded.record,loaded.session,kind),version:loaded.session.version});}
@@ -146,6 +175,8 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload sheet</Button></Status>}
   {!scope&&<SessionEntry sessions={loaded.sessions} disabled={busy} onOpen={id=>void openSessionCopy(id)}/>}
   {scope&&!persisted&&<Button variant="primary" icon="person" disabled={busy} onClick={()=>void openSessionCopy(scope.sessionId)}>Create session copy</Button>}
+  {store.saveSessionCopy&&<div className="sc-c-transfer"><Button disabled={busy} aria-expanded={transferOpen} onClick={()=>setTransferOpen(v=>!v)}>Private state backup</Button>{transferOpen&&<div className="sc-c-transfer-body"><p className="sc-meta">Keep these files private. They contain play state and notes, not the original actor. Restore only into this exact archive revision.</p>{persisted&&<Button disabled={busy} onClick={()=>void exportState()}>Download current play state</Button>}<Field label="Restore as a new play copy"><input type="file" accept=".json,application/json" disabled={busy||!!transfer} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void stageTransfer(file,false);}}/></Field>{persisted&&<Field label="Replace this play copy (review required)"><input type="file" accept=".json,application/json" disabled={busy||!!transfer} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void stageTransfer(file,true);}}/></Field>}</div>}</div>}
+  {transfer&&<ConfirmDialog title={transfer.replace?"Replace saved play state?":"Restore as a new play copy?"} confirmLabel={transfer.replace?"Replace reviewed copy":"Create play copy"} pending={busy} onCancel={()=>setTransfer(null)} onConfirm={()=>void commitTransfer()}><p>{c.name} · exact revision {c.revision}</p><p>Imported HP: {transfer.data.state.hp.current??"—"} / {transfer.data.state.hp.max??"—"} · Temp {transfer.data.state.hp.temp}</p><p>{transfer.data.state.resources.length} resource pools · {Object.keys(transfer.data.state.inventory).length} inventory entries · {transfer.data.state.conditions.length} conditions</p>{transfer.replace?<p>Existing HP, resources, inventory, conditions and notes in this play copy will be replaced. If its version has changed, the operation is rejected.</p>:<p>The archive and existing play copies remain unchanged.</p>}</ConfirmDialog>}
   {override&&<div className="sc-c-override-anchor"><OverrideEditor record={loaded.record} derived={derived} disabled={busy} onSave={source=>void saveCorrection(source)} onCancel={()=>setOverride(false)}/></div>}
   <div ref={sectionAnchor} className="sc-c-section-anchor">
    <CharacterSheet record={loaded.record} derived={derived} session={persisted?loaded.session:null} disabled={busy} section={section} onSection={changeSection} onAction={mutate} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
