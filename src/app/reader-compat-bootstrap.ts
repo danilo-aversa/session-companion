@@ -3,7 +3,7 @@
 export async function startCompatReader(root:HTMLElement){
  if(!window.isSecureContext||typeof crypto==="undefined"||!crypto.subtle||typeof crypto.getRandomValues!=="function"||
   typeof TextEncoder==="undefined"||typeof TextDecoder==="undefined"||typeof AbortController==="undefined"||
-  typeof fetch!=="function"||typeof ReadableStream==="undefined"){
+  typeof fetch!=="function"){
   root.textContent="This browser lacks the secure APIs required for a live Reader. Ask the Master for a private offline Reader copy.";return;
  }
  // Reject engines that silently decode malformed UTF-8 despite fatal:true.
@@ -17,7 +17,7 @@ export async function startCompatReader(root:HTMLElement){
   const value=String(this);if(search instanceof RegExp){if(!search.global)throw TypeError("Global regular expression required");return value.replace(search,replacement as string);}
   const escaped=String(search).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");return value.replace(new RegExp(escaped,"g"),replacement as string);
  });
- define(AbortSignal.prototype,"throwIfAborted",function(this:AbortSignal){if(this.aborted)throw new DOMException("Aborted","AbortError")});
+ define(Object.getPrototypeOf(new AbortController().signal),"throwIfAborted",function(this:AbortSignal){if(this.aborted)throw new DOMException("Aborted","AbortError")});
  // Only the read-only compatibility entry loads this module. No Master or
  // Player compatibility is implied. Secure crypto is exercised by admission.
  const {mountCompatReader}=await import("./reader-compat.ts");

@@ -26,7 +26,7 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  const identity=host.snapshot.adventure;
  const key=JSON.stringify([sid,identity.digest]);let pending=contexts.get(key);
  if(!pending){
-  pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
+  pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest||pkg.bytes.length!==identity.bytes||pkg.adventure.manifest.id!==identity.id||pkg.adventure.manifest.revision!==identity.revision)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
   // Retain at most two exact validated packages. Never reuse a cached
   // context after the authoritative package identity changes.
   if(contexts.size>=2){const oldest=contexts.keys().next().value;if(oldest!==undefined)contexts.delete(oldest);}
@@ -37,7 +37,7 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files,ownerSnapshot}=await access(sid,uid,owner),store=await openSessionTools(context,undefined,repository,state=>verifyLiveInitiative(state,ownerSnapshot),async action=>{const review=action.review,entry=review&&action.entries.find(e=>e.id===review.entryId);if(!review||!entry?.liveSlotId||uid!==authority.uid)fail("initiative","Owner review required");if(review.expectedLiveVersion!==ownerSnapshot.version)fail("initiative","Live sheet changed; review the roll again");let total:number;try{total=(await authority.initiativeTotal(uid,sid,entry.liveSlotId,review.expectedLiveVersion,review.d20)).total;}catch{fail("initiative","Canonical modifier unavailable or stale; review the sheet or enter a manual total");}const {review:_review,...manual}=action;return {...manual,entries:manual.entries.map(e=>e.id===entry.id?{...e,initiative:total}:e)};});try{return await fn(store,context,files)}finally{store.close()}}
  async function readerAccess(sid:string,uid:string,identity:AdventureIdentity){
   const guest=await authority.snapshot(uid,sid);
-  if(guest.kind!=="snapshot"||guest.snapshot.capability!=="reader"||guest.snapshot.status!=="active"||!guest.snapshot.packageReady||!sameCompatIdentity(guest.snapshot.adventure,identity))throw Error("Reader access denied");
+  if(guest.kind!=="snapshot"||guest.snapshot.capability!=="reader"||guest.snapshot.status!=="active"||Date.parse(guest.snapshot.expiresAt)<=Date.now()||!guest.snapshot.packageReady||!sameCompatIdentity(guest.snapshot.adventure,identity))throw Error("Reader access denied");
   return guest.snapshot;
  }
  function same(a:RemoteToolSource,b:RemoteToolSource){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("Tool source mismatch")}
