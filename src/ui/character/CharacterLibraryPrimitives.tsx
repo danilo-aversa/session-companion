@@ -17,11 +17,11 @@ export function CharacterList({items,query,onQuery,selected,onSelect,disabled=fa
 }){
  const term=query.trim().toLocaleLowerCase();
  const results=items.filter(item=>(item.name+" "+item.id+" "+item.revision).toLocaleLowerCase().includes(term));
- return <section className="sc-c-panel" aria-label="Character revisions">
- {(items.length>4||query)&&<SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>}
+ return <section className="sc-c-panel sc-v18-character-collection" aria-label="Character revisions"><div className="sc-v18-section-title"><h2>Collection</h2><span className="sc-meta">{results.length} characters</span></div>
+ <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
  <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
- <span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{characterRevisionLabel(item.revision)}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
+ <span className="sc-v18-avatar" aria-hidden="true">{item.name.trim().slice(0,1).toUpperCase()||"?"}</span><span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{characterRevisionLabel(item.revision)}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
  </Button></li>)}</ul>}
  </section>;
 }

@@ -171,3 +171,5 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-meridian-map .sc-b-regions li{padding:9px 0;border-top:1px solid var(--sc-line)}.sc-meridian-map .sc-play-room-select{border:0;background:transparent;color:var(--sc-text);padding:8px;text-align:left;border-radius:8px}.sc-meridian-map .sc-play-room-select[aria-current=true]{background:rgba(130,123,203,.18);color:var(--sc-cyan)}
 
 .sc-theme.sc-dm-shell:has(.sc-map-frame[data-immersive=true]:not(.sc-retained-live[hidden] *))>.sc-dm-chrome.sc-chrome-v18{display:none}
+
+.sc-v18-map-hint{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);color:var(--sc-muted);font-size:11px;pointer-events:none;white-space:nowrap;z-index:2}.sc-v18-map-options{margin:0 0 16px;padding:0 0 12px;border-top:0;border-bottom:1px solid var(--sc-line)}.sc-v18-map-options .sc-meridian-map-options{margin-top:8px}.sc-v18-region-detail{padding:10px 0 16px;display:grid;gap:8px}.sc-v18-region-detail h3{font-size:20px}.sc-v18-region-detail p{line-height:1.55}.sc-meridian-map-content .sc-map-region-actions strong{font-size:14px}.sc-meridian-map-content .sc-map-region-actions span{margin-left:auto}
