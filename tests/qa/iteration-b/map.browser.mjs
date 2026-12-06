@@ -7,7 +7,7 @@ const btn=(p,name)=>p.getByRole("button",{name,exact:true});
 const plan=p=>p.getByRole("img",{name:"Map plan",exact:true});
 const projected=p=>p.getByRole("img",{name:"Projected map",exact:true});
 const nativeInput=p=>p.getByLabel("Adventure package (.scadventure)",{exact:true});
-const mapURL="./#/adventures/"+key.id+"/"+key.revision+"/map/observatory/lower/hall";
+const mapURL="./?storage=browser-diagnostic#/adventures/"+key.id+"/"+key.revision+"/map/observatory/lower/hall";
 const dimensions=[["desktop",1440,900],["tablet",820,1180],["phone",390,844]];
 const raw=mappedPackage();
 async function capture(page,info,states,name){
@@ -30,7 +30,7 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
  let popup;
  try{
   await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("./#/adventures");await expect(nativeInput(page)).toBeEnabled();
+  await page.goto("./?storage=browser-diagnostic#/adventures");await expect(nativeInput(page)).toBeEnabled();
   await nativeInput(page).setInputFiles({name:"qa-observatory.scadventure",mimeType:"application/zip",buffer:raw});
   await btn(page,"Open reader").click();await page.getByRole("link",{name:"Explore the observatory",exact:true}).click();
   await expect(plan(page)).toBeVisible();await expect(page.getByRole("combobox",{name:/^Floor/})).toHaveValue("lower");
@@ -63,7 +63,7 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
   await page.getByRole("combobox",{name:/^Floor/}).selectOption("upper");await expect(page.getByRole("combobox",{name:/^Floor/})).toHaveValue("upper");
   await capture(page,info,states,"map-upper");
   await expect(projected(popup)).toHaveAttribute("viewBox",projectionBefore);
-  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Reader",exact:true}).click();
+  await btn(page,"Reader").click();
   await expect(page.getByRole("article",{name:"Adventure reader"})).toBeVisible();
   await expect(projected(popup)).toBeVisible();
   await page.getByRole("link",{name:"Explore the observatory",exact:true}).click();await expect(plan(page)).toBeVisible();
@@ -74,10 +74,10 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
   await btn(reveal,"Reveal region").click();await expect(btn(reveal,"Hide region")).toBeEnabled();
   await page.reload();await expect(plan(page)).toBeVisible();
   await reveal.getByRole("button",{name:/^Public Hall/}).click();await expect(btn(reveal,"Hide region")).toBeEnabled();
-  await btn(page,"Reset reveal state").click();
+  await btn(page.getByRole("navigation",{name:"Map inspector sections"}),"Session & projection").click();await btn(page,"Reset reveal state").click();
   const dialog=page.getByRole("dialog",{name:"Reset reveal state?",exact:true});
   await expect(btn(dialog,"Cancel")).toBeFocused();await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);
-  await btn(page,"Reset reveal state").click();await btn(dialog,"Reset reveal state").click();await expect(btn(reveal,"Reveal region")).toBeEnabled();
+  await btn(page,"Reset reveal state").click();await btn(dialog,"Reset reveal state").click();await expect(dialog).toHaveCount(0);await btn(page.getByRole("navigation",{name:"Map inspector sections"}),"Regions").click();await expect(btn(reveal,"Reveal region")).toBeEnabled();
   await capture(page,info,states,"map-reset");
   expect(errors).toEqual([]);expect(external).toEqual([]);
  }finally{
@@ -86,7 +86,7 @@ for(const [viewport,width,height] of dimensions)test("B production "+viewport+" 
  }
 });
 test("B package byte-preserving export, independent native backup and v2 Reader link",async({page},info)=>{
- await page.goto("./#/adventures");await expect(nativeInput(page)).toBeEnabled();
+ await page.goto("./?storage=browser-diagnostic#/adventures");await expect(nativeInput(page)).toBeEnabled();
  await nativeInput(page).setInputFiles({name:"qa-map.scadventure",mimeType:"application/zip",buffer:raw});
  await expect(btn(page,"Open reader")).toBeEnabled();
  const download=page.waitForEvent("download");await btn(page,"Export adventure").click();const file=info.outputPath("roundtrip.scadventure");await(await download).saveAs(file);expect(await readFile(file)).toEqual(raw);

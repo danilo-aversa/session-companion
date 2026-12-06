@@ -1,0 +1,32 @@
+diff --git a/src/domain/live/contracts.ts b/src/domain/live/contracts.ts
+--- a/src/domain/live/contracts.ts
++++ b/src/domain/live/contracts.ts
+@@ -38,3 +38,6 @@
+ export interface LiveService {
+- transport?:"lan";
++ transport?:"lan";
++ /** Canonical browser-authority protocol may travel over an HTTPS relay.
++  * Unlike direct LAN, a remote relay guest requires Internet connectivity. */
++ readonly requiresInternet?:true;
+  /** Explicit local owner authority; unlike a remote LAN guest this service does not depend on Internet reachability. */
+diff --git a/src/data/live-connection.ts b/src/data/live-connection.ts
+--- a/src/data/live-connection.ts
++++ b/src/data/live-connection.ts
+@@ -15,3 +15,3 @@
+ /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
+-export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
++export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||service.transport==="lan"&&service.requiresInternet!==true||typeof navigator==="undefined"||navigator.onLine!==false;}
+ // A WebRTC reconnect replaces the service and React connection, not the
+@@ -70,3 +70,3 @@
+  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
+- const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
++ const offline=()=>{if(service.localAuthority!==true)invalidate();if(liveNetworkAvailable(service))void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
+  const pagehide=()=>{suspended=true;invalidate();},pageshow=()=>{suspended=false;online();};
+diff --git a/src/views/live/ConnectedSession.tsx b/src/views/live/ConnectedSession.tsx
+--- a/src/views/live/ConnectedSession.tsx
++++ b/src/views/live/ConnectedSession.tsx
+@@ -94,3 +94,3 @@
+  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
+- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} recovery={!online&&state.status==="stale"?<button type="button" className="sc-projection-retry" onClick={()=>void refresh()}>Reconnect projection</button>:undefined} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
++ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"&&service.requiresInternet!==true} recovery={!online&&state.status==="stale"?<button type="button" className="sc-projection-retry" onClick={()=>void refresh()}>Reconnect projection</button>:undefined} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";

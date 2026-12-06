@@ -1,0 +1,16 @@
+diff --git a/src/app/host-launch-contract.ts b/src/app/host-launch-contract.ts
+--- a/src/app/host-launch-contract.ts
++++ b/src/app/host-launch-contract.ts
+@@ -23,7 +23,11 @@
+ export async function probeHost(config:HostLaunchConfig,signal:AbortSignal):Promise<HostReadiness>{
+  try{const response=await fetch(config.discovery.href,{method:"GET",mode:"cors",cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+  if(!response.ok||!response.headers.get("content-type")?.toLowerCase().includes("application/json"))return {state:"unreachable"};
+- const body=await response.text();if(body.length>4096)return {state:"unreachable"};return validateHostReadiness(JSON.parse(body),config);
++ const reader=response.body?.getReader();if(!reader)return {state:"unreachable"};
++ const decoder=new TextDecoder("utf-8",{fatal:true});let bytes=0,body="";
++ try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>4096){await reader.cancel();return {state:"unreachable"}}body+=decoder.decode(value,{stream:true})}body+=decoder.decode();}
++ catch(e){await reader.cancel().catch(()=>undefined);throw e}finally{reader.releaseLock()}
++ return validateHostReadiness(JSON.parse(body),config);
+  }catch{return {state:"unreachable"}}
+ }
+ export function hostOwnerPlayUrl(ownerUrl:string,intent?:HostPlayIntent){const url=new URL(ownerUrl);if(!loopback(url.hostname)||!clean(url)||!["http:","https:"].includes(url.protocol))throw Error("Invalid local Host address");if(intent)url.hash=hostPlayHash(intent);return url.href}
