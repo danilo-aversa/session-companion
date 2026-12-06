@@ -88,7 +88,7 @@ let selectionTail:Promise<unknown>=Promise.resolve();
 async function prepareSelection(service:LanHostService,sid:string):Promise<ActiveSelection>{
  const job=selectionTail.then(async()=>{if(currentBrowserHost()!==service||!service.repository)throw Error("Host changed");const repo=service.repository,identity=directorySelectionIdentity();if(!identity)throw Error("Data directory selection not confirmed");
   const generation=await service.tableGeneration(sid),disk=await repo.read("live-selection"),old=decodeSelection(disk);
-  const same=old?.sessionId===sid&&old.selectionIdentity===identity;
+  const same=old!==null&&old.sessionId===sid&&old.selectionIdentity===identity;
   if(same&&old.generation===generation&&old.credential.privateKey)return old;
   const credential=await ensureTableKey(same&&old.generation===generation?old.credential:{...newTableLobbyCredential(),...(same&&old.credential.privateKey?{privateKey:old.credential.privateKey}:{})});
   const next:ActiveSelection={schemaVersion:1,selectionIdentity:identity,sessionId:sid,generation,credential};

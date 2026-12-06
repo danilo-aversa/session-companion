@@ -24,7 +24,7 @@ export async function probeNativeHost(signal?:AbortSignal):Promise<NativeHostPro
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500),abort=()=>controller.abort();
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();
  try{
-  const response=await fetch(HOST_ORIGIN+"/host/v1/ready",{signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
+  const response=await fetch(HOST_ORIGIN+"/host/v1/ready",{signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",...(location.protocol==="https:"?{targetAddressSpace:"loopback" as const}:{})});
   if(!response.ok)return {state:"unreachable"};
   const reader=response.body?.getReader();if(!reader)return {state:"incompatible"};const chunks:Uint8Array[]=[];let total=0;
   try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>4096){await reader.cancel();return {state:"incompatible"}}chunks.push(value)}}finally{reader.releaseLock()}
