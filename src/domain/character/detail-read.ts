@@ -83,9 +83,9 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigne
 
  let name:string,description:string,fields:PublicDetailField[],activities:ActivityHeader[]=[];
  if(request.target==="section"){
-  if(request.id==="live-effects"&&state&&record.origin==="foundry"&&(assigned||owner)){
+  if(request.id==="live-effects"&&state){
    if(request.part==="description")return validateDetailPage({version:1,request,name:"Current effect review",nextOffset:null,description:""},request);
-   const rows=liveEffectFields(record,state,rawSource(record));if(request.offset>rows.length)invalid(p,"Invalid effect cursor");const end=Math.min(rows.length,request.offset+8);
+   const rows=record.origin==="foundry"?liveEffectFields(record,state,rawSource(record)):[];if(request.offset>rows.length)invalid(p,"Invalid effect cursor");const end=Math.min(rows.length,request.offset+8);
    return validateDetailPage({version:1,request,name:"Current effect review",nextOffset:end<rows.length?end:null,fields:rows.slice(request.offset,end)},request);
   }
   const s=details.sections.find(s=>s.id===request.id&&sectionAllowed(s));if(!s)invalid(p,"Detail unavailable");name=s.title;description=owner?s.description:s.publicDescription;fields=personal&&s.id==="identity"?s.fields.filter(f=>f.visibility==="player"||personalFields.has(f.label)).map(({label,value})=>({label,value})):visibleFields(s.fields);

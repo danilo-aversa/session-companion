@@ -15,23 +15,37 @@ export async function publishedRaster(bytes:Uint8Array,expected?:AssetMedia):Pro
  await verifyRaster(bytes,media,"published image");
  return new Blob([Uint8Array.from(bytes).buffer],{type:media});
 }
-/** Serialize requests per disclosure surface. Do not flood the bounded
- * DataChannel queue when several handouts contain images. No cache; a queued
- * request must still be authorized before dispatch and after raster validation. */
+/** Serialize distinct image requests per disclosure surface. Share only pending
+ * exact scoped requests, never completed private/public bytes. Each consumer
+ * keeps its own authorization fence even when a transfer is shared. */
 export function createPublishedImageLoader(service:LiveService,sessionId:string){
  let tail:Promise<void>=Promise.resolve();
+ const pending=new Map<string,{waiters:Set<()=>boolean>;promise:Promise<Blob>}>();
  return (id:string,uid:string,allowed:()=>boolean,expected?:AssetMedia):Promise<Blob>=>{
-  const task=tail.then(async()=>{
-   if(!supportsPublishedImages(service)||!allowed()||!service.tools?.asset)throw Error("Image not authorized");
-   const identity=await service.identity();
-   if(identity?.uid!==uid||!allowed())throw Error("Image authorization changed");
-   const bytes=await service.tools.asset(sessionId,id,uid);
-   if(!allowed())throw Error("Image disclosure revoked");
-   const blob=await publishedRaster(bytes,expected);
-   if(!allowed())throw Error("Image disclosure revoked");
-   return blob;
-  });
-  tail=task.then(()=>undefined,()=>undefined);
-  return task;
+  const permit=()=>{try{return allowed()}catch{return false}};
+  if(!supportsPublishedImages(service)||!permit())return Promise.reject(Error("Image not authorized"));
+  const key=JSON.stringify([uid,id,expected??null]);
+  let entry=pending.get(key);
+  if(!entry){
+   const waiters=new Set<()=>boolean>();
+   const anyAllowed=()=>Array.from(waiters).some(check=>check());
+   const task=tail.then(async()=>{
+    if(!supportsPublishedImages(service)||!anyAllowed()||!service.tools?.asset)throw Error("Image not authorized");
+    const identity=await service.identity();
+    if(identity?.uid!==uid||!anyAllowed())throw Error("Image authorization changed");
+    const bytes=await service.tools.asset(sessionId,id,uid);
+    if(!anyAllowed())throw Error("Image disclosure revoked");
+    const blob=await publishedRaster(bytes,expected);
+    if(!anyAllowed())throw Error("Image disclosure revoked");
+    return blob;
+   });
+   const created={waiters,promise:task};entry=created;pending.set(key,created);
+   const clear=()=>{if(pending.get(key)===created)pending.delete(key);};
+   void task.then(clear,clear);
+   tail=task.then(()=>undefined,()=>undefined);
+  }
+  entry.waiters.add(permit);
+  const shared=entry;
+  return shared.promise.then(blob=>{if(!permit())throw Error("Image disclosure revoked");return blob;}).finally(()=>shared.waiters.delete(permit));
  };
 }

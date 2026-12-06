@@ -16,9 +16,9 @@ const integer=(v:unknown,min:number,max:number):v is number=>typeof v==="number"
 const empty=(v:unknown)=>v==null||v===""||v==="{}"||typeof v==="object"&&!Array.isArray(v)&&Object.keys(obj(v)).length===0;
 const signed=(n:number)=>n<0?" − "+Math.abs(n):n>0?" + "+n:"";
 const types=new Set(["acid","bludgeoning","cold","fire","force","lightning","necrotic","piercing","poison","psychic","radiant","slashing","thunder","healing","temphp"]);
-const diceTypes=(raw:unknown)=>rows(raw).every(t=>typeof t==="string"&&types.has(t))?rows(raw).join(" / "):null;
+const diceTypes=(raw:unknown)=>raw==null?"":Array.isArray(raw)&&raw.length<=types.size&&raw.every(t=>typeof t==="string"&&types.has(t))?[...new Set(raw)].join(" / "):null;
 export function damageExpression(raw:unknown,refs:Readonly<Record<string,number|null>>,extra=0):string|null{
- const p=obj(raw);if(!Number.isSafeInteger(extra)||rows(p.modifiers).length)return null;
+ const p=obj(raw);if(!Number.isSafeInteger(extra)||p.modifiers!=null&&(!Array.isArray(p.modifiers)||p.modifiers.length>0))return null;
  let n=p.number,d=p.denomination,bonusInput=p.bonus;
  if(read(p,"custom","enabled")===true){const rawFormula=read(p,"custom","formula");if(typeof rawFormula!=="string"||rawFormula.length>256)return null;
   const match=/^\s*(\d{1,3})d(\d{1,3})(?:\s*([+-])\s*(.+))?\s*$/i.exec(rawFormula);
@@ -65,7 +65,7 @@ export function liveDamageFields(record:CharacterRecord,state:CharacterSession,r
    const custom=read(part,"custom","enabled")===true,expression=custom?read(part,"custom","formula"):part.bonus;
    const includesMod=typeof expression==="string"&&/@mod(?![A-Za-z0-9_.])/.test(expression),hasDice=custom?typeof expression==="string"&&/^\s*\d+d\d+/i.test(expression):typeof part.number==="number"&&part.number>0;
    const extra=unresolved?null:(hasDice&&!includesMod?mod!:0)+magic!+actorBonus!+itemBonus!;
-   add(label,extra===null?null:damageExpression(part,refsFor(part.bonus,{...refs,"@mod":mod},items),extra));
+   add(label,extra===null?null:damageExpression(part,refsFor(expression,{...refs,"@mod":mod},items),extra));
   }
  }
  if(a){
