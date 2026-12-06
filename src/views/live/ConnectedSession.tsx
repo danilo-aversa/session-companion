@@ -1,3 +1,4 @@
+import type {DetailRequest,DetailPage} from "../../domain/character/detail-read";
 import {useDMOwnerVisibility,useDMNavigationLock} from "../../app/dm-navigation";
 import { useEffect,useRef,useState } from "react";
 import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConnection,LiveService,Invite } from "../../domain/live/contracts";
@@ -77,6 +78,13 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  }
  const snapshot=visibleSnapshot(state);
  const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
+ async function loadCharacterDetail(slotId:string,request:DetailRequest):Promise<DetailPage>{
+  const c=connection.current,token=life.current;
+  const allowed=()=>{const s=c?.getState();if(!s||s.status!=="confirmed"||!foreground.current||!liveNetworkAvailable(service))return false;const v=s.snapshot;return v?.capability==="owner"?v.characters.some(x=>x.id===slotId&&x.canonical===true):v?.capability==="player"&&v.character?.id===slotId&&v.character.canonical===true;};
+  if(!online||!allowed()||!service.readCharacterDetail)throw Error("Reference unavailable");
+  const page=await service.readCharacterDetail(sessionId,slotId,request);
+  if(life.current!==token||connection.current!==c||!allowed())throw Error("Reference authorization changed");return page;
+ }
  const exitBusy=busy||!!exitPending||(snapshot?.capability==="owner"&&toolsOperation==="busy");
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
@@ -93,9 +101,9 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
    {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"}/>}
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
-   :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
+   :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
-   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
+   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command} {...(snapshot.character.canonical===true&&service.transport==="lan"?{sendSheetAction:command,loadDetail:(request:DetailRequest)=>loadCharacterDetail(snapshot.character!.id,request)}:{})}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
    {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>The exact request is retained only while this connection is open. If you leave, reopen the session and inspect the server-confirmed state before making another change.</p></ConfirmDialog>}
   </div>

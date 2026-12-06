@@ -4,6 +4,7 @@ import {readMapAppearance,writeMapAppearance,type MapAppearanceTheme} from "../a
 import {DirectoryPreferences} from "./DirectoryPreferences";
 import {ArchiveBackups} from "./ArchiveBackups";
 import {configuredSignaling} from "../data/lan-signaling";
+import {HostEntryPanel,hostLaunchMode} from "../app/host-launch";
 function signalingConfigured(){try{return !!configuredSignaling()}catch{return false}}
 const categories=[
  {id:"appearance",label:"Appearance",icon:"sun",description:"Choose the visual palette for Session Companion."},
@@ -35,7 +36,8 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
     <DirectoryPreferences onActivity={storageActivity}/>
     <ArchiveBackups disabled={locked} onActivity={storageActivity}/><details className="sc-preferences-group"><summary>Legacy browser library</summary><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</details>
    </>:category==="connectivity"?<div className="sc-preferences-group">
-    <dl className="sc-pref-facts"><div><dt>Internet</dt><dd>{online?"Online":"Offline"}</dd></div><div><dt>Pairing service</dt><dd>{signalingConfigured()?"Configured":"Unavailable"}</dd></div></dl>
+    <HostEntryPanel/>
+    <dl className="sc-pref-facts"><div><dt>Internet</dt><dd>{online?"Online":"Offline"}</dd></div>{hostLaunchMode()!=="entry"&&<div><dt>Pairing service</dt><dd>{signalingConfigured()?"Configured":"Unavailable"}</dd></div>}</dl>
     
     <div className="sc-actions"><Button variant="primary" icon="project" onClick={()=>{location.hash="#/live";}}>Open live sessions</Button><Button icon="person" onClick={()=>{location.hash="#/live/join";}}>Join a session</Button></div>
     
