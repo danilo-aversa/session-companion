@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: 'a506457b25ea7b9306af6dcdd20f2c4e1443643a3f8d0cc6abb2050103931d98'
+      CANDIDATE_SHA: 'df5da7c98a17734821286fbc840f934d1f7001293714290e2795e77edb79172e'
     steps:
       - name: Checkout exact main
         env:
@@ -65,7 +65,7 @@ jobs:
            if(await mapTab.getAttribute("aria-expanded")!=="true")await mapTab.click();
            await expect(page.getByRole("region",{name:"Grid appearance"})).toBeVisible();await expect(page.getByRole("region",{name:"Draft disclosed regions"})).toBeVisible();
            const color=page.getByLabel("Grid color",{exact:true});await color.fill("#ff6677");
-           const opacity=page.getByRole("slider",{name:/Opacity/});await opacity.fill("37");
+           const opacity=page.getByRole("slider",{name:"Grid opacity",exact:true});await opacity.fill("37");
            await expect(map.locator("svg>rect[fill*='grid']")).toHaveAttribute("opacity","0.37");
            await expect(map.locator("pattern[id$='grid']>path")).toHaveAttribute("stroke","#ff6677");
            const toolbar=map.getByRole("group",{name:"Map controls toolbar"});await expect(toolbar.locator(".sc-blackout-control")).toBeVisible();await shot("map-options");
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meridian-interactive-a506457b
+          name: meridian-interactive-df5da7c9
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
