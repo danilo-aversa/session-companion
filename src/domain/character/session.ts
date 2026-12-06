@@ -1,3 +1,4 @@
+import {localUseContext,planUse} from "./use-action.ts";
 import {type CharacterRecord,type CharacterScope,type CharacterSession,type CharacterAction,type RestPreview,type SessionResource,characterScopeKey,characterKey,CHARACTER_LIMITS} from "./contracts.ts";
 import {characterViewSource} from "./importer.ts";
 import {validatePlayState,validateSessionPlay,applyPlayAction,playRest,favoriteIds} from "./play-state.ts";
@@ -41,7 +42,12 @@ function restOnValidated(next:CharacterSession,rest:"short"|"long"):RestPreview{
 }
 export function reduceCharacterSession(record:CharacterRecord,state:CharacterSession,action:CharacterAction,scope:CharacterScope=state.scope):CharacterSession{
  const initial=initialCharacterSession(record,scope),next=validateAgainstInitial(record,state,scope,initial),a=object(action,"action");switch(a.kind){
- case "play":{exact(a,["kind","action"],"action");if(!next.play)invalid("session/play","No mutable play extension in this revision");next.play=applyPlayAction(next.play,a.action,favoriteIds(record));break;}
+ case "play":{exact(a,["kind","action"],"action");if(!next.play)invalid("session/play","No mutable play extension in this revision");if(object(a.action,"play/action").kind==="use"){
+  const plan=planUse(localUseContext(record,next),a.action);
+  for(const cost of plan.resources)next.resources.find(r=>r.id===cost.id)!.current=cost.current;
+  if(plan.inventory)next.inventory[plan.inventory.id]=plan.inventory.quantity;
+  if(plan.concentration!==null)next.play.concentration=plan.concentration;
+ }else next.play=applyPlayAction(next.play,a.action,favoriteIds(record));break;}
  case "hp":{exact(a,["kind","current","max","temp"],"action");const max=bounded(a.max,"action/max");next.hp={max,current:num(a.current,"action/current",0,max),temp:bounded(a.temp,"action/temp")};break;}
  case "resource":{exact(a,["kind","id","current"],"action",["max"]);const r=next.resources.find(r=>r.id===id(a.id,"action/id"));if(!r)invalid("action/id","Unknown resource");const max=a.max===undefined?r.max:bounded(a.max,"action/max");if((r.kind==="slot"||r.kind==="pact")&&max!==r.max)invalid("action/max","Slot capacity fixed by source rules");r.max=max;r.current=num(a.current,"action/current",0,max);break;}
  case "inventory":{exact(a,["kind","id","quantity"],"action");const k=id(a.id,"action/id");if(!Object.hasOwn(next.inventory,k))invalid("action/id","Unknown item");next.inventory[k]=bounded(a.quantity,"action/quantity");break;}

@@ -1,3 +1,4 @@
+import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
 import type {PlayAction} from "./play-contracts.ts";
 import {validatePublicSummary} from "./public-summary.ts";
@@ -80,6 +81,7 @@ export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:
   item.quantity=bounded(action.quantity,"action/quantity");return next;
  }
  if(!next.play)invalid(p,"Mutable play state unavailable");
+ if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;if(plan.inventory)next.inventory.find(i=>i.id===plan.inventory!.id)!.quantity=plan.inventory.quantity;if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
  const visible=new Set<string>();
  for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
  next.play=applyPlayAction(next.play,action.action,visible);

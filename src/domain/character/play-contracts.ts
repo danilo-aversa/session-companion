@@ -1,3 +1,4 @@
+import type {UseAction} from "./use-action.ts";
 /** Session-only mutable sheet bookkeeping. Null is unknown/unavailable, not zero. */
 export const COINS=["pp","gp","ep","sp","cp"] as const;
 export type Coin=typeof COINS[number];
@@ -11,7 +12,7 @@ export interface PlayState {
  publicNotes:string;
 }
 export type PlayAction=
- {kind:"exhaustion";value:number}|{kind:"inspiration";value:boolean}|{kind:"death";success:number;failure:number}|{kind:"concentration";value:boolean}|
+ UseAction| {kind:"exhaustion";value:number}|{kind:"inspiration";value:boolean}|{kind:"death";success:number;failure:number}|{kind:"concentration";value:boolean}|
  {kind:"coin";coin:Coin;value:number}|{kind:"hit-die";id:string;current:number}|
  {kind:"gear";id:string;field:"equipped"|"attuned";value:boolean}|
  {kind:"preparation";id:string;value:0|1}|{kind:"favorite";id:string;value:boolean}|{kind:"public-notes";text:string};
