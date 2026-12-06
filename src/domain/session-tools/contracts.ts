@@ -29,6 +29,8 @@ export interface RemoteToolEvent {action:ToolAction;at:number}
 export interface RemoteToolTransport {
  /** Native LAN host: use the existing IndexedDB tool engine and its portable backup. */
  native?:true;
+ /** Local owner only: initialize from the already validated exact package. */
+ initNative?(sessionId:string,sourceDigest:string,uid:string):Promise<unknown>;
  nativeBackup?(sessionId:string,uid:string):Promise<Uint8Array>;
  restoreNative?(sessionId:string,bytes:Uint8Array,uid:string):Promise<unknown>;
  asset?(sessionId:string,assetId:string,uid:string):Promise<Uint8Array>;

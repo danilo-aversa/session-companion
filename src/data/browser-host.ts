@@ -28,13 +28,13 @@ export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
 let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:{sessionId:string;controller:AbortController;promise:Promise<LanGuest|null>}|null=null,guestAbort:AbortController|null=null,guestIntent=0,terminalGuest:LanGuest|null=null;
  function scheduleRejoin(value:LanGuest,attempt=0){
-  if(guest!==value||terminalGuest===value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=6)return;
+  if(guest!==value||terminalGuest===value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=8)return;
   // Do not repeatedly hit the relay when the browser is offline or retry an
   // authenticated terminal denial. A fresh explicit QR is then required.
   if(value.service.cloudRelay&&(typeof navigator!=="undefined"&&navigator.onLine===false||typeof document!=="undefined"&&document.visibilityState==="hidden"))return;
   if(guestRetry)clearTimeout(guestRetry);guestRetry=setTimeout(()=>{guestRetry=null;if(guest!==value||terminalGuest===value||value.service.cloudRelay&&(typeof navigator!=="undefined"&&navigator.onLine===false||typeof document!=="undefined"&&document.visibilityState==="hidden"))return;
    void ensureBrowserGuest(value.sessionId).then(result=>{if(!result)scheduleRejoin(value,attempt+1)},e=>{if(e instanceof TableCredentialRecovery)terminalGuest=value;else scheduleRejoin(value,attempt+1)});
-  },Math.min(15000,1000*2**attempt))
+  },Math.min(30000,1000*2**attempt))
  }
  export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;terminalGuest=null;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>{notify();scheduleRejoin(value)});async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
 export function closeBrowserGuest(){guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;terminalGuest=null;if(previous){discardLanGuestPending(previous.sessionId,previous.memberId);previous.close()}clearTableResume();notify()}
