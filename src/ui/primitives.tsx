@@ -73,7 +73,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
     let native=false;
     try{if(typeof node.showModal==="function"){if(!node.open)node.showModal();native=true;}}catch{/* unsupported modal API; portal fallback below */}
     if(!native){const theme=node.closest("[data-theme]")?.getAttribute("data-theme")==="dark"?"dark":"light";setFallback(theme);return;}
-    node.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    (node.querySelector<HTMLElement>("[data-dialog-cancel]:not([disabled])")??node).focus();
     return()=>{if(node.open&&typeof node.close==="function")node.close();restore();};
   },[]);
   useEffect(()=>{
@@ -90,14 +90,14 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
       else if(!event.shiftKey&&(outside||document.activeElement===last)){event.preventDefault();first.focus();}
     };
     const focus=(event:FocusEvent)=>{if(event.target instanceof Node&&!node.contains(event.target))focusFirst();};
-    document.addEventListener("keydown",key,true);document.addEventListener("focusin",focus,true);focusFirst();
+    document.addEventListener("keydown",key,true);document.addEventListener("focusin",focus,true);const safe=node.querySelector<HTMLElement>("[data-dialog-cancel]:not([disabled])");if(safe)safe.focus();else focusFirst();
     return()=>{document.removeEventListener("keydown",key,true);document.removeEventListener("focusin",focus,true);restore();};
   },[fallback]);
-  const content=<dialog ref={dialog} className="sc-dialog" data-variant={confirmVariant} open={fallback?true:undefined} tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={pending}
+  const content=<dialog ref={dialog} className="sc-dialog" role="dialog" data-variant={confirmVariant} open={fallback?true:undefined} tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={pending}
     onCancel={event=>{event.preventDefault();if(!pending)onCancel();}}>
     <div className="sc-dialog-heading"><span className="sc-dialog-mark"><Glyph name={confirmVariant==="danger"?"warning":"check"}/></span><h2 id={titleId}>{title}</h2></div><div className="sc-dialog-content" id={descriptionId}>{children}</div>
     <div className="sc-actions sc-dialog-actions">
-      <Button disabled={pending} onClick={onCancel}>Cancel</Button>
+      <Button data-dialog-cancel="" disabled={pending} onClick={onCancel}>Cancel</Button>
       <Button variant={confirmVariant} disabled={pending||confirmDisabled} onClick={onConfirm}>{pending?"Working…":confirmLabel}</Button>
     </div>
   </dialog>;
