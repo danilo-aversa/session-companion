@@ -5,7 +5,7 @@ import {WallNetworkLayer,OpeningSymbol,InfrastructureMark} from "./Architectural
 
 export const MAP_THEMES = ["blueprint", "obsidian", "basalt", "limestone"] as const;
 export type MapTheme = typeof MAP_THEMES[number];
-export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(event:MouseEvent<SVGPathElement>)=>void;doorLabel?:string };
+export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(point:{clientX:number;clientY:number})=>void;doorLabel?:string };
 const palettes = {
   blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
   basalt: {canvas:"#15191d",grid:"#65706f",stone:"#30363a",wood:"#bca080",metal:"#b9c9cc",glass:"#86c7d7",neutral:"#3a3b3a",ink:"#d9cfc1",accent:"#d7a47a",muted:"#9c9b91",void:"#0c1115"},
@@ -180,7 +180,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
 
     </FloorScene>
     {!projection && regions && <RegionHitLayer regions={regions}/>}
-    {!projection&&<g>{openings.filter(i=>i.kind==="door"&&i.onDoorAction).map((item,i)=><path key={item.id??i} d={shapePath(item.shape)} fill="none" stroke="transparent" strokeWidth={Math.max(gridMm/3,20*worldPerPixel)} pointerEvents="stroke" className="sc-map-door-hit" tabIndex={0} role="button" aria-label={(item.doorLabel??"Door")+" · "+(item.doorOpen?"Open":"Closed")} onClick={item.onDoorAction} onContextMenu={item.onDoorAction} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();item.onDoorAction?.({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2,preventDefault:()=>{},stopPropagation:()=>{}} as MouseEvent<SVGPathElement>);}}}><title>{(item.doorLabel??"Door")+" — "+(item.doorOpen?"Open":"Closed")}</title></path>)}</g>}
+    {!projection&&<g>{openings.filter(i=>i.kind==="door"&&i.onDoorAction).map((item,i)=><path key={item.id??i} d={shapePath(item.shape)} fill="none" stroke="transparent" strokeWidth={Math.max(gridMm/3,20*worldPerPixel)} pointerEvents="stroke" className="sc-map-door-hit" tabIndex={0} role="button" aria-label={(item.doorLabel??"Door")+" · "+(item.doorOpen?"Open":"Closed")} onClick={e=>{e.preventDefault();e.stopPropagation();item.onDoorAction?.(e)}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();item.onDoorAction?.(e)}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();item.onDoorAction?.({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});}}}><title>{(item.doorLabel??"Door")+" — "+(item.doorOpen?"Open":"Closed")}</title></path>)}</g>}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;
