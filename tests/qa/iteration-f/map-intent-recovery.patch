@@ -6,7 +6,7 @@ diff --git a/src/views/live/DirectorProjection.tsx b/src/views/live/DirectorProj
   const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number;draftVersion:number;base:MapSessionState}|null>(null),[publishing,setPublishing]=useState(false);
 - const viewport=useRef<MapViewportHandle>(null),appliedIntent=useRef<number|null>(null),focusIntent=useRef<{floorId:string;regionId:string}|null>(null);
 + const viewport=useRef<MapViewportHandle>(null),appliedIntent=useRef<number|null>(null),focusIntent=useRef<{ticket:number;floorId:string;regionId:string}|null>(null);
-+ const currentIntent=useRef<{active:boolean;ticket:number|null}>({active,ticket:intent?.ticket??null}),pendingIntent=useRef<{ticket:number;life:number}|null>(null);
++ const currentIntent=useRef<{active:boolean;ticket:number|null}>({active,ticket:intent?.ticket??null}),pendingIntent=useRef<{ticket:number;life:number}|null>(null);const [intentCycle,setIntentCycle]=useState(0);
 + useLayoutEffect(()=>{currentIntent.current={active,ticket:intent?.ticket??null};if(focusIntent.current?.ticket!==intent?.ticket)focusIntent.current=null;},[active,intent?.ticket]);
   useDMNavigationLock(active&&(!!confirm||publishing||draftBusy));
   const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
@@ -30,8 +30,8 @@ diff --git a/src/views/live/DirectorProjection.tsx b/src/views/live/DirectorProj
 +   if(!current())return;appliedIntent.current=attempt.ticket;
 +   if(!intent.regionId||!target.regions.some(r=>r.id===intent.regionId))return;
 +   focusIntent.current={ticket:attempt.ticket,floorId:target.id,regionId:intent.regionId};setSelections(old=>({...old,[target.id]:intent.regionId!}));
-+  }finally{if(pendingIntent.current===attempt)pendingIntent.current=null;}})();
-+ },[active,intent,map,draftReady,draftBusy,disabled,publishing,confirm]);
++  }finally{if(pendingIntent.current===attempt){pendingIntent.current=null;if(life===draftLife.current)setIntentCycle(n=>n+1);}}})();
++ },[active,intent,map,draftReady,draftBusy,disabled,publishing,confirm,intentCycle]);
   const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
   const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
 - useLayoutEffect(()=>{const target=focusIntent.current;if(!active||!target||target.floorId!==floor.id||!viewport.current)return;const region=compiled.regions.find(r=>r.id===target.regionId);if(region){focusIntent.current=null;const b=region.shape.bounds,pad=Math.max(map.gridMm,Math.min(b.width,b.height)*.12);viewport.current.fitBounds({x:b.x-pad,y:b.y-pad,width:b.width+pad*2,height:b.height+pad*2});}},[active,floor.id,selections,compiled,map.gridMm]);
