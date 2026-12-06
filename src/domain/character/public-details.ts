@@ -37,12 +37,13 @@ export function publicDetailEntries(record:CharacterRecord):PublicDetailEntry[]{
  return visible.map(e=>({id:e.id,...(links.has(e.id)?{containerId:links.get(e.id)!}:{}),name:e.name,kind:e.kind,fields:publicFields(e.fields),description:e.publicDescription,activities:e.activities.filter(a=>a.visibility==="player").map(a=>({id:a.id,name:a.name,kind:a.kind,fields:publicFields(a.fields),description:a.publicDescription}))}));
 }
 /** Compact snapshot projection. Explicit omission counters, no silent clipping or private fallback. */
-const projectionCache=new WeakMap<CharacterRecord,Map<number,PublicSheetDetails|undefined>>();
-export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBLIC_DETAIL_BYTES):PublicSheetDetails|undefined{
- const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget));let cache=projectionCache.get(record);if(!cache){cache=new Map();projectionCache.set(record,cache);}
- if(cache.has(budget))return structuredClone(cache.get(budget));const result=buildPublicSheetDetails(record,budget);if(cache.size>=4)cache.delete(cache.keys().next().value!);cache.set(budget,result);return structuredClone(result);
+const projectionCache=new WeakMap<CharacterRecord,Map<string,PublicSheetDetails|undefined>>();
+export type DetailProjectionPolicy="legacy"|"play-first";
+export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBLIC_DETAIL_BYTES,policy:DetailProjectionPolicy="legacy"):PublicSheetDetails|undefined{
+ const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget)),key=policy+":"+budget;let cache=projectionCache.get(record);if(!cache){cache=new Map();projectionCache.set(record,cache);}
+ if(cache.has(key))return structuredClone(cache.get(key));const result=buildPublicSheetDetails(record,budget,policy);if(cache.size>=4)cache.delete(cache.keys().next().value!);cache.set(key,result);return structuredClone(result);
 }
-function buildPublicSheetDetails(record:CharacterRecord,byteBudget:number):PublicSheetDetails|undefined{
+function buildPublicSheetDetails(record:CharacterRecord,byteBudget:number,policy:DetailProjectionPolicy):PublicSheetDetails|undefined{
  const details=characterDetails(record);if(!details)return undefined;
  const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget));
  const out:PublicSheetDetails={version:1,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0,omittedMetadata:0};
@@ -71,23 +72,31 @@ function buildPublicSheetDetails(record:CharacterRecord,byteBudget:number):Publi
  // Containment only references included visible identities. Missing parents become root rows.
  const included=new Set(out.entries.map(e=>e.id));
  for(const source of entries){if(!source.containerId||!included.has(source.containerId))continue;const target=out.entries.find(e=>e.id===source.id);if(!target)continue;target.containerId=source.containerId;if(!fits()){delete target.containerId;out.omittedMetadata!++;}}
- // Pass 2: priority fields used for navigation/filters across all entries.
+ // The old packing order remains reproducible for saved live snapshots.
  const priority=new Set(["Level","School","Preparation","Casting class","Casting method","Type","Activation","Duration","Range","Properties"]);
- for(const m of metadata)for(const f of m.fields.filter(f=>priority.has(f.label))){
-  m.target.fields.push(f);if(!fits()){m.target.fields.pop();out.omittedMetadata!++;}
- }
- // Pass 3: activity identities, descriptions, then remaining reference fields.
- for(const group of activities)for(const a of group.source){
+ const playFields=new Set(["Concentration","Ritual","Level","Preparation","Casting method"]);
+ const attempted=new Set<PublicDetailField>();
+ const packFields=(select:(field:PublicDetailField)=>boolean)=>{for(const m of metadata)for(const f of m.fields.filter(select)){
+  if(policy==="play-first"&&attempted.has(f))continue;
+  attempted.add(f);m.target.fields.push(f);if(!fits()){m.target.fields.pop();out.omittedMetadata!++;}
+ }};
+ const packActivities=()=>{for(const group of activities)for(const a of group.source){
   const row:PublicDetailActivity={id:a.id,name:a.name,kind:a.kind,fields:[],description:""};group.target.activities.push(row);
   if(!fits()){group.target.activities.pop();out.omittedMetadata!++;continue;}
   metadata.push({target:row,fields:a.fields});
   if(a.description)descriptions.push({target:row,text:a.description});
- }
+ }};
+ if(policy==="play-first"){
+  // Preserve decision-critical spell metadata and playable activity identities
+  // before long navigation/reference fields and descriptions.
+  packFields(f=>playFields.has(f.label));packActivities();
+  packFields(f=>playFields.has(f.label)||priority.has(f.label));
+ }else{packFields(f=>priority.has(f.label));packActivities();}
  for(const d of descriptions){d.target.description=d.text;if(!fits()){d.target.description="";out.omittedDescriptions++;}}
  for(const m of metadata)for(const f of m.fields){
   if(m.target.fields.includes(f))continue;
-  // Priority fields already attempted for entry/section metadata; don't double-count omissions.
-  if(priority.has(f.label)&&!activities.some(g=>g.target.activities.includes(m.target as PublicDetailActivity)))continue;
+  // Priority fields already attempted; don't double-count omissions.
+  if(policy==="play-first"?attempted.has(f):priority.has(f.label)&&!activities.some(g=>g.target.activities.includes(m.target as PublicDetailActivity)))continue;
   m.target.fields.push(f);if(!fits()){m.target.fields.pop();out.omittedMetadata!++;}
  }
  return validatePublicSheetDetails(out);

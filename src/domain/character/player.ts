@@ -37,7 +37,8 @@ function baseSheet(c:ReturnType<typeof characterViewSource>,s:CharacterSession,d
 }
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
-export function playerSheetV2(record:CharacterRecord,state:CharacterSession,policy:"legacy"|"gameplay-first"="legacy"):PlayerSheetDTO{
+export type PlayerProjectionPolicy="legacy"|"gameplay-first"|"gameplay-first-v2";
+export function playerSheetV2(record:CharacterRecord,state:CharacterSession,policy:PlayerProjectionPolicy="legacy"):PlayerSheetDTO{
  const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record),base=baseSheet(c,s,d,hidden);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>visibleResource(r,c,hidden));
@@ -56,11 +57,11 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession,poli
  // New live projections reserve space for the actual visible gameplay policy
  // before reference descriptions. Legacy projections remain reproducible for
  // exact persisted canonical bindings. Private entries cannot inflate this estimate.
- const reserve=c.gameplay?(policy==="gameplay-first"
+ const reserve=c.gameplay?(policy!=="legacy"
   ?new TextEncoder().encode(JSON.stringify(projectGameplay(c.gameplay,{...head,details:{version:1,sections:[],entries:publicDetailEntries(record),omittedEntries:0,omittedSections:0,omittedDescriptions:0}}))).length+64
   :Math.min(12000,new TextEncoder().encode(JSON.stringify(c.gameplay)).length+64)):0;
  const budget=initialBudget-Math.min(Math.max(0,initialBudget-512),reserve);
- const details=publicSheetDetails(record,budget)??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
+ const details=publicSheetDetails(record,budget,policy==="gameplay-first-v2"?"play-first":"legacy")??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
  if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
@@ -71,7 +72,7 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession,poli
   // Keep the projection bounded even for very large imports; never disclose an omitted target.
   const projected={...gameplay,activities:[] as typeof gameplay.activities};
   const fits=()=>new TextEncoder().encode(JSON.stringify(projected)).length<=available;
-  if(policy==="gameplay-first"){
+  if(policy!=="legacy"){
    // Never silently remove recovery/depletion or costs for an activity that
    // remains in the editable snapshot. Reference pages still carry omitted text.
    if(new TextEncoder().encode(JSON.stringify(gameplay)).length>available)return base;
