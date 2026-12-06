@@ -173,7 +173,7 @@ test("three canonical players: concurrent writes, durable restart and exact rece
  test.skip(info.project.name!=="chromium","Durable OPFS write/lock regression; physical Safari directory support is separate");
  test.setTimeout(180000);await page.goto("./");
  const report=await page.evaluate(async raw=>{const {exerciseCanonicalTable}=await import(/* @vite-ignore */new URL("tests/development/canonical-table-harness.ts",location.href).href) as typeof import("./canonical-table-harness");return exerciseCanonicalTable(raw);},fixture());
- expect(report).toMatchObject({changes:31,players:3,readers:1,projections:1,durableRestart:true});expect(report.checks).toBeGreaterThan(50);
+ expect(report).toMatchObject({changes:32,players:3,readers:1,projections:1,durableRestart:true,connectionRecovery:true});expect(report.checks).toBeGreaterThan(50);
  console.log("CANONICAL_TABLE_QA "+JSON.stringify(report));
 });
 

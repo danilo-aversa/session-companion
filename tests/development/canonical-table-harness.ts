@@ -1,4 +1,5 @@
 import {openLanAuthority,type LanAuthority} from "../../src/data/lan-authority";
+import {createLiveConnection,discardLanGuestPending} from "../../src/data/live-connection";
 import {openDirectoryRepository} from "../../src/data/directory-repository";
 import {openCharacterStore} from "../../src/data/character-store";
 import {interactionExample} from "../../src/domain/session-tools/example";
@@ -6,7 +7,7 @@ import {digestBytes,writeZip} from "../../src/domain/adventure/zip";
 import {validatePackageArchive} from "../../src/domain/adventure/package";
 import {initialCharacterSession} from "../../src/domain/character/session";
 import type {CanonicalSeedMember} from "../../src/domain/character/canonical-live";
-import type {GuestCapability,LiveAction,LiveCommand,OwnerSnapshot,PlayerSnapshot} from "../../src/domain/live/contracts";
+import type {GuestCapability,LiveAction,LiveCommand,LiveConnection,LiveService,OwnerSnapshot,PlayerSnapshot} from "../../src/domain/live/contracts";
 import {planVitalEdit,matchesVitalEdit,optimisticVitals,replayVitalEdits,type VitalEdit} from "../../src/views/live/optimistic-vitals";
 function ensure(condition:unknown,message:string):asserts condition{if(!condition)throw Error(message);}
 const enc=new TextEncoder();
@@ -135,7 +136,44 @@ export async function exerciseCanonicalTable(raw:unknown){
   ensure(duplicate.receipt.kind==="duplicate"&&duplicate.receipt.version===retained.version,"Exact durable receipt did not recover");
   ensure((await authority.command(retained.actor,{...retained.envelope,action:{kind:"hp",characterId:base.character!.id,current:1,temp:0}})).kind==="invalid","Changed replay accepted");
   ensure((await owner()).version===resumed.version,"Duplicate receipt mutated session");checks+=9;
-  const revoke:LiveCommand={schemaVersion:1,sessionId:sid,requestId:crypto.randomUUID(),expectedVersion:resumed.version,action:{kind:"revoke",memberId:actors[0]!.id}};
+  // Exercise the real connection state machine across a synthetic transport
+  // failure. The authority writes to OPFS; only delivery of the reply fails.
+  // Non-cloud LAN adapter tests in-memory pending across service replacement,
+  // not encrypted sessionStorage or an actual remote relay.
+  const interruptedActor=actors[1]!.id;
+  let dispatched:LiveCommand[]=[];let loseReply=true,connection:LiveConnection|undefined,otherConnection:LiveConnection|undefined;
+  const adapter=(uid:string)=>({
+   transport:"lan",identity:async()=>({uid,anonymous:true}),
+   snapshot:async(sessionId:string,_since?:number,expectedUid?:string)=>{ensure(sessionId===sid&&expectedUid===uid,"Connection read scope changed");return authority!.snapshot(uid,sid);},
+   commandWithView:async(envelope:LiveCommand,expectedUid?:string)=>{ensure(expectedUid===uid,"Connection write scope changed");dispatched.push(structuredClone(envelope));const result=await authority!.commandWithView(uid,envelope);if(loseReply){loseReply=false;ensure(result.receipt.kind==="applied","Lost-reply fixture failed to commit");throw Error("Synthetic reply loss after durable commit");}return result;}
+  }) as unknown as LiveService;
+  try{
+   connection=createLiveConnection(adapter(interruptedActor),sid);
+   await connection.refresh();
+   const ready=connection.getState();ensure(ready.status==="confirmed"&&ready.snapshot?.capability==="player"&&ready.snapshot.character,"Connection fixture unavailable");
+   const before=ready.snapshot,action:LiveAction={kind:"hp",characterId:before.character.id,current:before.character.sheet.hp.current!-1,temp:0};
+   let interrupted=false;try{await connection.send(action,before);}catch{interrupted=true;}
+   ensure(interrupted&&connection.getState().status==="stale"&&connection.getState().pending,"Lost reply did not retain pending command");
+   const envelope=connection.getState().pending!;
+   ensure(dispatched.length===1&&JSON.stringify(dispatched[0])===JSON.stringify(envelope),"Retained envelope differs");
+   const committed=await owner();ensure(committed.version===before.version+1,"Unexpected durable version after lost reply");
+   connection.close();connection=undefined;
+   otherConnection=createLiveConnection(adapter(actors[2]!.id),sid);await otherConnection.refresh();
+   ensure(otherConnection.getState().status==="confirmed"&&!otherConnection.getState().pending,"Pending command leaked to another player");
+   otherConnection.close();otherConnection=undefined;
+   connection=createLiveConnection(adapter(interruptedActor),sid);await connection.refresh();
+   ensure(connection.getState().status==="confirmed"&&JSON.stringify(connection.getState().pending)===JSON.stringify(envelope),"Exact pending command did not survive service replacement");
+   ensure(dispatched.length===1,"Reconnection automatically repeated command");
+   let refused=false;try{await connection.send(action);}catch{refused=true;}
+   ensure(refused&&dispatched.length===1,"New edit bypassed pending fence");
+   const retry=await connection.retry();const recovered=connection.getState();
+   ensure(retry.kind==="duplicate"&&retry.version===committed.version,"Connection did not recover exact receipt");
+   ensure(dispatched.length===2&&JSON.stringify(dispatched[1])===JSON.stringify(envelope),"Retry changed original envelope");
+   ensure(recovered.status==="confirmed"&&!recovered.pending&&recovered.snapshot?.version===committed.version,"Recovered view did not converge");
+   ensure((await owner()).version===committed.version,"Lost reply retry duplicated mutation");
+   checks+=11;changes++;
+  }finally{connection?.close();otherConnection?.close();discardLanGuestPending(sid,interruptedActor);}
+  const revoke:LiveCommand={schemaVersion:1,sessionId:sid,requestId:crypto.randomUUID(),expectedVersion:(await owner()).version,action:{kind:"revoke",memberId:actors[0]!.id}};
   ensure((await authority.command(authority.uid,revoke)).kind==="applied","Revoke failed");
   ensure((await authority.snapshot(actors[0]!.id,sid)).kind==="denied","Revoked player retained snapshot access");
   await denied(()=>authority!.detail(actors[0]!.id,sid,base.character!.id,{target:"section",id:"biography",part:"description",offset:0}));
@@ -143,6 +181,6 @@ export async function exerciseCanonicalTable(raw:unknown){
   const archiveAfter=await openCharacterStore(repo);
   try{for(const m of members){const record=await archiveAfter.get({id:m.record.source.id,revision:m.record.source.revision});ensure(record?.digest===m.record.digest&&record.source.hp.current===m.record.source.hp.current,"Live mutation changed original archive");checks++;}}finally{archiveAfter.close();}
   const sorted=[...durations].sort((a,b)=>a-b);
-  return {changes,checks,players:3,readers:1,projections:1,durableRestart:true,p95LocalMs:Math.round(sorted[Math.ceil(sorted.length*.95)-1]??0),maxLocalMs:Math.round(sorted.at(-1)??0)};
+  return {changes,checks,players:3,readers:1,projections:1,durableRestart:true,connectionRecovery:true,p95LocalMs:Math.round(sorted[Math.ceil(sorted.length*.95)-1]??0),maxLocalMs:Math.round(sorted.at(-1)??0)};
  }finally{await authority?.shutdown();repo.close();}
 }
