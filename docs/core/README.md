@@ -30,3 +30,5 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 - [Custom data directory — durable filesystem storage](local-storage.md) — **active overriding mandate** for DM persistence; replaces primary IndexedDB storage.
 
 - [Session Companion Host — local-first deployment](local-host.md) — **active overriding mandate, 2026-12-06**. Master installs Host once, starts from browser, local pairing without Render; supersedes conflicting online-only/no-native-host requirements.
+
+- [UI/UX Design Doctrine](ui-ux-design-doctrine.md) — binding AI design/implementation rules; anti-template composition, icon-first interaction, minimal copy, art direction, motion, responsive and shared reference.
