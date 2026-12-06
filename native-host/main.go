@@ -308,7 +308,7 @@ func (s *state) handler(owner bool, host string) http.HandlerFunc {
 		if path == base {
 			switch {
 			case method == "GET" && hold:
-				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli()})
+				reply(w, 200, map[string]any{"publicKey": t.key, "tag": t.tag, "expires": t.expires.UnixMilli(), "candidate": s.candidate})
 			case method == "PUT" && own:
 				t.expires = now.Add(10 * time.Minute)
 				reply(w, 200, map[string]int64{"expires": t.expires.UnixMilli()})
