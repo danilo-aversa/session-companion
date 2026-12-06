@@ -1,9 +1,10 @@
 import {useState} from "react";
-import type {CharacterSource} from "../../domain/character/contracts";
+import type {CharacterRecord,CharacterSource} from "../../domain/character/contracts";
 import {ABILITIES,SKILLS} from "../../domain/character/contracts";
 import {modifierTargets,validateReviewedModifiers,type ReviewedModifier,type ModifierPredicate} from "../../domain/character/reviewed-modifiers";
 import {numericFormula} from "../../domain/character/numeric-formula";
 import {sourceNumericReferences} from "../../domain/character/formula-pools";
+import {effectReview} from "../../domain/character/effect-review";
 import {validId} from "../../domain/adventure/contracts";
 import {Button,Field,ChoiceField,IconButton,TextInput} from "../";
 import {SheetPanel} from "./SheetPrimitives";
@@ -17,10 +18,12 @@ const labelFor=(c:CharacterSource,key:string)=>{
  if(kind==="tool")return "Tool · "+id;if(kind==="movement")return "Movement · "+id;
  return ({ac:"Armor class",initiative:"Initiative",proficiency:"Proficiency",capacityLb:"Carrying capacity (lb)",speed:"Speed (ft)",concentration:"Concentration save"} as Record<string,string>)[key]??key;
 };
-export function ModifierCorrection({source,disabled,onSave,onCancel}:{source:CharacterSource;disabled:boolean;onSave:(source:CharacterSource)=>void;onCancel:()=>void}){
+export function ModifierCorrection({record,source,disabled,onSave,onCancel}:{record:CharacterRecord;source:CharacterSource;disabled:boolean;onSave:(source:CharacterSource)=>void;onCancel:()=>void}){
  const targets=modifierTargets(source).map(value=>({value,label:labelFor(source,value)})),refs=sourceNumericReferences(source);
  const gear=source.play?.gear??[],gearOptions=gear.flatMap(g=>{const name=source.items.find(i=>i.id===g.id)?.name??g.id;return (["equipped","attuned"] as const).flatMap(field=>g[field]!==null?[{value:g.id+":"+field,label:name+" · "+field}]:[]);});
  const [rules,setRules]=useState<ReviewedModifier[]>(()=>structuredClone(source.reviewedModifiers?.rules??[])),[revision,setRevision]=useState(""),[error,setError]=useState("");
+ const [showEffects,setShowEffects]=useState(false);
+ const effects=showEffects?effectReview(record,source):[];
  const validRevision=validId(revision)&&revision!==source.revision;
  const patch=(key:string,update:Partial<ReviewedModifier>)=>setRules(old=>old.map(r=>r.id===key?{...r,...update}:r));
  const changePredicate=(rule:string,index:number,predicate:ModifierPredicate)=>setRules(old=>old.map(r=>r.id===rule?{...r,when:r.when.map((p,i)=>i===index?predicate:p)}:r));
@@ -35,6 +38,7 @@ export function ModifierCorrection({source,disabled,onSave,onCancel}:{source:Cha
  return <SheetPanel title="Reviewed modifiers" action={<IconButton label="Close modifier correction" icon="close" disabled={disabled} onClick={onCancel}/>}>
   <p className="sc-meta">Define additive effects after checking their source. All predicates in a rule must be true. Unknown play state stays unresolved. Existing final stat overrides take precedence. These rules are saved as a new immutable archive revision, not applied to an existing play copy.</p>
   <p className="sc-meta">Supported formulas: whole numbers, + − × ÷, parentheses, min/max/floor/ceil/round, @prof, @details.level, @abilities.str.mod or .value (all six abilities). References use stored base scores and level; no dice or arbitrary formulas are executed.</p>
+  {record.origin==="foundry"&&<><Button disabled={disabled} onClick={()=>setShowEffects(v=>!v)}>{showEffects?"Hide original effects":"Inspect original effects"}</Button>{showEffects&&<div className="sc-c-stack"><p className="sc-meta">Private source references. Some effects are already represented by the baseline; never enable a draft before checking for duplicate bonuses, activation conditions and suppression. Unsupported changes remain reference-only.</p>{effects.length===0&&<p>No effect changes available.</p>}{effects.map(e=><div className="sc-c-diagnostic" key={e.id}><strong>{e.label}</strong><p>{e.key} · {e.mode} · {e.formula}</p><p className="sc-meta">{e.disabled?"Disabled in source. ":""}{e.context}. {e.amount===null?"Unresolved numeric value.":"Numeric reference: "+e.amount}</p>{e.target&&<Button disabled={disabled||rules.length>=128} onClick={()=>setRules(old=>[...old,{id:crypto.randomUUID(),label:e.label,target:e.target!,formula:e.formula,enabled:false,when:[]}])}>Copy as disabled draft</Button>}</div>)}</div>}</>}
   {rules.map(r=>{const amount=numericFormula(r.formula,refs);return <div className="sc-c-diagnostic" key={r.id}>
    <div className="sc-c-row"><strong>{r.label||"New modifier"}</strong><IconButton icon="close" label={"Remove "+(r.label||"modifier")} disabled={disabled} onClick={()=>setRules(old=>old.filter(x=>x.id!==r.id))}/></div>
    <Field label="Effect name"><TextInput value={r.label} placeholder="Reviewed effect" maxLength={256} disabled={disabled} onChange={e=>patch(r.id,{label:e.currentTarget.value})}/></Field>

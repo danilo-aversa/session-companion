@@ -34,7 +34,7 @@ export function OverrideEditor({record,derived,disabled,onSave,onCancel}:{record
  const validRevision=validId(revision)&&revision!==c.revision;
  const valid=validRevision&&(remove?!!existing:Number.isFinite(number)&&reason.trim().length>0);
  function choose(next:string){setKey(next);setValue(c.overrides[next]?String(c.overrides[next]!.value):"");setReason(c.overrides[next]?.reason??"");setRemove(false);}
- if(mode==="modifiers")return <ModifierCorrection source={c} disabled={disabled} onSave={onSave} onCancel={()=>setMode("stats")}/>;
+ if(mode==="modifiers")return <ModifierCorrection record={record} source={c} disabled={disabled} onSave={onSave} onCancel={()=>setMode("stats")}/>;
  if(mode==="movement")return <MovementCorrection source={c} disabled={disabled} onSave={onSave} onCancel={()=>setMode("stats")}/>;
  if(mode==="slots")return <SlotCorrection source={c} derived={derived} disabled={disabled} onSave={onSave} onCancel={()=>setMode("stats")}/>;
  return <SheetPanel title="Stat correction" action={<IconButton label="Close stat correction" icon="close" onClick={onCancel} disabled={disabled}/>}>

@@ -8,7 +8,7 @@ import {arr,exact,id,invalid,nullable,num,bool} from "./validate.ts";
  * Pool identities are canonical source IDs, not transport UUIDs or labels. */
 export interface UseAction {kind:"use";entryId:string;activityId:string|null;slotId:string|null;costs:{id:string;amount:number}[];consumeItem:boolean;startConcentration:boolean}
 export interface UseContext {
- entries:{id:string;kind:string;activities:readonly {id:string}[]}[];
+ entries:{id:string;kind:string;activities:readonly {id:string}[];concentration?:boolean|null}[];
  spells:{id:string;level:number}[];
  inventory:{id:string;quantity:number}[];
  pools:{id:string;name:string;kind:string;current:number;level?:number;itemId?:string;activityId?:string}[];
@@ -46,7 +46,7 @@ export function planUse(context:UseContext,raw:unknown){
   spend(pool,cost.amount);
  }
  if(a.consumeItem&&(entry?.kind!=="consumable"||!item||item.quantity<1))invalid(p,"Only an available consumable can be consumed");
- if(a.startConcentration&&!spell)invalid(p,"Concentration selection requires a spell");
+ if(a.startConcentration&&(!spell||entry?.concentration===false))invalid(p,"Concentration selection requires a compatible spell");
  const preparation=spell?context.play.spells.find(s=>s.id===spell.id)?.prepared:undefined;
  if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell or use an explicitly tracked non-slot cost");
  if(!changes.length&&!a.consumeItem&&!a.startConcentration)invalid(p,"Select at least one confirmed state change");
@@ -54,11 +54,12 @@ export function planUse(context:UseContext,raw:unknown){
  if(a.startConcentration)labels.push(context.play.concentration===true?"Replace existing concentration":"Start concentration");
  return {resources:changes,inventory:a.consumeItem?{id:a.entryId,quantity:item!.quantity-1}:null,concentration:a.startConcentration?true:null,labels};
 }
+function concentrationField(fields:readonly {label:string;value:string}[]):boolean|null{const value=fields.find(f=>f.label==="Concentration")?.value;return value==="Yes"?true:value==="No"?false:null;}
 export function localUseContext(record:CharacterRecord,state:CharacterSession):UseContext{
  const c=characterViewSource(record);if(!state.play)invalid(p,"Play state unavailable");
- return {entries:(characterDetails(record)?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities})),spells:c.spells,inventory:c.items.map(i=>({id:i.id,quantity:state.inventory[i.id]!})),pools:state.resources,play:state.play};
+ return {entries:(characterDetails(record)?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:c.spells,inventory:c.items.map(i=>({id:i.id,quantity:state.inventory[i.id]!})),pools:state.resources,play:state.play};
 }
 export function publicUseContext(sheet:PlayerSheetDTO):UseContext{
  if(sheet.schemaVersion!==2||!sheet.play)invalid(p,"Canonical sheet use unavailable");
- return {entries:sheet.details?.entries??[],spells:sheet.spells.flatMap(s=>s.id?[{id:s.id,level:s.level}]:[]),inventory:sheet.inventory.flatMap(i=>i.id?[{id:i.id,quantity:i.quantity}]:[]),pools:sheet.resources.flatMap(r=>r.sourceId?[{...r,id:r.sourceId}]:[]),play:sheet.play};
+ return {entries:(sheet.details?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:sheet.spells.flatMap(s=>s.id?[{id:s.id,level:s.level}]:[]),inventory:sheet.inventory.flatMap(i=>i.id?[{id:i.id,quantity:i.quantity}]:[]),pools:sheet.resources.flatMap(r=>r.sourceId?[{...r,id:r.sourceId}]:[]),play:sheet.play};
 }

@@ -9,6 +9,7 @@ export function UseControl({entryId,activityId=null,context,send,disabled}:{entr
  const linked=context.pools.filter(r=>r.id==="uses-"+entryId||activityId!==null&&r.id===activityResourceId(entryId,activityId));
  const preparation=spell?context.play.spells.find(s=>s.id===entryId)?.prepared:undefined;
  const slots=spell&&spell.level>0&&preparation!==0?context.pools.filter(r=>(r.kind==="slot"||r.kind==="pact")&&r.level!==undefined&&r.level>=spell.level):[];
+ const canConcentrate=!!spell&&entry?.concentration!==false;
  const consumable=entry?.kind==="consumable"&&!!item;
  const available=activityId===null||entry?.activities.some(a=>a.id===activityId);
  const base=JSON.stringify({entryId,activityId,linked,slots,quantity:item?.quantity,preparation,concentration:context.play.concentration});
@@ -20,7 +21,7 @@ export function UseControl({entryId,activityId=null,context,send,disabled}:{entr
   const proposed:UseAction={kind:"use",entryId,activityId,slotId:draft.slot||null,costs,consumeItem:draft.consume,startConcentration:draft.concentration};
   preview=planUse(context,proposed).labels;action=proposed;
  }catch(e){validation=e instanceof Error?e.message:"Invalid cost selection";}
- if(!available||!linked.length&&!slots.length&&!consumable&&!spell)return null;
+ if(!available||!linked.length&&!slots.length&&!consumable&&!canConcentrate)return null;
  const update=(patch:Partial<NonNullable<typeof draft>>)=>setDraft(old=>old?{...old,...patch}:old);
  const open=()=>{setError("");setDraft({base,slot:"",costs:{},consume:false,concentration:false});};
  async function confirm(){if(!action||disabled||pending||stale)return;setPending(true);setError("");try{const ok=await send(action);if(ok===true)setDraft(null);else setError("Use not confirmed. Review the current sheet before retrying.");}catch(e){setError(e instanceof Error?e.message:"Use failed");}finally{setPending(false);}}
@@ -30,7 +31,7 @@ export function UseControl({entryId,activityId=null,context,send,disabled}:{entr
   {spell&&preparation===0&&<p className="sc-meta">Not prepared: slot use is unavailable. Explicit linked non-slot costs may still be tracked.</p>}
   {linked.map(r=><Field key={r.id} label={r.name+" · "+r.current+" remaining"}><TextInput inputMode="numeric" placeholder="0" value={draft.costs[r.id]??""} maxLength={7} disabled={disabled||pending||stale} onChange={e=>{const value=e.currentTarget.value;setDraft(old=>old?{...old,costs:{...old.costs,[r.id]:value}}:old);}}/></Field>)}
   {consumable&&<label className="sc-c-check"><input type="checkbox" checked={draft.consume} disabled={disabled||pending||stale} onChange={e=>update({consume:e.currentTarget.checked})}/> Consume one item</label>}
-  {spell&&<label className="sc-c-check"><input type="checkbox" checked={draft.concentration} disabled={disabled||pending||stale} onChange={e=>update({concentration:e.currentTarget.checked})}/> {context.play.concentration===true?"Replace current concentration":"Start concentration"} (if required)</label>}
+  {canConcentrate&&<label className="sc-c-check"><input type="checkbox" checked={draft.concentration} disabled={disabled||pending||stale} onChange={e=>update({concentration:e.currentTarget.checked})}/> {context.play.concentration===true?"Replace current concentration":"Start concentration"} (if required)</label>}
   {preview.length>0&&<ul>{preview.map((v,i)=><li key={i}>{v}</li>)}</ul>}
   {stale?<p role="status">Confirmed values changed. Cancel and reopen before use.</p>:validation&&<p className="sc-meta">{validation}</p>}
   {error&&<p role="alert">{error}</p>}
