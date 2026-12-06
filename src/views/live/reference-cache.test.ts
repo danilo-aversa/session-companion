@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {ReferenceCache} from "./reference-cache";
+import {ReferenceCache,ReferenceInterrupted} from "./reference-cache";
 import {readAll} from "../../ui/character/LoadReference";
 import type {DetailPage} from "../../domain/character/detail-read";
 const deferred=<T,>()=>{let resolve!:(value:T)=>void,reject!:(reason:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};};
@@ -21,6 +21,13 @@ describe("Mobile reference cache and paging",()=>{
   const next=deferred<string>(),b=cache.read("portrait",()=>next.promise);const rejected=expect(b).rejects.toThrow("no longer available");
   await Promise.resolve();await Promise.resolve();cache.clear();next.resolve("former character");await rejected;
   expect(await cache.read("portrait",async()=>"new character")).toBe("new character");
+ });
+ it("distinguishes a paused read from a real transport failure",async()=>{
+  const cache=new ReferenceCache<string>(),pending=deferred<string>();let valid=true;
+  const read=cache.read("catalogue",()=>pending.promise,()=>valid);const rejected=expect(read).rejects.toBeInstanceOf(ReferenceInterrupted);
+  await Promise.resolve();await Promise.resolve();valid=false;pending.reject(Error("Transport interrupted"));await rejected;
+  valid=true;expect(await cache.read("catalogue",async()=>"ready",()=>valid)).toBe("ready");
+  await expect(cache.read("broken",async()=>{throw Error("Real outage");},()=>valid)).rejects.toThrow("Real outage");
  });
  it("bounds storage and retries failures instead of caching them",async()=>{
   const cache=new ReferenceCache<string>(100,2,2);

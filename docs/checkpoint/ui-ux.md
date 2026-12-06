@@ -133,3 +133,7 @@ Preserve approved Meridian/Chrome composition. Correct source-aware casting fact
 
 ## 2026-12-06 — targeted follow-up browser scenarios
 Added real harness scenarios for independent search/filter reset, swipe exclusion on condition control, spell description/controls order and 320px/landscape/tablet overflow. Catalogue recovery fixture now injects failure before initial Abilities catalogue load (not after mount). Existing on-demand workflow remains unchanged; connector does not expose dispatch; notify QA owner. Browser scenarios NOT_RUN in this turn. Production Pages candidate b07d0a89 run 47707491071.
+
+
+## 2026-12-06 — sixth player hardening, increment A
+Previous run 47705225883: 47/47 unit/integration, 15/16 browser; Chromium catalogue outage fixture was racy because later UI work preloads the catalogue on Abilities. Preserve concurrent fixture repair (failure before mount), add visible retry on Abilities and Effects, preserve Character narrative recovery. Reference cache distinguishes interruptions caused by disabled/obsolete reads from actual transport failures, allowing automatic catalogue resume after a write/reconnect without clearing legitimate error feedback. Short/long rest confirmation guarded synchronously against duplicate dispatch and late unmounted completion; existing UseControl ticket added by concurrent owner preserved. Changes rebased by exact anchors against current main rather than replacing concurrent source. Tests added to existing targeted cache/browser files; not yet run. No UI redesign or authority change.

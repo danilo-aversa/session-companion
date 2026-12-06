@@ -1,13 +1,13 @@
 import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
-async function mount(page:Page,fallback=false,longBio=false,failSections=0){
+async function mount(page:Page,fallback=false,longBio=false,failSections=0,sectionDelay=15){
  const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";
  await page.goto("./");
- await page.evaluate(async({raw,fallback,failSections})=>{
+ await page.evaluate(async({raw,fallback,failSections,sectionDelay})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
-  const {mountMobileSheet}=await import(/* @vite-ignore */new URL("tests/development/mobile-sheet-harness.tsx",location.href).href) as typeof import("./mobile-sheet-harness");await mountMobileSheet(raw,failSections);
- },{raw,fallback,failSections});
+  const {mountMobileSheet}=await import(/* @vite-ignore */new URL("tests/development/mobile-sheet-harness.tsx",location.href).href) as typeof import("./mobile-sheet-harness");await mountMobileSheet(raw,failSections,sectionDelay);
+ },{raw,fallback,failSections,sectionDelay});
  await expect(page.locator(".sc-mobile-v5")).toBeVisible();
 }
 const hp=(page:Page)=>page.getByRole("button",{name:/Adjust hit points:/});
@@ -34,6 +34,7 @@ test("mobile sheet survives missing browser animation, resize and native dialog 
 
 test("catalogue failure is recoverable from Effects and private profile loads after retry",async({page})=>{
  await mount(page,false,false,1);
+ await expect(page.getByRole("button",{name:"Retry character details",exact:true})).toBeVisible();
  await tab(page,"Effects").click();
  const retry=page.getByRole("button",{name:"Retry character details",exact:true});
  await expect(retry).toBeVisible();await expect(page.getByText("Injected catalogue outage",{exact:true})).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
@@ -144,4 +145,16 @@ test("polish: long spell reference retains description-first order and footer co
  for(const size of [{width:320,height:680},{width:844,height:390},{width:768,height:1024}]){
   await page.setViewportSize(size);await expect.poll(()=>page.locator(".sc-m-viewport").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  }
+});
+
+test("catalogue interrupted by a write resumes automatically on confirmed state",async({page})=>{
+ await mount(page,false,false,0,500);
+ const count=()=>page.evaluate(()=> (window as unknown as {qaReads:Record<string,number>}).qaReads[JSON.stringify({target:"catalog",part:"sections",offset:0})]??0);
+ await expect.poll(count).toBe(1);
+ await page.evaluate(()=> (window as unknown as {qaSetDisabled:(v:boolean)=>void}).qaSetDisabled(true));
+ await page.waitForTimeout(600);
+ await expect(page.getByRole("button",{name:"Retry character details",exact:true})).toHaveCount(0);
+ await page.evaluate(()=> (window as unknown as {qaSetDisabled:(v:boolean)=>void}).qaSetDisabled(false));
+ await expect.poll(count).toBe(2);
+ await tab(page,"Character").click();await page.getByRole("button",{name:"Biography",exact:true}).click();await expect(page.getByText("Personal history.",{exact:true})).toBeVisible();
 });
