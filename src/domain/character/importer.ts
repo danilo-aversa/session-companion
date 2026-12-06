@@ -150,8 +150,8 @@ function completeFoundryStats(raw:unknown,source:CharacterSource):CharacterSourc
  return {...source,initiativeBonus:source.initiativeBonus??initiative,speedFt:walking?.units==="ft"?walking.value:source.speedFt};
 }
 
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay-v2"|"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay-v2"):Promise<CharacterRecord>{
- const currentGameplay=normalization==="complete-gameplay-v2";if(currentGameplay)normalization="complete-gameplay";
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay-v3"|"complete-gameplay-v2"|"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay-v3"):Promise<CharacterRecord>{
+ const castingV3=normalization==="complete-gameplay-v3",currentGameplay=castingV3||normalization==="complete-gameplay-v2";if(currentGameplay)normalization="complete-gameplay";
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
@@ -159,10 +159,10 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  let source=base;
  const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay");
  if(normalization==="extended"||normalization==="play"||complete){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete,castingV3),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay,castingV3),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
-  if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
+  if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source,castingV3)});
   if(complete){
    const stats=completeFoundryStats(value,source);
    source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value,normalization==="complete-gameplay"),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay"))?{checks:buildCheckProfile(value)}:{})});
@@ -184,7 +184,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     const effects=obj(value).effects,play=source.play;
     // Foundry records concentration on actor ActiveEffects, not in the derived attribute.
     const concentration=Array.isArray(effects)?effects.some(e=>read(e,"disabled")!==true&&read(e,"isSuppressed")!==true&&read(e,"duration","expired")!==true&&Array.isArray(read(e,"statuses"))&&(read(e,"statuses") as unknown[]).includes("concentrating")):null;
-    source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source,currentGameplay)});
+    source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source,currentGameplay,castingV3)});
     if(currentGameplay&&source.gameplay?.recovery?.length){
      const restored=new Set(source.gameplay.recovery.map(r=>r.poolId));
      const items=arr(obj(value).items,"foundry/items");
@@ -254,7 +254,7 @@ export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.origi
 export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
  if(old.digest!==next.digest||old.origin!==next.origin)return false;
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
- return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile||!old.source.reviewedModifiers&&!!next.source.reviewedModifiers||!old.source.gameplay&&!!next.source.gameplay||old.source.gameplay?.version===1&&next.source.gameplay?.version===2))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+ return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile||!old.source.reviewedModifiers&&!!next.source.reviewedModifiers||!old.source.gameplay&&!!next.source.gameplay||old.source.gameplay!==undefined&&next.source.gameplay!==undefined&&old.source.gameplay.version<next.source.gameplay.version))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
 
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */

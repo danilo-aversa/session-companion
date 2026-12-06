@@ -74,7 +74,7 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean):Detail
   const stored=details.entries.find(e=>e.id===key&&allowed(e));if(!stored||(!owner&&hidden.has(key)))invalid(p,"Detail unavailable");
   let entry=stored;
   if(record.origin==="foundry"){
-   try{const source=rawSource(record),candidate=extractFoundryEntry(source,key);if(candidate&&allowed(candidate))entry=candidate;}catch{/* use bounded stored data */}
+   try{const source=rawSource(record),candidate=extractFoundryEntry(source,key,record.source.gameplay?.version===3);if(candidate&&allowed(candidate))entry=candidate;}catch{/* use bounded stored data */}
   }
   if(request.target==="activity"){
    const prior=stored.activities.find(a=>a.id===request.id&&allowed(a)),a=entry.activities.find(a=>a.id===request.id&&allowed(a));
