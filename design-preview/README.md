@@ -9,3 +9,13 @@ Open **index.html** directly in a modern browser (download raw file, then open; 
 - Responsive layout, keyboard focus, reduced motion and confirmations; the actual site’s functional semantics are not changed. No design approval or global migration. The offline file was actually rendered via Chromium in-memory HTML; direct file:// navigation was blocked by the local browser policy. The user can open the download normally on their own computer. Tested interactive prototype, not production behavior.
 
 Offline artifact Git blob: `65ff9a210b288933900e7b0fc2c6254d74e9a4a422ab9fb88df825ac6d60cb4e`.
+
+## Review 02 — Meridian Arcane (maintainer selection with specified revisions, 2026-12-06)
+
+Meridian is the selected composition, pending review of the revised appearance. Original review 01 remains recoverable at d533f28ed1b13fd58e14a6a00b624d04ee8c07feb12ba7714cd08d0cb2a641eb. The revised offline entry defaults to Meridian Arcane; review switch is retained for comparison, not another production theme approval.
+
+Only requested changes: violet/blue midnight palette with bright violet primary and cyan active accents; frosted materials on existing surfaces; original decorative arcane geometry with subtle breathing and reduced-motion fallback; centered four Chrome-like global tabs, no brand or site name in DM or player topbar; redundant eyebrows removed (functional field labels retained); official Lucide 0.456.0 SVG primitives retrieved from upstream and bundled with ISC notice, no new dependency. Recolored illustration/map geometry without changing paths. Library collection/detail arrangement, Director inspector/map/party arrangement, Player structure, existing gameplay and controls unchanged. Shared icons and removed labels/header affect both preview choices; historical Vesper original remains in review 01. No production edits or publication.
+
+Actual Chromium rendering 1440×960 and 390×844, captured Library, Director, Player. Targeted real browser checks passed: four centered global tabs, no logo or eyebrows, Lucide nav SVGs, search and play, draft disclosure and projection (no hidden room labels), blackout, HP, spells, rest, no horizontal overflow on tested mobile, no pageerror. Reduced motion screenshots. Pinned React entry not run. Offline HTML rendered in memory; no actual Host/data/physical-device qualification.
+
+Offline exact Git blob: `fee5be07e6ea1d4783b7186d9479c0ffbea2edc75493e80921bb20e642d082a4`.
