@@ -5,6 +5,12 @@ export type MapMark={id:string;kind:MarkKind;color:string;width:number;points:Po
 export const MARK_SIZE_MIN=12,MARK_SIZE_MAX=96;
 export const defaultMarkSize=(kind:MarkKind)=>kind==="pin"?36:kind==="symbol"?32:24;
 export const markSize=(mark:MapMark)=>mark.size??defaultMarkSize(mark.kind);
+// Stable grid-relative units: 40 size units = one authored cell.
+// Preserve all existing stored sizes and wire values, independent of camera.
+export const MARK_UNITS_PER_CELL=40;
+export const markUnitMm=(gridMm:number)=>gridMm/MARK_UNITS_PER_CELL;
+export const markWorldSize=(mark:MapMark,gridMm:number)=>markSize(mark)*markUnitMm(gridMm);
+export const markSizeLabel=(value:number)=>`${Number((value/MARK_UNITS_PER_CELL*100).toFixed(1))}%`;
 export const clampMarkSize=(n:number)=>Math.max(MARK_SIZE_MIN,Math.min(MARK_SIZE_MAX,Math.round(n)));
 export type MarkEditor={key:string;apply:(before:MapMark[],after:MapMark[])=>boolean};
 export type MarkPublication={signature:string;marks:MapMark[];editor?:MarkEditor};
