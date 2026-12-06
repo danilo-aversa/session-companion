@@ -44,8 +44,18 @@ export function validateSourceGameplay(raw:unknown,source:CharacterSource):Gamep
 /** Only unambiguous rest policies, never dice or arbitrary scripts.
  * Fixed short-rest refill requires explicit full long-rest recovery.
  * Fixed long-rest-only refill has no short-rest side effect. */
-export function recordedResourceRecovery(raw:unknown,refs:ReturnType<typeof sourceNumericReferences>,items:unknown[]):Omit<ResourceRecovery,"poolId">|null{
+export function recordedResourceRecovery(raw:unknown,refs:ReturnType<typeof sourceNumericReferences>,items:unknown[],castingV3=false):Omit<ResourceRecovery,"poolId">|null{
  const policies=rows(raw).map(obj),short=policies.filter(r=>r.period==="sr"),long=policies.filter(r=>r.period==="lr");
+ if(castingV3){
+  // Standard Foundry rest periods: short=[sr], long=[lr,sr].
+  // Only deterministic positive recovery or recoverAll; a long profile
+  // takes precedence, never add both or fall back from an unresolved lr.
+  if(short.length>1||long.length>1||!policies.length||policies.length!==short.length+long.length)return null;
+  const amount=(r:Record<string,unknown>):RestAmount=>{if(r.type==="recoverAll")return "all";if(r.type!=="formula")return null;const n=numericFormula(r.formula,refsFor(r.formula,refs,items));return n!==null&&n>0?n:null;};
+  const sr=short[0]?amount(short[0]):null,lr=long[0]?amount(long[0]):sr;
+  if(short.length&&sr===null||long.length&&lr===null)return null;
+  return {short:sr,long:lr};
+ }
  if(short.length>1||long.length!==1||policies.length!==short.length+long.length)return null;
  const value=(r:Record<string,unknown>):RestAmount=>{if(r.type==="recoverAll")return "all";if(r.type!=="formula")return null;const n=numericFormula(r.formula,refsFor(r.formula,refs,items));return n!==null&&n>0?n:null;};
  const lr=value(long[0]!);
@@ -54,9 +64,9 @@ export function recordedResourceRecovery(raw:unknown,refs:ReturnType<typeof sour
  if(lr!=="all"||sr===null)return null;
  return {short:sr,long:lr};
 }
-function buildResourceRecovery(items:Record<string,unknown>[],source:CharacterSource,refs:ReturnType<typeof sourceNumericReferences>):ResourceRecovery[]{
+function buildResourceRecovery(items:Record<string,unknown>[],source:CharacterSource,refs:ReturnType<typeof sourceNumericReferences>,castingV3=false):ResourceRecovery[]{
  const ids=new Set(source.resources.map(r=>r.id)),result=new Map<string,ResourceRecovery>();
- const add=(poolId:string|null,raw:unknown)=>{if(!poolId||!ids.has(poolId)||result.has(poolId))return;const rule=recordedResourceRecovery(raw,refs,items);if(rule)result.set(poolId,{poolId,...rule});};
+ const add=(poolId:string|null,raw:unknown)=>{if(!poolId||!ids.has(poolId)||result.has(poolId))return;const rule=recordedResourceRecovery(raw,refs,items,castingV3);if(rule)result.set(poolId,{poolId,...rule});};
  for(const item of items){if(typeof item._id!=="string")continue;
   add("uses-"+item._id,read(item,"system","uses","recovery"));
   for(const [key,a] of Object.entries(obj(read(item,"system","activities")))){const aid=read(a,"_id")??key;if(typeof aid==="string")add(activityResourceId(item._id,aid),read(a,"uses","recovery"));}
@@ -95,7 +105,7 @@ export function buildGameplayProfile(raw:unknown,source:CharacterSource,extended
   }
  }
  const depletion=source.items.flatMap(i=>read(index.get(i.id),"system","uses","autoDestroy")===true&&source.resources.some(r=>r.id==="uses-"+i.id&&r.max>0)?[{itemId:i.id,poolId:"uses-"+i.id}]:[]);
- return validateSourceGameplay({...(extendedReferences?{version:castingV3?3:2,recovery:buildResourceRecovery(items,source,refs)}:{version:1}),attunementMax,hpBaseMax:foundryHealth(raw).base,methods,activities,depletion,statistics:buildActivityRules(raw,source,castingV3)},source);
+ return validateSourceGameplay({...(extendedReferences?{version:castingV3?3:2,recovery:buildResourceRecovery(items,source,refs,castingV3)}:{version:1}),attunementMax,hpBaseMax:foundryHealth(raw).base,methods,activities,depletion,statistics:buildActivityRules(raw,source,castingV3)},source);
 }
 /** Public subset only after bounded details and base rows are selected. No omitted
  * or private source target IDs/names; the owner still adjudicates missing costs. */

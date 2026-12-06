@@ -1,7 +1,7 @@
 import {ABILITIES,type Ability,type CharacterSource,type CharacterSession,type DerivedCharacter} from "./contracts.ts";
 import {arr,exact,id,invalid,nullable,num,choice} from "./validate.ts";
 import {numericFormula} from "./numeric-formula.ts";
-import {sourceNumericReferences} from "./formula-pools.ts";
+import {sourceNumericReferences,refsFor} from "./formula-pools.ts";
 import {recordedSpellClass} from "./foundry-baselines.ts";
 export interface ActivityStatRule {entryId:string;activityId:string;kind:"attack"|"dc";mode:"weapon"|"class"|"ability"|"flat"|"unknown";ability:Ability|null;classId:string|null;bonus:number|null}
 export interface ActivityStatValue {entryId:string;activityId:string;kind:"attack"|"dc";value:number|null}
@@ -23,7 +23,7 @@ export function validateActivityValues(raw:unknown):ActivityStatValue[]{
  * resolution, damage, dice, or situational actor/module rules. */
 export function buildActivityRules(raw:unknown,source:CharacterSource,castingV3=false):ActivityStatRule[]{
  const items=rows(read(raw,"items")),index=new Map(items.map(i=>[read(i,"_id"),i])),refs=sourceNumericReferences(source),out:ActivityStatRule[]=[];
- const n=(v:unknown)=>v==null||v===""?0:numericFormula(v,refs);
+ const n=(v:unknown)=>v==null||v===""?0:numericFormula(v,castingV3?refsFor(v,refs,items):refs);
  const casters=source.classes.filter(c=>c.progression!=="none"&&c.progression!=="unknown"&&c.ability!==null);
  function casting(entryId:string,item:unknown){const clsId=source.spells.find(s=>s.id===entryId)?.classId??recordedSpellClass(item,items,castingV3),cls=casters.find(c=>c.id===clsId),explicit=ability(read(item,"system","ability"));
   if(explicit)return {ability:explicit,classId:cls?.ability===explicit?cls.id:null};
