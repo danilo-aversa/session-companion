@@ -48,7 +48,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const heading = useRef<HTMLHeadingElement>(null);
   const importInput=useRef<HTMLInputElement>(null);
 
-  const liveReady=!!repository||launch.mode==="entry";
+  const liveReady=launch.mode==="entry"||!!repository&&(launch.mode!=="owner"||launch.state.state==="ready");
   const hostBusy=launch.mode==="entry"&&launch.busy;
   useEffect(()=>{
     if(!partyOpen||!repository||partyLoading||!partyPreimage)return;
@@ -99,19 +99,19 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   }
   function startLive(item:RevisionSummary){
     if(launch.mode==="entry"){launch.begin({id:item.id,revision:item.revision,digest:item.digest});return;}
-    if(!repository||active.current)return;
+    if(!repository||active.current||launch.mode==="owner"&&launch.state.state!=="ready")return;
     void perform("Live session launch could not be confirmed.",async generation=>{
         const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
         if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
     });
   }
   useEffect(()=>{
-    const play=launch.autoPlay;if(!play||!repository||!items||reading||pending||loadError||active.current)return;
+    const play=launch.autoPlay;if(!play||!repository||!items||reading||pending||loadError||active.current||launch.state.state!=="ready")return;
     const item=items.find(row=>row.id===play.id&&row.revision===play.revision&&row.digest===play.digest);
     // The disk proof was consumed once. Claim the in-memory intent before
     // invoking the existing exact-resume/create path; never replay on remount.
     if(launch.takeAutoPlay()&&item)startLive(item);
-  },[launch.autoPlay,repository,items,reading,pending,loadError]);
+  },[launch.autoPlay,launch.state.state,repository,items,reading,pending,loadError]);
   function chooseParty(item:RevisionSummary){
     if(!repository||active.current||partyLoading)return;const key=revisionKey(item);
     if(partyAdventure===key&&partyOpen){setPartyOpen(false);return;}
@@ -162,8 +162,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
       <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
-    {launch.mode==="entry"&&<HostLaunchPanel launch={launch} compact disabled={pending||reading||partyLoading}/>}
-    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!repository||!!launch.autoPlay} onClick={()=>startLive(exact)}>{launch.autoPlay?"Opening selected campaign…":"Play selected campaign"}</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
+    {(launch.mode==="entry"||launch.mode==="owner")&&<HostLaunchPanel launch={launch} compact disabled={pending||reading||partyLoading}/>}
+    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!liveReady||!!launch.autoPlay} onClick={()=>startLive(exact)}>{launch.autoPlay?"Opening selected campaign…":"Play selected campaign"}</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
     {notice && notice.tone!=="error"&&<span className="sc-visually-hidden" role="status">{notice.message}</span>}
     {notice?.tone==="error" && <Status tone={notice.tone}>
       <p>{notice.message}</p>
