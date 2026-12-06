@@ -16,10 +16,11 @@ export async function mountMobileSheet(raw:unknown){
  const state=initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"qa"});
  const slotId=crypto.randomUUID(),sessionId=crypto.randomUUID(),{sheet}=createCanonicalBinding(record,state,slotId);
  const initial:PlayerSnapshot={id:sessionId,version:0,status:"active",capability:"player",character:{id:slotId,canonical:true,sheet}};
- const counts:Record<string,number>={};const w=window as unknown as {qaReads:Record<string,number>};w.qaReads=counts;
+ const counts:Record<string,number>={};const w=window as unknown as {qaReads:Record<string,number>;qaFailSections:number;qaStatChange?:()=>void};w.qaReads=counts;w.qaFailSections=0;
  function Harness(){
   const [snapshot,setSnapshot]=useState(initial),[pending,setPending]=useState(0),latest=useRef(initial);
-  const load=async(request:DetailRequest)=>{const key=JSON.stringify(request);counts[key]=(counts[key]??0)+1;await new Promise(r=>setTimeout(r,15));return readAssignedDetailPage(record,request,state);};
+  const load=async(request:DetailRequest)=>{const key=JSON.stringify(request);counts[key]=(counts[key]??0)+1;await new Promise(r=>setTimeout(r,15));if(request.target==="catalog"&&request.part==="sections"&&w.qaFailSections>0){w.qaFailSections--;throw Error("Injected catalogue outage");}return readAssignedDetailPage(record,request,state);};
+  w.qaStatChange=()=>{const current=latest.current,next={...current,character:{...current.character!,sheet:{...current.character!.sheet,ac:(current.character!.sheet.ac??10)+1}}};latest.current=next;setSnapshot(next);};
   async function send(action:LiveAction){const edit=planVitalEdit(latest.current,action);if(!edit)return false;const next=optimisticVitals(latest.current,[edit]) as PlayerSnapshot;latest.current=next;setSnapshot(next);setPending(n=>n+1);setTimeout(()=>setPending(n=>Math.max(0,n-1)),300);return true;}
   return <div className="sc-theme sc-live-workspace" data-theme="dark" style={{height:"100vh",display:"flex",flexDirection:"column",overflow:"hidden"}}><main className="sc-main" style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",padding:0,maxWidth:"none",width:"100%"}}><div className="sc-d-shell" style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}><SharedCharacterSheet characterId={slotId} sheet={snapshot.character!.sheet} disabled={false} pendingVitals={pending} send={send} sendVitals={send} loadDetail={load} sendSheetAction={async()=>false}/></div></main></div>;
  }

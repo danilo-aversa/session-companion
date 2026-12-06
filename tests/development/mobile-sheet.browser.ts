@@ -31,3 +31,40 @@ test("mobile sheet survives missing browser animation, resize and native dialog 
  await tab(page,"Combat").click();await expect(tab(page,"Combat")).toHaveAttribute("aria-current","page");
  await hp(page).click();const dialog=page.getByRole("dialog",{name:"Hit points"});await expect(dialog).toBeVisible();await dialog.getByRole("button",{name:"Decrease amount"}).click();await expect(dialog.locator("output")).toHaveText("-1");await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);expect(errors).toEqual([]);
 });
+
+test("catalogue failure is recoverable from Effects and private profile loads after retry",async({page})=>{
+ await mount(page);await page.evaluate(()=>{(window as unknown as {qaFailSections:number}).qaFailSections=1;});
+ await tab(page,"Effects").click();
+ const retry=page.getByRole("button",{name:"Retry character details",exact:true});
+ await expect(retry).toBeVisible();await expect(page.getByText("Injected catalogue outage",{exact:true})).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
+ await tab(page,"Character").click();await page.getByRole("button",{name:"Biography",exact:true}).click();
+ await expect(page.getByText("Personal history.",{exact:true})).toBeVisible();
+ const reads=await page.evaluate(()=> (window as unknown as {qaReads:Record<string,number>}).qaReads);
+ expect(reads[JSON.stringify({target:"catalog",part:"sections",offset:0})]).toBe(2);
+});
+test("single-finger swipe changes tab; multi-touch cancellation does not navigate",async({page})=>{
+ await mount(page);const viewport=page.locator(".sc-m-viewport");
+ async function gesture(multiple:boolean){await viewport.evaluate((el,multiple)=>{
+  const rect=el.getBoundingClientRect(),x=rect.left+rect.width*.8,y=rect.top+Math.min(80,rect.height/3);
+  const touch=(id:number,dx:number)=>new Touch({identifier:id,target:el,clientX:x+dx,clientY:y+id*8});
+  const fire=(type:string,touches:Touch[],changedTouches:Touch[])=>el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches,targetTouches:touches,changedTouches}));
+  fire("touchstart",[touch(1,0)],[touch(1,0)]);
+  fire("touchmove",[touch(1,-50)],[touch(1,-50)]);
+  if(multiple){fire("touchstart",[touch(1,-50),touch(2,0)],[touch(2,0)]);fire("touchend",[touch(2,0)],[touch(1,-140)]);fire("touchend",[],[touch(2,0)]);}
+  else fire("touchend",[],[touch(1,-140)]);
+ },multiple);}
+ await gesture(true);await expect(tab(page,"Abilities")).toHaveAttribute("aria-current","page");
+ await gesture(false);await expect(tab(page,"Combat")).toHaveAttribute("aria-current","page");
+});
+test("stat refresh retains opened reference and does not request static pages again",async({page})=>{
+ await mount(page);await tab(page,"Spells").click();
+ const spell=page.getByRole("button",{name:/Arcane signal/}).first();await spell.click();
+ const key=(part:string)=>JSON.stringify({target:"entry",id:"SpellItem01",part,offset:0});
+ const count=async(part:string)=>page.evaluate(k=>(window as unknown as {qaReads:Record<string,number>}).qaReads[k]??0,key(part));
+ await expect.poll(()=>count("description")).toBe(1);
+ await expect(page.getByText("Loading details…",{exact:true})).toHaveCount(0);
+ await page.evaluate(()=>{(window as unknown as {qaStatChange:()=>void}).qaStatChange();});
+ await expect.poll(()=>count("fields")).toBe(2);
+ await expect(page.getByText("Loading details…",{exact:true})).toHaveCount(0);
+ expect(await count("description")).toBe(1);expect(await count("activities")).toBe(1);
+});

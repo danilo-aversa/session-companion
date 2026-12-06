@@ -116,3 +116,6 @@
 .sc-m-live-effects dd{line-height:1.45}
 @media(max-width:350px){.sc-mobile-v5 .sc-m-header{padding-left:10px;padding-right:10px}.sc-m-hpbtn strong{font-size:19px}.sc-mobile-v5 .sc-c-identity h1{font-size:16px}.sc-m-hpbar{left:10px;right:10px}.sc-m-dialog{padding:12px}.sc-m-reference-fact{padding:6px;min-height:52px}}
 @supports not (height:100dvh){.sc-theme .sc-mobile-v5[data-embedded=false]{height:calc(100vh - 64px)}}
+
+/* Keep reference recovery and long-table gestures accessible on narrow screens. */
+.sc-m-more{align-items:stretch;text-align:center;padding:6px 0}.sc-m-more p{margin:0;overflow-wrap:anywhere;font-size:12px}.sc-m-more .sc-button{align-self:center;max-width:100%}.sc-mobile-v5 .sc-c-detail-table{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y;overscroll-behavior-x:contain}.sc-mobile-v5 .sc-c-detail-table table{min-width:max-content}.sc-mobile-v5 .sc-c-detail-copy{overflow-wrap:anywhere}
