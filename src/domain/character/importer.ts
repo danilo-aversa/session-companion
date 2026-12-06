@@ -192,6 +192,8 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     }
     if(currentGameplay&&source.hp.max!==null){
      for(let i=diagnostics.length-1;i>=0;i--)if(["foundry/system/attributes/hp/max","foundry/system/attributes/hp/tempmax"].includes(diagnostics[i]!.path))diagnostics.splice(i,1);
+     const hp=obj(read(value,"system","attributes","hp"));
+     if((hp.max==null||hp.tempmax!=null&&hp.tempmax!==0)&&diagnostics.length<CHARACTER_LIMITS.entries)diagnostics.push({severity:"warning",code:"FOUNDRY_REVIEW_BASELINE",path:"foundry/system/attributes/hp",message:"Effective maximum HP normalized from stored base or recorded advancement and signed maximum adjustment. Verify runtime/module effects."});
     }
    }
    if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
@@ -252,7 +254,7 @@ export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.origi
 export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
  if(old.digest!==next.digest||old.origin!==next.origin)return false;
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
- return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile||!old.source.reviewedModifiers&&!!next.source.reviewedModifiers||!old.source.gameplay&&!!next.source.gameplay))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+ return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile||!old.source.reviewedModifiers&&!!next.source.reviewedModifiers||!old.source.gameplay&&!!next.source.gameplay||old.source.gameplay?.version===1&&next.source.gameplay?.version===2))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
 
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
