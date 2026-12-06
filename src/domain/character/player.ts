@@ -1,15 +1,45 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {publicSummary} from "./public-summary.ts";
+import {activityResourceId} from "./foundry-details.ts";
+import {characterViewSource} from "./importer.ts";
+import {publicPlayState} from "./public-play.ts";
+import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
 import {deriveCharacter} from "./rules.ts";
 import {validateCharacterSession} from "./session.ts";
 /** Public allowlist; no source, notes, provenance, diagnostics, private identifiers or reasons. */
 export function playerSheet(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
- const s=validateCharacterSession(record,state,state.scope),c=record.source,d=deriveCharacter(c,s);
+ const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record);
  return {schemaVersion:1,name:c.name,level:d.level.value,hp:{...s.hp},ac:d.ac.value,initiative:d.initiative.value,speed:d.speed.value,
  abilities:Object.fromEntries(ABILITIES.map(k=>[k,c.abilities[k]])) as Record<Ability,number|null>,
  saves:Object.fromEntries(ABILITIES.map(k=>[k,d.saves[k].value])) as Record<Ability,number|null>,
  skills:Object.fromEntries((Object.keys(SKILLS) as Skill[]).map(k=>[k,d.skills[k].value])) as Record<Skill,number|null>,
- resources:s.resources.filter(r=>r.visibility==="player").map(r=>({name:r.name,kind:r.kind,current:r.current,max:r.max,...(r.level===undefined?{}:{level:r.level})})),
- conditions:s.conditions.filter(c=>c.visibility==="player").map(c=>c.name),inventory:c.items.filter(i=>i.visibility==="player").map(i=>({name:i.name,quantity:s.inventory[i.id]!})),
- attacks:c.attacks.filter(a=>a.visibility==="player"&&(a.itemId===null||c.items.some(i=>i.id===a.itemId&&i.visibility==="player"))).map(a=>({name:a.name,bonus:d.attacks.find(x=>x.id===a.id)?.bonus.value??null})),
- spells:c.spells.filter(s=>s.visibility==="player").map(s=>({name:s.name,level:s.level}))};
+ resources:s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5)))).map(r=>({name:r.name,kind:r.kind,current:r.current,max:r.max,...(r.level===undefined?{}:{level:r.level})})),
+ conditions:s.conditions.filter(c=>c.visibility==="player").map(c=>c.name),inventory:c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)).map(i=>({name:i.name,quantity:s.inventory[i.id]!})),
+ attacks:c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||c.items.some(i=>i.id===a.itemId&&i.visibility==="player"&&!hidden.has(i.id)))).map(a=>({name:a.name,bonus:d.attacks.find(x=>x.id===a.id)?.bonus.value??null})),
+ spells:c.spells.filter(s=>s.visibility==="player"&&!hidden.has(s.id)).map(s=>({name:s.name,level:s.level}))};
+}
+
+/** Transport must opt into v2 only after its strict validator and authority support it. */
+export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
+ const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),hidden=privateDetailIds(record);
+ const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
+ const resources=s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5))));
+ const play=s.play?publicPlayState(record,s.play):undefined;
+ const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,deriveCharacter(c,s),hidden),...(play?{play}:{}),
+  inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
+  spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
+  attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
+  resources:base.resources.map((r,i)=>{const source=resources[i]!,candidate=source.id.startsWith("uses-")?source.id.slice(5):undefined;
+   const activity=c.details?.entries.flatMap(e=>e.activities.map(a=>({entry:e,activity:a}))).find(x=>x.entry.visibility==="player"&&x.activity.visibility==="player"&&activityResourceId(x.entry.id,x.activity.id)===source.id);
+   return {...r,sourceId:source.id,reset:source.reset,...(activity?{itemId:activity.entry.id,activityId:activity.activity.id}:{}),...(candidate&&(items.some(e=>e.id===candidate)||spells.some(e=>e.id===candidate)||(!hidden.has(candidate)&&c.details?.entries.some(e=>e.id===candidate&&e.visibility==="player")))?{itemId:candidate}:{})};
+  })
+ };
+ const size=new TextEncoder().encode(JSON.stringify(head)).length;
+ const budget=64*1024-size-128;
+ const details=publicSheetDetails(record,budget)??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
+ if(!details)return base;
+ const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
+ if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
+ head.resources=head.resources.map(r=>{if(r.itemId===undefined)return r;const entry=details.entries.find(e=>e.id===r.itemId);if(visible.has(r.itemId)&&(r.activityId===undefined||entry?.activities.some(a=>a.id===r.activityId)))return r;const {itemId:_id,activityId:_activity,...rest}=r;return rest;});
+ return {...head,details};
 }

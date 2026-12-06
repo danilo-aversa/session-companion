@@ -4,7 +4,7 @@ import type {OwnerSnapshot} from "../domain/live/contracts.ts";
 import {exact} from "../domain/character/validate.ts";
 import {uuid,version} from "../domain/live/validate.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
-import {configuredSignaling,newTableLobbyCredential,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
+import {configuredSignaling,newTableLobbyCredential,ensureTableKey,checkedTableKey,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
 let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null,permissionTimer:ReturnType<typeof setTimeout>|null=null;
  function monitorHostPermission(service:LanHostService){if(permissionTimer)clearTimeout(permissionTimer);permissionTimer=setTimeout(async()=>{if(host!==service)return;const status=await directoryStatus();if(host!==service)return;if(status.state!=="ready"){void stopBrowserHost().catch(()=>undefined);return}monitorHostPermission(service)},5000)}
@@ -43,7 +43,7 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  const repo=service.repository;if(!repo)throw Error("Authorize the host data directory first");
  const {validatePackageBytes}=await import("../domain/adventure/package.ts");
  const {openNativeLibrary}=await import("./native-library.ts"),{openCharacterStore}=await import("./character-store.ts");
- const {initialCharacterSession}=await import("../domain/character/session.ts"),{playerSheet}=await import("../domain/character/player.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
+ const {initialCharacterSession}=await import("../domain/character/session.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
  const chosen={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),title:selection.title};
  if(chosen.characters.length>LIVE_LIMITS.characters||new Set(chosen.characters.map(c=>JSON.stringify([c.id,c.revision]))).size!==chosen.characters.length)throw Error("Invalid character selection");
  const library=await openNativeLibrary(repo);
@@ -52,12 +52,12 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  if(pkg.digest!==chosen.adventure.digest||manifest.id!==chosen.adventure.id||manifest.revision!==chosen.adventure.revision)throw Error("Selected adventure revision changed. Review the archive.");
  const archive=await openCharacterStore(repo);
  try{
- const sheets=[];
+ const members:import("../domain/character/canonical-live.ts").CanonicalSeedMember[]=[];
  for(const selected of chosen.characters){
  const key={id:selected.id,revision:selected.revision};const record=await archive.get(key);if(!record||record.digest!==selected.digest)throw Error("Character revision changed. Reload archive.");
- const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");sheets.push(playerSheet(record,state));
+ const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");members.push({record,state,sourceSession:scope!==null});
  }
- return await service.createWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length},characters:sheets},bytes);
+ return await service.createCanonicalWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length}},members,bytes);
  }finally{archive.close()}
  }finally{library.close()}
 }
@@ -79,16 +79,19 @@ type ActiveSelection={schemaVersion:1;selectionIdentity:string;sessionId:string;
 async function readSelection(repo:DirectoryRepository):Promise<ActiveSelection|null>{
  const disk=await repo.read("live-selection");return decodeSelection(disk)}
 function decodeSelection(disk:import("./directory-repository.ts").DiskSnapshot):ActiveSelection|null{if(disk.recovered)throw Error("Recover the active session selection first");if(!disk.bytes)return null;
- const x=exact(parseStrictJson(disk.bytes,"active session"),["schemaVersion","selectionIdentity","sessionId","generation","credential"],"active session"),c=exact(x.credential,["token","hostAuth"],"table credential");
+ const x=exact(parseStrictJson(disk.bytes,"active session"),["schemaVersion","selectionIdentity","sessionId","generation","credential"],"active session"),rawCredential=x.credential as Record<string,unknown>,hasKey=!!rawCredential&&Object.hasOwn(rawCredential,"privateKey"),c=exact(rawCredential,["token","hostAuth",...(hasKey?["privateKey"]:[])],"table credential");
+ if(hasKey&&typeof c.privateKey!=="string")throw Error("Invalid private table credential");
  if(x.schemaVersion!==1||typeof x.selectionIdentity!=="string"||! /^[a-f0-9-]{36}$/.test(x.selectionIdentity)||typeof c.token!=="string"||! /^[a-f0-9]{64}$/.test(c.token)||typeof c.hostAuth!=="string"||! /^[a-f0-9]{64}$/.test(c.hostAuth))throw Error("Invalid active session selection");
- return {schemaVersion:1,selectionIdentity:x.selectionIdentity,sessionId:uuid(x.sessionId),generation:version(x.generation),credential:{token:c.token,hostAuth:c.hostAuth}};
+ return {schemaVersion:1,selectionIdentity:x.selectionIdentity,sessionId:uuid(x.sessionId),generation:version(x.generation),credential:{token:c.token,hostAuth:c.hostAuth,...(hasKey&&typeof c.privateKey==="string"?(checkedTableKey(c.privateKey),{privateKey:c.privateKey}):{})}};
 }
 let selectionTail:Promise<unknown>=Promise.resolve();
 async function prepareSelection(service:LanHostService,sid:string):Promise<ActiveSelection>{
  const job=selectionTail.then(async()=>{if(currentBrowserHost()!==service||!service.repository)throw Error("Host changed");const repo=service.repository,identity=directorySelectionIdentity();if(!identity)throw Error("Data directory selection not confirmed");
   const generation=await service.tableGeneration(sid),disk=await repo.read("live-selection"),old=decodeSelection(disk);
-  if(old?.sessionId===sid&&old.generation===generation&&old.selectionIdentity===identity)return old;
-  const next:ActiveSelection={schemaVersion:1,selectionIdentity:identity,sessionId:sid,generation,credential:newTableLobbyCredential()};
+  const same=old!==null&&old.sessionId===sid&&old.selectionIdentity===identity;
+  if(same&&old.generation===generation&&old.credential.privateKey)return old;
+  const credential=await ensureTableKey(same&&old.generation===generation?old.credential:{...newTableLobbyCredential(),...(same&&old.credential.privateKey?{privateKey:old.credential.privateKey}:{})});
+  const next:ActiveSelection={schemaVersion:1,selectionIdentity:identity,sessionId:sid,generation,credential};
   if(currentBrowserHost()!==service||identity!==directorySelectionIdentity())throw Error("Host changed");
   await repo.commit("live-selection",disk,new TextEncoder().encode(JSON.stringify(next)));return next;
  });selectionTail=job.catch(()=>undefined);return job;

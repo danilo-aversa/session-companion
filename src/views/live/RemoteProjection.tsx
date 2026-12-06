@@ -7,7 +7,7 @@ import { fitView } from "../../ui/map/camera";
 import "../../ui/map/map.css";
 
 /** No source package, map store, character or DM controls. Black is the default. */
-export function RemoteProjection({dto,confirmed,disclosure}:{dto:ProjectionDTO|null;confirmed:boolean;disclosure?:ReactNode}){
+export function RemoteProjection({dto,confirmed,disclosure,localNetwork=false}:{dto:ProjectionDTO|null;confirmed:boolean;disclosure?:ReactNode;localNetwork?:boolean}){
  const {ref,size}=useMeasuredSize<HTMLDivElement>();
  const [network,setNetwork]=useState(()=>typeof navigator!=="undefined"&&navigator.onLine);
  const [hidden,setHidden]=useState(()=>typeof document!=="undefined"&&document.visibilityState==="hidden");
@@ -20,9 +20,9 @@ export function RemoteProjection({dto,confirmed,disclosure}:{dto:ProjectionDTO|n
   return()=>{window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);window.removeEventListener("pageshow",visibility);document.removeEventListener("visibilitychange",visibility);};
  },[]);
  const validated=useMemo(()=>{if(!confirmed||!dto)return null;try{return validateProjectionDTO(dto);}catch{return null;}},[dto,confirmed]);
- const visible=network&&!hidden&&validated&&!validated.blackout&&validated.bounds&&validated.shapes.length>0;
+ const visible=(localNetwork||network)&&!hidden&&validated&&!validated.blackout&&validated.bounds&&validated.shapes.length>0;
  return <main className="sc-d-projection" ref={ref} aria-label="Remote projection">
   {visible&&validated.bounds?<MapRenderer projection items={validated.shapes} view={fitView(validated.bounds,size)} theme="obsidian" gridMm={validated.gridMm} grid width={size.width} height={size.height}/>:<div className="sc-d-projection-black" role="status"><span className="sc-visually-hidden">Projection blacked out</span></div>}
-  {network&&!hidden&&validated&&!validated.blackout&&disclosure&&<aside className="sc-f-projection-disclosure">{disclosure}</aside>}
+  {(localNetwork||network)&&!hidden&&validated&&!validated.blackout&&disclosure&&<aside className="sc-f-projection-disclosure">{disclosure}</aside>}
  </main>;
 }

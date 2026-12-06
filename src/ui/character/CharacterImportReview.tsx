@@ -2,7 +2,7 @@ import {useMemo,useState} from "react";
 import type {CharacterRecord,CharacterSource,ResourceInput,Stat} from "../../domain/character/contracts";
 import {CHARACTER_LIMITS} from "../../domain/character/contracts";
 import {validId} from "../../domain/adventure/contracts";
-import {resourceReviewDiagnostics} from "../../domain/character/importer";
+import {resourceReviewDiagnostics,characterViewSource} from "../../domain/character/importer";
 import {deriveCharacter} from "../../domain/character/rules";
 import {validateCharacter} from "../../domain/character/validate";
 import {initialCharacterSession} from "../../domain/character/session";
@@ -16,7 +16,7 @@ const integer=(s:string)=>/^-?\d+$/.test(s)?Number(s):NaN;
 const emptyResource=():ManualResource=>({name:"",max:"",current:"",reset:"none",visibility:"private"});
 export function formulaDiagnostics(record:CharacterRecord){return record.diagnostics.filter(d=>/\/uses\/max$/.test(d.path)&&/formula|not evaluated|not interpreted|unsupported/i.test(d.message));}
 export function reviewedSource(record:CharacterRecord,revision:string,values:StatDraft,reason:string,manual:Record<string,ManualResource>):CharacterSource{
- const source=record.source,overrides={...source.overrides},resources=[...source.resources];
+ const source=characterViewSource(record),overrides={...source.overrides},resources=[...source.resources];
  if(!validId(revision)||revision===source.revision)throw Error("Choose a valid, different revision ID.");
  let changed=false;
  for(const {key} of critical){const raw=values[key];if(raw===undefined||raw.trim()==="")continue;const value=integer(raw.trim());if(!Number.isSafeInteger(value)||!reason.trim())throw Error("Enter whole numbers and a reason for reviewed statistics.");overrides[key]={value,reason:reason.trim()};changed=true;}
@@ -38,22 +38,23 @@ export function reviewedSource(record:CharacterRecord,revision:string,values:Sta
 }
 function StatRow({label,stat}:{label:string;stat:Stat}){return <div className="sc-c-review-stat"><span>{label}</span><strong>{stat.value===null?"Unavailable":String(stat.value)}</strong><span className="sc-meta">{stat.status==="override"?"Reviewed override":stat.status==="derived"?"Derived baseline":stat.status==="imported"?"Stored input":stat.status==="missing"?"Missing input":"Unsupported"} · {stat.reason}</span></div>;}
 export function CharacterImportReview({record,disabled,onSave}:{record:CharacterRecord;disabled:boolean;onSave?:((source:CharacterSource)=>void)|undefined}){
- const derived=useMemo(()=>deriveCharacter(record.source),[record]);
+ const source=useMemo(()=>characterViewSource(record),[record]);
+ const derived=useMemo(()=>deriveCharacter(source),[source]);
  const unresolved=critical.filter(({key})=>derived[key].value===null),formulas=resourceReviewDiagnostics(record);
  const formulaOnly=formulas.length===formulaDiagnostics(record).length;
  const [editing,setEditing]=useState(false),[values,setValues]=useState<StatDraft>({}),[manual,setManual]=useState<Record<string,ManualResource>>({}),[revision,setRevision]=useState(""),[reason,setReason]=useState(""),[error,setError]=useState<string|null>(null),[confirmation,setConfirmation]=useState<CharacterSource|null>(null);
- const hp=record.source.hp;
+ const hp=source.hp;
  const revised=useMemo(()=>confirmation?deriveCharacter(confirmation):null,[confirmation]);
  const validRevision=validId(revision.trim())&&revision.trim()!==record.source.revision;
  function stage(){try{setConfirmation(reviewedSource(record,revision.trim(),values,reason,manual));setError(null);}catch(e){setError(e instanceof Error?e.message:"Correction is not valid.");}}
  function resource(path:string,patch:Partial<ManualResource>){setManual(old=>({...old,[path]:{...(old[path]??emptyResource()),...patch}}));}
  return <SheetPanel title="Import review">
-  <p className="sc-meta">{record.origin==="foundry"?"Foundry source-field import. Values are not prepared Foundry totals.":"Native archive revision."} Review both resolved baselines and unresolved fields before play. Effects and conditional modifiers are not inferred. Original bytes and existing sessions are immutable.</p>
+  <p className="sc-meta">{record.origin==="foundry"?"Foundry source-field import. Values are not prepared Foundry totals.":"Native archive revision."} Review both resolved baselines and unresolved fields before play. Supported numeric equipment and transferred effects are included; other effects and conditions require review. Original bytes and existing sessions are immutable.</p>
   <div className="sc-c-review-grid">{critical.map(({key,label})=><StatRow key={key} label={label} stat={derived[key]}/>)}</div>
-  <p className="sc-meta">Current HP: {hp.current??"Unavailable"} · Temporary HP: {hp.temp} · {record.source.resources.length} imported resource pools</p>
+  <p className="sc-meta">Current HP: {hp.current??"Unavailable"} · Temporary HP: {hp.temp} · {source.resources.length} imported resource pools</p>
   {unresolved.length>0&&<Status>{unresolved.length} critical {unresolved.length===1?"value requires":"values require"} manual review.</Status>}
   {onSave&&!editing&&<Button disabled={disabled} onClick={()=>setEditing(true)}>Review and correct import</Button>}
-  {formulas.length>0&&<div className="sc-c-stack"><h3>{formulaOnly?"Unresolved resource formulas":"Unresolved resource pools"} ({formulas.length})</h3><p className="sc-meta">No formula is evaluated. Enter only independently verified numeric values and an explicit recovery policy.</p>{formulas.map(d=><div key={d.path} className="sc-c-diagnostic"><code>{d.path}</code><span>{d.message}</span>{editing&&!manual[d.path]&&<Button disabled={disabled||record.source.resources.length+Object.keys(manual).length>=CHARACTER_LIMITS.entries} onClick={()=>resource(d.path,{})}>Supply manual resource</Button>}{editing&&manual[d.path]&&<div className="sc-c-stack">
+  {formulas.length>0&&<div className="sc-c-stack"><h3>{formulaOnly?"Unresolved resource formulas":"Unresolved resource pools"} ({formulas.length})</h3><p className="sc-meta">No formula is evaluated. Enter only independently verified numeric values and an explicit recovery policy.</p>{formulas.map(d=><div key={d.path} className="sc-c-diagnostic"><code>{d.path}</code><span>{d.message}</span>{editing&&!manual[d.path]&&<Button disabled={disabled||source.resources.length+Object.keys(manual).length>=CHARACTER_LIMITS.entries} onClick={()=>resource(d.path,{})}>Supply manual resource</Button>}{editing&&manual[d.path]&&<div className="sc-c-stack">
    <Field label="Resource name"><TextInput value={manual[d.path]!.name} maxLength={256} disabled={disabled} onChange={e=>resource(d.path,{name:e.currentTarget.value})}/></Field>
    <div className="sc-c-import-options"><Field label="Resource maximum"><TextInput inputMode="numeric" value={manual[d.path]!.max} disabled={disabled} onChange={e=>resource(d.path,{max:e.currentTarget.value})}/></Field><Field label="Resource current"><TextInput inputMode="numeric" value={manual[d.path]!.current} disabled={disabled} onChange={e=>resource(d.path,{current:e.currentTarget.value})}/></Field></div>
    <ChoiceField label="Recovery" value={manual[d.path]!.reset} options={[{value:"none",label:"Manual / none"},{value:"short",label:"Short rest"},{value:"long",label:"Long rest"}]} disabled={disabled} onChange={v=>resource(d.path,{reset:v as ResourceInput["reset"]})}/>
@@ -66,6 +67,6 @@ export function CharacterImportReview({record,disabled,onSave}:{record:Character
    <Field label="Corrected revision ID"><TextInput maxLength={128} value={revision} placeholder="e.g. r2-reviewed" autoComplete="off" spellCheck={false} aria-invalid={!!revision&&!validRevision} disabled={disabled} onChange={e=>setRevision(e.currentTarget.value)}/></Field>
    {error&&<Status tone="error">{error}</Status>}<div className="sc-actions"><Button variant="primary" disabled={disabled||!validRevision||!reason.trim()} onClick={stage}>Review corrected revision</Button><Button disabled={disabled} onClick={()=>{setEditing(false);setValues({});setManual({});setRevision("");setReason("");setError(null);}}>Cancel review</Button></div>
   </div>}
-  {confirmation&&<ConfirmDialog title="Import reviewed native revision?" confirmLabel="Import reviewed revision" pending={disabled} onCancel={()=>setConfirmation(null)} onConfirm={()=>{const next=confirmation;setConfirmation(null);onSave?.(next);}}><p>{record.source.name} · {record.source.id} · {record.source.revision} → {confirmation.revision}</p>{revised&&<div className="sc-c-review-grid">{critical.map(({key,label})=><StatRow key={key} label={label} stat={revised[key]}/>)}</div>}{confirmation.resources.length>record.source.resources.length&&<div className="sc-c-stack"><h3>New reviewed resources</h3>{confirmation.resources.slice(record.source.resources.length).map(row=><p key={row.id}>{row.name} · {row.current} / {row.max} · {row.reset} · {row.visibility}</p>)}</div>}<p>Review reason: {reason.trim()}</p><p>{formulas.length-Object.keys(manual).length} unresolved resource {formulaOnly?"formulas":"pools"} left unchanged.</p><p>Only entered statistics and manually reviewed resources are changed. This does not resolve other original import warnings or migrate existing sessions.</p></ConfirmDialog>}
+  {confirmation&&<ConfirmDialog title="Import reviewed native revision?" confirmLabel="Import reviewed revision" pending={disabled} onCancel={()=>setConfirmation(null)} onConfirm={()=>{const next=confirmation;setConfirmation(null);onSave?.(next);}}><p>{record.source.name} · {record.source.id} · {record.source.revision} → {confirmation.revision}</p>{revised&&<div className="sc-c-review-grid">{critical.map(({key,label})=><StatRow key={key} label={label} stat={revised[key]}/>)}</div>}{confirmation.resources.length>source.resources.length&&<div className="sc-c-stack"><h3>New reviewed resources</h3>{confirmation.resources.slice(source.resources.length).map(row=><p key={row.id}>{row.name} · {row.current} / {row.max} · {row.reset} · {row.visibility}</p>)}</div>}<p>Review reason: {reason.trim()}</p><p>{formulas.length-Object.keys(manual).length} unresolved resource {formulaOnly?"formulas":"pools"} left unchanged.</p><p>Only entered statistics and manually reviewed resources are changed. This does not resolve other original import warnings or migrate existing sessions.</p></ConfirmDialog>}
  </SheetPanel>;
 }

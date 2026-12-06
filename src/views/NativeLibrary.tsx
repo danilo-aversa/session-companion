@@ -8,6 +8,8 @@ import { useMasterRepository } from "../app/master-storage";
 import {loadCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
 import { startBrowserSessionFromRevision } from "../data/browser-host";
 import { navigateLive } from "../app/live-router";
+import {HostLaunchPanel,useHostLaunch} from "../app/host-launch";
+import {readHostPlayIntent} from "../app/host-launch-contract";
 import {readPartyRoster} from "./session-tools/party-roster";
 import {characterRevisionLabel} from "../ui/character/revision-label";
 import type {CharacterSummary} from "../domain/character/contracts";
@@ -28,6 +30,8 @@ function errorNotice(error: unknown, message: string): Notice {
 
 export function NativeLibrary({ store, onNavigate, onActivity }: { store: NativeStore; onNavigate: (route: NativeRoute) => void; onActivity: (busy: boolean, mutating: boolean) => void }) {
   const repository=useMasterRepository();
+  const launch=useHostLaunch();
+  const handoff=launch.mode==="owner"?readHostPlayIntent(location.hash):null;
   const [partyOpen,setPartyOpen]=useState(false),[partyAdventure,setPartyAdventure]=useState(""),[partyRows,setPartyRows]=useState<PartyChoice[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CampaignCharacterRef[]>([]),[partyScope,setPartyScope]=useState(""),[partyScopes,setPartyScopes]=useState<string[]>([]),[partyLoading,setPartyLoading]=useState(false),[partyPreimage,setPartyPreimage]=useState<DiskPreimage|null>(null);
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -44,7 +48,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const heading = useRef<HTMLHeadingElement>(null);
   const importInput=useRef<HTMLInputElement>(null);
 
-  const liveReady=!!repository;
+  const liveReady=!!repository||launch.mode==="entry";
+  const hostBusy=launch.mode==="entry"&&launch.state.state==="launching";
   useEffect(()=>{
     if(!partyOpen||!repository||partyLoading||!partyPreimage)return;
     let alive=true;setPartyRows(null);setPartyError(null);
@@ -93,10 +98,11 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     }
   }
   function startLive(item:RevisionSummary){
+    if(launch.mode==="entry"){launch.begin({id:item.id,revision:item.revision,digest:item.digest});return;}
     if(!repository||active.current)return;
     void perform("Live session launch could not be confirmed.",async generation=>{
         const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
-        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id});
+        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
     });
   }
   function chooseParty(item:RevisionSummary){
@@ -149,6 +155,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
       <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
+    {launch.mode==="entry"&&<HostLaunchPanel launch={launch} compact/>}
+    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!repository} onClick={()=>startLive(exact)}>Play selected campaign</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
     {notice && notice.tone!=="error"&&<span className="sc-visually-hidden" role="status">{notice.message}</span>}
     {notice?.tone==="error" && <Status tone={notice.tone}>
       <p>{notice.message}</p>
@@ -175,8 +183,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
             </div>
             <div className="sc-actions sc-a-package-actions">
               <IconButton label="Open reader" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
-              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError} onClick={()=>startLive(item)}>Play</Button>
-              <IconButton label="Choose party" icon="person" disabled={!liveReady||disabled||partyLoading} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
+              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError||hostBusy||launch.mode==="entry"&&launch.state.state==="incompatible"} onClick={()=>startLive(item)}>Play</Button>
+              <IconButton label="Choose party" icon="person" disabled={!repository||disabled||partyLoading} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
               <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Reference" icon="reference" disabled={disabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={disabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>

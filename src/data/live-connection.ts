@@ -8,11 +8,11 @@ export class LiveCommandNotSent extends Error{constructor(message:string){super(
 export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnapshot|null,action:LiveAction):boolean{
  if(!rendered||!current||rendered.id!==current.id||rendered.capability!==current.capability||rendered.status!==current.status)return false;
  if(rendered.version===current.version)return true;
- if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
+ if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition","play","inventory","rest"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
  return JSON.stringify(rendered.character)===JSON.stringify(current.character);
 }
 /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
-export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
+export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
@@ -42,7 +42,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;
  function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
- const offline=()=>{if(service.localAuthority!==true)invalidate();},online=()=>{void refresh(true).finally(schedule);};
+ const offline=()=>{if(service.transport!=="lan"&&service.localAuthority!==true)invalidate();else void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
  const pagehide=()=>{suspended=true;invalidate();},pageshow=()=>{suspended=false;online();};
  const visibility=()=>{if(typeof document!=="undefined"&&document.visibilityState==="hidden"){invalidate();schedule();}else online();};
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;

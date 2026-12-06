@@ -1,0 +1,48 @@
+import {useEffect,useState} from "react";
+import {COINS,type PlayAction,type PlayState} from "../../domain/character/play-contracts";
+import {Button,Field} from "../primitives";
+import {IntegerControl,ResourceControl,SheetPanel,TextEditor,type TextDraft} from "./SheetPrimitives";
+export type PlaySend=(action:PlayAction)=>void|Promise<boolean>;
+type Props={state:PlayState;disabled:boolean;send?:PlaySend|undefined};
+function Flag({label,value,disabled,onChange}:{label:string;value:boolean|null;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){
+ return <div className="sc-c-row"><span>{label}</span>{onChange?<Button disabled={disabled} aria-pressed={value===true} onClick={()=>onChange(value!==true)}>{value===null?"Set":value?"On":"Off"}</Button>:<strong>{value===null?"—":value?"On":"Off"}</strong>}</div>;
+}
+function Count({label,value,max,disabled,onChange}:{label:string;value:number|null;max:number;disabled:boolean;onChange?:((value:number)=>void)|undefined}){
+ const [draft,setDraft]=useState<string|null>(null);
+ useEffect(()=>{if(value!==null)setDraft(null);},[value]);
+ const n=draft!==null&&/^\d+$/.test(draft)?Number(draft):NaN;
+ return <div className="sc-c-play-count"><span>{label}</span>{value!==null&&onChange?<IntegerControl label={label} value={value} max={max} disabled={disabled} onChange={onChange}/>:value===null&&onChange?<div className="sc-c-play-unknown"><Field label={label+" correction"}><input inputMode="numeric" className="sc-a-input" placeholder="Unknown" value={draft??""} disabled={disabled} onChange={e=>setDraft(e.currentTarget.value)}/></Field><Button disabled={disabled||!Number.isSafeInteger(n)||n<0||n>max} onClick={()=>onChange(n)}>Set</Button></div>:<strong>{value??"—"}</strong>}</div>;
+}
+export function PlayVitals({state,disabled,send}:Props){
+ const [success,setSuccess]=useState(""),[failure,setFailure]=useState("");
+ const complete=state.death.success!==null&&state.death.failure!==null;
+ const valid=/^[0-3]$/.test(success)&&/^[0-3]$/.test(failure);
+ return <SheetPanel title="Status">
+  <Flag label="Heroic inspiration" value={state.inspiration} disabled={disabled} onChange={send?value=>void send({kind:"inspiration",value}):undefined}/>
+  <Flag label="Concentrating" value={state.concentration} disabled={disabled} onChange={send?value=>void send({kind:"concentration",value}):undefined}/>
+  <Count label="Exhaustion" value={state.exhaustion} max={6} disabled={disabled} onChange={send?value=>void send({kind:"exhaustion",value}):undefined}/>
+  {complete?<><Count label="Death save successes" value={state.death.success} max={3} disabled={disabled} onChange={send?value=>void send({kind:"death",success:value,failure:state.death.failure!}):undefined}/><Count label="Death save failures" value={state.death.failure} max={3} disabled={disabled} onChange={send?value=>void send({kind:"death",success:state.death.success!,failure:value}):undefined}/>{send&&<Button disabled={disabled||state.death.success===0&&state.death.failure===0} onClick={()=>void send({kind:"death",success:0,failure:0})}>Clear death saves</Button>}</>:<><p className="sc-meta">Death saves not fully available.</p>{send&&<div className="sc-c-play-death"><Field label="Successes"><input className="sc-a-input" inputMode="numeric" value={success} placeholder={String(state.death.success??"0–3")} maxLength={1} onChange={e=>setSuccess(e.currentTarget.value)} disabled={disabled}/></Field><Field label="Failures"><input className="sc-a-input" inputMode="numeric" value={failure} placeholder={String(state.death.failure??"0–3")} maxLength={1} onChange={e=>setFailure(e.currentTarget.value)} disabled={disabled}/></Field><Button disabled={!valid||disabled} onClick={()=>void send({kind:"death",success:Number(success),failure:Number(failure)})}>Set saves</Button></div>}</>}
+  <p className="sc-meta">{state.exhaustion!==null&&state.exhaustion>0?"D20 test penalty: −"+(state.exhaustion*2)+"; walking speed −"+(state.exhaustion*5)+" ft where known. ":""}Conditions and death outcomes are adjudicated at the table.</p>
+ </SheetPanel>;
+}
+export function HitDice({state,disabled,send}:Props){
+ return <SheetPanel title="Hit dice">{state.hitDice.length?state.hitDice.map(d=>send?<ResourceControl key={d.id} label={d.name+" d"+d.die} current={d.current} max={d.max} disabled={disabled} onChange={current=>void send({kind:"hit-die",id:d.id,current})}/>:<div key={d.id} className="sc-c-row"><span>{d.name} d{d.die}</span><strong>{d.current} / {d.max}</strong></div>):<p className="sc-meta">No stored hit dice.</p>}<p className="sc-meta">Record spent dice manually. Roll physical dice and apply healing separately.</p></SheetPanel>;
+}
+const coinNames={pp:"Platinum",gp:"Gold",ep:"Electrum",sp:"Silver",cp:"Copper"};
+export function Currency({state,disabled,send}:Props){
+ return <SheetPanel title="Currency">{COINS.map(coin=><Count key={coin} label={coinNames[coin]+" ("+coin.toUpperCase()+")"} value={state.currency[coin]} max={1000000} disabled={disabled} onChange={send?value=>void send({kind:"coin",coin,value}):undefined}/>)}</SheetPanel>;
+}
+export function EntryPlayControls({entryId,state,disabled,send}:Props&{entryId:string}){
+ const gear=state.gear.find(g=>g.id===entryId),spell=state.spells.find(s=>s.id===entryId),favorite=state.favorites.includes(entryId);
+ return <div className="sc-c-entry-actions">
+  {send&&<Button aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}>{favorite?"Remove favorite":"Favorite"}</Button>}
+  {gear?.equipped!==null&&gear?.equipped!==undefined&&<Flag label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
+  {gear?.attuned!==null&&gear?.attuned!==undefined&&<Flag label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
+  {gear&&send&&<p className="sc-meta">Supported equipment and transferred-effect bonuses require canonical character recalculation; other effects require review.</p>}
+  {spell&&(spell.prepared===2?<p className="sc-meta">Always prepared</p>:<Flag label="Prepared" value={spell.prepared===1} disabled={disabled} onChange={send?value=>void send({kind:"preparation",id:entryId,value:value?1:0}):undefined}/>)}
+ </div>;
+}
+export function PublicNotes({state,disabled,send}:Props){
+ const [draft,setDraft]=useState<TextDraft|null>(null);
+ return <SheetPanel title="Shared notes">{send?<TextEditor label="Shared notes" value={state.publicNotes} maxLength={8192} disabled={disabled} draft={draft} setDraft={setDraft} onSave={text=>void send({kind:"public-notes",text})}/>:<p className="sc-c-note-copy">{state.publicNotes||"No shared notes."}</p>}<p className="sc-meta">Visible to the assigned player and Director. Private notes remain separate.</p></SheetPanel>;
+}

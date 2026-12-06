@@ -1,0 +1,21 @@
+diff --git a/src/views/live/ConnectedSession.tsx b/src/views/live/ConnectedSession.tsx
+--- a/src/views/live/ConnectedSession.tsx
++++ b/src/views/live/ConnectedSession.tsx
+@@ -18,1 +18,1 @@
+-export function rememberRoleHint(id:string,role:string){try{localStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
++export function rememberRoleHint(id:string,role:string){try{sessionStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
+@@ -19,1 +19,1 @@
+-export function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
++export function projectionHint(id:string){try{return sessionStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+@@ -31,1 +31,1 @@
+- const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
++ const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
+@@ -83,1 +83,1 @@
+- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
++ if(!localAuthority&&(projection||snapshot?.capability==="projection"))return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+diff --git a/src/views/live/BrowserHostWorkspace.tsx b/src/views/live/BrowserHostWorkspace.tsx
+--- a/src/views/live/BrowserHostWorkspace.tsx
++++ b/src/views/live/BrowserHostWorkspace.tsx
+@@ -19,1 +19,1 @@
+-function guestHint(id:string){try{const role=localStorage.getItem("sc-live-role-hint:"+id);return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}
++function guestHint(id:string){try{const role=sessionStorage.getItem("sc-live-role-hint:"+id);return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}

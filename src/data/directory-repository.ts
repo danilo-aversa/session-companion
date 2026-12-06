@@ -1,6 +1,7 @@
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 import {exact} from "../domain/character/validate.ts";
+import {HOST_APP,PUBLIC_APP,isNativeHostOrigin,probeNativeHost} from "./native-host.ts";
 type PermissionHandle=FileSystemDirectoryHandle&{queryPermission(options:{mode:"readwrite"}):Promise<PermissionState>;requestPermission(options:{mode:"readwrite"}):Promise<PermissionState>};
 type Picker=Window&{showDirectoryPicker?:(options:{mode:"readwrite";id:string})=>Promise<PermissionHandle>};
 const ROOT="SessionCompanion-v1",MAX=128*1024*1024,encoder=new TextEncoder();
@@ -232,4 +233,35 @@ export async function recoverSelectedDirectoryEntry(review:DirectoryRecoveryRevi
    if(entry.key==="live-authority"||entry.key==="live-selection"){const disk=await repo.read(entry.key);if(!sameDiskPreimage(disk,entry.preimage)||!selected)throw Error("Recovery precondition changed");const handle=selected;repo.close();await replaceSelection(handle,++selectionIntent);repo=await reopenDirectory()}
    return await repo.recover(entry.key,entry.preimage)}finally{repo.close()}
  });
+}
+
+/** Explicit ownership transfer from the existing public origin to the fixed installed
+ * loopback origin. No copy, no relaxed root validation, no parallel active writer.
+ * The caller stops the live browser authority and obtains confirmation first.
+ * Old-origin tabs are fenced by their own writer lock and the exact changed root.
+ * The new origin must explicitly regrant the same directory through its picker.
+ */
+export async function handoffSelectedDirectoryToNativeHost():Promise<{folder:string;target:string}>{
+ if(scope()!==PUBLIC_APP||isNativeHostOrigin())throw Error("Open the current public Master application to transfer its data folder");
+ const ready=await probeNativeHost();if(ready.state!=="ready")throw Error("Start the installed local Host first");
+ const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle)throw Error("Authorize the current data directory first");
+ return navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async hostLock=>{
+  if(!hostLock)throw Error("Stop the browser host in every tab before transferring the directory");
+  return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+   const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Directory selection changed; review again");
+   const root=await handle.getDirectoryHandle(ROOT);await readRoot(root);
+   // FileSystemWritableFileStream close atomically replaces this one marker. The
+   // canonical namespace data, generation tokens, receipts and exact archive bytes
+   // are unchanged. Old-origin reads now fail closed; never auto-initialize a copy.
+   const bytes=encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP}));
+   await write(root,"repository.json",bytes);
+   const actual=await file(root,"repository.json",4096);if(!actual||await digestBytes(actual)!==await digestBytes(bytes))throw Error("Directory transfer not confirmed");
+   // Invalidate all old-origin handles. Even if cache cleanup fails, the new root
+   // scope prevents old-origin reads/writes. Do not silently roll back a confirmed transfer.
+   try{const saved=await handleCache(null);invalidateOpened();selected=null;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;selectionIntent++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify()}
+   catch{forgetSelection()}
+   return {folder:handle.name,target:HOST_APP}
+  })
+ })
 }

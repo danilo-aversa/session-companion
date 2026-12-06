@@ -11,6 +11,7 @@ import {DMNavigationFrame,type DMSection} from "./dm-navigation";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import {PlayWorkspaceVisibility} from "./play-navigation";
+import {hostLaunchMode} from "./host-launch";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -43,17 +44,22 @@ export function App(){
  // invitation remains a guest route and never reveals the Master shell.
  const known=hash==="#/settings"||hash==="#/library"||readRoute(hash).page==="detail"||readNativeRoute(hash)||readCharacterRoute(hash)||readLiveRoute(hash)||hash.startsWith("#/projection")||hash==="#/gallery";
  const malformedJoin=hash.startsWith("#/live/join/")&&readLiveRoute(hash)?.page!=="live-join";
- const effectiveHash=malformedJoin?"#/live/join":NativeWorkspace&&!known?"#/adventures":hash;
+ const hostGuest=hostLaunchMode()==="guest";
+ const requestedLive=readLiveRoute(hash);
+ const guestOnly=hostGuest&&!(requestedLive?.page==="live-join"||requestedLive?.page==="live-session"&&requestedLive.audience!=="owner");
+ const effectiveHash=guestOnly?"#/live/join":malformedJoin?"#/live/join":NativeWorkspace&&!known?"#/adventures":hash;
  useEffect(()=>{if(malformedJoin){history.replaceState(null,"",location.pathname+"#/live/join");setHash("#/live/join");}},[malformedJoin]);
  const liveRoute=readLiveRoute(effectiveHash),projection=effectiveHash.startsWith("#/projection"),gallery=effectiveHash==="#/gallery";
  const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readRoute(effectiveHash).page==="settings"?"settings":"library";
- const mode=projection||gallery||liveRoute?.page==="live-join"?"guest":liveRoute?.page==="live-session"?"session":"dm";
+ const guestSessionRoute=liveRoute?.page==="live-session"&&(liveRoute.audience==="guest"||hostGuest);
+ const mode=projection||gallery||liveRoute?.page==="live-join"||guestSessionRoute?"guest":liveRoute?.page==="live-session"?"session":"dm";
  const sessionId=liveRoute?.page==="live-session"?liveRoute.sessionId:undefined;
  const browserTransport=new URLSearchParams(location.search).get("transport")!=="supabase-diagnostic";
  // Only a confirmed owner route may remain mounted behind other DM workspaces.
  // Guest/Projection routes never retain private owner DOM or subscriptions.
- const slotId=browserTransport?(sessionId??(mode==="dm"?ownerSession:null)):null;
- const slotRoute=useMemo<LiveRoute|null>(()=>slotId?{page:"live-session",sessionId:slotId}:null,[slotId]);
+ const slotId=browserTransport&&mode!=="guest"?(sessionId??(mode==="dm"?ownerSession:null)):null;
+ const ownerAudience=liveRoute?.page==="live-session"?liveRoute.audience:ownerSession?"owner":undefined;
+ const slotRoute=useMemo<LiveRoute|null>(()=>slotId?{page:"live-session",sessionId:slotId,...(ownerAudience?{audience:ownerAudience}:{})}:null,[slotId,ownerAudience]);
  const slotVisible=!!sessionId&&slotId===sessionId;
  useEffect(()=>{if(mode==="guest"||!browserTransport||(sessionId&&ownerSession&&sessionId!==ownerSession))setOwnerSession(null)},[mode,browserTransport,sessionId,ownerSession]);
  useEffect(()=>{if(!ownerSession||!browserTransport)return;let disposed=false,stop:(()=>void)|undefined;

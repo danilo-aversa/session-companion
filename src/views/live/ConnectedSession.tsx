@@ -4,6 +4,7 @@ import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConne
 import { Button,ConfirmDialog,Status,type Theme } from "../../ui";
 import { LiveShell,PairingStatus,type ConnectionState } from "../../ui/live/LivePrimitives";
 import { Director } from "./Director";
+import {LocalMapProjection} from "./LocalMapProjection";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import type {LanGuest} from "../../data/lan-service";
 import {ChooseTableCharacter} from "./TableJoin";
@@ -15,20 +16,20 @@ import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-s
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
-export function rememberRoleHint(id:string,role:string){try{localStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
-export function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+export function rememberRoleHint(id:string,role:string){try{sessionStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
+export function projectionHint(id:string){try{return (sessionStorage.getItem(hintKey(id))??localStorage.getItem(hintKey(id)))==="projection";}catch{return false;}}
 const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
  service:LiveService;sessionId:string;createConnection:(service:LiveService,sessionId:string)=>LiveConnection;
- theme:Theme;guest?:LanGuest;exitError?:string|null;onExit:()=>void;inviteLink:(invite:Invite)=>string;
+ theme:Theme;guest?:LanGuest;exitError?:string|null;exitPending?:boolean;onExit:()=>void;inviteLink:(invite:Invite)=>string;
  qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;
 }
-export function ConnectedSession({service,sessionId,createConnection,theme,guest,exitError,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
+export function ConnectedSession({service,sessionId,createConnection,theme,guest,exitError,exitPending,onExit,inviteLink,qrMatrix}:ConnectedSessionProps){
  // The data-layer host owns the only local-authority marker; LAN guests do not.
  const localAuthority=service.localAuthority===true;
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
- const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
+ const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
@@ -41,7 +42,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    else setFresh(false);
   });
   setState(c.getState());c.start();
-  const off=()=>{setNetwork(false);if(!liveNetworkAvailable(service))setFresh(false);else void c.refresh().catch(()=>{});};
+  const off=()=>{setNetwork(false);setFresh(false);if(liveNetworkAvailable(service))void c.refresh().catch(()=>{});};
   const on=()=>{foreground.current=document.visibilityState!=="hidden";setNetwork(navigator.onLine);setFresh(false);void c.refresh().catch(()=>{});};
   const pagehide=()=>{foreground.current=false;setFresh(false);};
   const visibility=()=>{foreground.current=document.visibilityState!=="hidden";if(!foreground.current)setFresh(false);else on();};
@@ -76,24 +77,25 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  }
  const snapshot=visibleSnapshot(state);
  const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
- const exitBusy=busy||(snapshot?.capability==="owner"&&toolsOperation==="busy");
+ const exitBusy=busy||!!exitPending||(snapshot?.capability==="owner"&&toolsOperation==="busy");
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
- const status=localAuthority||network?connectionLabel(state,conflict):"offline";
+ const status=liveNetworkAvailable(service)?connectionLabel(state,conflict):"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {exitError&&<Status tone="error">{exitError}</Status>}{notice&&<p role="status" className="sc-visually-hidden">{notice}</p>}
    {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
-   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={(!localAuthority&&!network)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
-   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":(localAuthority||network)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
+   {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
+   {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"}/>}
+   {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
    :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
-   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
+   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
    {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>The exact request is retained only while this connection is open. If you leave, reopen the session and inspect the server-confirmed state before making another change.</p></ConfirmDialog>}
   </div>
