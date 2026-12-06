@@ -129,7 +129,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
  let guest:LanGuest|null=null,confirmed=false;
  try{
   const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);
-  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved?.tag===table.tag&&saved.role===role?saved:null;
+  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
   const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&resume.token===token}:null,resumeHash:await digestBytes(enc.encode(resumeSecret))};
