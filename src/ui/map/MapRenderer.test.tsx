@@ -69,6 +69,6 @@ describe("Crate pattern paint optimization",()=>{
  });
  it("renders all registered door symbols and the same composed wall network",()=>{
   const a=wall(0,0,5000,0),opening=wall(2000,0,3000,0).shape;
-  for(const variant of DOOR_VARIANTS){const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant,shape:opening};const html=renderToStaticMarkup(<MapRenderer items={[a,door]} view={{x:-500,y:-500,width:6000,height:4000}} theme="basalt" gridMm={1500} width={800} height={600} projection/>);expect(html).toContain('data-opening-variant="'+variant+'"');expect(html).toContain('data-wall-network="uniform"');}
+  for(const variant of DOOR_VARIANTS){const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant,shape:opening};const html=renderToStaticMarkup(<MapRenderer items={[a,door]} view={{x:-500,y:-500,width:6000,height:4000}} theme="basalt" gridMm={1500} grid width={800} height={600} projection/>);expect(html).toContain('data-opening-variant="'+variant+'"');expect(html).toContain('data-wall-network="uniform"');}
  });
 });
