@@ -50,3 +50,7 @@ Etched Glass #11 from the 30-alternative HTML catalog is mandatory for all actio
 [Play-first mandate](play-first.md) supersedes previous manual per-device approval, individual role-specific QR generation, manual host start, and descriptive UX text requirements. Fixed centered icon+text tabs with true cutout, simplified game-first interface, one reusable QR and device-side role selection, automatic eligible admission and retained session. Privileged Reader proof and real authorization remain; no unapproved hosted provisioning. No automatic testing. Apply this directive over contradictory historical text.
 
 Maintainer override: exactly FOUR fixed global tabs (Library, Characters, Live Session, Preferences). Adventure Studio removed; no Studio navigation or manual editor. Preserve current icon-centered cutout chrome.
+
+
+## 2026-12-06 — Visual reference required
+[Visual design reference](visual-design-reference.md) supersedes ad hoc visual styling. Actual navigable high-fidelity prototype, screen-by-screen review and approval before global visual migration. Functional work continues; no automatic tests or new certification cycle. CHAT02 mandate #63/7455391555.
