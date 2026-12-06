@@ -345,3 +345,7 @@ Maintainer reports iPad mini 2 Safari now opens legacy Reader with Private Reade
 
 ## 2026-12-06 — Real legacy Reader content access PASS
 Maintainer reports actual iPad mini 2 Reader displays the adventure ('Si vede tutto. Male, ma si vede tutto'). Physical bootstrap and content access confirmed; inadequate visual quality. Exact auto-QR admission, all asset types, maps/search, reconnect, concurrent usage and latency not established. Updated 03/04 and notified 02 to harmonize style with approved Meridian using iOS12-compatible CSS, retaining working legacy transport. Next physical gate: Projection then reconnect/concurrency. No runtime or DB changes by Direction.
+
+
+## 2026-12-06 — Physical Projection smoke PASS
+Maintainer reports Projection works after requested map reveal/hide, floor and blackout checks. Record user-observed functional PASS; exact topology, timing and lifecycle recovery not established. All four practical modes have now been observed working; latency remains reported slow, recovery and simultaneous full table remain open. QA informed #64/7463805435; existing 03/04 work continues without reassignment. Next physical test: same phone reload/reconnect, retained character and values, then same-folder Master resume. Main observed 8bc8b9b0 (legacy Reader visual port); latest observed Pages 47692947961 SUCCESS for 8dff8d93, exact later visual commit publication not yet confirmed. No runtime edits by Direction.
