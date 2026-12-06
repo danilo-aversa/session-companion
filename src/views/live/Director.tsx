@@ -93,6 +93,8 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   let alive=true;setRevisions([]);setRevisionChoice("");
   void (async()=>{const store=await openNativeLibrary(hostDirectory(service));try{
    const rows=(await store.list()).filter(r=>r.id===snapshot.adventure.id&&r.revision!==snapshot.adventure.revision);
+   // The Library normally retains the original; if it was explicitly removed,
+   // its immutable live package still supports recovery/rollback.
    if(snapshot.stateAdventure&&stateIdentity.revision!==snapshot.adventure.revision&&!rows.some(r=>revisionKey(r)===revisionKey(stateIdentity)))rows.push({...stateIdentity,title:"Original live revision",summary:""});
    if(alive)setRevisions(rows);
   }finally{store.close()}})().catch(()=>{if(alive)setError("Revision history unavailable; reopen Library and retry.");});
@@ -163,7 +165,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
    actions={<>{service.localAuthority===true&&adventure&&<IconButton label="Open adventure Reader" icon="book" disabled={locked} onClick={openReader}/>} {legacy&&<IconButton label="Export session" icon="download" disabled={locked} onClick={exportSnapshot}/>}</>}>
   {leftActive==="table"&&<div className="sc-v18-table">
    {service.localAuthority===true&&snapshot.packageReady&&<section className="sc-d-stack"><div className="sc-v18-section-title"><h3>Adventure revision</h3><span className="sc-meta">{snapshot.adventure.revision}</span></div>
-    {revisions.length>0?<><ChoiceField label="Saved revision" value={revisionChoice} disabled={locked||!!confirmation} options={[{value:"",label:"Select a revision"},...revisions.map(r=>({value:revisionKey(r),label:r.revision}))]} onChange={setRevisionChoice}/><Button icon="reset" disabled={locked||!!confirmation||!chosenRevision} onClick={reviewAdventure}>Review revision change</Button></>:<p className="sc-meta">Import another revision in Library to update this session.</p>}
+    {revisions.length>0?<><ChoiceField label="Saved revision" value={revisionChoice} disabled={locked||!!confirmation} options={[{value:"",label:"Select a revision"},...revisions.map(r=>({value:revisionKey(r),label:r.title==="Original live revision"?r.revision+" (saved live package)":r.revision}))]} onChange={setRevisionChoice}/><Button icon="reset" disabled={locked||!!confirmation||!chosenRevision} onClick={reviewAdventure}>Review revision change</Button></>:<p className="sc-meta">Import another revision in Library to update this session.</p>}
    </section>}
    <div className="sc-v18-section-title"><h3>Party</h3><span className="sc-meta">{snapshot.characters.length} characters</span>{service.localAuthority===true&&<IconButton label="Add saved campaign party to this session" icon="plus" disabled={locked||!snapshot.packageReady||snapshot.characters.length>=LIVE_LIMITS.characters} onClick={addSavedParty}/>}</div>
    {!snapshot.characters.length&&<p className="sc-meta">No shared characters.{service.localAuthority===true?" Save a party in Library, then use Add saved campaign party.":""}</p>}

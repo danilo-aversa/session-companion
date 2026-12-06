@@ -188,14 +188,14 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  }
  return {uid:OWNER,
  reviewRevision:(sid:string,expected:number,source:AdventureIdentity,target:AdventureIdentity,bytes:Uint8Array)=>serial(async()=>reviewRevision(await need(sid),expected,source,target,bytes)),
- migrateRevision:(review:LiveRevisionReview,bytes:Uint8Array)=>serial(async()=>{
+ migrateRevision:(review:LiveRevisionReview,bytes:Uint8Array,beforeCommit:()=>void)=>serial(async()=>{
   const row=await need(review.sessionId),plan=await reviewRevision(row,review.expectedVersion,review.source,review.target,bytes),s=row.snapshot;
   if(JSON.stringify(plan.stateAdventure)!==JSON.stringify(validateAdventureIdentity(review.stateAdventure)))throw Error("Original state identity changed; review again");
   if(!active(s))throw Error("Live session expired");
   // Package is staged by save before the sole authoritative pointer commit.
   // Map/tool state stays in its original namespace, including receipts and undo.
   s.stateAdventure=plan.stateAdventure;s.adventure=plan.target;s.version=version(s.version+1);
-  await save(row,bytes);return structuredClone(s);
+  beforeCommit();await save(row,bytes);return structuredClone(s);
  }),
  downloadStatePackage:(sid:string,identity:AdventureIdentity)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(!s.packageReady||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.stateAdventure??s.adventure))throw Error("State package identity differs");return (await storedRevision(identity)).bytes;}),
  list:()=>serial(async()=> (await all()).map(raw=>{const {id,title,version,status,expiresAt}=checked(raw).snapshot;return validateSummary({id,title,version,status,expiresAt})})),
