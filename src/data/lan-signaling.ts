@@ -83,8 +83,10 @@ export function newTableLobbyCredential():TableLobbyCredential{return {token:sec
 type ClaimJob={controller:AbortController;offerId?:string};
 export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string,credential:TableLobbyCredential=newTableLobbyCredential()):Promise<TableLobby>{
  const local=isNativeHostOrigin()&&rawEndpoint===undefined;
+ const expectedCandidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;
  const endpoint=await verifyConfiguredSignaling("table",signal,rawEndpoint);if(signal.aborted)throw Error("Table closed");
  const native=local?await probeNativeHost(signal):null;if(local&&(!credential.privateKey||native?.state!=="ready"||!native.host.lanOrigin))throw Error("Local network unavailable; check Host and private network access");
+ if(local&&(!expectedCandidate||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expectedCandidate)||native?.state!=="ready"||native.host.candidate!==expectedCandidate))throw Error("Local application and installed Host versions differ; reopen the updated Host");
  const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(credential.privateKey),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
  const generation=await host.tableGeneration(sid),tag=await tableTag(sid),base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,cleanup:Promise<void>|null=null,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
  const pin=local?await digestBytes(enc.encode(keys.publicKey)):"";let lanOrigin=native?.state==="ready"?native.host.lanOrigin:null;
@@ -99,8 +101,8 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
   const path=base+"/claims/"+id,scope=room+":"+id;
   try{
    const row=exact(raw,["id","publicKey","request","phase"],"table claim"),shared=await claimKey(keys.privateKey,row.publicKey,scope);
-   const request=exact(JSON.parse(await unseal(shared,scope,"request",row.request)),["role","name","readerProof","resume","resumeHash",...(local?["qrProof"]:[])],"table request");
-   if(local&&(typeof row.publicKey!=="string"||request.qrProof!==await qrProof(key,scope,row.publicKey)))throw Error("Table proof denied");
+   const request=exact(JSON.parse(await unseal(shared,scope,"request",row.request)),["role","name","readerProof","resume","resumeHash",...(local?["qrProof","candidate"]:[])],"table request");
+   if(local&&(request.candidate!==expectedCandidate||typeof row.publicKey!=="string"||request.qrProof!==await qrProof(key,scope,row.publicKey)))throw Error("Table proof denied");
    const role=approvedRole(request.role),name=text(request.name,"device name",80);void name;
    fromHex(request.resumeHash,32);const resumeHash=request.resumeHash as string;let memberId:string|undefined,resumeSecret:string|undefined,newMemberId:string|undefined;
    if(request.resume!==null){const resume=exact(request.resume,["memberId","secret","pending"],"resume proof");memberId=uuid(resume.memberId);fromHex(resume.secret,32);resumeSecret=resume.secret as string;
@@ -128,6 +130,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
     if(local){
      const ready=await probeNativeHost(controller.signal);
      if(ready.state!=="ready"||!ready.host.lanOrigin)throw Error("Local network unavailable; check Host and private network access");
+     if(ready.host.candidate!==expectedCandidate)throw Error("Local application and installed Host versions differ; reopen the updated Host");
      if(ready.host.lanOrigin!==lanOrigin){lanOrigin=ready.host.lanOrigin;retainNativeOwnerRoute(room+key,lanOrigin,pin);readerProof=secret().slice(0,32);readerExpires=Date.now()+600000;onStatus(info())}
     }
     nextAuthorityCheck=Date.now()+15000
@@ -162,7 +165,9 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
-  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&resume.token===token}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...(local?{qrProof:await qrProof(key,scope,keys.publicKey)}:{})};
+  const candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;
+  if(local&&(!candidate||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate)))throw Error("Update the guest application before pairing");
+  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&resume.token===token}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...(local?{qrProof:await qrProof(key,scope,keys.publicKey),candidate}:{})};
   const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
   const deadline=Date.now()+65000;let offer:unknown=null;
   while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
