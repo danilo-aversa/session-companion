@@ -4688,7 +4688,10 @@
       ],
       "properties": {
         "version": {
-          "const": 1
+          "enum": [
+            1,
+            2
+          ]
         },
         "attunementMax": {
           "type": [
@@ -4955,8 +4958,87 @@
           ],
           "minimum": 0,
           "maximum": 1000000
+        },
+        "recovery": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "poolId",
+              "short",
+              "long"
+            ],
+            "properties": {
+              "poolId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "short": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  {
+                    "const": "all"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  {
+                    "const": "all"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "version": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "recovery"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "recovery"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

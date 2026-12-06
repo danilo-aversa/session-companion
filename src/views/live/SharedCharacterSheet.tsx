@@ -42,7 +42,7 @@ export function SharedCharacterSheet({characterId,sheet,disabled,send,sendSheetA
  const editableIds=new Set([...sheet.inventory,...sheet.spells,...sheet.attacks,...(snapshotDetails?.entries??[])].flatMap(e=>e.id?[e.id]:[]));
  const extended=sheet.schemaVersion===2?sendSheetAction:undefined,sendPlay:PlaySend|undefined=extended&&play?action=>extended({kind:"play",characterId,action}):undefined;
  const [rest,setRest]=useState<{kind:"short"|"long";base:string;changes:string[]}|null>(null),[restError,setRestError]=useState(""),[restPending,setRestPending]=useState(false),[restDraft,setRestDraft]=useState(emptyShortRestDraft),[restoreMaximum,setRestoreMaximum]=useState(false);
- const restBase=JSON.stringify({characterId,hp:sheet.hp,resources:sheet.resources,play,base:sheet.summary?.gameplay?.hpBaseMax});
+ const restBase=JSON.stringify({characterId,hp:sheet.hp,resources:sheet.resources,inventory:sheet.inventory,play,gameplay:sheet.summary?.gameplay});
  const restStale=rest!==null&&rest.base!==restBase;
  let restSelection:ShortRestSelection|undefined,reviewedChanges=rest?.changes??[],restIssue="";
  if(rest&&!restStale)try{if(rest.kind==="short")restSelection=shortRestSelection(restDraft);reviewedChanges=previewSharedRest(sheet,rest.kind,restSelection,rest.kind==="long"&&restoreMaximum?true:undefined).changes;}catch(e){restIssue=e instanceof Error?e.message:"Invalid rest choices";}

@@ -1,4 +1,5 @@
 import type {PlayState} from "./play-contracts.ts";
+import type {ResourceRecovery} from "./gameplay-profile.ts";
 import {invalid} from "./validate.ts";
 /** A zero-quantity item cannot remain equipped or attuned after explicit removal.
  * Preserve old imported/reopened state; only normalize on a new inventory mutation. */
@@ -28,4 +29,9 @@ export function validatePreparationChange(spells:readonly {id?:string;level:numb
 
 /** Depleted stack pools remain stable archive rows, but never regenerate charges for a missing item. */
 export function emptyDepletionPool(poolId:string,depletion:readonly {itemId:string;poolId:string}[],quantity:(id:string)=>number|undefined){const link=depletion.find(d=>d.poolId===poolId);return !!link&&quantity(link.itemId)===0;}
-export function recoveredPoolCurrent(pool:{current:number;max:number;reset:string},rest:"short"|"long",missingItem=false){if(missingItem)return 0;return pool.reset==="short"||rest==="long"&&(pool.reset==="long"||pool.reset==="short-one-long")?pool.max:pool.reset==="short-one-long"&&rest==="short"?Math.min(pool.max,pool.current+1):pool.current;}
+export function recoveredPoolCurrent(pool:{current:number;max:number;reset:string},rest:"short"|"long",missingItem=false,rule?:ResourceRecovery){if(missingItem)return 0;if(rule){const amount=rule[rest];return amount==="all"?pool.max:amount===null?pool.current:Math.min(pool.max,pool.current+amount);}return pool.reset==="short"||rest==="long"&&(pool.reset==="long"||pool.reset==="short-one-long")?pool.max:pool.reset==="short-one-long"&&rest==="short"?Math.min(pool.max,pool.current+1):pool.current;}
+export function recoveryLabel(reset:string,rule?:ResourceRecovery){
+ if(!rule)return reset==="none"?"Manual":reset==="short"?"Short rest":reset==="short-one-long"?"+1 short / full long":"Long rest";
+ const label=(amount:ResourceRecovery["short"],rest:string)=>amount===null?"":(amount==="all"?"Full":("+"+amount))+" "+rest;
+ return [label(rule.short,"short"),label(rule.long,"long")].filter(Boolean).join(" / ");
+}
