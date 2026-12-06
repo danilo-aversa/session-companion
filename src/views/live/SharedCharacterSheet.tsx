@@ -13,6 +13,7 @@ import type {PublicDetailEntry,PublicDetailSection} from "../../domain/character
 import {validateDetailPage,type DetailPage} from "../../domain/character/detail-read";
 import {ShortRestFields,emptyShortRestDraft,shortRestSelection} from "../../ui/character/ShortRestFields";
 import type {ShortRestSelection} from "../../domain/character/short-rest";
+import {ActivityStatLine} from "../../ui/character/ActivityStatLine";
 import {UseControl} from "../../ui/character/UseControl";
 import {publicUseContext} from "../../domain/character/use-action";
 import {MovementPanel} from "../../ui/character/MovementPanel";
@@ -57,7 +58,7 @@ export function SharedCharacterSheet({characterId,sheet,disabled,send,sendSheetA
  const resources=(slotsOnly=false)=>pools(slotsOnly).length?pools(slotsOnly).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>):<p className="sc-meta">No resource pools.</p>;
  const useContext=extended&&play?publicUseContext(sheet):undefined;
  const useControl=(entryId:string,activityId:string|null=null)=>useContext&&sendPlay&&editableIds.has(entryId)?<UseControl entryId={entryId} activityId={activityId} context={useContext} send={sendPlay} disabled={disabled}/>:null;
- const entryResources=(itemId:string,activityId?:string)=><>{useControl(itemId,activityId??null)}{sheet.resources.filter(r=>(r.itemId===itemId&&r.activityId===activityId)||r.sourceId===(activityId===undefined?"uses-"+itemId:activityResourceId(itemId,activityId))).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>)}</>;
+ const entryResources=(itemId:string,activityId?:string)=><>{activityId&&<ActivityStatLine stat={summary?.activityStats?.find(s=>s.entryId===itemId&&s.activityId===activityId)}/>} {useControl(itemId,activityId??null)}{sheet.resources.filter(r=>(r.itemId===itemId&&r.activityId===activityId)||r.sourceId===(activityId===undefined?"uses-"+itemId:activityResourceId(itemId,activityId))).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>)}</>;
  const conditions=<SheetPanel title="Conditions">
   {sheet.conditions.length?<ul className="sc-c-row-list">{sheet.conditions.map((name,i)=><li className="sc-c-row" key={i}><span>{name}</span><IconButton icon="close" label={"Remove condition: "+name} disabled={disabled} onClick={()=>void send({kind:"condition",characterId,name,active:false})}/></li>)}</ul>:<p className="sc-meta">None</p>}
   <div className="sc-d-form"><Field label="Condition name"><TextInput maxLength={256} value={condition} disabled={disabled} onChange={e=>setCondition(e.currentTarget.value)}/></Field><IconButton label="Add condition" icon="plus" disabled={disabled||!condition.trim()||/[<>\x00-\x1f]/.test(condition)} onClick={()=>void send({kind:"condition",characterId,name:condition.trim(),active:true}).then(ok=>{if(ok)setCondition("");})}/></div>

@@ -10,3 +10,14 @@ export function validateGearChange(play:PlayState,inventory:Readonly<Record<stri
  const count=play.gear.filter(g=>g.attuned===true&&(inventory[g.id]??0)>0).length;
  if(count>=max)invalid("play/gear","Attunement capacity reached; end another attunement or review the source limit");
 }
+
+/** Recognized condition names only; custom labels never imply a combat outcome. */
+export const DND_CONDITIONS=["Blinded","Charmed","Deafened","Frightened","Grappled","Incapacitated","Invisible","Paralyzed","Petrified","Poisoned","Prone","Restrained","Stunned","Unconscious","Antimagic"] as const;
+const incap=new Set(["incapacitated","paralyzed","petrified","stunned","unconscious"]);
+export function hasIncapacity(names:readonly string[]){return names.some(n=>incap.has(n.trim().toLowerCase()));}
+export function validateConcentrationStart(names:readonly string[]){if(hasIncapacity(names))invalid("play/concentration","An incapacitating condition must end before concentrating");}
+export function endIncompatibleConcentration(play:PlayState|undefined,names:readonly string[]){if(play&&hasIncapacity(names))play.concentration=false;}
+export function clearDeathSavesAfterHealing(play:PlayState|undefined,before:number|null,after:number|null){
+ if(play&&before===0&&after!==null&&after>0)play.death={success:0,failure:0};
+}
+export function standardConditionName(name:string){const value=name.trim().toLowerCase();return DND_CONDITIONS.find(c=>c.toLowerCase()===value)??name.trim();}

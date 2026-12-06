@@ -126,11 +126,11 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
 }
 const statusLabels:Readonly<Record<string,string>>={blinded:"Blinded",charmed:"Charmed",deafened:"Deafened",frightened:"Frightened",grappled:"Grappled",incapacitated:"Incapacitated",invisible:"Invisible",paralyzed:"Paralyzed",petrified:"Petrified",poisoned:"Poisoned",prone:"Prone",restrained:"Restrained",stunned:"Stunned",unconscious:"Unconscious"};
 /** Only explicit, known actor status identities; no inferred condition or arbitrary effect names. */
-function storedConditions(value:unknown):ConditionInput[]{
+function storedConditions(value:unknown,gameplay=false):ConditionInput[]{
  const out=new Map<string,ConditionInput>();const effects=obj(value).effects;if(!Array.isArray(effects))return [];
  for(const raw of effects){const e=obj(raw);if(e.disabled===true||e.isSuppressed===true||read(e,"duration","expired")===true||!Array.isArray(e.statuses))continue;
   const visibility=e.hidden===true||e.visibility==="private"||read(e,"flags","dnd5e","visibility")==="private"?"private":"player";
-  for(const k of e.statuses){if(typeof k!=="string"||!Object.hasOwn(statusLabels,k))continue;const key="status-"+k,old=out.get(key);if(!old||old.visibility==="private"&&visibility==="player")out.set(key,{id:key,name:statusLabels[k]!,visibility});}
+  for(const k of e.statuses){if(typeof k!=="string"||!Object.hasOwn(statusLabels,k)&&!(gameplay&&k==="antimagic"))continue;const key="status-"+k,old=out.get(key);if(!old||old.visibility==="private"&&visibility==="player")out.set(key,{id:key,name:k==="antimagic"?"Antimagic":statusLabels[k]!,visibility});}
  }
  return [...out.values()];
 }
@@ -161,7 +161,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
   if(complete){
    const stats=completeFoundryStats(value,source);
-   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay"))?{checks:buildCheckProfile(value)}:{})});
+   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value,normalization==="complete-gameplay"),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay"))?{checks:buildCheckProfile(value)}:{})});
    const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Supported source-backed equipment, transferred numeric modifiers, statuses, initiative, resources and sheet metadata retained. Unknown units, conditional effects and arbitrary expressions require review.";
    if(stats.initiativeBonus!==null)for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path==="foundry/system/attributes/init")diagnostics.splice(i,1);
    if(normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay")){
@@ -176,7 +176,12 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     source=validateCharacter({...extendNumericFormulaPools(value,source,diagnostics),initiativeProfile,checks,reviewedModifiers:{version:1,rules:[]}});
     if(initiativeProfile.ability!==null&&initiativeProfile.training!==null&&initiativeProfile.bonus!==null&&!initiativeProfile.unresolved)for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path==="foundry/system/attributes/init")diagnostics.splice(i,1);
    }
-   if(normalization==="complete-gameplay")source=validateCharacter({...source,gameplay:buildGameplayProfile(value,source)});
+   if(normalization==="complete-gameplay"){
+    const effects=obj(value).effects,play=source.play;
+    // Foundry records concentration on actor ActiveEffects, not in the derived attribute.
+    const concentration=Array.isArray(effects)?effects.some(e=>read(e,"disabled")!==true&&read(e,"isSuppressed")!==true&&read(e,"duration","expired")!==true&&Array.isArray(read(e,"statuses"))&&(read(e,"statuses") as unknown[]).includes("concentrating")):null;
+    source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source)});
+   }
    if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
   }
  }

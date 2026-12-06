@@ -2,6 +2,8 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type TextDraft, type SheetSection } from "./SheetPrimitives";
+import {ActivityStatLine} from "./ActivityStatLine";
+import {activityStatValues} from "../../domain/character/activity-stats";
 import {UseControl} from "./UseControl";
 import {localUseContext} from "../../domain/character/use-action";
 import {MovementPanel} from "./MovementPanel";
@@ -89,7 +91,8 @@ export function CharacterSheet({record,derived,session,disabled,section,onSectio
  const useContext=session?.play?localUseContext(record,session):undefined;
  const useControl=(entryId:string,activityId:string|null=null)=>useContext&&sendPlay?<UseControl entryId={entryId} activityId={activityId} context={useContext} send={sendPlay} disabled={disabled}/>:null;
  const entryPool=(entryId:string)=>{const r=pools.find(r=>r.id==="uses-"+entryId);return <>{useControl(entryId)}{r&&<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>}</>;};
- const activityPool=(itemId:string,activityId:string)=>{const id=activityResourceId(itemId,activityId),r=pools.find(r=>r.id===id);return <>{useControl(itemId,activityId)}{r&&<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>}</>;};
+ const activityStats=useMemo(()=>activityStatValues(c,session??undefined,derived),[c,session,derived]);
+ const activityPool=(itemId:string,activityId:string)=>{const id=activityResourceId(itemId,activityId),r=pools.find(r=>r.id===id);return <><ActivityStatLine stat={activityStats.find(s=>s.entryId===itemId&&s.activityId===activityId)}/>{useControl(itemId,activityId)}{r&&<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>}</>;};
  const entryIndex=useMemo(()=>new Map(details?.entries.map(e=>[e.id,e])??[]),[details]);
  const [notesDraft,setNotesDraft]=useState<TextDraft|null>(null);
  const abilities=ABILITIES.map(key=><RuleStat key={key} label={ABILITY_LABELS[key]} stat={derived.abilities[key]} modifier detail={"Score: "+display(c.abilities[key])}/>);

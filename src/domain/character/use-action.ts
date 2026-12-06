@@ -1,4 +1,5 @@
 import type {CharacterRecord,CharacterSession,PlayerSheetDTO} from "./contracts.ts";
+import {validateConcentrationStart} from "./gameplay-state.ts";
 import type {GameplayProfile,SpellMethod} from "./gameplay-profile.ts";
 import type {PlayState} from "./play-contracts.ts";
 import {characterViewSource,characterDetails} from "./importer.ts";
@@ -13,7 +14,7 @@ export interface UseContext {
  spells:{id:string;level:number}[];
  inventory:{id:string;quantity:number;name?:string}[];
  pools:{id:string;name:string;kind:string;current:number;max?:number;level?:number;itemId?:string;activityId?:string}[];
- play:PlayState;gameplay?:GameplayProfile;
+ play:PlayState;gameplay?:GameplayProfile;conditions?:readonly string[];
 }
 const p="play/use";
 export function validateUseAction(raw:unknown):UseAction{
@@ -67,7 +68,7 @@ export function planUse(context:UseContext,raw:unknown){
  }
  if(a.consumeItem){if(entry?.kind!=="consumable"||!item||item.quantity<1)invalid(p,"Only an available consumable can be consumed");spendItem(a.entryId,1);}
  for(const cost of a.items??[]){if(!linked?.costs.some(c=>c.kind==="item"&&c.id===cost.id))invalid(p,"Material is not linked to the selected activity");spendItem(cost.id,cost.amount);}
- if(a.startConcentration&&(!spell||entry?.concentration===false))invalid(p,"Concentration selection requires a compatible spell");
+ if(a.startConcentration){if(!spell||entry?.concentration===false)invalid(p,"Concentration selection requires a compatible spell");validateConcentrationStart(context.conditions??[]);}
  if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell or use an explicitly tracked non-slot cost");
  if(requiresSlotReview(context,a.entryId,a.activityId)&&a.slotId===null&&!changes.some(c=>context.pools.some(r=>r.id===c.id&&(r.kind==="slot"||r.kind==="pact")))&&a.waiveSlot!==true)invalid(p,"Select a slot or explicitly confirm a table-adjudicated no-slot use");
  if(!changes.length&&!inventory.length&&!a.startConcentration)invalid(p,"Select at least one confirmed state change");
@@ -77,9 +78,9 @@ export function planUse(context:UseContext,raw:unknown){
 function concentrationField(fields:readonly {label:string;value:string}[]):boolean|null{const value=fields.find(f=>f.label==="Concentration")?.value;return value==="Yes"?true:value==="No"?false:null;}
 export function localUseContext(record:CharacterRecord,state:CharacterSession):UseContext{
  const c=characterViewSource(record);if(!state.play)invalid(p,"Play state unavailable");
- return {entries:(characterDetails(record)?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:c.spells,inventory:c.items.map(i=>({id:i.id,name:i.name,quantity:state.inventory[i.id]!})),pools:state.resources,play:state.play,...(c.gameplay?{gameplay:c.gameplay}:{})};
+ return {entries:(characterDetails(record)?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:c.spells,inventory:c.items.map(i=>({id:i.id,name:i.name,quantity:state.inventory[i.id]!})),pools:state.resources,play:state.play,conditions:state.conditions.map(c=>c.name),...(c.gameplay?{gameplay:c.gameplay}:{})};
 }
 export function publicUseContext(sheet:PlayerSheetDTO):UseContext{
  if(sheet.schemaVersion!==2||!sheet.play)invalid(p,"Canonical sheet use unavailable");
- return {entries:(sheet.details?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:sheet.spells.flatMap(s=>s.id?[{id:s.id,level:s.level}]:[]),inventory:sheet.inventory.flatMap(i=>i.id?[{id:i.id,name:i.name,quantity:i.quantity}]:[]),pools:sheet.resources.flatMap(r=>r.sourceId?[{...r,id:r.sourceId}]:[]),play:sheet.play,...(sheet.summary?.gameplay?{gameplay:sheet.summary.gameplay}:{})};
+ return {entries:(sheet.details?.entries??[]).map(e=>({id:e.id,kind:e.kind,activities:e.activities,concentration:concentrationField(e.fields)})),spells:sheet.spells.flatMap(s=>s.id?[{id:s.id,level:s.level}]:[]),inventory:sheet.inventory.flatMap(i=>i.id?[{id:i.id,name:i.name,quantity:i.quantity}]:[]),pools:sheet.resources.flatMap(r=>r.sourceId?[{...r,id:r.sourceId}]:[]),play:sheet.play,conditions:sheet.conditions,...(sheet.summary?.gameplay?{gameplay:sheet.summary.gameplay}:{})};
 }
