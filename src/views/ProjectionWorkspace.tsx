@@ -17,7 +17,7 @@ export function ProjectionWorkspace({channelId}:{channelId:string}) {
     const clear=()=>{if(active)setSnapshot({channelId,dto:null});};
     const connect=()=>{unsubscribe?.();clear();try{unsubscribe=subscribeProjection(channelId,dto=>{if(active)setSnapshot({channelId,dto});});}catch{clear();}};
     const hide=()=>{unsubscribe?.();unsubscribe=undefined;clear();};
-    const show=(event:PageTransitionEvent)=>{if(event.persisted)connect();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted&&document.visibilityState!=="hidden")connect();};
     const visibility=()=>{if(document.visibilityState==="hidden")hide();else connect()};
     if(document.visibilityState!=="hidden")connect();
     document.addEventListener("visibilitychange",visibility);

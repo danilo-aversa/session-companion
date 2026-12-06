@@ -45,18 +45,19 @@ export function DirectoryGate({access}:{access:Control}){
  function authorize(){if(active.current)return;active.current=true;setBusy(true);setError(null);
   void (async()=>{try{const repo=access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory();repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
  }
- const unsupported=access.status?.state==="unsupported";
+ const unsupported=access.status?.state==="unsupported",publicEntry=hostLaunchMode()==="entry",requested=hostLaunchMode()==="owner"&&!!readHostPlayIntent(location.hash);
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
-  <h1>Data folder</h1>
-  <HostEntryPanel/>
-  {hostLaunchMode()==="owner"&&readHostPlayIntent(location.hash)&&<Status>Select the same existing Session Companion data folder. Do not select a new folder for a saved campaign.</Status>}
+  <h1>{publicEntry?"Play locally":"Data folder"}</h1>
+  {publicEntry&&<HostEntryPanel/>}
+  {requested&&<Status>Choose a data folder already prepared for this Host. Existing browser data requires a verified transfer. Do not create a new folder for a saved campaign.</Status>}
+  {publicEntry&&<p className="sc-meta">Use the local workspace for new campaigns. Open existing browser data only to access your previous archive.</p>}
   
-  {access.mode==="checking"?<Status>Opening data folder…</Status>:<>
+  {access.mode==="checking"?<Status>Opening data folder…</Status>:<details open={!publicEntry||!!access.status?.name||!!error||!!access.error}><summary>{publicEntry?"Existing browser data":"Data folder access"}</summary>
    {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
    <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy} onClick={()=>{location.hash="#/settings";}}/></div>
    {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
-  </>}
+  </details>}
  </section></main>;
 }
 export function useMasterTheme(access:MasterAccess,onPreference:(value:ThemePreference)=>void){

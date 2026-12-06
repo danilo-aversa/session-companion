@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useDMNavigationLock} from "../../app/dm-navigation";
 import {hostLaunchMode} from "../../app/host-launch";
+import {currentNativeGuestRoute} from "../../data/native-host";
 import type {LiveWorkspaceProps} from "../LiveWorkspace";
 import type {SessionSummary} from "../../domain/live/contracts";
 import {takeTableFragment,takePrivateReaderFragment,inviteLink} from "../../app/live-router";
@@ -68,7 +69,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
 
  if(guestSession&&route.page==="live-session"&&guest?.sessionId===route.sessionId&&!guestClosed)return <ConnectedSession key={route.sessionId} guest={guest} service={guest.service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exitGuest} exitPending={leaving} exitError={error} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  if(guestSession){if(projectionHint(guestSession))return <RemoteProjection dto={null} confirmed={false}/>;return <LiveShell theme={theme} role="Guest" state={rejoining?"connecting":"offline"} onExit={exitGuest} exitDisabled={leaving}>{error&&<Status tone="error">{error}</Status>}<Status tone={resumeError?"error":"info"}>{rejoining?"Reconnecting…":hasTableResume(guestSession)?"Connection unavailable":"No saved device credential. Scan the current table QR."}</Status>{resumeError&&hasTableResume(guestSession)&&<IconButton label="Retry connection" icon="reset" disabled={leaving} onClick={()=>setResumeAttempt(n=>n+1)}/>}</LiveShell>}
- if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"}>{error&&<Status tone="error">{error}</Status>}<TableJoin key={joinVersion} prefill={prefill} privateProof={privateProof} onJoined={join}/></LiveShell>;
+ if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"}>{error&&<Status tone="error">{error}</Status>}<TableJoin key={joinVersion} prefill={prefill??(error?null:currentNativeGuestRoute()?.token??null)} privateProof={privateProof} onJoined={join}/></LiveShell>;
  if(route.page==="live-session"&&host&&activeSession===route.sessionId)return <ConnectedSession key={route.sessionId} service={host} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={onBack} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  const ready=directory?.state==="ready";
  return <LiveShell dm={route.page==="live-entry"} theme={theme} role="Live sessions" state={busy||!directory?"connecting":ready?"local-ready":"local-required"} onExit={onBack} exitDisabled={busy||childBusy}>

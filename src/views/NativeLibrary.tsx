@@ -102,7 +102,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     if(!repository||active.current)return;
     void perform("Live session launch could not be confirmed.",async generation=>{
         const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
-        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id});
+        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
     });
   }
   function chooseParty(item:RevisionSummary){
@@ -156,7 +156,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
     {launch.mode==="entry"&&<HostLaunchPanel launch={launch} compact/>}
-    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!repository} onClick={()=>startLive(exact)}>Play selected campaign</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<Status tone="error">The requested campaign revision is not in this data folder. Open the original folder in Preferences.</Status>})()}</section>}
+    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!repository} onClick={()=>startLive(exact)}>Play selected campaign</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
     {notice && notice.tone!=="error"&&<span className="sc-visually-hidden" role="status">{notice.message}</span>}
     {notice?.tone==="error" && <Status tone={notice.tone}>
       <p>{notice.message}</p>
