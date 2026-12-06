@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference="Stop"
 $root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $stageRoot=$null
+$publish=$null
 Push-Location $root
 try {
  $actual=(git rev-parse HEAD).Trim()
@@ -45,7 +46,7 @@ try {
  [IO.File]::WriteAllText((Join-Path $dist "preview-info.json"),$info,(New-Object Text.UTF8Encoding($false)))
  # Archive only tracked native sources from the exact checkout; ignore stale assets.zip and outputs.
  $nativeZip=Join-Path $stageRoot "native-source.zip"
- git archive --format=zip --output=$nativeZip HEAD native-host
+ git archive --format=zip "--output=$nativeZip" HEAD native-host
  if ($LASTEXITCODE -ne 0) {throw "Exact native source archive failed"}
  $native=Join-Path $stageRoot "source"
  Expand-Archive -LiteralPath $nativeZip -DestinationPath $native
@@ -66,13 +67,17 @@ try {
  } finally {Pop-Location}
  Copy-Item -LiteralPath (Join-Path $root "LICENSE") $payload
  # Include exact corresponding public source separately in the distribution, not the user's game directory.
- git archive --format=zip --output=(Join-Path $payload "source.zip") HEAD
+ $sourceZip=Join-Path $payload "source.zip"
+ git archive --format=zip "--output=$sourceZip" HEAD
  if ($LASTEXITCODE -ne 0) {throw "Corresponding source archive failed"}
  $build=@{format="sc-host-build-v1";candidate=$Candidate;indexSha256=$index[0].sha256;node=$nodeVersion;go=$goVersion;architecture="windows-amd64";classification="candidate-not-release";source="https://github.com/danilo-aversa/session-companion/tree/"+$Candidate}
  [IO.File]::WriteAllText((Join-Path $payload "BUILD.json"),($build|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
  $sums=@(Get-ChildItem -LiteralPath $payload -File | Sort-Object Name | ForEach-Object {((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+"  "+$_.Name)})
  [IO.File]::WriteAllLines((Join-Path $payload "SHA256SUMS.txt"),[string[]]$sums,(New-Object Text.UTF8Encoding($false)))
- $publish=Join-Path $stageRoot "publish"
+ # Prepare delivery beside its final path (same volume, including external Windows data drives).
+ $parent=[IO.Path]::GetDirectoryName($OutputDir)
+ New-Item -ItemType Directory -Path $parent -Force | Out-Null
+ $publish=Join-Path $parent (".sc-host-publish-"+[guid]::NewGuid().ToString())
  New-Item -ItemType Directory -Path $publish | Out-Null
  $zipName="SessionCompanionHost-Windows-x64-"+$Candidate.Substring(0,12)+".zip"
  Compress-Archive -Path (Join-Path $payload "*") -DestinationPath (Join-Path $publish $zipName)
@@ -80,11 +85,14 @@ try {
  [IO.File]::WriteAllText((Join-Path $publish ($zipName+".sha256")),($hash+"  "+$zipName+"`n"),(New-Object Text.UTF8Encoding($false)))
  Copy-Item -LiteralPath (Join-Path $payload "BUILD.json") $publish
  # Publish only a complete new output, never a partial or old installer.
- Move-Item -LiteralPath $publish -Destination $OutputDir
+ if (Test-Path -LiteralPath $OutputDir) {throw "Output directory appeared during build"}
+ [IO.Directory]::Move($publish,$OutputDir)
+ $publish=$null
  Write-Host "Candidate $Candidate"
  Write-Host "SHA256 $hash"
  Write-Host "Package $(Join-Path $OutputDir $zipName)"
 } finally {
  Pop-Location
+ if ($publish -and (Test-Path -LiteralPath $publish)) {Remove-Item -LiteralPath $publish -Recurse -Force}
  if ($stageRoot -and (Test-Path -LiteralPath $stageRoot)) {Remove-Item -LiteralPath $stageRoot -Recurse -Force}
 }
