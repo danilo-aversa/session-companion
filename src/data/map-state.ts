@@ -23,7 +23,7 @@ export async function openMapStateStore(repository?:DirectoryRepository):Promise
    req.onsuccess=()=>{try{if(req.result&&req.result.fingerprint!==fingerprint)reject("MAP_CONFLICT","state","Source geometry differs; choose a new session identity");const current=req.result?validateMapState(req.result.state,s,map):initial;if(!change){result=current;return;}if(current.version!==change.version)reject("MAP_CONFLICT","state","Map state changed; reload before applying");result=reduceMapState(current,map,change.action);os.put({key,fingerprint,state:result});}catch(e){error=e;tx.abort();}};
   });
  }
- return {get:(s,m)=>run(s,m),apply:(s,m,version,action)=>run(s,m,{version,action}),close:()=>db.close()};
+ return {get:(s,m)=>run(s,m),apply:(s,m,version,action)=>navigator.locks?withMapDraftFence(s,()=>run(s,m,{version,action})):run(s,m,{version,action}),close:()=>db.close()};
 }
 
 /** Serialize a reviewed live publication with other same-origin writes to this exact private map draft. Separate from the directory writer lock; never hold the directory lock across a live command. */

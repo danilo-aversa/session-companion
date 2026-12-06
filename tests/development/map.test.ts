@@ -107,3 +107,13 @@ describe("B Map Engine actual kernels and package v2",()=>{
   const times:number[]=[];for(let i=0;i<5;i++){const start=performance.now();const v=validateMap(m);expect(compileFloor(v,"ground").elements).toHaveLength(1000);times.push(performance.now()-start);}console.log("B_MAP_NODE_1000",JSON.stringify(times));expect([...times].sort((a,b)=>a-b)[2]!).toBeLessThanOrEqual(1000);
  });
 });
+
+ describe("Operable map doors",()=>{
+  it("persists explicit door state separately from disclosure and filters public state",async()=>{
+   const map=validateMap(await source());let s=initialMapState(scope,map);
+   s=reduceMapState(s,map,{kind:"set-door",doorId:"gallery-door",open:true});expect(s.openDoors).toEqual(["gallery-door"]);
+   s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"hall"});s=reduceMapState(s,map,{kind:"blackout",value:false});expect(projectMap(map,s).shapes.some(x=>x.kind==="door")).toBe(false);
+   s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"gallery"});const open=projectMap(map,s);expect(open.shapes.find(x=>x.kind==="door")?.doorOpen).toBe(true);expect(JSON.stringify(open)).not.toContain("gallery-door");expect(validateProjectionDTO(open)).toEqual(open);
+   s=reduceMapState(s,map,{kind:"set-door",doorId:"gallery-door",open:false});expect(s.openDoors).toBeUndefined();expect(projectMap(map,s).shapes.find(x=>x.kind==="door")?.doorOpen).toBeUndefined();expect(()=>reduceMapState(s,map,{kind:"set-door",doorId:"missing",open:true})).toThrow();
+  });
+ });

@@ -28,14 +28,15 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
  const a=item.shape.outer[0],b=item.shape.outer.at(-1);if(!a||!b)return null;
  const d=Math.hypot(b.x-a.x,b.y-a.y);if(d<=0)return null;
  const {width,border}=wallSection(gridMm),j=Math.min(border,d*.18),h=width/2,angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
- const v=resolveDoorVariant(item.variant,item.material),ink=palette.ink,accent=palette.accent;
+ const v=resolveDoorVariant(item.variant,item.material),ink=palette.ink,accent=palette.accent,open=item.doorOpen===true,leaf=d-2*j;
  const line=(x1:number,y1:number,x2:number,y2:number,key?:number)=><line key={key} x1={x1} y1={y1} x2={x2} y2={y2}/>;
  const ticks=Array.from({length:Math.min(96,Math.max(0,Math.floor((d-2*j)/(width*.85))))},(_,i)=>j+(i+1)*(d-2*j)/(Math.min(96,Math.max(0,Math.floor((d-2*j)/(width*.85))))+1));
- return <g data-opening-variant={item.kind==="window"?"window":v} transform={`translate(${a.x} ${a.y}) rotate(${angle})`} onClick={item.onSelect} className={item.onSelect?"sc-map-selectable":undefined} opacity={item.undisclosed?.78:1}>
+ return <g data-opening-variant={item.kind==="window"?"window":v} data-door-state={item.kind==="door"&&v!=="archway"?(open?"open":"closed"):undefined} transform={`translate(${a.x} ${a.y}) rotate(${angle})`} onClick={item.onSelect} className={item.onSelect?"sc-map-selectable":undefined} opacity={item.undisclosed?.78:1}>
   <g fill={ink}><rect x={0} y={-h} width={j} height={width}/><rect x={d-j} y={-h} width={j} height={width}/></g>
   <g fill="none" stroke={accent} strokeWidth={Math.min(border*.8,d*.12)} strokeLinecap="butt">
    {item.kind==="window"?<>{line(j,-h*.4,d-j,-h*.4)}{line(j,h*.4,d-j,h*.4)}</>:
-    v==="hinged"?detail?<><path d={`M${j} 0V${-(d-2*j)}`}/><path d={`M${j} ${-(d-2*j)}A${d-2*j} ${d-2*j} 0 0 1 ${d-j} 0`} stroke={palette.muted} strokeWidth={border*.45}/></>:<path d={`M${j} 0H${d-j}`} strokeDasharray={border+" "+border}/>:
+    v==="hinged"?<>{detail&&<path data-door-swing="" d={`M${j} ${-leaf}A${leaf} ${leaf} 0 0 1 ${d-j} 0`} stroke={palette.muted} strokeWidth={border*.45} strokeDasharray={border*.95+" "+border*.65}/> }<g transform={`translate(${j} 0)`}><g className="sc-map-door-leaf" style={{transform:open?"rotate(-90deg)":"rotate(0deg)"}}><path data-door-leaf="" d={`M0 0H${leaf}`} stroke={ink} strokeWidth={Math.min(border*1.1,d*.13)}/></g></g><circle cx={j} cy={0} r={Math.min(border*.48,d*.09)} fill={ink} stroke="none"/></>:
+    open&&v!=="archway"?<>{line(j,-h*.5,j+Math.min(leaf*.18,width*.45),-h*.5)}{line(d-j-Math.min(leaf*.18,width*.45),h*.5,d-j,h*.5)}</>:
     v==="bulkhead"?<><rect x={j} y={-h+border*.55} width={d-2*j} height={width-border*1.1} fill={palette.metal} stroke={ink}/>{line(d/2,-h+border*.55,d/2,h-border*.55)}</>:
     v==="gate"?<>{line(j,0,d-j,0)}{detail&&ticks.map((x,i)=>line(x,-h*.75,x,h*.75,i))}</>:
     v==="sliding"?<>{line(j,-h*.38,d*.61,-h*.38)}{line(d*.39,h*.38,d-j,h*.38)}</>:null}

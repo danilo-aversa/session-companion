@@ -4,7 +4,8 @@ import type {ContextRef} from "../../domain/session-tools/contracts";
 import type { Adventure } from "../../domain/adventure/contracts";
 import { regionKey,type MapDocument,type MapSessionState,type MapAction,type MapStateStore,type Layer } from "../../domain/map/contracts";
 import { compileFloor } from "../../domain/map/geometry";
-import { initialMapState,reduceMapState } from "../../domain/map/state";
+import { initialMapState } from "../../domain/map/state";
+import {resolveDoorVariant} from "../../domain/map/variants";
 import { projectMap } from "../../domain/map/projection";
 import {openMapStateStore,withMapDraftFence} from "../../data/map-state";
 import type {DirectoryRepository} from "../../data/directory-repository";
@@ -34,7 +35,7 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  const [draft,setDraft]=useState<MapSessionState>(()=>initialMapState(scope,map));
  const [error,setError]=useState<string|null>(null);
  const currentDraft=useRef(draft),draftStore=useRef<MapStateStore|null>(null),draftLife=useRef(0),draftWriting=useRef(false);
- const [draftReady,setDraftReady]=useState(!repository),[draftBusy,setDraftBusy]=useState(false),[draftRetry,setDraftRetry]=useState(0);
+ const [draftReady,setDraftReady]=useState(false),[draftBusy,setDraftBusy]=useState(true),[draftRetry,setDraftRetry]=useState(0);
  function acceptDraft(next:MapSessionState){currentDraft.current=next;setDraft(next);}
  const [publishing,setPublishing]=useState(false),[syncRetry,setSyncRetry]=useState(0);
  const failedSync=useRef<string|null>(null);
@@ -47,10 +48,10 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  const [grid,setGrid]=useState(true),[labels,setLabels]=useState(true),[query,setQuery]=useState("");
  const [openInspector,setOpenInspector]=useState(0);
  const [contextMenu,setContextMenu]=useState<{id:string;floorId:string;x:number;y:number}|null>(null);
+ const [doorMenu,setDoorMenu]=useState<{id:string;floorId:string;x:number;y:number}|null>(null);
  const [cameras,setCameras]=useState<Record<string,ViewRect>>({}),[selections,setSelections]=useState<Record<string,string>>({});
  useEffect(()=>{
-  const life=++draftLife.current;let opened:MapStateStore|undefined;draftWriting.current=false;draftStore.current=null;failedSync.current=null;setPublishing(false);setDraftReady(!repository);setDraftBusy(!!repository);setError(null);
-  if(!repository){acceptDraft(initialMapState(scope,map));return()=>{draftLife.current++;};}
+  const life=++draftLife.current;let opened:MapStateStore|undefined;draftWriting.current=false;draftStore.current=null;failedSync.current=null;setPublishing(false);setDraftReady(false);setDraftBusy(true);setError(null);
   void openMapStateStore(repository).then(async store=>{opened=store;if(life!==draftLife.current){store.close();return;}const saved=await store.get(scope,map);if(life!==draftLife.current)return;draftStore.current=store;acceptDraft(saved);if(saved.camera)setCameras(old=>({...old,[saved.projectedFloorId]:saved.camera!.bounds}));setDraftReady(true);},e=>{throw e;}).catch(e=>{if(life===draftLife.current)setError(e instanceof Error?e.message:"Map draft unavailable.");}).finally(()=>{if(life===draftLife.current)setDraftBusy(false);});
   return()=>{draftLife.current++;draftStore.current=null;opened?.close();};
  },[repository,scope,map,draftRetry]);
@@ -82,13 +83,14 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
  useLayoutEffect(()=>{const target=focusIntent.current;if(!active||!target||target.ticket!==currentIntent.current.ticket||target.floorId!==floor.id||!viewport.current)return;const region=compiled.regions.find(r=>r.id===target.regionId);if(region){focusIntent.current=null;const b=region.shape.bounds,pad=Math.max(map.gridMm,Math.min(b.width,b.height)*.12);viewport.current.fitBounds({x:b.x-pad,y:b.y-pad,width:b.width+pad*2,height:b.height+pad*2});}},[active,floor.id,selections,compiled,map.gridMm]);
  const explicitRegions=useMemo(()=>new Set(floor.elements.filter(e=>e.kind==="wall").map(e=>e.regionId)),[floor]);
- const items=useMemo(()=>compiled.elements.filter(element=>layers.has(element.layer)).map(element=>({id:element.id,regionId:element.regionId,kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),...(element.kind==="room"&&explicitRegions.has(element.regionId)?{outline:false as const}:{}),undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id,layers,explicitRegions]);
+ const openDoors=useMemo(()=>new Set(draft.openDoors??[]),[draft.openDoors]);
+ const items=useMemo(()=>compiled.elements.filter(element=>layers.has(element.layer)).map(element=>({id:element.id,regionId:element.regionId,kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),...(element.kind==="door"&&resolveDoorVariant(element.variant,element.material)!=="archway"?{doorLabel:element.label,...(openDoors.has(element.id)?{doorOpen:true as const}:{}),onDoorAction:(event:MouseEvent<SVGPathElement>)=>{event.preventDefault();event.stopPropagation();setContextMenu(null);setDoorMenu({id:element.id,floorId:floor.id,x:event.clientX,y:event.clientY});}}:{}),...(element.kind==="room"&&explicitRegions.has(element.regionId)?{outline:false as const}:{}),undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id,layers,explicitRegions,openDoors]);
  const sceneBounds=useMemo(()=>{let x=Infinity,y=Infinity,right=-Infinity,bottom=-Infinity;for(const row of [...compiled.regions,...compiled.elements]){const b=row.shape.bounds;x=Math.min(x,b.x);y=Math.min(y,b.y);right=Math.max(right,b.x+b.width);bottom=Math.max(bottom,b.y+b.height);}return Number.isFinite(x+y+right+bottom)&&right>x&&bottom>y?{x,y,width:right-x,height:bottom-y}:floor.bounds},[compiled,floor.bounds]);
  const regions=useMemo(()=>compiled.regions.map(r=>({id:r.id,shape:r.shape,label:r.label,explicitArchitecture:explicitRegions.has(r.id),revealed:revealed.has(regionKey(floor.id,r.id)),selected:selected===r.id,onSelect:()=>{setContextMenu(null);setSelected(r.id);setOpenInspector(n=>n+1)},onContextMenu:(event:MouseEvent<SVGPathElement>)=>{event.preventDefault();event.stopPropagation();setContextMenu({id:r.id,floorId:floor.id,x:event.clientX,y:event.clientY})}})),[compiled,revealed,floor.id,selected,explicitRegions]);
  async function applyDraft(action:MapAction):Promise<boolean>{
   if(disabled||publishing||!draftReady||draftWriting.current)return false;const life=draftLife.current,store=draftStore.current;
-  if(repository&&!store)return false;draftWriting.current=true;setDraftBusy(true);setError(null);
-  try{const before=currentDraft.current,next=store?await store.apply(scope,map,before.version,action):reduceMapState(before,map,action);if(life!==draftLife.current)return false;acceptDraft(next);return true;}
+  if(!store)return false;draftWriting.current=true;setDraftBusy(true);setError(null);
+  try{const before=currentDraft.current,next=await store.apply(scope,map,before.version,action);if(life!==draftLife.current)return false;acceptDraft(next);return true;}
   catch(e){if(life===draftLife.current){setError(e instanceof Error?e.message:"Map draft save not confirmed.");if(store)try{const latest=await store.get(scope,map);if(life===draftLife.current)acceptDraft(latest);}catch{if(life===draftLife.current)setDraftReady(false);}}return false;}
   finally{if(life===draftLife.current){draftWriting.current=false;setDraftBusy(false);}}
  }
@@ -116,11 +118,11 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  useEffect(()=>{
   if(!active||disabled||publishing||draftBusy||draftWriting.current||!draftReady||!publicScene||desired===null||desired===actual||failedSync.current===desired)return;
   const life=draftLife.current,store=draftStore.current,base=structuredClone(currentDraft.current);
-  if(repository&&!store)return;
+  if(!store)return;
   draftWriting.current=true;setPublishing(true);setError(null);
   void (async()=>{try{
    const dispatch=async()=>{if(life!==draftLife.current)return false;if(store){const saved=await store.get(scope,map);if(life!==draftLife.current)return false;if(JSON.stringify(saved)!==JSON.stringify(base)){setDraftReady(false);throw Error("Saved map changed. Reload before synchronizing.");}}return publicScene.blackout?send({kind:"blackout"}):send({kind:"publish",projection:publicScene});};
-   const ok=await (store?withMapDraftFence(scope,dispatch):dispatch());
+   const ok=await (repository||navigator.locks?withMapDraftFence(scope,dispatch):dispatch());
    if(life===draftLife.current){if(!ok){failedSync.current=desired;setError("Projection not confirmed. Resolve any pending session request, then retry synchronization.");}else failedSync.current=null;}
   }catch(e){if(life===draftLife.current){failedSync.current=desired;setError(e instanceof Error?e.message:"Projection synchronization failed.");}}
   finally{if(life===draftLife.current){draftWriting.current=false;setPublishing(false);}}
@@ -130,6 +132,7 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  function fitRevealed(){if(!disclosed.length){viewport.current?.fit();return;}const x=Math.min(...disclosed.map(b=>b.x)),y=Math.min(...disclosed.map(b=>b.y));viewport.current?.fitBounds({x,y,width:Math.max(...disclosed.map(b=>b.x+b.width))-x,height:Math.max(...disclosed.map(b=>b.y+b.height))-y});}
  const locked=disabled||publishing||!draftReady||draftBusy;
  const menuRegion=contextMenu?.floorId===floor.id?floor.regions.find(r=>r.id===contextMenu.id):undefined;
+ const menuDoor=doorMenu?.floorId===floor.id?floor.elements.find(e=>e.id===doorMenu.id&&e.kind==="door"&&resolveDoorVariant(e.variant,e.material)!=="archway"):undefined;
  const selectedShown=!!selectedRegion&&revealed.has(regionKey(floor.id,selectedRegion.id));
  function toggleRegion(id:string){if(locked||!floor.regions.some(r=>r.id===id))return;change({kind:revealed.has(regionKey(floor.id,id))?"hide":"reveal",floorId:floor.id,regionId:id})}
  function inspectRegion(id:string){setSelected(id);setOpenInspector(n=>n+1)}
@@ -158,6 +161,7 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
 
   ]}>
     <MapViewport liveMouse active={active} onHoldPing={!locked?point=>setMapPing({floorId:floor.id,ping:{id:crypto.randomUUID(),point,until:Date.now()+pingDuration}}):undefined} onMapContext={(id,x,y)=>{if(!floor.regions.some(r=>r.id===id))return false;setContextMenu({id,floorId:floor.id,x,y});return true}} controls={viewport} sceneKey={floor.id} bounds={sceneBounds} onZoomChange={setZoomPercent} view={cameras[floor.id]??null} onView={view=>setCameras(old=>({...old,[floor.id]:view}))}>{(view,size)=><><MapRenderer key={floor.id} items={items} regions={regions} view={view} theme={theme} ambient fixedGrid gridMm={map.gridMm} grid={grid} gridColor={gridAppearance.color} gridOpacity={gridAppearance.opacity} labels={labels} width={size.width} height={size.height}/><MapAnnotations key={floor.id} active={active} ping={currentPing} onPing={point=>setMapPing({floorId:floor.id,ping:{id:crypto.randomUUID(),point,until:Date.now()+pingDuration}})} onFocusPin={point=>{const v=viewport.current?.currentView();if(v)setCameras(old=>({...old,[floor.id]:{...v,x:point.x-v.width/2,y:point.y-v.height/2}}))}} gridMm={map.gridMm} editorRef={annotationEditor} storageKey={"session-companion:annotations:v1:"+JSON.stringify([scope.id,scope.revision,scope.sessionId,scope.mapId,floor.id])} floorId={floor.id} bounds={floor.bounds} view={view} size={size} party={snapshot.characters.map(c=>({id:c.id,name:c.sheet.name}))} disabled={locked} onMarks={setAnnotationState}/></>}</MapViewport>
+    {doorMenu&&menuDoor&&<MapContextMenu x={doorMenu.x} y={doorMenu.y} title={menuDoor.label} onClose={()=>setDoorMenu(null)} actions={[{label:openDoors.has(menuDoor.id)?"Close door":"Open door",icon:openDoors.has(menuDoor.id)?"eye-off":"eye",disabled:locked,run:()=>change({kind:"set-door",doorId:menuDoor.id,open:!openDoors.has(menuDoor.id)})}]}/>}
     {contextMenu&&menuRegion&&<MapContextMenu x={contextMenu.x} y={contextMenu.y} title={menuRegion.label} onClose={()=>setContextMenu(null)} actions={[{label:revealed.has(regionKey(floor.id,menuRegion.id))?"Hide region":"Reveal region",icon:revealed.has(regionKey(floor.id,menuRegion.id))?"eye-off":"eye",disabled:locked,run:()=>toggleRegion(menuRegion.id)},{label:"Inspect region",icon:"reference",run:()=>inspectRegion(menuRegion.id)},{label:"Fit region",icon:"fit",run:()=>focusRegion(menuRegion.id)},{label:"Region session tools",icon:"list",disabled:locked,run:()=>regionTools(menuRegion.id)}]}/>}
   </MapFrame>
 

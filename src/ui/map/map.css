@@ -371,3 +371,5 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-b-viewport[data-live-mouse=true]{cursor:default}
 .sc-b-viewport[data-live-mouse=true][data-dragging=true],.sc-b-viewport[data-live-mouse=true][data-dragging=true] *{cursor:grabbing!important}
 .sc-projection-surface .sc-region-context-menu{background:#1b2339;border-color:#53617b;color:#e5e9f2;font-family:system-ui}.sc-projection-surface .sc-region-context-menu button{font:550 13px/1.35 system-ui}.sc-projection-surface .sc-region-context-menu button:is(:hover,:focus-visible):not(:disabled){background:#374363}.sc-projection-surface .sc-region-context-menu button .sc-glyph{color:#a8e1ff}
+
+.sc-map-door-hit{cursor:pointer;outline:none}.sc-map-door-hit:hover,.sc-map-door-hit:focus-visible{stroke:var(--sc-accent,#a8e1ff);stroke-opacity:.24}.sc-map-door-leaf{transform-origin:0 0;transition:transform 180ms ease-out}@media(prefers-reduced-motion:reduce){.sc-map-door-leaf{transition:none}}

@@ -5,7 +5,7 @@ import {WallNetworkLayer,OpeningSymbol,InfrastructureMark} from "./Architectural
 
 export const MAP_THEMES = ["blueprint", "obsidian", "basalt", "limestone"] as const;
 export type MapTheme = typeof MAP_THEMES[number];
-export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void };
+export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(event:MouseEvent<SVGPathElement>)=>void;doorLabel?:string };
 const palettes = {
   blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
   basalt: {canvas:"#15191d",grid:"#65706f",stone:"#30363a",wood:"#bca080",metal:"#b9c9cc",glass:"#86c7d7",neutral:"#3a3b3a",ink:"#d9cfc1",accent:"#d7a47a",muted:"#9c9b91",void:"#0c1115"},
@@ -127,7 +127,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(outline===false?{outline}: {})}))):null,[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
   const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
@@ -174,12 +174,13 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       {gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridPaint(minorAlpha)}/>}
       {majorVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid-major)`} pointerEvents="none" opacity={gridPaint(majorAlpha)}/>}
       <WallNetworkLayer items={architectural} palette={p} gridMm={gridMm} detail={detail}/>
-      {openings.map((item,i)=><OpeningSymbol key={i} item={item} palette={p} gridMm={gridMm} detail={detail}/>)}
+      {openings.map((item,i)=><OpeningSymbol key={item.id??i} item={item} palette={p} gridMm={gridMm} detail={detail}/>)}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
       {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=>{const b=region.shape.bounds,fs=Math.max(1,12*worldPerPixel);if(privateAmbient&&(b.width/worldPerPixel<52||b.height/worldPerPixel<30))return null;const limit=Math.max(4,Math.floor(b.width/worldPerPixel/7)),name=privateAmbient?region.label.toUpperCase():region.label,label=privateAmbient&&name.length>limit?name.slice(0,Math.max(1,limit-1))+"…":name;return <text key={region.id??i} className={privateAmbient?"sc-map-region-label":undefined} x={b.x+b.width/2} y={b.y+b.height/2} {...(privateAmbient?{fontSize:fs,fontWeight:region.revealed?650:550,opacity:region.revealed?1:.66,stroke:"#101326",strokeWidth:2*worldPerPixel,paintOrder:"stroke",letterSpacing:.45*worldPerPixel}: {})}>{label}</text>})}</g>}
 
     </FloorScene>
     {!projection && regions && <RegionHitLayer regions={regions}/>}
+    {!projection&&<g>{openings.filter(i=>i.kind==="door"&&i.onDoorAction).map((item,i)=><path key={item.id??i} d={shapePath(item.shape)} fill="none" stroke="transparent" strokeWidth={Math.max(gridMm/3,20*worldPerPixel)} pointerEvents="stroke" className="sc-map-door-hit" tabIndex={0} role="button" aria-label={(item.doorLabel??"Door")+" · "+(item.doorOpen?"Open":"Closed")} onClick={item.onDoorAction} onContextMenu={item.onDoorAction} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();item.onDoorAction?.({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2,preventDefault:()=>{},stopPropagation:()=>{}} as MouseEvent<SVGPathElement>);}}}><title>{(item.doorLabel??"Door")+" — "+(item.doorOpen?"Open":"Closed")}</title></path>)}</g>}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;

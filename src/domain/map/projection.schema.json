@@ -234,6 +234,9 @@
           },
           "outline": {
             "const": false
+          },
+          "doorOpen": {
+            "const": true
           }
         },
         "allOf": [
@@ -317,6 +320,25 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "doorOpen"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "door"
+                },
+                "variant": {
+                  "not": {
+                    "const": "archway"
+                  }
+                }
+              }
+            }
           }
         ]
       },
@@ -347,6 +369,11 @@
                   {
                     "required": [
                       "outline"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "doorOpen"
                     ]
                   }
                 ]
