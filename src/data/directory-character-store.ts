@@ -50,7 +50,10 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  openSession:s=>state(s,undefined,true),getSession:s=>state(s),apply:(s,version,action)=>state(s,{version,action}),
  async exportBackup(){const {data}=await read();return makeCharacterBackup(data.records,data.sessions)},
  async saveSessionCopy(request:SessionCopyRequest){const copy=structuredClone(request),scope=scopeValue(copy.target);return mutate(async data=>{const record=required(data,scope),old=data.sessions.find(s=>characterScopeKey(s.scope)===characterScopeKey(scope)),result=prepareSessionCopy(record,copy,old);if(!result.changed)return {value:result.state,changed:false};const value={...result.state,version:next(data,(old?.version??0)+1)};if(old)data.sessions[data.sessions.indexOf(old)]=value;else data.sessions.push(value);return {value,changed:true};});},
- async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await preservingBindings(refs=>mutate(async data=>{if(refs.some(ref=>!staged.records.some(r=>characterKey(r.source)===characterKey(ref.scope)&&r.digest===ref.digest)))throw Error("Backup would remove a character revision referenced by a saved live session.");next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}}))},
+ async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await preservingBindings(refs=>mutate(async data=>{for(const ref of refs){
+ const current=data.records.find(r=>characterKey(r.source)===characterKey(ref.scope)),replacement=staged.records.find(r=>characterKey(r.source)===characterKey(ref.scope));
+ if(!current||current.digest!==ref.digest||!replacement||replacement.digest!==ref.digest||!sameCharacterImport(current,replacement))throw Error("Backup would change or remove an immutable character revision referenced by a saved live session.");
+}next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}}))},
  close(){closed=true;cache=null}
  }
 }
