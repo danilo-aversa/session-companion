@@ -12,11 +12,11 @@ export function hostLaunchMode():"entry"|"owner"|"guest"|"preview" {
  return "preview";
 }
 type ViewState=NativeHostProbe|{state:"checking"|"launching"|"reviewing"|"confirming"|"transferring"}|{state:"error";message:string};
-type Pending={intent?:HostPlayIntent;identity:string;deadline:number};
+type Pending={intent?:HostPlayIntent;identity:string;deadline:number;route:string};
 type Review={ready:NativeHostReadiness;request:Pending;folder:string;identity:string};
 type IncomingState="none"|"pending"|"verifying"|"failed";
 type AutoPlay={identity:string;play:HostPlayIntent};
-type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null;incomingState:IncomingState;incomingError:string|null;verifyIncoming:(force?:boolean)=>Promise<void>;skipIncoming:()=>void;autoPlay:HostPlayIntent|null;takeAutoPlay:()=>boolean;openLocalManually:()=>void;confirmLocalHost:()=>Promise<void>};
+type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null;incomingState:IncomingState;incomingError:string|null;verifyIncoming:(force?:boolean)=>Promise<void>;skipIncoming:()=>void;autoPlay:HostPlayIntent|null;takeAutoPlay:()=>boolean;openLocalManually:()=>void;confirmLocalHost:()=>Promise<void>;reloadLocalAssets:()=>void};
 const Context=createContext<Launch|null>(null);
 export function useHostLaunch(){const launch=useContext(Context);if(!launch)throw Error("Host launch provider unavailable");return launch;}
 /** App-lifetime operation: directory transfer intentionally invalidates the old
@@ -64,7 +64,7 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
   update({state:"reviewing"});
   try{
    const status=await directoryStatus(),identity=directorySelectionIdentity();
-   if(ticket!==serial.current)return;
+   if(ticket!==serial.current||location.hash!==request.route)return;
    if(request.intent&&(!request.identity||request.identity!==identity||status.state!=="ready"))throw Error("The selected campaign folder changed or is not authorized. Reopen it and select Play again.");
    if(status.state==="ready"&&status.name&&identity){setReview({ready,request,folder:status.name,identity});update({state:"confirming"});return;}
    if(status.state!=="unselected"&&status.state!=="unsupported")throw Error("Grant access to the existing data folder before opening the local Host. No data has been moved.");
@@ -94,44 +94,48 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
    pending.current=null;update(result);
   }
   const wake=()=>{if(document.visibilityState!=="hidden"&&phase.current.state!=="error"){if(timer!==undefined)window.clearTimeout(timer);void check()}};
+  // Recheck local readiness while the Master is visible, even without route changes.
+  const watch=mode==="owner"?window.setInterval(()=>{if(document.visibilityState!=="hidden"&&!pending.current&&!running.current&&!verifying.current&&["ready","unreachable","incompatible"].includes(phase.current.state))void check();},5000):undefined;
   const restore=(event:PageTransitionEvent)=>{if(event.persisted&&!running.current){serial.current++;pending.current=null;setReview(null);setRequested(null);update({state:"checking"});setAttempt(n=>n+1)}};
   void check();window.addEventListener("focus",wake);window.addEventListener("pageshow",restore);document.addEventListener("visibilitychange",wake);
-  return()=>{alive=false;controller?.abort();if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",restore);document.removeEventListener("visibilitychange",wake)};
+  return()=>{alive=false;controller?.abort();if(watch!==undefined)window.clearInterval(watch);if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",restore);document.removeEventListener("visibilitychange",wake)};
  },[enabled,mode,attempt]);
  function begin(intent?:HostPlayIntent){
   if((mode!=="entry"&&mode!=="owner")||!enabled||running.current||pending.current||["incompatible","confirming","reviewing","transferring"].includes(phase.current.state))return;
   if(mode==="owner"&&phase.current.state==="ready")return;
   const selection=mode==="entry"?intent??requested:undefined;setRequested(selection??null);serial.current++;
-  pending.current={...(selection?{intent:{...selection}}:{}),identity:directorySelectionIdentity(),deadline:Date.now()+(phase.current.state==="ready"?5000:25000)};
+  pending.current={...(selection?{intent:{...selection}}:{}),identity:directorySelectionIdentity(),route:location.hash,deadline:Date.now()+(phase.current.state==="ready"?5000:25000)};
   const ready=phase.current.state==="ready";
   update({state:"launching"});
   if(!ready)try{launchNativeHost()}catch{/* A confirmed readiness response, not dispatch, decides. */}
   setAttempt(n=>n+1);
  }
  async function confirm(){
-  if(!review||running.current)return;running.current=true;update({state:"transferring"});
+  if(!review||running.current||location.hash!==review.request.route)return;running.current=true;update({state:"transferring"});
   try{
    const status=await directoryStatus();
    if(status.state!=="ready"||status.name!==review.folder||directorySelectionIdentity()!==review.identity)throw Error("The selected folder changed. Review it again.");
    const current=await probeNativeHost();
    if(current.state!=="ready"||!compatibleHostCandidate(expectedCandidate,current.host.candidate)||current.host.candidate!==review.ready.candidate)throw Error("The compatible Host is no longer ready. Check it again before transferring.");
    const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();
-   if(directorySelectionIdentity()!==review.identity)throw Error("The selected folder changed before transfer.");
+   if(directorySelectionIdentity()!==review.identity||location.hash!==review.request.route)throw Error("The selected folder or page changed before transfer. Review again.");
    const moved=await handoffSelectedDirectoryToNativeHost({expectedIdentity:review.identity,candidate:review.ready.candidate,play:review.request.intent??null});
    if(moved.target!==review.ready.appUrl)throw Error("Unexpected transfer destination. Reopen the local Host and regrant the transferred folder.");
    // Transfer already committed. Do not attempt to roll back or initialize a replacement.
-   location.assign(hostOwnerPlayUrl(moved.target,review.request.intent,true,moved.nonce));
+   if(location.hash===review.request.route)location.assign(hostOwnerPlayUrl(moved.target,review.request.intent,true,moved.nonce));
+   else fail("Folder ownership transferred successfully. Open the existing local folder manually; automatic Play was cancelled because you left the page.");
   }catch(e){fail((e instanceof Error?e.message:"Data folder transfer was not confirmed.")+" If ownership has already changed, open the transferred folder manually in the local Host. Do not initialize a replacement.");}
   finally{running.current=false;}
  }
  function retry(){if((mode!=="entry"&&mode!=="owner")||running.current)return;serial.current++;pending.current=null;setReview(null);update({state:"checking"});setAttempt(n=>n+1)}
  async function openLocalManually(){
-  if(mode!=="entry"||running.current)return;running.current=true;update({state:"reviewing"});
-  try{const ready=await probeNativeHost();if(ready.state!=="ready"||!compatibleHostCandidate(expectedCandidate,ready.host.candidate))throw Error("Start the compatible Host before opening the existing local folder.");location.assign(hostOwnerPlayUrl(ready.host.appUrl,requested??undefined,true));}
+  if(mode!=="entry"||running.current)return;const route=location.hash;running.current=true;update({state:"reviewing"});
+  try{const ready=await probeNativeHost();if(ready.state!=="ready"||!compatibleHostCandidate(expectedCandidate,ready.host.candidate))throw Error("Start the compatible Host before opening the existing local folder.");if(location.hash!==route){fail("Page changed. Open the local workspace again.");return;}location.assign(hostOwnerPlayUrl(ready.host.appUrl,requested??undefined,true));}
   catch(e){fail(e instanceof Error?e.message:"Local Host not confirmed.");}finally{running.current=false;}
  }
  async function confirmLocalHost(){if(mode!=="owner")return;const ready=await probeNativeHost();if(ready.state==="ready"&&compatibleHostCandidate(expectedCandidate,ready.host.candidate)){update(ready);return;}update({state:ready.state==="unreachable"?"unreachable":"incompatible"});throw Error("The compatible local Host is no longer ready. Restart or update it before playing.");}
- const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download,incomingState,incomingError,verifyIncoming,skipIncoming,autoPlay,takeAutoPlay,openLocalManually:()=>void openLocalManually(),confirmLocalHost};
+ async function reloadLocalAssets(){if(mode!=="owner"||running.current||verifying.current)return;const route=location.hash;running.current=true;try{const ready=await probeNativeHost();if(ready.state!=="ready")throw Error("Start the installed Host before reloading.");if("serviceWorker" in navigator){const scope=new URL(import.meta.env.BASE_URL,location.origin).href;const rows=await navigator.serviceWorker.getRegistrations();await Promise.all(rows.filter(r=>r.scope===scope).map(r=>r.unregister()));}if(location.hash===route)location.reload();}catch(e){fail(e instanceof Error?e.message:"Local update could not be opened.");}finally{running.current=false;}}
+ const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download,incomingState,incomingError,verifyIncoming,skipIncoming,autoPlay,takeAutoPlay,openLocalManually:()=>void openLocalManually(),confirmLocalHost,reloadLocalAssets:()=>void reloadLocalAssets()};
  return <Context.Provider value={launch}>{children}{review&&<ConfirmDialog title="Move your existing data folder to the local Host?" confirmLabel="Transfer and open Host" pending={state.state==="transferring"} onCancel={clear} onConfirm={()=>void confirm()}><p><strong>{review.folder}</strong></p><p>The old browser authority will stop. The same saved campaigns, characters and sessions will remain in this folder; the public site will no longer write to it. When the local workspace opens, grant access to this same folder once.</p><p>Close other Master tabs before transferring. {review.request.intent?"Your selected campaign will remain selected.":""}</p></ConfirmDialog>}</Context.Provider>;
 }
 export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:Launch;compact?:boolean;disabled?:boolean}){
@@ -139,7 +143,7 @@ export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:La
  const state=launch.state;
  if(launch.mode==="owner"){
   if(state.state==="ready"&&state.host.lanOrigin)return null;
-  return <section className="sc-panel sc-host-launch" aria-label="Local Host readiness"><div className="sc-actions">{state.state==="ready"?<Status>Local play ready. No local network interface confirmed; device pairing may be unavailable.</Status>:state.state==="checking"?<Status>Checking installed Host…</Status>:state.state==="launching"?<><Status>Starting installed Host…</Status><IconButton label="Cancel Host launch" icon="close" onClick={launch.cancel}/></>:state.state==="incompatible"?<Status tone="error">This local app and the installed Host are different versions. Reopen the updated Host before starting Play.</Status>:<><Status tone="error">Local Host not reachable. Start it again before opening a new session.</Status><Button icon="play" disabled={disabled||launch.busy} onClick={()=>launch.begin()}>Start local server</Button></>}{state.state!=="launching"&&<IconButton label="Check Host again" icon="reset" disabled={disabled||launch.busy||state.state==="checking"} onClick={launch.retry}/>}</div></section>;
+  return <section className="sc-panel sc-host-launch" aria-label="Local Host readiness"><div className="sc-actions">{state.state==="ready"?<Status>Local play ready. No local network interface confirmed; device pairing may be unavailable.</Status>:state.state==="checking"?<Status>Checking installed Host…</Status>:state.state==="launching"?<><Status>Starting installed Host…</Status><IconButton label="Cancel Host launch" icon="close" onClick={launch.cancel}/></>:state.state==="incompatible"?<><Status tone="error">This local app and the installed Host are different versions.</Status><Button icon="reset" disabled={disabled||launch.busy} onClick={launch.reloadLocalAssets}>Reload updated Host</Button></>:<><Status tone="error">Local Host not reachable. Start it again before opening a new session.</Status><Button icon="play" disabled={disabled||launch.busy} onClick={()=>launch.begin()}>Start local server</Button></>}{state.state!=="launching"&&<IconButton label="Check Host again" icon="reset" disabled={disabled||launch.busy||state.state==="checking"} onClick={launch.retry}/>}</div></section>;
  }
  return <section className="sc-panel sc-host-launch" aria-label="Session Companion Host">
   {!compact&&<h2>Session Companion Host</h2>}

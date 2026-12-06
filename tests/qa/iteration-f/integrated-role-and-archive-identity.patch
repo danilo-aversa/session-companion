@@ -1,0 +1,24 @@
+diff --git a/src/views/live/ConnectedSession.tsx b/src/views/live/ConnectedSession.tsx
+--- a/src/views/live/ConnectedSession.tsx
++++ b/src/views/live/ConnectedSession.tsx
+@@ -21,1 +21,1 @@
+-export function projectionHint(id:string){try{return (sessionStorage.getItem(hintKey(id))??localStorage.getItem(hintKey(id)))==="projection";}catch{return false;}}
++export function projectionHint(id:string){try{return sessionStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+@@ -92,1 +92,1 @@
+- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
++ if(!localAuthority&&(projection||snapshot?.capability==="projection"))return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+diff --git a/src/views/live/BrowserHostWorkspace.tsx b/src/views/live/BrowserHostWorkspace.tsx
+--- a/src/views/live/BrowserHostWorkspace.tsx
++++ b/src/views/live/BrowserHostWorkspace.tsx
+@@ -21,1 +21,1 @@
+-function guestHint(id:string){try{const role=sessionStorage.getItem("sc-live-role-hint:"+id)??localStorage.getItem("sc-live-role-hint:"+id);if(role==="owner")return false;return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}
++function guestHint(id:string){try{const role=sessionStorage.getItem("sc-live-role-hint:"+id);if(role==="owner")return false;return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}
+diff --git a/src/data/directory-character-store.ts b/src/data/directory-character-store.ts
+--- a/src/data/directory-character-store.ts
++++ b/src/data/directory-character-store.ts
+@@ -9,1 +9,1 @@
+-import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
++import {equalStateValue,prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
+@@ -53,1 +53,1 @@
+- async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await preservingBindings(refs=>mutate(async data=>{if(refs.some(ref=>!staged.records.some(r=>characterKey(r.source)===characterKey(ref.scope)&&r.digest===ref.digest)))throw Error("Backup would remove a character revision referenced by a saved live session.");next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}}))},
++ async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await preservingBindings(refs=>mutate(async data=>{for(const ref of refs){const key=characterKey(ref.scope),prior=data.records.find(r=>characterKey(r.source)===key&&r.digest===ref.digest),replacement=staged.records.find(r=>characterKey(r.source)===key&&r.digest===ref.digest);if(!prior||!replacement||prior.origin!==replacement.origin||prior.original!==replacement.original||!equalStateValue(prior.source,replacement.source))throw Error("Backup would remove or change a character revision referenced by a saved live session. Restore a complete compatible directory backup instead.");}next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}}))},

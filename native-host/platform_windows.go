@@ -37,7 +37,8 @@ func box(message string, flags uintptr) uintptr {
 func notify(message string) { box(message, 0x40) }
 func stopExisting(dir string) error {
 	b, _ := os.ReadFile(filepath.Join(dir, "instance-token"))
-	if digest.MatchString(string(b)) && instance(string(b), true) {
+	if digest.MatchString(string(b)) && instance(string(b), false) {
+		if !instance(string(b), true) { return errors.New("Running Host could not be stopped; close it and retry") }
 		for i := 0; i < 20; i++ {
 			time.Sleep(150 * time.Millisecond)
 			if !instance(string(b), false) {
@@ -47,6 +48,18 @@ func stopExisting(dir string) error {
 		return errors.New("Host did not stop; close it and retry")
 	}
 	return nil
+}
+// Stage and sync a complete image before replacing it. The just-stopped
+// process or antivirus can briefly retain the destination file on Windows.
+func replaceExecutable(dst string, b []byte) error {
+ f,e:=os.CreateTemp(filepath.Dir(dst),".host-update-*.tmp")
+ if e!=nil{return e}
+ name:=f.Name();defer os.Remove(name)
+ if _,e=f.Write(b);e!=nil{_ = f.Close();return e}
+ if e=f.Sync();e!=nil{_ = f.Close();return e}
+ if e=f.Close();e!=nil{return e}
+ for i:=0;i<20;i++{if e=os.Rename(name,dst);e==nil{actual,err:=os.ReadFile(dst);if err!=nil||hash(string(actual))!=hash(string(b)){return errors.New("Installed executable readback differs")};return nil};time.Sleep(150*time.Millisecond)}
+ return errors.New("Could not replace the Host executable; close Host and retry: "+e.Error())
 }
 func install() error {
 	if box("Install Session Companion Host for this Windows user?\n\nNo data folder will be modified. Allow private network access if Windows Firewall asks; do not allow public networks.", 0x41) != 1 {
@@ -72,14 +85,7 @@ func install() error {
 	}
 	dst := filepath.Join(dir, "SessionCompanionHost.exe")
 	if self != dst {
-		tmp := dst + ".new"
-		if e = os.WriteFile(tmp, b, 0700); e != nil {
-			return e
-		}
-		if e = os.Rename(tmp, dst); e != nil {
-			_ = os.Remove(tmp)
-			return e
-		}
+		if e = replaceExecutable(dst, b); e != nil { return e }
 	}
 	key := `HKCU\Software\Classes\sessioncompanion`
 	cmd := `"` + dst + `" "%1"`
@@ -89,7 +95,7 @@ func install() error {
 		}
 	}
 	uninstaller := filepath.Join(dir, "Uninstall.exe")
-	if e = os.WriteFile(uninstaller, b, 0700); e != nil {
+	if e = replaceExecutable(uninstaller, b); e != nil {
 		return e
 	}
 	un := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SessionCompanionHost`

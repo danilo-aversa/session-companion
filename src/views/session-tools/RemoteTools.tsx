@@ -6,7 +6,7 @@ import {definition,validateCommand} from "../../domain/session-tools/engine";
 import {openRemoteSessionTools,restoreRemoteSessionTools,createRemoteDisclosureConnection,RemoteToolRejection,RemoteToolNotSent,RemoteToolUnknown,type RemoteDisclosureState} from "../../data/remote-session-tools";
 import {Button,IconButton,ChoiceField,ConfirmDialog,FileInput,Status,requestDownload} from "../../ui";
 import type {PlayToolsIntent} from "../../app/play-navigation";
-import {DisclosurePreview,ToolsContent} from "./SessionTools";
+import {DisclosurePreview,ToolsContent,contextKey} from "./SessionTools";
 import {supportsPublishedImages,createPublishedImageLoader} from "./published-assets";
 import {liveNetworkAvailable} from "../../data/live-connection";
 import type {PartyMember,SendToolAction} from "./ToolPanels";
@@ -19,7 +19,7 @@ function contextLabel(a:Adventure,c:ContextRef):string{
  const m=a.maps?.find(x=>x.id===(c.kind==="region"?c.ref.mapId:c.mapId)),f=m?.floors.find(x=>x.id===(c.kind==="region"?c.ref.floorId:c.floorId));
  return (m?.title??"Map")+" / "+(f?.label??"Floor")+" / "+(c.kind==="region"?f?.regions.find(x=>x.id===c.ref.regionId)?.label??c.ref.regionId:f?.elements.find(x=>x.id===c.elementId)?.label??c.elementId);
 }
-const foreground=()=>navigator.onLine!==false&&document.visibilityState!=="hidden";
+const foreground=(service:LiveService)=>liveNetworkAvailable(service)&&document.visibilityState!=="hidden";
 /** Owner-only RPC store. No local fallback, and no inferred successful writes. */
 export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party,intent,onOperationState}:{service:LiveService;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party;intent?:PlayToolsIntent|null;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const ownerForeground=useCallback(()=>document.visibilityState!=="hidden"&&liveNetworkAvailable(service),[service]);
@@ -29,8 +29,8 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  useEffect(()=>{const generation=++life.current;commandEpoch.current++;active.current=false;setBusy(false);setStore(null);setState(null);setUnknown(null);setFresh(false);setFile(null);setSelection("");setError(null);setNotice(null);uid.current=null;return()=>{if(life.current===generation)life.current++;current.current?.close();current.current=null;};},[service,context]);
  const operationState=busy?"busy":unknown?"unknown":"idle";
  useEffect(()=>{onOperationState?.(operationState);},[operationState,onOperationState]);
- const targets=useMemo(()=>Array.from(new Map(definition(adventure).actions.flatMap(a=>a.context?[[JSON.stringify(a.context),a.context] as const]:[])).entries()),[adventure]);
- useEffect(()=>{if(intent)setSelection(intent.context?JSON.stringify(intent.context):"")},[intent]);
+ const targets=useMemo(()=>{const rows=new Map(definition(adventure).actions.flatMap(a=>a.context?[[contextKey(a.context),a.context] as const]:[]));if(intent?.context)rows.set(contextKey(intent.context),intent.context);return Array.from(rows.entries())},[adventure,intent?.context]);
+ useEffect(()=>{if(intent)setSelection(intent.context?contextKey(intent.context):"")},[intent]);
  const locationContext=targets.find(([key])=>key===selection)?.[1];
  const imageSupport=supportsPublishedImages(service);
  const ownerImages=useMemo(()=>createPublishedImageLoader(service,sessionId),[service,sessionId]);
@@ -84,7 +84,7 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
   }catch{if(alive&&life.current===generation&&observed===epoch&&operationEpoch===operation.current&&!active.current){last=0;setFresh(false);}}finally{pending=false;}}
   const clear=()=>{epoch++;last=0;setFresh(false);};
   const timer=window.setInterval(()=>{if(last&&Date.now()-last>=LIVE_LIMITS.leaseMs)clear();void poll();},LIVE_LIMITS.activePollMs);
-  const offline=()=>{if(!liveNetworkAvailable(service))clear();else void poll();};window.addEventListener("offline",offline);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
+  const offline=()=>{clear();if(liveNetworkAvailable(service))void poll();};window.addEventListener("offline",offline);window.addEventListener("pagehide",clear);const resume=()=>void poll();window.addEventListener("pageshow",resume);window.addEventListener("online",resume);const visibility=()=>{if(document.visibilityState==="hidden")clear();else void poll();};document.addEventListener("visibilitychange",visibility);
   void poll();
   return()=>{alive=false;window.clearInterval(timer);window.removeEventListener("offline",offline);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",visibility);};
  },[store,disabled,ownerForeground,service]);
@@ -110,7 +110,7 @@ export function RemoteGuestDisclosure({service,sessionId,retryImages=true}:{serv
  const loadGuestAsset=useCallback((id:string)=>{
   const token=generation.current,uid=actor.current;
   if(!uid)return Promise.reject(Error("Image not authorized"));
-  return images(id,uid,()=>generation.current===token&&actor.current===uid&&scope.current.service===service&&scope.current.sessionId===sessionId&&foreground()&&latest.current.status==="confirmed"&&latest.current.disclosure?.handouts.some(h=>h.assetIds.includes(id))===true);
+  return images(id,uid,()=>generation.current===token&&actor.current===uid&&scope.current.service===service&&scope.current.sessionId===sessionId&&foreground(service)&&latest.current.status==="confirmed"&&latest.current.disclosure?.handouts.some(h=>h.assetIds.includes(id))===true);
  },[images,service,sessionId]);
  useEffect(()=>{
   let alive=true;const token=++generation.current;actor.current=null;

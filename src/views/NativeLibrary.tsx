@@ -18,6 +18,7 @@ import { downloadBlob, readerRoute, referenceRoute, shortText } from "./adventur
 
 type Notice = { tone: "info" | "success" | "error"; message: string; diagnostic?: Diagnostic };
 type PartyChoice=CharacterSummary&{sessionId?:string;expectedVersion?:number;savedHP?:number};
+const partySignature=(rows:readonly CampaignCharacterRef[])=>JSON.stringify(rows.map(c=>[c.id,c.revision,c.digest,c.sessionId??null]));
 type Confirmation = { kind: "remove"; revision: RevisionSummary };
 const fileLimit = (file: File, max: number) => {
   if (file.size > max) throw new Error("File exceeds the " + Math.floor(max / (1024 * 1024)) + " MiB limit.");
@@ -33,6 +34,8 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const launch=useHostLaunch();
   const handoff=launch.mode==="owner"?readHostPlayIntent(location.hash):null;
   const [partyOpen,setPartyOpen]=useState(false),[partyAdventure,setPartyAdventure]=useState(""),[partyRows,setPartyRows]=useState<PartyChoice[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CampaignCharacterRef[]>([]),[partyScope,setPartyScope]=useState(""),[partyScopes,setPartyScopes]=useState<string[]>([]),[partyLoading,setPartyLoading]=useState(false),[partyPreimage,setPartyPreimage]=useState<DiskPreimage|null>(null);
+  const [savedParty,setSavedParty]=useState<CampaignCharacterRef[]>([]);
+  const partyDirty=partyOpen&&partySignature(party)!==partySignature(savedParty);
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   useEffect(()=>{
     if(!partyOpen||!repository||partyLoading||!partyPreimage)return;
     let alive=true;setPartyRows(null);setPartyError(null);
-    void (async()=>{const {openCharacterStore}=await import("../data/character-store");const archive=await openCharacterStore(repository);try{const summaries=await archive.list();const scopes=new Set<string>();for(const row of summaries)for(const saved of await archive.listSessions({id:row.id,revision:row.revision}))scopes.add(saved.sessionId);const rows:PartyChoice[]=partyScope?(await readPartyRoster(archive,partyScope)).flatMap(({key,state})=>{const row=summaries.find(c=>c.id===key.id&&c.revision===key.revision&&c.digest===state.digest);return row?[{...row,sessionId:partyScope,expectedVersion:state.version,savedHP:state.hp.current}]:[];}):summaries;if(alive){setPartyScopes([...scopes].sort());setPartyRows(rows);setParty(old=>old.flatMap(c=>{const row=rows.find(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId);return row?[row]:[c]}));}}finally{archive.close();}})().catch(()=>{if(alive)setPartyError("Character archive could not be read. Close and reopen the selection.");});
+    void (async()=>{const {openCharacterStore}=await import("../data/character-store");const archive=await openCharacterStore(repository);try{const summaries=await archive.list();const scopes=new Set<string>();for(const row of summaries)for(const saved of await archive.listSessions({id:row.id,revision:row.revision}))scopes.add(saved.sessionId);const rows:PartyChoice[]=partyScope?(await readPartyRoster(archive,partyScope)).flatMap(({key,state})=>{const row=summaries.find(c=>c.id===key.id&&c.revision===key.revision&&c.digest===state.digest);return row?[{...row,sessionId:partyScope,expectedVersion:state.version,savedHP:state.hp.current}]:[];}):summaries;if(alive){setPartyScopes([...scopes].sort());setPartyRows(rows);}}finally{archive.close();}})().catch(()=>{if(alive)setPartyError("Character archive could not be read. Retry the selection.");});
     return()=>{alive=false;};
   },[partyOpen,repository,partyScope,partyLoading,partyAdventure,!!partyPreimage]);
   async function refresh(generation = life.current) {
@@ -83,7 +86,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     // Refresh follows the actual store lifecycle, not each render.
   }, [store]);
 
-  useEffect(() => { onActivity(pending || reading || (items === null && !loadError), pending); }, [pending, reading, items, loadError, onActivity]);
+  useEffect(() => { onActivity(pending || reading || partyLoading || partyDirty || (items === null && !loadError), pending||partyDirty); }, [pending, reading, partyLoading, partyDirty, items, loadError, onActivity]);
 
   async function perform(message: string, action: (generation: number) => Promise<void>) {
     if (active.current || hostBusy || reading || items === null || loadError) return;
@@ -98,26 +101,28 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     }
   }
   function startLive(item:RevisionSummary){
+    if(partyDirty||partyLoading)return;
+    const route=location.hash;
     if(launch.mode==="entry"){launch.begin({id:item.id,revision:item.revision,digest:item.digest});return;}
     if(!repository||active.current||launch.mode==="owner"&&launch.state.state!=="ready")return;
     void perform("Live session launch could not be confirmed.",async generation=>{
-        await launch.confirmLocalHost();if(life.current!==generation)return;
+        await launch.confirmLocalHost();if(life.current!==generation||location.hash!==route)return;
         const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
-        if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
+        if(life.current===generation&&location.hash===route)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
     });
   }
   useEffect(()=>{
-    const play=launch.autoPlay;if(!play||!repository||!items||reading||pending||loadError||active.current||launch.state.state!=="ready")return;
+    const play=launch.autoPlay;if(!play||!repository||!items||reading||pending||partyDirty||partyLoading||loadError||active.current||launch.state.state!=="ready")return;
     const item=items.find(row=>row.id===play.id&&row.revision===play.revision&&row.digest===play.digest);
     // The disk proof was consumed once. Claim the in-memory intent before
     // invoking the existing exact-resume/create path; never replay on remount.
     if(launch.takeAutoPlay()&&item)startLive(item);
-  },[launch.autoPlay,launch.state.state,repository,items,reading,pending,loadError]);
-  function chooseParty(item:RevisionSummary){
-    if(!repository||active.current||partyLoading)return;const key=revisionKey(item);
-    if(partyAdventure===key&&partyOpen){setPartyOpen(false);return;}
-    setPartyLoading(true);setPartyPreimage(null);setPartyAdventure(key);setPartyOpen(true);setPartyRows(null);setPartyError(null);setParty([]);setPartyScope("");
-    const generation=life.current;void loadCampaignParty(repository,item).then(saved=>{if(life.current===generation){setParty(saved.characters);setPartyScope(saved.characters[0]?.sessionId??"");setPartyPreimage(saved.preimage)}}).catch(e=>{if(life.current===generation)setPartyError(errorText(e))}).finally(()=>{if(life.current===generation)setPartyLoading(false)});
+  },[launch.autoPlay,launch.state.state,repository,items,reading,pending,partyDirty,partyLoading,loadError]);
+  function chooseParty(item:RevisionSummary,force=false){
+    if(!repository||active.current||partyLoading||partyDirty&&!force)return;const key=revisionKey(item);
+    if(!force&&partyAdventure===key&&partyOpen){setPartyOpen(false);return;}
+    setPartyLoading(true);setPartyPreimage(null);setPartyAdventure(key);setPartyOpen(true);setPartyRows(null);setPartyError(null);setParty([]);setSavedParty([]);setPartyScope("");
+    const generation=life.current;void loadCampaignParty(repository,item).then(saved=>{if(life.current===generation){setParty(saved.characters);setSavedParty(saved.characters);setPartyScope(saved.characters[0]?.sessionId??"");setPartyPreimage(saved.preimage)}}).catch(e=>{if(life.current===generation)setPartyError(errorText(e))}).finally(()=>{if(life.current===generation)setPartyLoading(false)});
   }
   function importPackage(file: File) {
     void perform("Adventure import rejected.", async generation => {
@@ -157,15 +162,16 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     });
   }
   const disabled = pending || reading || items === null || hostBusy;
+  const outsidePartyDisabled=disabled||partyDirty||partyLoading;
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className="sc-a-shell" aria-busy={disabled}>
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
-      <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
+      <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={outsidePartyDisabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={outsidePartyDisabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
-    {(launch.mode==="entry"||launch.mode==="owner")&&<HostLaunchPanel launch={launch} compact disabled={pending||reading||partyLoading}/>}
-    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!liveReady||!!launch.autoPlay} onClick={()=>startLive(exact)}>{launch.autoPlay?"Opening selected campaign…":"Play selected campaign"}</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
-    {notice && notice.tone!=="error"&&<span className="sc-visually-hidden" role="status">{notice.message}</span>}
+    {(launch.mode==="entry"||launch.mode==="owner")&&<HostLaunchPanel launch={launch} compact disabled={pending||reading||partyLoading||partyDirty}/>}
+    {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={outsidePartyDisabled||!liveReady||!!launch.autoPlay} onClick={()=>startLive(exact)}>{launch.autoPlay?"Opening selected campaign…":"Play selected campaign"}</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
+    {notice && notice.tone!=="error"&&<Status>{notice.message}</Status>}
     {notice?.tone==="error" && <Status tone={notice.tone}>
       <p>{notice.message}</p>
       {notice.diagnostic && <div className="sc-a-diagnostic">
@@ -179,7 +185,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     <div className="sc-a-library-layout sc-library-simple">
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
 
-        {items && items.length > 4 && <SearchField value={query} onChange={setQuery} label="Filter library"/>}
+        {items && (items.length > 4||query) && <SearchField value={query} onChange={setQuery} label="Filter library" disabled={partyDirty||partyLoading}/>}
         {items?.length === 0 && !loadError && <EmptyState title="No adventure packages"/>}
         {items && items.length > 0 && !filtered.length && <p className="sc-meta">No matching revisions.</p>}
         {filtered.length > 0 && <ul className="sc-a-package-list">
@@ -190,14 +196,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
               {item.summary && <p>{shortText(item.summary)}</p>}
             </div>
             <div className="sc-actions sc-a-package-actions">
-              <IconButton label="Open reader" icon="book" disabled={disabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
-              <Button variant="primary" icon="play" disabled={!liveReady||disabled||!!loadError||hostBusy||launch.mode==="entry"&&launch.state.state==="incompatible"} onClick={()=>startLive(item)}>Play</Button>
-              <IconButton label="Choose party" icon="person" disabled={!repository||disabled||partyLoading} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
-              <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Reference" icon="reference" disabled={disabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
+              <IconButton label="Open reader" icon="book" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
+              <Button variant="primary" icon="play" disabled={!liveReady||outsidePartyDisabled||!!loadError||hostBusy||launch.mode==="entry"&&launch.state.state==="incompatible"} onClick={()=>startLive(item)}>Play</Button>
+              <IconButton label="Choose party" icon="person" disabled={!repository||outsidePartyDisabled} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
+              <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Reference" icon="reference" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
-              <IconButton label="Delete revision" variant="danger" icon="trash" disabled={disabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>
+              <IconButton label="Delete revision" variant="danger" icon="trash" disabled={outsidePartyDisabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>
             </div></details></div>
-            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><div className="sc-actions"><IconButton label="Save campaign party" icon="check" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setNotice({tone:"success",message:"Campaign party saved."})})}}/><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyRows&&party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))&&<Status tone="error">Saved party contains unavailable characters. Clear or choose the party again.</Status>}{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old.filter(row=>row.id!==c.id),c])}>{c.name} · {characterRevisionLabel(c.revision)}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
+            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><p className="sc-meta">Party for new sessions. Saved sources use their current persisted character state. Existing sessions resume unchanged.</p>{partyDirty&&<Status>Unsaved party changes. Save or discard before Play.</Status>}<div className="sc-actions"><Button icon="check" variant="primary" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setSavedParty(party);setNotice({tone:"success",message:"Campaign party saved."})})}}>Save party</Button><Button disabled={disabled||partyLoading} onClick={()=>chooseParty(item,true)}>{partyDirty?"Discard changes & reload":"Reload party"}</Button><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyRows&&party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))&&<Status tone="error">A saved character revision or session is missing. Remove it or choose an available character before saving.</Status>}{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old.filter(row=>row.id!==c.id),c])}>{c.name} · {characterRevisionLabel(c.revision)}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
         
           </li>)}
         </ul>}

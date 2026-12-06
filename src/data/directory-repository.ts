@@ -64,11 +64,16 @@ export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,i
  async function commitInternal(key:string,expected:DiskPreimage,bytes:Uint8Array,repair:boolean):Promise<DiskSnapshot>{
  active();if(!(bytes instanceof Uint8Array)||bytes.length>MAX)throw Error("Disk payload limit");const detached=Uint8Array.from(bytes),preimage={generation:expected.generation,token:expected.token,recovered:expected.recovered};
  return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
+ const related=repair?(key==="characters"?"live-authority":key==="live-authority"?"characters":null):null;
+ const relatedPreimage=related?snapshot(await readInternal(related)):null;
+ if(relatedPreimage){if(relatedPreimage.recovered)throw Error("Related directory generation also needs recovery. Restore a compatible complete directory backup.");const {verifyCanonicalRecoveryPair}=await import("./lan-authority.ts");await verifyCanonicalRecoveryPair(key==="live-authority"?detached:relatedPreimage.bytes,key==="characters"?detached:relatedPreimage.bytes);}
+
  const dir=current.dir??await root.getDirectoryHandle(validKey(key),{create:true}),next:Marker={schemaVersion:1,generation:preimage.generation+1,token:crypto.randomUUID(),digest:await digestBytes(detached),bytes:detached.length,at:new Date().toISOString()};
  if(!Number.isSafeInteger(next.generation))throw Error("Generation exhausted");
  await write(dir,"generation-"+next.token+".bin",detached);
  // Recheck the disk head after staging immutable bytes; this detects observable external writes.
  const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage))throw Error("Directory changed while saving");
+ if(related&&relatedPreimage&&!sameDiskPreimage(snapshot(await readInternal(related)),relatedPreimage))throw Error("Related directory generation changed during recovery");
  const slot=current.slot==="a"?"b":"a";await write(dir,"commit-"+slot+".json",encoder.encode(JSON.stringify(next)));
  const confirmed=await readInternal(key);if(confirmed.marker?.token!==next.token||confirmed.recovered)throw Error("Disk commit readback failed");
  // Only the displaced known older generation is eligible for cleanup. Keep previous valid generation.
@@ -305,5 +310,33 @@ export async function consumeNativeHostHandoff(claim:HostHandoffClaim):Promise<{
   await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP} satisfies RootMarker)));
   const confirmed=await readRoot(root);if(confirmed.schemaVersion!==1)throw Error("Transfer proof consumption not confirmed");
   return {identity:revision,play};
+ });
+}
+
+/** Review/abandon an interrupted local transfer. The directory is already
+ * fenced to HOST_APP; never restore public ownership or authorize Play. */
+export type NativeTransferReview={identity:string;folder:string;markerDigest:string;expired:boolean};
+export async function reviewNativeHostTransfer():Promise<NativeTransferReview|null>{
+ if(!isNativeHostOrigin()||scope()!==HOST_APP)return null;
+ const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle||!revision)throw Error("Grant access to the existing data folder.");
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Data folder changed; select it again.");
+  const root=await handle.getDirectoryHandle(ROOT),marker=await readRoot(root);
+  if(marker.schemaVersion===1)return null;
+  const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Transfer marker missing.");
+  return {identity:revision,folder:handle.name,markerDigest:await digestBytes(bytes),expired:marker.handoff.expiresAt<=Date.now()};
+ });
+}
+export async function abandonNativeHostTransfer(review:NativeTransferReview):Promise<void>{
+ if(!isNativeHostOrigin()||scope()!==HOST_APP||!validHash(review.markerDigest))throw Error("Review the local transferred folder first.");
+ const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle||revision!==review.identity||handle.name!==review.folder)throw Error("Data folder changed; review it again.");
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Data folder changed; review it again.");
+  const root=await handle.getDirectoryHandle(ROOT),marker=await readRoot(root),bytes=await file(root,"repository.json",4096);
+  if(marker.schemaVersion!==2||!bytes||await digestBytes(bytes)!==review.markerDigest)throw Error("Transfer changed or was already completed. Refresh the folder.");
+  await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP} satisfies RootMarker)));
+  const confirmed=await readRoot(root);if(confirmed.schemaVersion!==1)throw Error("Local transfer recovery not confirmed.");
  });
 }

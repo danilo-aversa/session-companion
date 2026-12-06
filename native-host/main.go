@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -38,7 +37,7 @@ var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var pub = regexp.MustCompile(`^04[0-9a-f]{128}$`)
 var encrypted = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 var route = regexp.MustCompile(`^/tables/([0-9a-f]{32})(?:/claims(?:/([0-9a-f]{32})(?:/(offer|answer))?)?)?$`)
-var commitID = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
+var commitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 func validEncrypted(s string) bool {
 	return len(s) >= 32 && len(s) <= 120000 && encrypted.MatchString(s)
@@ -145,7 +144,7 @@ func (s *state) handler(owner bool, host string) http.HandlerFunc {
 			fail(w, 403)
 			return
 		}
-		if owner && !net.ParseIP(ip).IsLoopback() {
+		if owner && !net.ParseIP(ip).IsLoopback() || !owner && !net.ParseIP(ip).IsPrivate() {
 			fail(w, 403)
 			return
 		}
@@ -176,7 +175,7 @@ func (s *state) handler(owner bool, host string) http.HandlerFunc {
 				fail(w, 405)
 				return
 			}
-			reply(w, 200, map[string]string{"protocol": "sc-host-v1", "state": "ready", "appUrl": loop + appPath, "lanOrigin": s.lan, "candidate": s.candidate})
+			reply(w, 200, map[string]string{"protocol": "sc-host-v1", "state": "ready", "appUrl": loop + appPath, "lanOrigin": s.lanOrigin(), "candidate": s.candidate})
 			return
 		}
 		if owner && path == "/host/v1/instance" {
@@ -402,19 +401,11 @@ func loadAssets() (http.Handler, string, error) {
 	if e != nil {
 		return nil, "", e
 	}
-	var meta struct {
-		Commit string `json:"commit"`
-		Index  string `json:"indexSha256"`
+	candidate, e := verifyAssetArchive(z)
+	if e != nil {
+		return nil, "", e
 	}
-	b, e := fs.ReadFile(z, "preview-info.json")
-	if e != nil || json.Unmarshal(b, &meta) != nil || !commitID.MatchString(meta.Commit) || !digest.MatchString(meta.Index) {
-		return nil, "", errors.New("invalid packaged candidate")
-	}
-	index, e := fs.ReadFile(z, "index.html")
-	if e != nil || hash(string(index)) != meta.Index {
-		return nil, "", errors.New("index digest mismatch")
-	}
-	return http.StripPrefix(appPath, http.FileServer(http.FS(z))), meta.Commit, nil
+	return http.StripPrefix(appPath, http.FileServer(http.FS(z))), candidate, nil
 }
 func addresses() []string {
 	ifs, _ := net.Interfaces()
@@ -458,18 +449,23 @@ type boundedConn struct {
 
 func (c *boundedConn) Close() error { e := c.Conn.Close(); c.once.Do(func() { <-c.slots }); return e }
 func (l boundedListener) Accept() (net.Conn, error) {
-	l.slots <- struct{}{}
-	c, e := l.Listener.Accept()
-	if e != nil {
-		<-l.slots
-		return nil, e
+	for {
+		c, e := l.Listener.Accept()
+		if e != nil {
+			return nil, e
+		}
+		select {
+		case l.slots <- struct{}{}:
+			return &boundedConn{Conn: c, slots: l.slots}, nil
+		default:
+			_ = c.Close()
+		}
 	}
-	return &boundedConn{Conn: c, slots: l.slots}, nil
 }
 func server(h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 }
-func instance(control string, stop bool) bool {
+func instanceCandidate(control string, stop bool) (string, bool) {
 	method, path := "GET", "/host/v1/instance"
 	if stop {
 		method, path = "POST", "/host/v1/stop"
@@ -479,17 +475,22 @@ func instance(control string, stop bool) bool {
 	c := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect") }}
 	resp, e := c.Do(r)
 	if e != nil {
-		return false
+		return "", false
 	}
 	defer resp.Body.Close()
 	var v map[string]any
 	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&v) != nil || resp.StatusCode != 200 {
-		return false
+		return "", false
 	}
 	if stop {
-		return v["ok"] == true
+		return "", v["ok"] == true
 	}
-	return v["protocol"] == "sc-host-v1"
+	candidate, ok := v["candidate"].(string)
+	return candidate, ok && commitID.MatchString(candidate) && v["protocol"] == "sc-host-v1"
+}
+func instance(control string, stop bool) bool {
+	_, ok := instanceCandidate(control, stop)
+	return ok
 }
 func run(open bool) error {
 	app, candidate, e := loadAssets()
@@ -508,11 +509,15 @@ func run(open bool) error {
 	if e != nil {
 		for i := 0; i < 8; i++ {
 			b, _ := os.ReadFile(controlPath)
-			if digest.MatchString(string(b)) && instance(string(b), false) {
+			if digest.MatchString(string(b)) {
+				running, ok := instanceCandidate(string(b), false)
+				if ok && running != candidate { return errors.New("A different Host candidate is running. Stop it before opening this version.") }
+				if ok {
 				if open {
 					return openBrowser(loop + appPath)
 				}
 				return nil
+				}
 			}
 			time.Sleep(150 * time.Millisecond)
 		}
@@ -524,17 +529,10 @@ func run(open bool) error {
 		return e
 	}
 	s := &state{tables: map[string]*table{}, rates: map[string]bucket{}, app: app, candidate: candidate, control: control}
-	lanSlots := make(chan struct{}, 64)
-	for _, ip := range addresses() {
-		l, e := net.Listen("tcp4", ip+":4185")
-		if e != nil {
-			continue
-		}
-		if s.lan == "" {
-			s.lan = "http://" + ip + ":4185"
-		}
-		go server(s.handler(false, ip+":4185")).Serve(boundedListener{l, lanSlots})
-	}
+	lan := newLanListeners(s)
+	defer lan.close()
+	lan.refresh(addresses())
+	go lan.watch()
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()

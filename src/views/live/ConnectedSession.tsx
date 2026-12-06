@@ -18,7 +18,7 @@ import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-s
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
 export function rememberRoleHint(id:string,role:string){try{sessionStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
-export function projectionHint(id:string){try{return (sessionStorage.getItem(hintKey(id))??localStorage.getItem(hintKey(id)))==="projection";}catch{return false;}}
+export function projectionHint(id:string){try{return sessionStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
 const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
@@ -32,10 +32,11 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
+ const binding=useRef<{service:LiveService;sessionId:string}|null>(null);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
-  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
-  const c=createConnection(service,sessionId);connection.current=c;
+  let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setProjection(!localAuthority&&(guest?.capability==="projection"||projectionHint(sessionId)));setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
+  const c=createConnection(service,sessionId);connection.current=c;binding.current={service,sessionId};
   const unsubscribe=c.subscribe(next=>{
    if(!live||life.current!==token)return;
    setState(next);
@@ -48,9 +49,11 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   const pagehide=()=>{foreground.current=false;setFresh(false);};
   const visibility=()=>{foreground.current=document.visibilityState!=="hidden";if(!foreground.current)setFresh(false);else on();};
   window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
-  return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
- },[service,sessionId,createConnection,localAuthority]);
- const online=confirmedOnline(state,liveNetworkAvailable(service),fresh);
+  return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;binding.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
+ },[service,sessionId,createConnection,localAuthority,guest?.capability]);
+ const bound=binding.current?.service===service&&binding.current.sessionId===sessionId;
+ const roleMatches=!guest||!state.snapshot||state.snapshot.capability===guest.capability;
+ const online=bound&&roleMatches&&confirmedOnline(state,liveNetworkAvailable(service),fresh);
  const locked=!online||busy||!!state.pending||conflict;
  async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
@@ -76,7 +79,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   }catch(e){if(life.current===token){const latest=c.getState();if(e instanceof LiveCommandNotSent){setConflict(true);setError(e.message+". Refresh and review the current state before trying again.");}else if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
   finally{if(life.current===token){active.current=false;setBusy(false);}}
  }
- const snapshot=visibleSnapshot(state);
+ const snapshot=bound&&roleMatches?visibleSnapshot(state):null;
  const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
  async function loadCharacterDetail(slotId:string,request:DetailRequest):Promise<DetailPage>{
   const c=connection.current,token=life.current;
@@ -89,9 +92,9 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const dm=snapshot?.capability==="owner";
  useDMOwnerVisibility(sessionId,dm);useDMNavigationLock(dm&&(exitBusy||unresolved));
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
- if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
+ if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} recovery={!online&&state.status==="stale"?<button type="button" className="sc-projection-retry" onClick={()=>void refresh()}>Reconnect projection</button>:undefined} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
- const status=liveNetworkAvailable(service)?connectionLabel(state,conflict):"offline";
+ const status=online?connectionLabel(state,conflict):state.status==="denied"?"revoked":state.status==="connecting"?"connecting":"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}

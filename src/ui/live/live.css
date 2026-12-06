@@ -66,3 +66,5 @@
 .sc-play-character-choices {display:grid;gap:6px}
 .sc-play-character-choices>.sc-button {justify-content:flex-start}
 @media(max-width:500px){.sc-play-table{grid-template-columns:minmax(0,1fr)}.sc-play-table .sc-d-qr{width:min(180px,100%)}}
+
+.sc-projection-recovery{position:absolute;inset:auto 0 1rem;display:flex;justify-content:center;pointer-events:none}.sc-projection-retry{pointer-events:auto;font:inherit;color:#fff;background:#222;border:1px solid #888;padding:.6rem 1rem;cursor:pointer}.sc-projection-retry:focus-visible{outline:2px solid #fff;outline-offset:3px}

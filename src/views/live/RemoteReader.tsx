@@ -49,7 +49,7 @@ export function RemoteReader({service,snapshot,online}:{service:LiveService;snap
  function navigate(next:NativeRoute){if(next.page==="reader"&&next.id===reader!.adventure.manifest.id&&next.revision===reader!.adventure.manifest.revision)setRoute(next);}
  function bookmark(position:Position){const target=checkPosition(reader!.adventure,position);setState(old=>({...old,bookmarks:old.bookmarks.some(b=>b.chapterId===target.chapterId&&b.sectionId===target.sectionId)?old.bookmarks.filter(b=>b.chapterId!==target.chapterId||b.sectionId!==target.sectionId):old.bookmarks.length<128?[...old.bookmarks,target]:old.bookmarks}));}
  return <div className="sc-d-shell">
-  {!online&&<span className="sc-visually-hidden" role="status">Offline copy; authorization cannot be refreshed.</span>}
+  {!online&&<Status>Offline copy · authorization cannot be refreshed. Reconnect for current session disclosures.</Status>}
   <ReaderView store={reader.store} adventure={reader.adventure} readerState={state} route={display} onNavigate={navigate} onPosition={position=>setState(old=>({...old,position}))} onBookmark={bookmark} saving={false} remote/>
  </div>;
 }
