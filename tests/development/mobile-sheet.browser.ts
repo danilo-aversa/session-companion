@@ -2,7 +2,7 @@ import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
 async function mount(page:Page,fallback=false,longBio=false,failSections=0,sectionDelay=15){
- const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";raw.items[1].system.description={value:"<p>Arcane signal reference.</p><p>"+"Signal text. ".repeat(120)+"</p>"};
+ const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";raw.items[1].system.method="spell";raw.items[1].system.prepared=1;raw.items[1].system.description={value:"<p>Arcane signal reference.</p><p>"+"Signal text. ".repeat(120)+"</p>"};
  await page.goto("./");
  await page.evaluate(async({raw,fallback,failSections,sectionDelay})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
@@ -138,6 +138,7 @@ test("polish: long spell reference retains description-first order and footer co
  await expect(fold.locator(".sc-c-entry-footer")).toBeVisible();
  await expect(fold.getByRole("group",{name:"Spell preparation"})).toBeVisible();
  await expect(fold.getByRole("button",{name:"Always Prepared",exact:true})).toBeVisible();
+ await expect(fold.getByRole("button",{name:"Prepared",exact:true})).toHaveAttribute("aria-pressed","true");await expect(fold.getByRole("button",{name:"Always Prepared",exact:true})).toBeDisabled();
  const ordered=await fold.evaluate(el=>{const copy=el.querySelector(".sc-c-detail-copy"),facts=el.querySelector(".sc-m-reference-facts"),footer=el.querySelector(".sc-c-entry-footer");return !!copy&&!!footer&&Boolean(copy.compareDocumentPosition(footer)&Node.DOCUMENT_POSITION_FOLLOWING)&&(!facts||Boolean(copy.compareDocumentPosition(facts)&Node.DOCUMENT_POSITION_FOLLOWING));});
  expect(ordered).toBe(true);
  await expect(fold.getByText("Damage scope",{exact:true})).toHaveCount(0);
