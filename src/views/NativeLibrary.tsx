@@ -101,6 +101,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     if(launch.mode==="entry"){launch.begin({id:item.id,revision:item.revision,digest:item.digest});return;}
     if(!repository||active.current||launch.mode==="owner"&&launch.state.state!=="ready")return;
     void perform("Live session launch could not be confirmed.",async generation=>{
+        await launch.confirmLocalHost();if(life.current!==generation)return;
         const result=await startBrowserSessionFromRevision({adventure:{id:item.id,revision:item.revision,digest:item.digest}});
         if(life.current===generation)navigateLive({page:"live-session",sessionId:result.id,audience:"owner"});
     });

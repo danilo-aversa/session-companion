@@ -16,7 +16,7 @@ type Pending={intent?:HostPlayIntent;identity:string;deadline:number};
 type Review={ready:NativeHostReadiness;request:Pending;folder:string;identity:string};
 type IncomingState="none"|"pending"|"verifying"|"failed";
 type AutoPlay={identity:string;play:HostPlayIntent};
-type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null;incomingState:IncomingState;incomingError:string|null;verifyIncoming:(force?:boolean)=>Promise<void>;skipIncoming:()=>void;autoPlay:HostPlayIntent|null;takeAutoPlay:()=>boolean;openLocalManually:()=>void};
+type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null;incomingState:IncomingState;incomingError:string|null;verifyIncoming:(force?:boolean)=>Promise<void>;skipIncoming:()=>void;autoPlay:HostPlayIntent|null;takeAutoPlay:()=>boolean;openLocalManually:()=>void;confirmLocalHost:()=>Promise<void>};
 const Context=createContext<Launch|null>(null);
 export function useHostLaunch(){const launch=useContext(Context);if(!launch)throw Error("Host launch provider unavailable");return launch;}
 /** App-lifetime operation: directory transfer intentionally invalidates the old
@@ -130,7 +130,8 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
   try{const ready=await probeNativeHost();if(ready.state!=="ready"||!compatibleHostCandidate(expectedCandidate,ready.host.candidate))throw Error("Start the compatible Host before opening the existing local folder.");location.assign(hostOwnerPlayUrl(ready.host.appUrl,requested??undefined,true));}
   catch(e){fail(e instanceof Error?e.message:"Local Host not confirmed.");}finally{running.current=false;}
  }
- const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download,incomingState,incomingError,verifyIncoming,skipIncoming,autoPlay,takeAutoPlay,openLocalManually:()=>void openLocalManually()};
+ async function confirmLocalHost(){if(mode!=="owner")return;const ready=await probeNativeHost();if(ready.state==="ready"&&compatibleHostCandidate(expectedCandidate,ready.host.candidate)){update(ready);return;}update({state:ready.state==="unreachable"?"unreachable":"incompatible"});throw Error("The compatible local Host is no longer ready. Restart or update it before playing.");}
+ const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download,incomingState,incomingError,verifyIncoming,skipIncoming,autoPlay,takeAutoPlay,openLocalManually:()=>void openLocalManually(),confirmLocalHost};
  return <Context.Provider value={launch}>{children}{review&&<ConfirmDialog title="Move your existing data folder to the local Host?" confirmLabel="Transfer and open Host" pending={state.state==="transferring"} onCancel={clear} onConfirm={()=>void confirm()}><p><strong>{review.folder}</strong></p><p>The old browser authority will stop. The same saved campaigns, characters and sessions will remain in this folder; the public site will no longer write to it. When the local workspace opens, grant access to this same folder once.</p><p>Close other Master tabs before transferring. {review.request.intent?"Your selected campaign will remain selected.":""}</p></ConfirmDialog>}</Context.Provider>;
 }
 export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:Launch;compact?:boolean;disabled?:boolean}){
