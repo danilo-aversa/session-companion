@@ -1,4 +1,4 @@
-import {validatePreparationChange,validateGearChange,clearEmptyGear,validateConcentrationStart} from "./gameplay-state.ts";
+import {emptyDepletionPool,recoveredPoolCurrent,validatePreparationChange,validateGearChange,clearEmptyGear,validateConcentrationStart} from "./gameplay-state.ts";
 import {applyShortRestSelection,validateShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
 import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
@@ -72,7 +72,7 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
  for(const r of next.resources){
   const reset:RecoveryPolicy|undefined=r.reset;
   if(reset===undefined)invalid(p,"Recovery metadata missing");
-  const restored=reset==="short"||rest==="long"&&(reset==="long"||reset==="short-one-long")?r.max:reset==="short-one-long"&&rest==="short"?Math.min(r.max,r.current+1):r.current;
+  const restored=recoveredPoolCurrent({...r,reset},rest,!!r.sourceId&&emptyDepletionPool(r.sourceId,next.summary?.gameplay?.depletion??[],id=>next.inventory.find(i=>i.id===id)?.quantity));
   if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}
  }
  if(next.play){const result=playRest(next.play,rest);next.play=result.state;changes.push(...result.changes);}
@@ -84,7 +84,7 @@ export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:
  const next=structuredClone(sheet);
  if(action.kind==="inventory"){
   const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
-  item.quantity=bounded(action.quantity,"action/quantity");if(next.play)clearEmptyGear(next.play,item.id!,item.quantity);return next;
+  item.quantity=bounded(action.quantity,"action/quantity");if(next.play)clearEmptyGear(next.play,item.id!,item.quantity);if(item.quantity===0)for(const d of next.summary?.gameplay?.depletion??[])if(d.itemId===item.id){const pool=next.resources.find(r=>r.sourceId===d.poolId);if(pool)pool.current=0;}return next;
  }
  if(!next.play)invalid(p,"Mutable play state unavailable");
  if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;for(const cost of plan.inventory){next.inventory.find(i=>i.id===cost.id)!.quantity=cost.quantity;clearEmptyGear(next.play,cost.id,cost.quantity);}if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}

@@ -90,7 +90,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  case "play":case "inventory":case "rest":{
   // This checks the public allowlist/known IDs before any canonical mutation.
   const preview=applySharedSheetAction(sheet,action);
-  if(action.kind==="play"&&action.action.kind==="use")expectedUse=preview;
+  if(action.kind==="play"&&action.action.kind==="use"||action.kind==="inventory")expectedUse=preview;
   if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
   else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
   else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{}),...(action.restoreMaximum?{restoreMaximum:action.restoreMaximum}:{})});
@@ -101,7 +101,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
  const projected=project(record,state,ids);
  // No invisible cost side effects or quantity differences beyond the reviewed public preview.
- if(expectedUse&&(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||!equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||expectedUse.play?.concentration!==projected.play?.concentration))invalid(p,"Use requires owner review: projected costs differ from preview");
+ if(expectedUse&&(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||!equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||expectedUse.play?.concentration!==projected.play?.concentration))invalid(p,"Operation requires owner review: projected costs differ from preview");
  return {binding:{...binding,state},sheet:projected};
 }
 

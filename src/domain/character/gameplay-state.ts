@@ -25,3 +25,7 @@ export function standardConditionName(name:string){const value=name.trim().toLow
 /** Preparation is only mutable for leveled spells with a preparation-capable method. Unknown legacy methods remain manually editable. */
 export function preparationEditable(method:string|undefined,level:number|undefined){return level!==0&&method!=="atwill"&&method!=="innate"&&method!=="ritual";}
 export function validatePreparationChange(spells:readonly {id?:string;level:number}[],methods:readonly {id:string;method:string}[],action:Record<string,unknown>){const spell=spells.find(s=>s.id===action.id);if(!spell||!preparationEditable(methods.find(m=>m.id===spell.id)?.method,spell.level))invalid("play/preparation","This casting method or spell level does not support preparation");}
+
+/** Depleted stack pools remain stable archive rows, but never regenerate charges for a missing item. */
+export function emptyDepletionPool(poolId:string,depletion:readonly {itemId:string;poolId:string}[],quantity:(id:string)=>number|undefined){const link=depletion.find(d=>d.poolId===poolId);return !!link&&quantity(link.itemId)===0;}
+export function recoveredPoolCurrent(pool:{current:number;max:number;reset:string},rest:"short"|"long",missingItem=false){if(missingItem)return 0;return pool.reset==="short"||rest==="long"&&(pool.reset==="long"||pool.reset==="short-one-long")?pool.max:pool.reset==="short-one-long"&&rest==="short"?Math.min(pool.max,pool.current+1):pool.current;}

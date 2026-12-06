@@ -73,6 +73,12 @@ export function planUse(context:UseContext,raw:unknown){
  if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell or use an explicitly tracked non-slot cost");
  if(requiresSlotReview(context,a.entryId,a.activityId)&&a.slotId===null&&!changes.some(c=>context.pools.some(r=>r.id===c.id&&(r.kind==="slot"||r.kind==="pact")))&&a.waiveSlot!==true)invalid(p,"Select a slot or explicitly confirm a table-adjudicated no-slot use");
  if(!changes.length&&!inventory.length&&!a.startConcentration)invalid(p,"Select at least one confirmed state change");
+ // Material consumption may also exhaust the final unit of a charged stack.
+ for(const item of inventory)if(item.quantity===0)for(const d of context.gameplay?.depletion??[])if(d.itemId===item.id){
+  const pool=context.pools.find(r=>r.id===d.poolId);if(!pool)continue;
+  const planned=changes.find(r=>r.id===pool.id);
+  if((planned?.current??pool.current)!==0){if(planned)planned.current=0;else changes.push({id:pool.id,current:0});labels.push(pool.name+": unavailable (last item consumed), charges → 0");}
+ }
  if(a.startConcentration)labels.push(context.play.concentration===true?"Replace existing concentration":"Start concentration");
  return {resources:changes,inventory,concentration:a.startConcentration?true:null,labels};
 }
