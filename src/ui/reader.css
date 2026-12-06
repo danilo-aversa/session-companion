@@ -128,3 +128,15 @@
 .sc-library-more>summary:focus-visible{outline:2px solid var(--sc-focus);outline-offset:2px}
 .sc-library-more[open]>.sc-actions{position:absolute;inset-inline-end:0;inset-block-start:100%;z-index:5;display:flex;flex-wrap:nowrap;padding:4px;border:1px solid var(--sc-line);border-radius:4px;background:var(--sc-surface);box-shadow:0 6px 18px #0003}
 @media (max-width:600px){.sc-library-more[open]>.sc-actions{inset-inline-end:auto;inset-inline-start:0}}
+
+/* Meridian reader: continuous editorial surface rather than nested cards. */
+.sc-a-reader-grid{gap:clamp(20px,3.2vw,52px);max-width:1440px;margin-inline:auto;width:100%;align-items:start}
+.sc-a-reader-grid .sc-a-document{background:transparent;border:0;box-shadow:none;max-width:760px;width:100%;justify-self:center;padding:4px 0 36px}
+.sc-a-reader-grid .sc-a-toc,.sc-a-reader-grid .sc-a-reference-panel{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0 14px 16px;min-width:0}
+.sc-a-reader-grid .sc-a-toc{border-right:1px solid var(--sc-line)}
+.sc-a-reader-grid .sc-a-reference-panel{border-left:1px solid var(--sc-line)}
+.sc-a-reader-grid .sc-a-toc-list .sc-button{background:transparent;border:0;box-shadow:none;text-transform:none;font-weight:500;min-height:36px;border-radius:7px}
+.sc-a-reader-grid .sc-a-toc-list .sc-button[aria-current]{background:var(--sc-selected);color:var(--sc-accent);box-shadow:none;font-weight:650}
+.sc-a-reader-grid .sc-a-prose{font-size:1.075rem;line-height:1.75}
+.sc-a-reader-grid .sc-a-document-header{border:0}
+@media(max-width:900px){.sc-a-reader-grid .sc-a-toc,.sc-a-reader-grid .sc-a-reference-panel{border:0;border-bottom:1px solid var(--sc-line);padding:10px 0 16px}.sc-a-reader-grid .sc-a-document{padding:0 0 20px}}

@@ -1,20 +1,21 @@
 import {useEffect,useRef,useState,type ReactNode,type PointerEvent,type KeyboardEvent,type CSSProperties} from "react";
 import {IconButton,type GlyphName} from "../index";
+import {ChromeDrawer} from "../ChromeDrawer";
 import {useMasterDiagnostic} from "../../app/master-storage";
 type Tab={id:string;label:string;icon:GlyphName;content:ReactNode;keepMounted?:boolean};
 type Preference={width:number;open:boolean;tab:string};
 const min=240,max=640;
 const clamp=(value:number)=>Math.round(Math.max(min,Math.min(max,value)));
-function read(key:string,first:string):Preference{
+function read(key:string,first:string,defaultOpen:boolean):Preference{
  try{const x=JSON.parse(localStorage.getItem(key)??"null");if(x&&typeof x.width==="number"&&Number.isFinite(x.width)&&typeof x.open==="boolean"&&typeof x.tab==="string")return {width:clamp(x.width),open:x.open,tab:x.tab};}catch{/* display-only preference */}
- return {width:385,open:true,tab:first};
+ return {width:385,open:defaultOpen,tab:first};
 }
 /** The canvas and inspector are siblings. Inspector resizing never changes the
  * measured viewport or remounts its camera. Stored values are UI only. */
-export function MapFrame({scope,title,mapChoice,toolbar,tabs,children,status,locked=false}:{scope:"local"|"director";title:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
+export function MapFrame({scope,title,mapChoice,toolbar,cameraToolbar,quickActions,tabs,children,status,locked=false}:{scope:"local"|"director";title:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;cameraToolbar?:ReactNode;quickActions?:ReactNode;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
  const key="session-companion:map-inspector:v1:"+scope;
  const diagnostic=useMasterDiagnostic();
- const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??""));
+ const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??"",scope==="local"));
  const [immersive,setImmersive]=useState(false);
  const drag=useRef<{id:number;x:number;width:number}|null>(null),panel=useRef<HTMLElement>(null),toggle=useRef<HTMLDivElement>(null),tooltip=useRef<HTMLDivElement>(null);
  const tab=tabs.some(t=>t.id===prefs.tab)?prefs.tab:tabs[0]?.id;
@@ -34,6 +35,16 @@ export function MapFrame({scope,title,mapChoice,toolbar,tabs,children,status,loc
  }
  function explain(target:EventTarget|null){const button=target instanceof Element?target.closest("button.sc-icon-button"):null;if(tooltip.current)tooltip.current.textContent=button?.getAttribute("aria-label")??"";}
  function close(){setPrefs(p=>({...p,open:false}));toggle.current?.querySelector<HTMLButtonElement>("button:last-child")?.focus();}
+ if(scope==="director")return <div className="sc-map-frame sc-meridian-map" data-immersive={immersive} data-sidebar={prefs.open} data-scope={scope} onFocusCapture={e=>explain(e.target)} onBlurCapture={e=>explain(e.relatedTarget)} onPointerOver={e=>explain(e.target)} onPointerLeave={()=>explain(null)}>
+   <div className="sc-map-canvas">{children}</div>
+   <div className="sc-meridian-camera" role="group" aria-label="Map controls toolbar">{cameraToolbar}<IconButton label={immersive?"Exit immersive map":"Enter immersive map"} icon="fit" aria-pressed={immersive} onClick={()=>setImmersive(v=>!v)}/>{quickActions}</div>
+   <div className="sc-meridian-map-status"><div ref={tooltip} className="sc-map-tooltip" aria-hidden="true"/>{status&&<div className="sc-map-alerts">{status}</div>}</div>
+   <div className="sc-meridian-right-drawer"><ChromeDrawer side="right" active={prefs.open?"map":null} tabs={[{id:"map",label:"Map tools",icon:"map"}]} onSelect={()=>setPrefs(p=>({...p,open:true}))} onClose={()=>setPrefs(p=>({...p,open:false}))} title={title} width={prefs.width} onWidth={width=>setPrefs(p=>({...p,width}))}>
+     <div className="sc-meridian-map-options">{mapChoice&&<label className="sc-map-title" title={title}><select aria-label="Map" value={mapChoice.value} disabled={locked||mapChoice.options.length<2} onChange={e=>mapChoice.onChange(e.currentTarget.value)}>{mapChoice.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}{diagnostic&&<span className="sc-map-diagnostic">Diagnostic</span>}<div className="sc-meridian-map-actions">{toolbar}</div></div>
+     <nav className="sc-meridian-inspector-nav" aria-label="Map inspector sections">{tabs.map(t=><IconButton key={t.id} label={t.label} icon={t.icon} aria-current={tab===t.id?"page":undefined} aria-pressed={tab===t.id} disabled={locked&&tab!==t.id} onClick={()=>setPrefs(p=>({...p,tab:t.id}))}/>)}</nav>
+     <div className="sc-meridian-map-content">{tabs.map(t=>(t.id===tab||t.keepMounted)&&<div key={t.id} hidden={t.id!==tab} className="sc-map-inspector-tab">{t.content}</div>)}</div>
+   </ChromeDrawer></div>
+ </div>;
  return <div className="sc-map-frame" data-immersive={immersive} data-sidebar={prefs.open} data-scope={scope} onFocusCapture={e=>explain(e.target)} onBlurCapture={e=>explain(e.relatedTarget)} onPointerOver={e=>explain(e.target)} onPointerLeave={()=>explain(null)} style={{"--sc-map-inspector-width":prefs.width+"px"} as CSSProperties}>
   <div className="sc-map-canvas">{children}</div>
   <div className="sc-map-top">

@@ -120,3 +120,27 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-map-title select:disabled{opacity:1;border-color:transparent;appearance:none;cursor:default}
 
 .sc-map-region-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}.sc-map-region-actions span{font-size:.84rem;overflow-wrap:anywhere}.sc-map-region-actions .sc-icon-button{flex:none}.sc-play-room-select{min-height:44px;min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}@media(max-height:500px) and (orientation:landscape){.sc-map-frame{--sc-map-inset:6px;--sc-map-toolbar-height:44px}.sc-map-inspector{top:calc(var(--sc-map-top) + var(--sc-map-inset)*2 + var(--sc-map-toolbar-height));bottom:6px;max-height:none;height:auto;width:min(42vw,340px);left:auto;right:6px}.sc-map-toolbar{min-height:44px}.sc-map-toolbar-scroll .sc-icon-button{min-width:36px}}
+
+/* Review 18: the real Director camera is an uninterrupted full-screen surface. */
+.sc-map-frame.sc-meridian-map{background:var(--sc-meridian-bg)}
+.sc-meridian-map .sc-map-canvas{inset:var(--sc-map-top) 0 0;width:auto;height:auto}
+.sc-meridian-map .sc-map-canvas>.sc-b-viewport{width:100%;height:100%}
+.sc-meridian-map .sc-map-renderer{background:transparent}
+.sc-meridian-camera{position:absolute;z-index:3;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;max-width:calc(100% - 112px);overflow:auto;padding:5px;border:1px solid var(--sc-line);border-radius:12px;background:var(--sc-tab-sunken);box-shadow:0 8px 24px var(--sc-shadow)}
+.sc-meridian-camera .sc-b-toolbar,.sc-meridian-camera .sc-b-toolgroup{display:flex;flex-wrap:nowrap;gap:3px}
+.sc-meridian-camera .sc-button{flex:none;min-width:38px;width:38px;min-height:38px;height:38px}
+.sc-meridian-map-status{position:absolute;z-index:3;top:calc(var(--sc-map-top) + 10px);left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 112px));pointer-events:none}
+.sc-meridian-map-status .sc-map-alerts{pointer-events:auto}
+.sc-meridian-right-drawer{position:absolute;inset:var(--sc-map-top) 0 0;z-index:4;pointer-events:none}
+.sc-meridian-map-options{display:grid;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--sc-line)}
+.sc-meridian-map-options .sc-map-title{max-width:none;width:100%}
+.sc-meridian-map-options .sc-map-title select{width:100%}
+.sc-meridian-map-actions,.sc-meridian-inspector-nav{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.sc-meridian-inspector-nav{margin:12px 0}
+.sc-meridian-map-content .sc-b-regions{max-height:none;overflow:visible}
+.sc-meridian-map-content .sc-b-regions li{display:flex;align-items:center;gap:4px;min-width:0}
+.sc-meridian-map-content .sc-b-regions li>.sc-icon-button{flex:none}
+.sc-meridian-map-content .sc-b-layer-list{grid-template-columns:1fr}
+.sc-meridian-map .sc-map-inspector-tab[hidden]{display:none}
+.sc-meridian-map .sc-map-scale{background:transparent!important}
+@media(max-width:600px){.sc-meridian-camera{bottom:8px;max-width:calc(100% - 24px)}.sc-meridian-right-drawer{bottom:62px}.sc-meridian-map-status{width:calc(100% - 28px)}}

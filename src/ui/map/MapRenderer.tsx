@@ -106,14 +106,14 @@ const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:rea
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
 });
 interface SharedMapRendererProps {
-  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;
+  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;
 }
 export type MapRendererProps=SharedMapRendererProps & (
   {projection:true;items:readonly ProjectionShape[];regions?:never} |
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
-export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false}:MapRendererProps) {
-  const p=palettes[theme];
+export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false}:MapRendererProps) {
+  const p=ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)"}:palettes[theme];
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
   const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
@@ -130,7 +130,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const drawnWidth=Math.min(width,height*view.width/view.height);
   const scale=scaleBar(view.width,drawnWidth);
   const gap=drawnWidth>0?2**Math.ceil(Math.log2(3*view.width/drawnWidth)):Infinity;
-  return <div className="sc-map-renderer" data-map-theme={theme} style={{background:p.canvas,color:p.ink}}>
+  return <div className="sc-map-renderer" data-map-theme={theme} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={gridMm||1} height={gridMm||1}><path d={`M${gridMm||1} 0H0V${gridMm||1}`} fill="none" stroke={p.grid} strokeWidth="1" vectorEffect="non-scaling-stroke"/></pattern>
@@ -143,12 +143,12 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       </defs>
       {!projection && regions && <RegionLayer regions={regions} palette={p}/>}
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap}/>
-      {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".55"/>}
+      {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
       {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=><text key={i} x={region.shape.bounds.x+region.shape.bounds.width/2} y={region.shape.bounds.y+region.shape.bounds.height/2}>{region.label}</text>)}</g>}
 
     {!projection && regions && <RegionHitLayer regions={regions}/>}
     </svg>
-    {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
+    {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;
 }
