@@ -1,3 +1,4 @@
+import {timingStart,timingEnd} from "./live-timing.ts";
 import {cloudRpc,CloudHttpError} from "./cloud-config.ts";
 import {uuid} from "../domain/live/validate.ts";
 import {exact} from "../domain/character/validate.ts";
@@ -47,7 +48,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   if(frame.offset===frame.data.length){incoming.delete(id);incomingBytes-=frame.data.length;onFrame(id,frame.binary?frame.data:JSON.parse(dec.decode(frame.data)))}
  }
  async function exchange(seq?:number,cipher?:string){
-  if(closed)throw Error("Cloud peer closed");const start=Date.now();
+  if(closed)throw Error("Cloud peer closed");const start=Date.now(),relayStarted=timingStart();
   let raw:unknown;
   for(;;){
    try{raw=await cloudRpc(path,auth,"POST",{ack,...(seq===undefined?{}:{seq,cipher})},controller.signal);break;}
@@ -59,7 +60,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   sent=x.sent;
   for(const raw of x.messages){const m=exact(raw,["seq","cipher"],"relay message");if(typeof m.seq!=="number"||m.seq!==ack+1)throw Error("Relay replay or gap");const plain=await open(m.seq,m.cipher);if(closed)throw Error("Cloud peer closed");receive(plain);ack=m.seq;}
   if([...incoming.values()].some(f=>Date.now()>f.deadline))throw Error("Relay incomplete frame expired");
-  lastExchange=Date.now();
+  lastExchange=Date.now();timingEnd(seq===undefined?"relay.poll":"relay.push",relayStarted);
  }
  function serialize<T>(fn:()=>Promise<T>):Promise<T>{const job=tail.then(fn);tail=job.catch(()=>undefined);return job}
  // Guests have no unsolicited messages after the admission hello: every
@@ -68,8 +69,10 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  // 360 requests/minute per relay capability. Shorter interactive polls
  // remain paced; idle guests retain their low-rate heartbeat.
  function pollInterval(){return side==="o"?400:awaiting?250:15000}
- function schedulePoll(ms=pollInterval()){
-  clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms);
+ function schedulePoll(ms?:number){
+  const offline=typeof navigator!=="undefined"&&navigator.onLine===false;
+  const interval=pollInterval(),remaining=lastExchange&&!offline?Math.max(20,interval-Math.max(0,Date.now()-lastExchange)):interval;
+  clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms??remaining);
  }
  function poll(){
   if(closed||polling)return;polling=true;

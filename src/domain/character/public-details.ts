@@ -1,6 +1,7 @@
 import {DETAIL_KINDS,DETAIL_LIMITS,PUBLIC_DETAIL_BYTES,type PublicSheetDetails,type PublicDetailEntry,type PublicDetailSection,type PublicDetailActivity,type PublicDetailField,type DetailField} from "./detail-contracts.ts";
 import type {CharacterRecord} from "./contracts.ts";
-import {characterDetails} from "./importer.ts";
+import {characterDetails,parseCharacterJson} from "./importer.ts";
+import {isExecutableFoundryDocument} from "./foundry-details.ts";
 import {safeContainerLinks} from "./containment.ts";
 import {arr,exact,id,text,unique,choice,bounded,invalid} from "./validate.ts";
 const enc=new TextEncoder();
@@ -19,8 +20,10 @@ export function validatePublicSheetDetails(v:unknown):PublicSheetDetails{
 }
 const publicFields=(f:DetailField[])=>f.filter(x=>x.visibility==="player").map(({label,value})=>({label,value}));
 /** A private canonical item always wins over a contradictory detail visibility. */
+const executableCache=new WeakMap<CharacterRecord,Set<string>>();
+function executableIds(record:CharacterRecord){let result=executableCache.get(record);if(result)return result;result=new Set<string>();if(record.origin==="foundry"){try{const raw=parseCharacterJson(enc.encode(record.original)) as {items?:unknown[]};for(const item of Array.isArray(raw?.items)?raw.items:[])if(isExecutableFoundryDocument(item)&&item&&typeof item==="object"&&"_id" in item&&typeof item._id==="string")result.add(item._id);}catch{/* invalid source handled by archive validation */}}executableCache.set(record,result);return result;}
 export function privateDetailIds(record:CharacterRecord):Set<string>{
- const c=record.source,details=characterDetails(record),ids=new Set<string>();
+ const c=record.source,details=characterDetails(record),ids=new Set<string>(executableIds(record));
  for(const e of details?.entries??[])if(e.visibility==="private")ids.add(e.id);
  for(const e of [...c.items,...c.spells,...c.attacks])if(e.visibility==="private")ids.add(e.id);
  for(const r of c.resources)if(r.visibility==="private"&&r.id.startsWith("uses-"))ids.add(r.id.slice(5));
