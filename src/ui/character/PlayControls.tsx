@@ -1,17 +1,19 @@
 import {useEffect,useState} from "react";
+import {useMobileSheet,MobileIcon,conditionIcon} from "./MobileSheetPresentation";
 import {COINS,type PlayAction,type PlayState} from "../../domain/character/play-contracts";
 import {Button,Field} from "../primitives";
 import {IntegerControl,ResourceControl,SheetPanel,TextEditor,type TextDraft} from "./SheetPrimitives";
 export type PlaySend=(action:PlayAction)=>void|Promise<boolean>;
 type Props={state:PlayState;disabled:boolean;send?:PlaySend|undefined};
+function StatusLabel({label}:{label:string}){const mobile=useMobileSheet(),effect=["Heroic inspiration","Concentrating","Exhaustion","Death save successes","Death save failures"].includes(label);return <span className={mobile&&effect?"sc-m-status-label":undefined}>{mobile&&effect&&<MobileIcon name={conditionIcon(label)}/>}<span>{label}</span></span>;}
 function Flag({label,value,disabled,onChange}:{label:string;value:boolean|null;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){
- return <div className="sc-c-row"><span>{label}</span>{onChange?<Button disabled={disabled} aria-pressed={value===true} onClick={()=>onChange(value!==true)}>{value===null?"Set":value?"On":"Off"}</Button>:<strong>{value===null?"—":value?"On":"Off"}</strong>}</div>;
+ return <div className="sc-c-row"><StatusLabel label={label}/>{onChange?<Button disabled={disabled} aria-pressed={value===true} onClick={()=>onChange(value!==true)}>{value===null?"Set":value?"On":"Off"}</Button>:<strong>{value===null?"—":value?"On":"Off"}</strong>}</div>;
 }
 function Count({label,value,max,disabled,onChange}:{label:string;value:number|null;max:number;disabled:boolean;onChange?:((value:number)=>void)|undefined}){
  const [draft,setDraft]=useState<string|null>(null);
  useEffect(()=>{if(value!==null)setDraft(null);},[value]);
  const n=draft!==null&&/^\d+$/.test(draft)?Number(draft):NaN;
- return <div className="sc-c-play-count"><span>{label}</span>{value!==null&&onChange?<IntegerControl label={label} value={value} max={max} disabled={disabled} onChange={onChange}/>:value===null&&onChange?<div className="sc-c-play-unknown"><Field label={label+" correction"}><input inputMode="numeric" className="sc-a-input" placeholder="Unknown" value={draft??""} disabled={disabled} onChange={e=>setDraft(e.currentTarget.value)}/></Field><Button disabled={disabled||!Number.isSafeInteger(n)||n<0||n>max} onClick={()=>onChange(n)}>Set</Button></div>:<strong>{value??"—"}</strong>}</div>;
+ return <div className="sc-c-play-count"><StatusLabel label={label}/>{value!==null&&onChange?<IntegerControl label={label} value={value} max={max} disabled={disabled} onChange={onChange}/>:value===null&&onChange?<div className="sc-c-play-unknown"><Field label={label+" correction"}><input inputMode="numeric" className="sc-a-input" placeholder="Unknown" value={draft??""} disabled={disabled} onChange={e=>setDraft(e.currentTarget.value)}/></Field><Button disabled={disabled||!Number.isSafeInteger(n)||n<0||n>max} onClick={()=>onChange(n)}>Set</Button></div>:<strong>{value??"—"}</strong>}</div>;
 }
 export function PlayVitals({state,disabled,send}:Props){
  const [success,setSuccess]=useState(""),[failure,setFailure]=useState("");

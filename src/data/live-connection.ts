@@ -44,9 +44,11 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot,recoveryBlocked:false});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
  if(!eligible())return;
- // A full refresh requested after receipt or resume is not interchangeable
- // with a poll sent before the command or invalidation.
- while(refreshing){await refreshing;if(!eligible())return;if(!full)return;}
+ // A receipt may reuse an authorized snapshot at or beyond its committed version.
+ // Resume/identity checks (minimumVersion=0) still require their own full refresh.
+ const receiptCovered=()=>minimumVersion>0&&state.status==="confirmed"&&state.snapshot!==null&&state.snapshot.version>=minimumVersion&&Date.now()-lastConfirmed<LIVE_LIMITS.leaseMs;
+ while(refreshing){await refreshing;if(!eligible())return;if(!full||receiptCovered())return;}
+ if(receiptCovered())return;
  const g=generation;
  const task=(async()=>{try{
  if(!uid){const identity=await service.identity();if(!canRead()||g!==generation)return;if(!identity){denied();return;}uid=identity.uid;
@@ -73,7 +75,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  refreshing=task;try{await task;}finally{if(refreshing===task)refreshing=null;}
  }
  const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:service.cloudRelay?1500:LIVE_LIMITS.activePollMs;
- function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
+ function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{if(busy){schedule();return;}void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
  const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);};
  const online=()=>{
@@ -125,10 +127,12 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  let validated:LiveAction;try{validated=validateAction(action);}catch{throw new LiveCommandNotSent("Invalid action; command not sent");}
  let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
  if(!identity||identity.uid!==expectedUid){if(!identity&&service.cloudRelay)invalidate();else denied();throw new LiveCommandNotSent("Identity could not be confirmed; command not sent");}
- // Player data can stay identical while another role publishes a map. Obtain the
- // latest authorized full snapshot before the first dispatch, then compare the
- // exact assigned character preimage. Global server CAS still protects the race.
- if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind))await refresh(true);
+ // Reuse a very recent authorized cloud snapshot when its exact rendered
+ // character preimage still matches. Otherwise obtain the latest full snapshot.
+ // The authority still checks assignment, expected version, receipt and CAS;
+ // explicit conflicts are not silently retried or rebased after dispatch.
+ const freshCloud=service.cloudRelay===true&&!refreshing&&Date.now()-lastConfirmed<=1200&&sameCommandPreimage(before,state.snapshot,validated);
+ if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind)&&!freshCloud)await refresh(true);
  if(closed||busy||state.status!=="confirmed"||state.pending||!state.snapshot||!sameCommandPreimage(before,state.snapshot,validated)||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
  const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
  pendingUid=expectedUid;return issue(envelope);

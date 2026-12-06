@@ -65,7 +65,9 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  // Guests have no unsolicited messages after the admission hello: every
  // subsequent response is correlated to a request. Idle heartbeat maintains
  // the 90-second server lease without spinning alongside snapshot RPCs.
- function pollInterval(){return side==="o"?900:awaiting?500:15000}
+ // 360 requests/minute per relay capability. Shorter interactive polls
+ // remain paced; idle guests retain their low-rate heartbeat.
+ function pollInterval(){return side==="o"?400:awaiting?250:15000}
  function schedulePoll(ms=pollInterval()){
   clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms);
  }
@@ -73,7 +75,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   if(closed||polling)return;polling=true;
   void serialize(async()=>{
    if(typeof navigator!=="undefined"&&navigator.onLine===false)return;
-   const minimum=side==="o"?750:awaiting?400:10000;
+   const minimum=side==="o"?350:awaiting?220:10000;
    if(Date.now()-lastExchange>=minimum)await exchange();
   }).then(()=>{polling=false;schedulePoll()},()=>{polling=false;close()})
  }
@@ -81,7 +83,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   if(closed||typeof document!=="undefined"&&document.visibilityState==="hidden"||typeof navigator!=="undefined"&&navigator.onLine===false)return;
   schedulePoll(0);
  }
- function setAwaiting(value:boolean){if(side!=="g"||awaiting===value)return;awaiting=value;schedulePoll(value?500:15000)}
+ function setAwaiting(value:boolean){if(side!=="g"||awaiting===value)return;awaiting=value;schedulePoll(value?250:15000)}
  if(typeof window!=="undefined"){window.addEventListener("online",wake);window.addEventListener("pageshow",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake)}
  function selectFrame():OutFrame|undefined{
   const first=outgoing[0];if(!multiplex||!first)return first;

@@ -72,7 +72,8 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    const result=action?await c.send(action,state.snapshot??undefined):await c.retry();
    if(life.current!==token)return false;
    if(result.kind==="applied"||result.kind==="duplicate"){
-    await c.refresh();
+    // send/retry already refresh through the exact receipt version.
+    if(!confirmedReceipt(result,c.getState(),sessionId))await c.refresh();
     if(life.current!==token)return false;
     const confirmed=c.getState();
     if(confirmedReceipt(result,confirmed,sessionId)){setNotice("Change confirmed.");return true;}
@@ -105,7 +106,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    {exitError&&<Status tone="error">{exitError}</Status>}{notice&&<p role="status" className="sc-visually-hidden">{notice}</p>}
    {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
    {state.recoveryBlocked&&<Status tone="error">Device request recovery blocked. Keep this tab and ask the Master to verify the last change before retrying.</Status>}
-   {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
+   {state.pending&&!busy&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
  </>;
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&!service.cloudRelay&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
