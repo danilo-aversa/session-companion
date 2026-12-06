@@ -101,10 +101,10 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigne
   if(request.target==="activity"){
    const prior=stored.activities.find(a=>a.id===request.id&&allowed(a)),a=entry.activities.find(a=>a.id===request.id&&allowed(a));
    if(!prior||!a)invalid(p,"Detail unavailable");name=a.name;description=owner?a.description:a.publicDescription;fields=visibleFields(a.fields);
-   if(state&&record.origin==="foundry"&&stored.visibility==="player"&&prior.visibility==="player"&&!hidden.has(key))fields=[...liveDamageFields(record,state,rawSource(record),key,a.id),...fields].slice(0,64);
+   if(request.part==="fields"&&state&&record.origin==="foundry"&&stored.visibility==="player"&&prior.visibility==="player"&&!hidden.has(key))fields=[...liveDamageFields(record,state,rawSource(record),key,a.id),...fields].slice(0,64);
   }else{
    name=entry.name;description=owner?entry.description:entry.publicDescription;fields=visibleFields(entry.fields);
-   if(state&&record.origin==="foundry"&&stored.visibility==="player"&&!hidden.has(key)&&entry.kind==="weapon")fields=[...liveDamageFields(record,state,rawSource(record),key),...fields].slice(0,64);
+   if(request.part==="fields"&&state&&record.origin==="foundry"&&stored.visibility==="player"&&!hidden.has(key)&&entry.kind==="weapon")fields=[...liveDamageFields(record,state,rawSource(record),key),...fields].slice(0,64);
    const permitted=new Set(stored.activities.filter(allowed).map(a=>a.id));
    activities=entry.activities.filter(a=>allowed(a)&&permitted.has(a.id)).map(({id,name,kind})=>({id,name,kind}));
   }
