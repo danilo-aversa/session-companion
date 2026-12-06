@@ -54,24 +54,31 @@ export function planUse(context:UseContext,raw:unknown){
    if(left===0){spendItem(item.id,1);if(item.quantity>1){if(pool.max===undefined||pool.max<1)invalid(p,"Stack charge maximum unavailable");current=pool.max;}labels.push(item.quantity>1?"Depleted one item; next item starts with full charges":"Depleted last item; archive identity retained");}}
   changes.push({id:pool.id,current});labels.push(pool.name+": "+pool.current+" → "+current);
  };
+ // Ordinary casting and an activity-linked slot cost are separate bookkeeping.
+ // Aggregate a shared pool before mutation so both costs are charged atomically.
+ const requested=new Map<string,number>();
+ const request=(key:string,amount:number)=>{const total=(requested.get(key)??0)+amount;if(total>1000000)invalid(p,"Combined resource cost exceeds limit");requested.set(key,total);};
  if(a.slotId!==null){
+  if(a.waiveSlot===true)invalid(p,"Cannot spend and waive the ordinary casting slot together");
   const pool=context.pools.find(r=>r.id===a.slotId);
   if(!spell||!slotUseAllowed(context,a.entryId,a.activityId)||spell.level===0||!pool||pool.kind!=="slot"&&pool.kind!=="pact"||pool.level===undefined||pool.level<spell.level)invalid(p,"Incompatible spell or pact slot");
-  spend(pool,1);
+  request(pool.id,1);
  }
  for(const cost of a.costs){
   const pool=context.pools.find(r=>r.id===cost.id);
   const explicit=linked?.costs.some(c=>c.kind==="pool"&&c.id===cost.id);
   if(!pool||!explicit&&(pool.kind==="slot"||pool.kind==="pact"))invalid(p,"Unavailable resource or incompatible slot cost");
-  if(spell&&(pool.kind==="slot"||pool.kind==="pact")&&(!slotUseAllowed(context,a.entryId)||preparation===0||spell.level===0||pool.level===undefined||pool.level<spell.level))invalid(p,"Incompatible spell slot cost");
+  // An exact linked slot cost is not necessarily ordinary spell casting: a
+  // feature, innate spell or cantrip may have a separate reviewed slot expense.
   if(!poolLinked(context,a.entryId,a.activityId,cost.id)||!explicit&&(pool.itemId!==undefined&&pool.itemId!==a.entryId||pool.activityId!==undefined&&pool.activityId!==a.activityId))invalid(p,"Resource does not belong to selected entry/activity");
-  spend(pool,cost.amount);
+  request(pool.id,cost.amount);
  }
+ for(const [key,amount] of requested)spend(context.pools.find(r=>r.id===key),amount);
  if(a.consumeItem){if(entry?.kind!=="consumable"||!item||item.quantity<1)invalid(p,"Only an available consumable can be consumed");spendItem(a.entryId,1);}
  for(const cost of a.items??[]){if(!linked?.costs.some(c=>c.kind==="item"&&c.id===cost.id))invalid(p,"Material is not linked to the selected activity");spendItem(cost.id,cost.amount);}
  if(a.startConcentration){if(!spell||entry?.concentration===false)invalid(p,"Concentration selection requires a compatible spell");validateConcentrationStart(context.conditions??[]);}
- if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell or use an explicitly tracked non-slot cost");
- if(requiresSlotReview(context,a.entryId,a.activityId)&&a.slotId===null&&!changes.some(c=>context.pools.some(r=>r.id===c.id&&(r.kind==="slot"||r.kind==="pact")))&&a.waiveSlot!==true)invalid(p,"Select a slot or explicitly confirm a table-adjudicated no-slot use");
+ if(spell&&preparation===0&&a.slotId!==null)invalid(p,"Prepare the spell before spending an ordinary casting slot");
+ if(requiresSlotReview(context,a.entryId,a.activityId)&&a.slotId===null&&a.waiveSlot!==true)invalid(p,"Select a slot or explicitly confirm a table-adjudicated no-slot use");
  if(!changes.length&&!inventory.length&&!a.startConcentration)invalid(p,"Select at least one confirmed state change");
  // Material consumption may also exhaust the final unit of a charged stack.
  for(const item of inventory)if(item.quantity===0)for(const d of context.gameplay?.depletion??[])if(d.itemId===item.id){
