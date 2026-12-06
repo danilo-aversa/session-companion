@@ -37,6 +37,7 @@ export interface LiveBackup {format:"session-companion-live";schemaVersion:1;see
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null;recoveryBlocked?:boolean};
 export interface LiveService {
  transport?:"lan";
+ cloudRelay?:true;
  /** Explicit local owner authority; unlike a remote LAN guest this service does not depend on Internet reachability. */
  readonly localAuthority?:true;
  tools?:import("../session-tools/contracts.ts").RemoteToolTransport;

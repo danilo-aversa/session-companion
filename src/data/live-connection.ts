@@ -13,7 +13,7 @@ export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnaps
  return JSON.stringify(rendered.character)===JSON.stringify(current.character);
 }
 /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
-export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
+export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||service.transport==="lan"&&!service.cloudRelay||typeof navigator==="undefined"||navigator.onLine!==false;}
 // A WebRTC reconnect replaces the service and React connection, not the
 // approved device identity. Retain at most one exact ambiguous envelope per
 // LAN guest/session in memory and an encrypted disposable Player recovery slot.
@@ -65,7 +65,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  }catch{if(g===generation)stale();}})();
  refreshing=task;try{await task;}finally{if(refreshing===task)refreshing=null;}
  }
- const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;
+ const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:service.cloudRelay?1500:LIVE_LIMITS.activePollMs;
  function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
  const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
@@ -82,7 +82,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  busy=true;update({...state,pending:envelope});
  try{const g=generation;
   if(pendingScope&&uid){
-   try{await storeLanPending(sessionId,uid,envelope);}
+   try{await storeLanPending(sessionId,uid,envelope,service.cloudRelay===true);}
    catch(e){
     if(!retrying&&state.pending===envelope){if(pendingLanCommands.get(pendingScope)?.requestId===envelope.requestId)pendingLanCommands.delete(pendingScope);pendingUid=null;update({...state,pending:null,recoveryBlocked:true});throw new LiveCommandNotSent("Device recovery storage unavailable; command not sent");}
     throw e;
