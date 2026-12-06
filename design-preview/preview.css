@@ -133,3 +133,29 @@ html::-webkit-scrollbar{width:12px;background:transparent}html::-webkit-scrollba
 @media(max-width:899px){.meridian .astral-drawer-shell{--drawer-width:min(350px,calc(100% - var(--compass-width) - 16px));bottom:66px;top:10px}}
 @media(max-width:520px){.meridian .astral-drawer-shell{--compass-width:76px;--drawer-width:min(350px,calc(100% - var(--compass-width) - 10px));top:8px;bottom:60px}.meridian .astral-compass{height:150px}.compass-button{left:14px}.compass-right .compass-button{right:14px}}
 @media(prefers-reduced-motion:reduce){.meridian .astral-drawer-shell,.meridian .astral-drawer-shell .director-drawer,.compass-button,.compass-detail{transition:none!important}}
+
+/* Review 09 — Chrome edge tabs, continuous material, full-bleed overlay. */
+html:has(.map-first){scrollbar-gutter:auto;overflow-x:hidden}
+html:has(.map-first) body{padding-left:var(--edge-reserve,15px);padding-right:var(--edge-right-reserve,15px)}
+.app.meridian:has(.map-first){overflow:visible}
+.meridian .map-first{position:relative;isolation:isolate}
+.edge-drawer-layer{position:absolute;top:0;bottom:12px;left:calc(-1 * var(--edge-reserve,15px));right:calc(-1 * var(--edge-right-reserve,15px));overflow:hidden;pointer-events:none;z-index:5}
+.meridian .edge-drawer{--tab-depth:50px;--drawer-width:min(350px,calc((100% - 220px)/2));top:0;bottom:0;--drawer-tone:rgba(34,34,62,.96);--edge-ink:#8f82c2;--edge-active:#d1c3ff;transition:transform .34s var(--sc-curve,ease)}
+.meridian .edge-drawer[data-kind=tools]{--drawer-tone:rgba(32,45,70,.96);--edge-ink:#7c9bd0;--edge-active:#b4d2ff}
+.meridian .edge-drawer[data-kind=map]{--drawer-tone:rgba(23,46,64,.96);--edge-ink:#6399b4;--edge-active:#9eeaff}
+.edge-visual{position:absolute;left:0;top:0;pointer-events:none;color:var(--edge-ink);transition:color .3s ease;filter:drop-shadow(0 10px 24px #06081777)}
+.astral-right .edge-visual{left:auto;right:0;transform:scaleX(-1)}
+.edge-material{position:absolute;inset:0;background:linear-gradient(148deg,#b9bbff0d,transparent 48%,#070b211c),radial-gradient(ellipse at 98% 43%,#8d95cf13,transparent 70%),var(--drawer-tone);backdrop-filter:blur(24px) saturate(135%);transition:background-color .32s ease;}
+.edge-outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:.76}
+.meridian .edge-drawer .director-drawer{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;overflow:hidden;}
+.meridian .edge-drawer .drawer-heading{padding:18px 20px 14px}.meridian .edge-drawer .drawer-scroll{padding:18px 20px}
+.edge-tab-strip{position:absolute;top:50%;display:flex;flex-direction:column;gap:24px;width:50px;transform:translateY(-50%);pointer-events:none;z-index:3;}
+.edge-tab-strip.compass-left{left:100%}.edge-tab-strip.compass-right{right:100%}
+.edge-tab{pointer-events:auto;display:grid;place-items:center;position:relative;width:50px;height:66px;padding:0;border:0;background:transparent;color:#aeb8d9;border-radius:12px;cursor:pointer;transition:color .2s,background .2s;}
+.edge-tab svg{width:21px;height:21px}.edge-tab:hover{color:var(--edge-active);background:#c9caff09}.edge-tab[aria-expanded=true]{color:var(--edge-active)}
+.edge-tab[aria-expanded=true]::after{content:'';position:absolute;right:5px;top:calc(50% - 7px);width:2px;height:14px;border-radius:2px;background:var(--edge-active);opacity:.85}.compass-right .edge-tab[aria-expanded=true]::after{left:5px;right:auto}
+.edge-tab:focus-visible{outline:2px solid var(--edge-active);outline-offset:-5px}.edge-tab:active svg{transform:scale(.94)}
+.map-first:has(.astral-left[data-open=true]) .director-map-hint{display:none}
+@media(max-width:899px){.meridian .edge-drawer{--drawer-width:min(350px,calc(100% - 112px));top:0;bottom:58px}}
+@media(max-width:600px){.edge-drawer-layer{bottom:6px}.meridian .edge-drawer{--drawer-width:min(350px,calc(100% - 104px));bottom:56px}.meridian .edge-drawer .drawer-heading{padding:14px 12px}.meridian .edge-drawer .drawer-scroll{padding:12px}.meridian .edge-drawer .drawer-heading h2{font-size:19px!important}}
+@media(prefers-reduced-motion:reduce){.edge-visual,.edge-material,.edge-tab,.meridian .edge-drawer{transition:none!important}}
