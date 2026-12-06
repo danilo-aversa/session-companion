@@ -1,10 +1,14 @@
 import {useEffect,useState} from "react";
+import {isNativeHostOrigin} from "../data/native-host";
 /** Cache readiness is distinct from the existence of an active worker. */
 export function useOfflineReady():boolean{
   const [ready,setReady]=useState(false);
   useEffect(()=>{
     if(!import.meta.env.PROD||!("serviceWorker" in navigator))return;
     const sw=navigator.serviceWorker;
+    // Native Host already serves exact local assets. A worker from a previous
+    // candidate must not indefinitely mask an installed update.
+    if(isNativeHostOrigin()){const scope=new URL(import.meta.env.BASE_URL,location.origin).href;void sw.getRegistrations().then(rows=>Promise.all(rows.filter(r=>r.scope===scope).map(r=>r.unregister()))).catch(()=>{});return;}
     let disposed=false;let seq=0;
     let cancel:(()=>void)|undefined;
     function inspect(){

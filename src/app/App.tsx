@@ -35,6 +35,7 @@ const liveModule=import.meta.glob<{LiveWorkspace:ComponentType<LiveProps>}>("../
 const LiveWorkspace=liveModule?lazy(()=>liveModule().then(m=>({default:m.LiveWorkspace}))):null;
 export function App(){
  const [hash,setHash]=useState(()=>location.hash);
+ const offlineReady=useOfflineReady();
  const [preference,setPreference]=useState(()=>readTheme(()=>localStorage));
  const [ownerSession,setOwnerSession]=useState<string|null>(null);
  const rememberOwner=useCallback((id:string)=>setOwnerSession(id),[]);
@@ -70,7 +71,7 @@ export function App(){
  if(slotVisible)page=null;
  else if(liveRoute)page=LiveWorkspace?<Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={liveRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense>:<main role="status">Live workspace not yet composed.</main>;
  else if(projection){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(effectiveHash);page=m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
- else page=<DMApp hash={effectiveHash} preference={preference} onPreference={setPreference}/>;
+ else page=<DMApp hash={effectiveHash} preference={preference} onPreference={setPreference} offlineReady={offlineReady}/>;
  return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId} onOwnerSession={rememberOwner}>
   <HostLaunchProvider enabled={mode!=="guest"} routeHash={hash}>
   {page}
@@ -78,7 +79,7 @@ export function App(){
   </HostLaunchProvider>
  </DMNavigationFrame>;
 }
-function DMApp({hash,preference,onPreference}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void}){
+function DMApp({hash,preference,onPreference,offlineReady}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void;offlineReady:boolean}){
  const access=useMasterAccess();
  const changeTheme=useMasterTheme(access,onPreference);
  const canonical=!!(readNativeRoute(hash)||readCharacterRoute(hash));
@@ -87,15 +88,14 @@ function DMApp({hash,preference,onPreference}:{hash:string;preference:ThemePrefe
  const scope=canonical?access.mode+":"+access.epoch:"legacy";
  return <MasterStorageProvider access={access}><div className="sc-master-content" data-diagnostic={access.mode==="diagnostic"}>
   {canonical&&access.mode==="diagnostic"&&<p className="sc-diagnostic-banner" role="status">Browser diagnostics · data is not saved to the selected directory</p>}
-  <DMStores key={scope} hash={hash} preference={preference} onThemeChange={changeTheme} access={access}/>
+  <DMStores key={scope} hash={hash} preference={preference} onThemeChange={changeTheme} access={access} offlineReady={offlineReady}/>
  </div></MasterStorageProvider>;
 }
-function DMStores({hash,preference,onThemeChange,access}:{hash:string;preference:ThemePreference;onThemeChange:(theme:AppTheme)=>void;access:MasterAccess}){
+function DMStores({hash,preference,onThemeChange,access,offlineReady}:{hash:string;preference:ThemePreference;onThemeChange:(theme:AppTheme)=>void;access:MasterAccess;offlineReady:boolean}){
   const repository=access.repository??undefined;
   const canonicalEnabled=access.mode==="directory"||access.mode==="diagnostic";
   const [store,setStore]=useState<LibraryStore|null>(null);
   const [storageError,setStorageError]=useState<string|null>(null);
-  const offlineReady=useOfflineReady();
   const nativeRoute=readNativeRoute(hash),characterRoute=readCharacterRoute(hash);
   const [characterRequested,setCharacterRequested]=useState(()=>Boolean(characterRoute));
   const [characterStore,setCharacterStore]=useState<CharacterStore|null>(null);

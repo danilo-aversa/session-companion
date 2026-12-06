@@ -82,10 +82,10 @@ export function HostLaunchProvider({children,enabled,routeHash}:{children:ReactN
    if(current.state!=="ready"||!compatibleHostCandidate(expectedCandidate,current.host.candidate)||current.host.candidate!==review.ready.candidate)throw Error("The compatible Host is no longer ready. Check it again before transferring.");
    const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();
    if(directorySelectionIdentity()!==review.identity)throw Error("The selected folder changed before transfer.");
-   const moved=await handoffSelectedDirectoryToNativeHost();
+   const moved=await handoffSelectedDirectoryToNativeHost({expectedIdentity:review.identity,candidate:review.ready.candidate,play:review.request.intent??null});
    if(moved.target!==review.ready.appUrl)throw Error("Unexpected transfer destination. Reopen the local Host and regrant the transferred folder.");
    // Transfer already committed. Do not attempt to roll back or initialize a replacement.
-   location.assign(hostOwnerPlayUrl(moved.target,review.request.intent,true));
+   location.assign(hostOwnerPlayUrl(moved.target,review.request.intent,true,moved.nonce));
   }catch(e){fail(e instanceof Error?e.message:"Data folder transfer was not confirmed. Inspect the selected folder before trying again.");}
   finally{running.current=false;}
  }

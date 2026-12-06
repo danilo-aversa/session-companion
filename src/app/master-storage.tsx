@@ -11,7 +11,7 @@ const Context=createContext<MasterAccess|null>(null);
 export const useMasterRepository=()=>useContext(Context)?.repository??undefined;
 export const useMasterDiagnostic=()=>useContext(Context)?.mode==="diagnostic";
 export function MasterStorageProvider({access,children}:{access:MasterAccess;children:ReactNode}){return <Context.Provider value={access}>{children}</Context.Provider>;}
-function diagnosticRequested(){return import.meta.env.VITE_SC_DIAGNOSTIC_STORAGE==="browser"||new URLSearchParams(location.search).get("storage")==="browser-diagnostic";}
+function diagnosticRequested(){if(hostLaunchMode()==="owner"&&requiresHostRegrant(location.hash))return false;return import.meta.env.VITE_SC_DIAGNOSTIC_STORAGE==="browser"||new URLSearchParams(location.search).get("storage")==="browser-diagnostic";}
 export function useMasterAccess():Control{
  const [access,setAccess]=useState<MasterAccess>(()=>({mode:"checking",repository:null,status:null,epoch:directorySelectionEpoch(),error:null}));
  const current=useRef<{repo:DirectoryRepository;epoch:number}|null>(null),life=useRef(0),mounted=useRef(false),seen=useRef(directorySelectionEpoch());
@@ -43,7 +43,7 @@ export function DirectoryGate({access}:{access:Control}){
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);const active=useRef(false);const launch=useHostLaunch();
  useDMNavigationLock(busy);
  function authorize(){if(active.current||launch.busy)return;active.current=true;setBusy(true);setError(null);
-  void (async()=>{try{const repo=access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory();repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
+  void (async()=>{try{const repo=access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory({existingOnly:hostLaunchMode()==="owner"&&requiresHostRegrant(location.hash)});repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
  }
  const unsupported=access.status?.state==="unsupported",publicEntry=hostLaunchMode()==="entry",requested=hostLaunchMode()==="owner"&&requiresHostRegrant(location.hash);
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
@@ -55,7 +55,7 @@ export function DirectoryGate({access}:{access:Control}){
   {access.mode==="checking"?<Status>Opening data folder…</Status>:<details open={!publicEntry||!!access.status?.name||!!error||!!access.error}><summary>{publicEntry?"Existing browser data":"Data folder access"}</summary>
    {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
-   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy||launch.busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy||launch.busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy||launch.busy} onClick={()=>{location.hash="#/settings";}}/></div>
+   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy||launch.busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":requested?"Choose existing data folder":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy||launch.busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy||launch.busy} onClick={()=>{location.hash="#/settings";}}/></div>
    {!requested&&!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
   </details>}
  </section></main>;

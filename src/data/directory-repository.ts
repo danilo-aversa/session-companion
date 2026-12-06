@@ -1,4 +1,5 @@
 import {digestBytes} from "../domain/adventure/zip.ts";
+import {validId} from "../domain/adventure/contracts.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 import {exact} from "../domain/character/validate.ts";
 import {HOST_APP,PUBLIC_APP,isNativeHostOrigin,probeNativeHost} from "./native-host.ts";
@@ -30,7 +31,25 @@ export interface DirectoryStatus{state:"unsupported"|"unselected"|"permission"|"
 async function file(dir:FileSystemDirectoryHandle,name:string,max:number):Promise<Uint8Array|null>{try{const f=await (await dir.getFileHandle(name)).getFile();if(f.size>max)throw Error("Disk file exceeds limit");return new Uint8Array(await f.arrayBuffer())}catch(e){if(missing(e))return null;throw e}}
 async function write(dir:FileSystemDirectoryHandle,name:string,bytes:Uint8Array){const handle=await dir.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(Uint8Array.from(bytes).buffer);await writer.close()}catch(e){try{await writer.abort()}catch{/* stream may already be closed */}throw e}const actual=await file(dir,name,bytes.length);if(!actual||actual.length!==bytes.length||await digestBytes(actual)!==await digestBytes(bytes))throw Error("Disk readback differs")}
 function marker(bytes:Uint8Array):Marker{const o=exact(parseStrictJson(bytes,"disk marker"),["schemaVersion","generation","token","digest","bytes","at"],"marker");if(o.schemaVersion!==1||typeof o.generation!=="number"||!Number.isSafeInteger(o.generation)||o.generation<1||typeof o.token!=="string"||! /^[0-9a-f-]{36}$/.test(o.token)||typeof o.digest!=="string"||!/^[a-f0-9]{64}$/.test(o.digest)||typeof o.bytes!=="number"||!Number.isSafeInteger(o.bytes)||o.bytes<0||o.bytes>MAX||typeof o.at!=="string"||!Number.isFinite(Date.parse(o.at)))throw Error("Invalid disk marker");return {schemaVersion:1,generation:o.generation,token:o.token,digest:o.digest,bytes:o.bytes,at:o.at}}
-async function readRoot(root:FileSystemDirectoryHandle){const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");const o=exact(parseStrictJson(bytes,"repository"),["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==scope())throw Error("Repository belongs to a different application origin or channel")}
+export type HostHandoffPlay={id:string;revision:string;digest:string};
+export type HostHandoffRequest={expectedIdentity:string;candidate:string;play:HostHandoffPlay|null};
+export type HostHandoffClaim={nonce:string;candidate:string;play:HostHandoffPlay|null};
+type HostHandoffTicket={nonceHash:string;candidate:string;play:HostHandoffPlay|null;expiresAt:number};
+type RootMarker={schemaVersion:1;scope:string}|{schemaVersion:2;scope:string;handoff:HostHandoffTicket};
+const validCandidate=(x:unknown):x is string=>typeof x==="string"&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(x);
+const validHash=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+function checkedHandoffPlay(value:unknown):HostHandoffPlay|null{if(value===null)return null;const p=exact(value,["id","revision","digest"],"Host Play selection");if(!validId(p.id)||!validId(p.revision)||!validHash(p.digest))throw Error("Invalid Host Play selection");return {id:p.id,revision:p.revision,digest:p.digest}}
+function sameHandoffPlay(a:HostHandoffPlay|null,b:HostHandoffPlay|null){return a===null||b===null?a===b:a.id===b.id&&a.revision===b.revision&&a.digest===b.digest}
+async function readRoot(root:FileSystemDirectoryHandle):Promise<RootMarker>{
+ const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");
+ const raw=parseStrictJson(bytes,"repository");
+ if(raw&&typeof raw==="object"&&"schemaVersion" in raw&&raw.schemaVersion===2){
+  const o=exact(raw,["schemaVersion","scope","handoff"],"repository"),t=exact(o.handoff,["nonceHash","candidate","play","expiresAt"],"Host handoff");
+  if(o.scope!==HOST_APP||scope()!==HOST_APP||!validHash(t.nonceHash)||!validCandidate(t.candidate)||typeof t.expiresAt!=="number"||!Number.isSafeInteger(t.expiresAt)||t.expiresAt<=0)throw Error("Repository belongs to a different application origin or invalid Host handoff");
+  return {schemaVersion:2,scope:HOST_APP,handoff:{nonceHash:t.nonceHash,candidate:t.candidate,play:checkedHandoffPlay(t.play),expiresAt:t.expiresAt}};
+ }
+ const o=exact(raw,["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==scope())throw Error("Repository belongs to a different application origin or channel");return {schemaVersion:1,scope:scope()};
+}
 async function openRoot(handle:FileSystemDirectoryHandle,initialize:boolean){let root:FileSystemDirectoryHandle;try{root=await handle.getDirectoryHandle(ROOT)}catch(e){if(!missing(e)||!initialize)throw e;root=await handle.getDirectoryHandle(ROOT,{create:true});await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})))}await readRoot(root);return root}
 export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false,selectionGuard?:()=>Promise<void>):Promise<DirectoryRepository>{
  if(!navigator.locks)throw Error("Exclusive directory writes unavailable");const root=await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{await selectionGuard?.();return openRoot(handle,initialize)});let closed=false;
@@ -160,12 +179,12 @@ async function replaceSelection(handle:PermissionHandle|null,intent:number){
   const saved=await handleCache(handle);invalidateOpened();selected=handle;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify()
  });
 }
-export async function chooseDirectory():Promise<DirectoryRepository>{
+export async function chooseDirectory(options:{existingOnly?:boolean}={}):Promise<DirectoryRepository>{
  const picker=(window as Picker).showDirectoryPicker;
  if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");
  const intent=++selectionIntent,handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});
  if(intent!==selectionIntent)throw Error("Directory selection superseded");
- const probe=await openDirectoryRepository(handle,true);probe.close();
+ const probe=await openDirectoryRepository(handle,!options.existingOnly);probe.close();
  await replaceSelection(handle,intent);
  if(intent!==selectionIntent||!selected||!await handle.isSameEntry(selected))throw Error("Directory selection superseded");
  return openSelected(handle,selectionEpoch,selectedRevision)
@@ -241,27 +260,50 @@ export async function recoverSelectedDirectoryEntry(review:DirectoryRecoveryRevi
  * Old-origin tabs are fenced by their own writer lock and the exact changed root.
  * The new origin must explicitly regrant the same directory through its picker.
  */
-export async function handoffSelectedDirectoryToNativeHost():Promise<{folder:string;target:string}>{
+export async function handoffSelectedDirectoryToNativeHost(options:HostHandoffRequest):Promise<{folder:string;target:string;nonce:string}>{
+ if(!options.expectedIdentity||!validCandidate(options.candidate))throw Error("Invalid reviewed Host transfer");const play=checkedHandoffPlay(options.play);
  if(scope()!==PUBLIC_APP||isNativeHostOrigin())throw Error("Open the current public Master application to transfer its data folder");
- const ready=await probeNativeHost();if(ready.state!=="ready")throw Error("Start the installed local Host first");
+ const ready=await probeNativeHost();if(ready.state!=="ready"||ready.host.candidate!==options.candidate)throw Error("Start the compatible installed local Host first");
  const status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
- if(status.state!=="ready"||!handle)throw Error("Authorize the current data directory first");
+ if(status.state!=="ready"||!handle||revision!==options.expectedIdentity)throw Error("Authorize and review the current data directory first");
  return navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async hostLock=>{
   if(!hostLock)throw Error("Stop the browser host in every tab before transferring the directory");
   return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
    const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Directory selection changed; review again");
    const root=await handle.getDirectoryHandle(ROOT);await readRoot(root);
+   const fresh=await probeNativeHost();if(fresh.state!=="ready"||fresh.host.candidate!==options.candidate)throw Error("Compatible Host is no longer ready");
+   if(epoch!==selectionEpoch||revision!==selectedRevision)throw Error("Directory selection changed; review again");
+   const nonce=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+   const handoff:HostHandoffTicket={nonceHash:await digestBytes(encoder.encode(nonce)),candidate:options.candidate,play,expiresAt:Date.now()+10*60*1000};
    // FileSystemWritableFileStream close atomically replaces this one marker. The
    // canonical namespace data, generation tokens, receipts and exact archive bytes
    // are unchanged. Old-origin reads now fail closed; never auto-initialize a copy.
-   const bytes=encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP}));
+   const bytes=encoder.encode(JSON.stringify({schemaVersion:2,scope:HOST_APP,handoff} satisfies RootMarker));
    await write(root,"repository.json",bytes);
    const actual=await file(root,"repository.json",4096);if(!actual||await digestBytes(actual)!==await digestBytes(bytes))throw Error("Directory transfer not confirmed");
    // Invalidate all old-origin handles. Even if cache cleanup fails, the new root
    // scope prevents old-origin reads/writes. Do not silently roll back a confirmed transfer.
    try{const saved=await handleCache(null);invalidateOpened();selected=null;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;selectionIntent++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify()}
    catch{forgetSelection()}
-   return {folder:handle.name,target:HOST_APP}
+   return {folder:handle.name,target:HOST_APP,nonce}
   })
  })
+}
+
+/** A transferred directory itself authenticates the handoff. Consume exactly
+ * once under its writer lock; ordinary backups emit a v1 marker (no proof).
+ * A failed or expired proof never starts a session or initializes a folder. */
+export async function consumeNativeHostHandoff(claim:HostHandoffClaim):Promise<{identity:string;play:HostHandoffPlay|null}>{
+ if(!isNativeHostOrigin()||scope()!==HOST_APP||!validHash(claim.nonce)||!validCandidate(claim.candidate))throw Error("Invalid local Host handoff");
+ const play=checkedHandoffPlay(claim.play),status=await directoryStatus(),handle=selected,epoch=selectionEpoch,revision=selectedRevision;
+ if(status.state!=="ready"||!handle||!revision)throw Error("Select the transferred data folder first");
+ const nonceHash=await digestBytes(encoder.encode(claim.nonce));
+ return navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+  const current=await handleCache();if(epoch!==selectionEpoch||revision!==current.revision||!current.handle||!await handle.isSameEntry(current.handle)||await handle.queryPermission(permission)!=="granted")throw Error("Directory selection changed; select the transferred folder again");
+  const root=await handle.getDirectoryHandle(ROOT),marker=await readRoot(root);
+  if(marker.schemaVersion!==2||marker.handoff.expiresAt<=Date.now()||marker.handoff.nonceHash!==nonceHash||marker.handoff.candidate!==claim.candidate||!sameHandoffPlay(marker.handoff.play,play))throw Error("Transfer proof does not match this folder, has expired or was already used. Select the transferred folder or continue manually.");
+  await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:HOST_APP} satisfies RootMarker)));
+  const confirmed=await readRoot(root);if(confirmed.schemaVersion!==1)throw Error("Transfer proof consumption not confirmed");
+  return {identity:revision,play};
+ });
 }
