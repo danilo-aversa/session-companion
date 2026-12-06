@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type TextDraft, type SheetSection } from "./SheetPrimitives";
+import {MovementPanel} from "./MovementPanel";
 import {slotId} from "../../domain/character/slot-profile";
 import { activityResourceId } from "../../domain/character/foundry-details";
 import {readPrivateDetailPage} from "../../domain/character/detail-read";
@@ -91,7 +92,7 @@ export function CharacterSheet({record,derived,session,disabled,section,onSectio
  const skills=(Object.keys(SKILLS) as Skill[]).map(key=>{const t=c.checks?.skills[key],detail=[training(t?t.training:c.skills[key]),t?.ability&&t.ability!==SKILLS[key]?ABILITY_LABELS[t.ability]:undefined].filter(Boolean).join(" · ");return <StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} {...(detail?{detail}:{})}/>;});
  return <div className="sc-c-shell">
  <div className="sc-c-vitals"><Health record={record} derived={derived} session={session} disabled={disabled} onAction={onAction}/>
- <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/><RuleStat label="Speed" stat={derived.speed} unit=" ft"/></div>
+ <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/>{derived.movement?.unit==="m"&&!c.overrides.speed?<StatValue label="Speed" value={derived.movement.speeds.walk===null?null:derived.movement.speeds.walk+" m"}/>:<RuleStat label="Speed" stat={derived.speed} unit=" ft"/>}</div>
  <div className="sc-c-nav-anchor"><SheetNavigation section={section} onChange={onSection}/></div>
  {section==="overview"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
   <SheetPanel title="Abilities"><div className="sc-c-stat-grid">{abilities}</div></SheetPanel>
@@ -100,6 +101,7 @@ export function CharacterSheet({record,derived,session,disabled,section,onSectio
  {!!pools.length&&<SheetPanel title="Quick resources" action={<Button onClick={()=>onSection("resources")}>All resources</Button>}>{pools.slice(0,3).map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>)}</SheetPanel>}
  <Conditions record={record} session={session} disabled={disabled} onAction={onAction}/>
  {play&&<PlayVitals state={play} disabled={disabled} send={sendPlay}/>}
+ {derived.movement&&<MovementPanel movement={derived.movement} disabled={disabled} onReview={onOverride} walkingOverride={c.overrides.speed?.value??null}/>}
  {details&&<SheetPanel title="Character details"><DetailSections sections={details.sections.filter(s=>!["biography","appearance","trait","ideal","bond","flaw","public-biography",...(play?["status","currency"]:[])].includes(s.id))} state={disclosures} loadDetail={loadReference} disabled={disabled}/></SheetPanel>}
  <SheetPanel title="Passive scores (neutral)"><div className="sc-c-stat-grid">{(["prc","ins","inv"] as const).map(k=><StatValue key={k} label={SKILL_LABELS[k]} value={derived.checks?derived.checks.passive[k].value:derived.skills[k].value===null?null:10+derived.skills[k].value}/>)}</div><p className="sc-meta">Before situational advantage or disadvantage.</p></SheetPanel>
  {play&&details&&play.favorites.length>0&&<SheetPanel title="Favorites">{details.entries.filter(e=>play.favorites.includes(e.id)).map(e=><EntryDetails key={e.id} entry={e} state={disclosures} loadDetail={loadReference} prefix="favorite" play={play} send={sendPlay} disabled={disabled} extra={(()=>{const r=pools.find(r=>r.id==="uses-"+e.id);return r?<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>:null;})()} activityExtra={a=>activityPool(e.id,a.id)}/>)}</SheetPanel>}
