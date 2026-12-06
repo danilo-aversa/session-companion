@@ -88,7 +88,7 @@ const tableTag=(sid:string)=>digestBytes(enc.encode("sc-table-tag-v1:"+sid));
 const RETIRED_RESUME="sc-table-retired-resume-v1",MISSING_RESUME="sc-table-missing-resume-v1";
 const equalProof=(a:unknown,b:string)=>typeof a==="string"&&/^[a-f0-9]{32}$/.test(a)&&a===b;
 export interface TableLobbyStatus {token:string;expiresAt:string;readerProof:string}
-export interface TableLobby {status:TableLobbyStatus;stop():Promise<void>}
+export interface TableLobby {status:TableLobbyStatus;stop(preserve?:boolean):Promise<void>}
 export interface TableLobbyCredential {token:string;hostAuth:string;privateKey?:string}
 export function newTableLobbyCredential():TableLobbyCredential{return {token:secret(),hostAuth:secret()}}
 type ClaimJob={controller:AbortController;offerId?:string};
@@ -103,7 +103,14 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  const pin=local?await digestBytes(enc.encode(keys.publicKey)):"";let lanOrigin=native?.state==="ready"?native.host.lanOrigin:null;
  if(lanOrigin)retainNativeOwnerRoute(room+key,lanOrigin,pin);
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
- function stop(preserve=false):Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=cloud&&preserve?Promise.resolve():rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
+ function stop(preserve=false):Promise<void>{
+  if(!stopped){stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();}
+  // Transient network failure/restart may keep the same owned QR row, but
+  // a later explicit stop or rotation must still be able to remove it.
+  if(cleanup)return cleanup;
+  if(cloud&&preserve)return Promise.resolve();
+  cleanup=rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup;
+ }
  const abortLobby=()=>{void stop()};
  signal.addEventListener("abort",abortLobby,{once:true});if(signal.aborted){await stop();throw Error("Table closed")}
  async function renew(){
@@ -206,7 +213,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  }
  const loop=(async()=>{let failures=0,nextAuthorityCheck=0;while(!stopped){try{
    if(Date.now()>=nextAuthorityCheck){
-    if(await host.tableGeneration(sid)!==generation)throw Error("Table admission changed");
+    if(await host.tableGeneration(sid)!==generation){await stop();onFailure(Error("Table admission changed"));return;}
     if(local){
      const ready=await probeNativeHost(controller.signal);
      if(ready.state!=="ready"||!ready.host.lanOrigin)throw Error("Local network unavailable; check Host and private network access");
@@ -224,7 +231,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
   }catch(e){if(stopped)return;if(e instanceof SignalingHttpError&&e.status===404){try{for(const job of jobs.values()){job.controller.abort();if(job.offerId)host.cancelOffer(job.offerId)}jobs.clear();await register();onStatus(info());failures=0;continue}catch{/* bounded retry below */}}
    if(++failures>=5||Date.now()>=expires){await stop(cloud&&retryable(e));onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(Math.min(10000,2500*failures),controller.signal)}catch{return}}
  }})();void loop.catch(async e=>{if(!stopped){await stop(cloud&&retryable(e));onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
- return {status:info(),stop:()=>stop()};
+ return {status:info(),stop};
 }
 type ResumeIdentity={token:string;tag:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string;pending:boolean};
 type ResumeRecord=ResumeIdentity&{previous?:ResumeIdentity};

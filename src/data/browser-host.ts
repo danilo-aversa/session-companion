@@ -147,12 +147,12 @@ const tableListeners=new Set<()=>void>();
 export const subscribeTableAdmission=(fn:()=>void)=>{tableListeners.add(fn);return()=>{tableListeners.delete(fn)}};
 export const currentTableAdmission=()=>tableState;
 function publishTable(value:TableAdmissionState|null){tableState=value;for(const fn of tableListeners)try{fn()}catch{/* observers */}}
-export function stopTableAdmission(){if(activeSession&&host)host.suspendTableAdmission(activeSession);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop())}publishTable(null)}
+export function stopTableAdmission(preserve=false){if(activeSession&&host)host.suspendTableAdmission(activeSession);tableTicket++;if(tableRetry)clearTimeout(tableRetry);tableRetry=null;tableController?.abort();tableController=null;const old=tableLobby;tableLobby=null;if(old){const previous=tableWork;tableWork=previous.catch(()=>undefined).then(()=>old.stop(preserve))}publishTable(null)}
 /** Network work never delays local play. Exactly one lifecycle per active host. */
 export function ensureTableAdmission(sessionId:string):Promise<void>{
  if(!host||activeSession!==sessionId)return Promise.resolve();
  if(tableState?.sessionId===sessionId&&(tableState.status==="loading"||tableState.status==="ready"))return tableWork;
- stopTableAdmission();const service=host,ticket=tableTicket,controller=new AbortController();tableController=controller;publishTable({sessionId,status:"loading"});
+ const preserve=tableState?.sessionId===sessionId&&tableState.status==="error";stopTableAdmission(preserve);const service=host,ticket=tableTicket,controller=new AbortController();tableController=controller;publishTable({sessionId,status:"loading"});
  const alive=()=>ticket===tableTicket&&host===service&&activeSession===sessionId&&!controller.signal.aborted;
  function fail(error:unknown){if(!alive())return;service.setTableToken(sessionId,null);publishTable({sessionId,status:"error",message:error instanceof Error?error.message:"Pairing unavailable"});let configured=false;try{configured=!!configuredSignaling()}catch{/* invalid build config */}if(configured&&(typeof navigator==="undefined"||navigator.onLine!==false))tableRetry=setTimeout(()=>{if(alive())void ensureTableAdmission(sessionId)},20000)}
  function status(value:TableLobbyStatus){if(alive()){service.setTableToken(sessionId,value.token);publishTable({sessionId,status:"ready",...value})}}
