@@ -37,46 +37,7 @@ var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var pub = regexp.MustCompile(`^04[0-9a-f]{128}$`)
 var encrypted = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 var route = regexp.MustCompile(`^/tables/([0-9a-f]{32})(?:/claims(?:/([0-9a-f]{32})(?:/(offer|answer))?)?)?$`)
-var commitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})package main
-
-import (
-	"archive/zip"
-	"bytes"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	_ "embed"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-		"log"
-	"net"
-	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
-	"strings"
-	"sync"
-	"time"
-)
-
-//go:embed assets.zip
-var archive []byte
-
-const loop = "http://127.0.0.1:4184"
-const public = "https://danilo-aversa.github.io"
-const appPath = "/session-companion/"
-const limit = 128 * 1024
-
-var id = regexp.MustCompile(`^[0-9a-f]{32}$`)
-var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
-var pub = regexp.MustCompile(`^04[0-9a-f]{128}$`)
-var encrypted = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-var route = regexp.MustCompile(`^/tables/([0-9a-f]{32})(?:/claims(?:/([0-9a-f]{32})(?:/(offer|answer))?)?)?$`)
-)
+var commitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 func validEncrypted(s string) bool {
 	return len(s) >= 32 && len(s) <= 120000 && encrypted.MatchString(s)
