@@ -1,8 +1,8 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {Button,IconButton,Status,ConfirmDialog} from "../ui";
-import {hostOwnerPlayUrl,hostDownloadLink,compatibleHostCandidate,type HostPlayIntent} from "./host-launch-contract";
+import {hostOwnerPlayUrl,hostDownloadLink,compatibleHostCandidate,readHostIncoming,cleanHostIncoming,hostPlayHash,type HostIncoming,type HostPlayIntent} from "./host-launch-contract";
 import {PUBLIC_APP,isNativeHostOrigin,currentNativeGuestRoute,probeNativeHost,launchNativeHost,type NativeHostProbe,type NativeHostReadiness} from "../data/native-host";
-import {directoryStatus,directorySelectionIdentity,handoffSelectedDirectoryToNativeHost} from "../data/directory-repository";
+import {directoryStatus,directorySelectionIdentity,handoffSelectedDirectoryToNativeHost,consumeNativeHostHandoff} from "../data/directory-repository";
 import {useDMNavigationLock} from "./dm-navigation";
 const download=hostDownloadLink(import.meta.env.VITE_SC_HOST_DOWNLOAD_URL);
 const expectedCandidate:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
@@ -14,16 +14,49 @@ export function hostLaunchMode():"entry"|"owner"|"guest"|"preview" {
 type ViewState=NativeHostProbe|{state:"checking"|"launching"|"reviewing"|"confirming"|"transferring"}|{state:"error";message:string};
 type Pending={intent?:HostPlayIntent;identity:string;deadline:number};
 type Review={ready:NativeHostReadiness;request:Pending;folder:string;identity:string};
-type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null};
+type IncomingState="none"|"pending"|"verifying"|"failed";
+type AutoPlay={identity:string;play:HostPlayIntent};
+type Launch={mode:ReturnType<typeof hostLaunchMode>;state:ViewState;busy:boolean;begin:(intent?:HostPlayIntent)=>void;retry:()=>void;cancel:()=>void;requested:HostPlayIntent|null;download:string|null;incomingState:IncomingState;incomingError:string|null;verifyIncoming:(force?:boolean)=>Promise<void>;skipIncoming:()=>void;autoPlay:HostPlayIntent|null;takeAutoPlay:()=>boolean;openLocalManually:()=>void};
 const Context=createContext<Launch|null>(null);
 export function useHostLaunch(){const launch=useContext(Context);if(!launch)throw Error("Host launch provider unavailable");return launch;}
 /** App-lifetime operation: directory transfer intentionally invalidates the old
  * repository and unmounts Library/DirectoryGate. Never tie navigation to those views. */
-export function HostLaunchProvider({children,enabled,routeHash}:{children:ReactNode;enabled:boolean;routeHash:string}){
+export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{children:ReactNode;enabled:boolean;routeHash:string;onSanitize:(hash:string)=>void}){
  const mode=hostLaunchMode(),[state,setState]=useState<ViewState>({state:"checking"}),[attempt,setAttempt]=useState(0),[requested,setRequested]=useState<HostPlayIntent|null>(null),[review,setReview]=useState<Review|null>(null);
  const pending=useRef<Pending|null>(null),phase=useRef<ViewState>(state),running=useRef(false),serial=useRef(0),lastRoute=useRef(routeHash);
+ const incomingRef=useRef<HostIncoming|null>(mode==="owner"?readHostIncoming(routeHash):null),[incomingState,setIncomingState]=useState<IncomingState>(()=>incomingRef.current?"pending":"none"),[incomingError,setIncomingError]=useState<string|null>(null);
+ const verifying=useRef(false),attemptedIdentity=useRef<string|null>(null),autoRef=useRef<AutoPlay|null>(null),[autoPlay,setAutoPlay]=useState<HostPlayIntent|null>(null);
  function update(next:ViewState){phase.current=next;setState(next)}
- const busy=["launching","reviewing","confirming","transferring"].includes(state.state);
+ const busy=["launching","reviewing","confirming","transferring"].includes(state.state)||incomingState==="verifying";
+ useEffect(()=>{
+  const incoming=readHostIncoming(routeHash);
+  if(incoming&&location.hash===routeHash){
+   const safe=mode==="owner"?cleanHostIncoming(incoming):"#/adventures";
+   if(mode==="owner"&&!verifying.current&&incomingRef.current?.nonce!==incoming.nonce){incomingRef.current=incoming;attemptedIdentity.current=null;setIncomingError(null);setIncomingState("pending");autoRef.current=null;setAutoPlay(null);}
+   // Strip the one-use capability from browser history immediately. Retain it
+   // only in this App instance across the required picker/repository remount.
+   history.replaceState(history.state,"",location.pathname+location.search+safe);onSanitize(safe);
+  }else if(autoRef.current&&routeHash!==hostPlayHash(autoRef.current.play)){autoRef.current=null;setAutoPlay(null);}
+ },[routeHash,mode,onSanitize]);
+ async function verifyIncoming(force=false){
+  const claim=incomingRef.current,identity=directorySelectionIdentity();
+  if(mode!=="owner"||!claim||!identity||verifying.current||(!force&&attemptedIdentity.current===identity))return;
+  attemptedIdentity.current=identity;verifying.current=true;setIncomingState("verifying");setIncomingError(null);
+  try{
+   const ready=await probeNativeHost();
+   if(ready.state!=="ready"||!compatibleHostCandidate(expectedCandidate,ready.host.candidate))throw Error("The installed Host and this local app do not match. Open the updated Host before retrying.");
+   if(directorySelectionIdentity()!==identity)throw Error("The data folder changed. Select the transferred folder again.");
+   const result=await consumeNativeHostHandoff({nonce:claim.nonce,candidate:ready.host.candidate,play:claim.play});
+   if(incomingRef.current!==claim)return;
+   incomingRef.current=null;setIncomingState("none");
+   if(result.play&&location.hash===hostPlayHash(result.play)){autoRef.current={identity:result.identity,play:result.play};setAutoPlay(result.play);}
+   else if(!result.play&&location.hash==="#/host/regrant"){location.hash="#/adventures";}
+  }catch(e){if(incomingRef.current===claim){setIncomingError(e instanceof Error?e.message:"Transfer proof not confirmed.");setIncomingState("failed");}}
+  finally{verifying.current=false;}
+ }
+ function skipIncoming(){if(verifying.current)return;incomingRef.current=null;attemptedIdentity.current=null;setIncomingError(null);setIncomingState("none");autoRef.current=null;setAutoPlay(null);}
+ function takeAutoPlay(){const value=autoRef.current;autoRef.current=null;setAutoPlay(null);return !!value&&value.identity===directorySelectionIdentity()&&location.hash===hostPlayHash(value.play);}
+
  useDMNavigationLock(busy);
  function fail(message:string){pending.current=null;setReview(null);update({state:"error",message})}
  function clear(){if(running.current)return;serial.current++;pending.current=null;setRequested(null);setReview(null);update({state:"checking"});setAttempt(n=>n+1)}
@@ -86,11 +119,16 @@ export function HostLaunchProvider({children,enabled,routeHash}:{children:ReactN
    if(moved.target!==review.ready.appUrl)throw Error("Unexpected transfer destination. Reopen the local Host and regrant the transferred folder.");
    // Transfer already committed. Do not attempt to roll back or initialize a replacement.
    location.assign(hostOwnerPlayUrl(moved.target,review.request.intent,true,moved.nonce));
-  }catch(e){fail(e instanceof Error?e.message:"Data folder transfer was not confirmed. Inspect the selected folder before trying again.");}
+  }catch(e){fail((e instanceof Error?e.message:"Data folder transfer was not confirmed.")+" If ownership has already changed, open the transferred folder manually in the local Host. Do not initialize a replacement.");}
   finally{running.current=false;}
  }
  function retry(){if(mode!=="entry"||running.current)return;serial.current++;pending.current=null;setReview(null);update({state:"checking"});setAttempt(n=>n+1)}
- const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download};
+ async function openLocalManually(){
+  if(mode!=="entry"||running.current)return;running.current=true;update({state:"reviewing"});
+  try{const ready=await probeNativeHost();if(ready.state!=="ready"||!compatibleHostCandidate(expectedCandidate,ready.host.candidate))throw Error("Start the compatible Host before opening the existing local folder.");location.assign(hostOwnerPlayUrl(ready.host.appUrl,requested??undefined,true));}
+  catch(e){fail(e instanceof Error?e.message:"Local Host not confirmed.");}finally{running.current=false;}
+ }
+ const launch:Launch={mode,state,busy,begin,retry,cancel:clear,requested,download,incomingState,incomingError,verifyIncoming,skipIncoming,autoPlay,takeAutoPlay,openLocalManually:()=>void openLocalManually()};
  return <Context.Provider value={launch}>{children}{review&&<ConfirmDialog title="Move your existing data folder to the local Host?" confirmLabel="Transfer and open Host" pending={state.state==="transferring"} onCancel={clear} onConfirm={()=>void confirm()}><p><strong>{review.folder}</strong></p><p>The old browser authority will stop. The same saved campaigns, characters and sessions will remain in this folder; the public site will no longer write to it. When the local workspace opens, grant access to this same folder once.</p><p>Close other Master tabs before transferring. {review.request.intent?"Your selected campaign will remain selected.":""}</p></ConfirmDialog>}</Context.Provider>;
 }
 export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:Launch;compact?:boolean;disabled?:boolean}){
@@ -99,7 +137,7 @@ export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:La
  return <section className="sc-panel sc-host-launch" aria-label="Session Companion Host">
   {!compact&&<h2>Session Companion Host</h2>}
   <div className="sc-actions">
-   {state.state==="ready"?<><Button icon="play" variant="primary" disabled={disabled} onClick={()=>launch.begin()}>{launch.requested?"Continue selected campaign":"Open local workspace"}</Button>{!state.host.lanOrigin&&<Status>Host ready for local play. Local network not available yet.</Status>}</>:state.state==="launching"?<><Status>Starting Host…</Status><IconButton label="Cancel Host launch" icon="close" onClick={launch.cancel}/></>:state.state==="reviewing"?<Status>Checking existing data folder…</Status>:state.state==="confirming"?<Status>Review the data folder transfer.</Status>:state.state==="transferring"?<Status>Transferring ownership of the existing data folder…</Status>:state.state==="checking"?<Status>Checking Host…</Status>:state.state==="incompatible"?<Status tone="error">Compatible Host build required. Update the site and installed Host to the same published version.</Status>:state.state==="error"?<><Status tone="error">{state.message}</Status><Button icon="reset" disabled={disabled} onClick={launch.retry}>Check Host again</Button></>:<><Button icon="play" variant="primary" disabled={disabled} onClick={()=>launch.begin()}>{launch.requested?"Retry selected campaign":"Start local server"}</Button><Status>Host not reachable. Install it once, or allow the browser’s local network request.</Status></>}
+   {state.state==="ready"?<><Button icon="play" variant="primary" disabled={disabled} onClick={()=>launch.begin()}>{launch.requested?"Continue selected campaign":"Open local workspace"}</Button>{!state.host.lanOrigin&&<Status>Host ready for local play. Local network not available yet.</Status>}</>:state.state==="launching"?<><Status>Starting Host…</Status><IconButton label="Cancel Host launch" icon="close" onClick={launch.cancel}/></>:state.state==="reviewing"?<Status>Checking existing data folder…</Status>:state.state==="confirming"?<Status>Review the data folder transfer.</Status>:state.state==="transferring"?<Status>Transferring ownership of the existing data folder…</Status>:state.state==="checking"?<Status>Checking Host…</Status>:state.state==="incompatible"?<Status tone="error">Compatible Host build required. Update the site and installed Host to the same published version.</Status>:state.state==="error"?<><Status tone="error">{state.message}</Status><Button icon="reset" disabled={disabled} onClick={launch.retry}>Check Host again</Button><Button disabled={disabled} onClick={launch.openLocalManually}>Open existing local folder manually</Button></>:<><Button icon="play" variant="primary" disabled={disabled} onClick={()=>launch.begin()}>{launch.requested?"Retry selected campaign":"Start local server"}</Button><Status>Host not reachable. Install it once, or allow the browser’s local network request.</Status></>}
    {launch.requested&&!launch.busy&&<IconButton label="Clear selected campaign" icon="close" onClick={launch.cancel}/>}
    {!launch.busy&&state.state!=="error"&&<IconButton label="Check Host again" icon="reset" disabled={state.state==="checking"||disabled} onClick={launch.retry}/>}
    {!launch.busy&&state.state!=="checking"&&state.state!=="ready"&&(launch.download?<a href={launch.download} rel="noreferrer">Download Host</a>:<span className="sc-meta">Host download not available in this build.</span>)}
