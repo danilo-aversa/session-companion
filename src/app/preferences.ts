@@ -4,7 +4,7 @@ export interface ThemePreference { theme: AppTheme; warning: string | null }
 export function readTheme(getStorage:()=>Pick<Storage,"getItem">):ThemePreference {
   try {
     const value=getStorage().getItem(THEME_KEY);
-    return {theme:value==="dark"?"dark":"light",warning:null};
+    return {theme:value==="light"?"light":"dark",warning:null};
   } catch {
     return {theme:"light",warning:"Theme preference storage is unavailable. Changes apply only to this page."};
   }
@@ -15,7 +15,7 @@ export function writeTheme(theme:AppTheme,getStorage:()=>Pick<Storage,"setItem">
 }
 
 /** Canonical DM setting. Browser preference remains a disposable guest/UI bootstrap cache. */
-export async function readDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository):Promise<{theme:AppTheme;generation:number;preimage:import("../data/directory-repository.ts").DiskPreimage}>{const disk=await repo.read("settings");if(disk.recovered)throw Error("Explicit settings recovery required");if(!disk.bytes)return {theme:"light",generation:disk.generation,preimage:{generation:disk.generation,token:disk.token,recovered:disk.recovered}};const value=new TextDecoder("utf-8",{fatal:true}).decode(disk.bytes);if(value!=="light"&&value!=="dark")throw Error("Invalid theme setting");return {theme:value,generation:disk.generation,preimage:{generation:disk.generation,token:disk.token,recovered:disk.recovered}}}
+export async function readDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository):Promise<{theme:AppTheme;generation:number;preimage:import("../data/directory-repository.ts").DiskPreimage}>{const disk=await repo.read("settings");if(disk.recovered)throw Error("Explicit settings recovery required");if(!disk.bytes)return {theme:"dark",generation:disk.generation,preimage:{generation:disk.generation,token:disk.token,recovered:disk.recovered}};const value=new TextDecoder("utf-8",{fatal:true}).decode(disk.bytes);if(value!=="light"&&value!=="dark")throw Error("Invalid theme setting");return {theme:value,generation:disk.generation,preimage:{generation:disk.generation,token:disk.token,recovered:disk.recovered}}}
 export async function writeDirectoryTheme(repo:import("../data/directory-repository.ts").DirectoryRepository,theme:AppTheme,expected:import("../data/directory-repository.ts").DiskPreimage){if(theme!=="light"&&theme!=="dark")throw Error("Invalid theme");const saved=await repo.commit("settings",expected,new TextEncoder().encode(theme));return {theme,generation:saved.generation,preimage:{generation:saved.generation,token:saved.token,recovered:saved.recovered}}}
 
 /** Map theme is a disposable local appearance preference, not game state. */

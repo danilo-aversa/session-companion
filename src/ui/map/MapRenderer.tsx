@@ -9,7 +9,7 @@ const palettes = {
   blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
   obsidian: { canvas:"#151e2b", grid:"#344458", stone:"#46596a", wood:"#735d45", metal:"#58697b", glass:"#365d69", neutral:"#35475b", ink:"#d6e4ef", accent:"#a9c2ff", muted:"#bbc9d8", void:"#151e2b" },
 } as const;
-type Palette = typeof palettes[MapTheme];
+type Palette = {[K in keyof typeof palettes.blueprint]:string};
 
 function ring(points: readonly Point[], closed: boolean): string {
   if (!points.length) return "";
@@ -113,7 +113,7 @@ export type MapRendererProps=SharedMapRendererProps & (
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
 export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false}:MapRendererProps) {
-  const p=ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme];
+  const p=useMemo<Palette>(()=>ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme],[ambient,projection,theme]);
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
   const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);

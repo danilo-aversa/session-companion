@@ -512,3 +512,15 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 .sc-arcane-runes{animation:sc-arcane-runes 80s linear infinite;transform-origin:0 0}.sc-arcane-runes-reverse{animation-direction:reverse}.sc-arcane-glints path{opacity:0;animation:sc-arcane-glint 9s ease-in-out infinite}
 @keyframes sc-arcane-runes{to{transform:rotate(360deg)}}@keyframes sc-arcane-glint{0%,55%,100%{opacity:0}65%{opacity:.9}78%{opacity:.15}}
 @media(prefers-reduced-motion:reduce){.sc-arcane-runes,.sc-arcane-glints path{animation:none!important}}
+
+/* Exact approved topbar typography and consistent material behind the active cutout. */
+.sc-theme .sc-browser-tab-label{text-transform:uppercase}
+.sc-theme[data-theme=dark]{--sc-accent-end:#8bcdf3;--sc-ornament:#8c8ed1;--sc-hero-a:#201d3a;--sc-hero-b:#18374a}
+.sc-theme[data-theme=dark] .sc-drafting-field{opacity:.23}
+.sc-theme[data-theme=dark] .sc-edge-panel{background:var(--sc-edge-material)}
+.sc-theme .sc-edge-tab[aria-expanded=true]{z-index:2}
+.sc-edge-tab[aria-expanded=true]::before,.sc-edge-tab[aria-expanded=true]::after{width:var(--sc-edge-gap);height:var(--sc-edge-gap)}
+.sc-edge-drawer[data-side=left] .sc-edge-tab[aria-expanded=true]::before{top:calc(-1 * var(--sc-edge-gap));background:radial-gradient(circle at 100% 0,transparent calc(var(--sc-edge-gap) - .5px),var(--sc-edge-material) var(--sc-edge-gap))}
+.sc-edge-drawer[data-side=left] .sc-edge-tab[aria-expanded=true]::after{bottom:calc(-1 * var(--sc-edge-gap));background:radial-gradient(circle at 100% 100%,transparent calc(var(--sc-edge-gap) - .5px),var(--sc-edge-material) var(--sc-edge-gap))}
+.sc-edge-drawer[data-side=right] .sc-edge-tab[aria-expanded=true]::before{top:calc(-1 * var(--sc-edge-gap));background:radial-gradient(circle at 0 0,transparent calc(var(--sc-edge-gap) - .5px),var(--sc-edge-material) var(--sc-edge-gap))}
+.sc-edge-drawer[data-side=right] .sc-edge-tab[aria-expanded=true]::after{bottom:calc(-1 * var(--sc-edge-gap));background:radial-gradient(circle at 0 100%,transparent calc(var(--sc-edge-gap) - .5px),var(--sc-edge-material) var(--sc-edge-gap))}

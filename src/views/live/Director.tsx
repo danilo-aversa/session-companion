@@ -102,7 +102,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   void (async()=>{try{const ok=await send(target.action);if(ok&&["rotate-invites","end","approve","deny"].includes(target.action.kind)){setInvite(null);setMatrix(undefined);if(target.action.kind==="end"&&!legacy)location.hash="#/adventures";}}finally{setConfirming(false);setConfirmation(null);}})();
  }
  const leftActive=view==="map"?null:view==="tools"?"tools":"table";
- const drawerLocked=busy||confirming||toolsStatus==="busy";
+ const drawerLocked=busy||confirming||!!confirmation||toolsStatus==="busy";
  return <ChromeDrawerGroup><div className="sc-d-shell sc-meridian-director">
   <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
   <div className="sc-meridian-director-layer">

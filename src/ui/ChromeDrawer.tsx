@@ -16,7 +16,7 @@ export function ChromeDrawer({side,active,tabs,onSelect,onClose,title,width,onWi
  const group=useContext(DrawerGroup),id=useId(),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLElement>(null),strip=useRef<HTMLElement>(null);
  const drag=useRef<{id:number;x:number;width:number}|null>(null),[resizing,setResizing]=useState(false);
  const [limit,setLimit]=useState(drawerMax);
- useEffect(()=>{const measure=()=>{const available=window.innerWidth;setLimit(Math.max(drawerMin,Math.min(drawerMax,available>=820?(available-128)/2:available-104)));};measure();window.addEventListener("resize",measure);return()=>window.removeEventListener("resize",measure)},[]);
+ useEffect(()=>{const measure=()=>{const available=window.innerWidth;setLimit(Math.max(drawerMin,Math.floor(Math.min(drawerMax,available>=820?(available-128)/2:available-104))));};measure();window.addEventListener("resize",measure);return()=>window.removeEventListener("resize",measure)},[]);
  const actual=Math.min(limit,clampDrawer(width));
  const state=useRef({active,closeDisabled,onClose});state.current={active,closeDisabled,onClose};
  useEffect(()=>group?.register(side,{open:()=>state.current.active!==null,locked:()=>state.current.closeDisabled,close:()=>state.current.onClose()}),[group,side]);
