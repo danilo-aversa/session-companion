@@ -113,8 +113,8 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
   if(desired===null||desired!==actual||blackout||snapshot.projection.blackout||annotationState?.floorId!==floor.id){onPublicMarks(null);return}
   const marks=disclosedMarks(annotationState.marks,allowedMarks);
   const editable=!disabled&&!publishing&&!draftBusy&&draftReady&&allowedMarks.length>0;
-  onPublicMarks({signature:actual,marks,...(editable?{editor:{key:annotationKey,apply:(before:MapMark[],after:MapMark[])=>!draftWriting.current&&currentDraft.current.selectedFloorId===floor.id&&annotationEditor.current?.applyShared(before,after,allowedMarks)===true}}:{})});
- },[active,onPublicMarks,desired,actual,blackout,snapshot.projection.blackout,annotationState,floor.id,allowedMarks,annotationKey,disabled,publishing,draftBusy,draftReady]);
+  onPublicMarks({signature:actual,marks,...(editable?{editor:{key:annotationKey,apply:(before:MapMark[],after:MapMark[])=>!draftWriting.current&&currentDraft.current.version===draft.version&&currentDraft.current.selectedFloorId===floor.id&&annotationEditor.current?.applyShared(before,after,allowedMarks)===true}}:{})});
+ },[active,onPublicMarks,desired,actual,blackout,snapshot.projection.blackout,annotationState,floor.id,allowedMarks,annotationKey,disabled,publishing,draftBusy,draftReady,draft.version]);
  useEffect(()=>{
   if(!active||disabled||publishing||draftBusy||draftWriting.current||!draftReady||!publicScene||desired===null||desired===actual||failedSync.current===desired)return;
   const life=draftLife.current,store=draftStore.current,base=structuredClone(currentDraft.current);
