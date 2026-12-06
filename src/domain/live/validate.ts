@@ -39,13 +39,14 @@ export function validateSnapshot(v:unknown):LiveSnapshot{
  const o=object(v,"snapshot"),role=choice(o.capability,["owner",...cap] as const,"snapshot/capability");
  const common={id:uuid(o.id),version:version(o.version)};
  if(role==="owner"||role==="reader"){
- const extra=role==="owner"?["members","characters","projection"]:[];exact(o,["id","title","version","status","expiresAt","capability","adventure","packageReady",...extra],"snapshot");
+ const extra=role==="owner"?["members","characters","projection"]:[];exact(o,["id","title","version","status","expiresAt","capability","adventure","packageReady",...extra],"snapshot",role==="owner"?["stateAdventure"]:[]);
  const base={...common,title:label(o.title,"snapshot/title"),status:choice(o.status,["active","ended"] as const,"snapshot/status"),expiresAt:when(o.expiresAt,"snapshot/expiresAt"),adventure:validateAdventureIdentity(o.adventure),packageReady:bool(o.packageReady,"packageReady")};
  if(role==="reader"){if(base.status!=="active")invalid("snapshot","Reader cannot access ended session");return {...base,capability:"reader"};}
  const members=arr(o.members,"snapshot/members",48).map(member);
  const characters=arr(o.characters,"snapshot/characters",LIVE_LIMITS.characters).map(v=>{const c=exact(v,["id","sheet","assignedMemberId"],"character",["canonical"]),sheet=validateSharedSheet(c.sheet);if(Object.hasOwn(c,"canonical")&&(c.canonical!==true||sheet.schemaVersion!==2))invalid("character","Invalid canonical capability");return {id:uuid(c.id),sheet,assignedMemberId:nullable(c.assignedMemberId,v=>uuid(v)),...(c.canonical===true?{canonical:true as const}:{})};});
  if(new Set(members.map(m=>m.id)).size!==members.length||new Set(characters.map(c=>c.id)).size!==characters.length)invalid("snapshot","Duplicate identities");
- return {...base,capability:"owner",members,characters,projection:validateProjectionDTO(o.projection)};
+ const stateAdventure=Object.hasOwn(o,"stateAdventure")?validateAdventureIdentity(o.stateAdventure):undefined;if(stateAdventure&&(!base.packageReady||stateAdventure.id!==base.adventure.id||stateAdventure.revision===base.adventure.revision&&stateAdventure.digest!==base.adventure.digest))invalid("snapshot/stateAdventure","Invalid original state identity");
+ return {...base,capability:"owner",members,characters,projection:validateProjectionDTO(o.projection),...(stateAdventure?{stateAdventure}:{})};
  }
  if(o.status!=="active")invalid("snapshot/status","Guest cannot access ended session");
  if(role==="projection"){exact(o,["id","version","status","capability","projection"],"snapshot");return {...common,status:"active",capability:"projection",projection:validateProjectionDTO(o.projection)};}

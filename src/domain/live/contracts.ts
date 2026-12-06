@@ -17,7 +17,8 @@ export interface LiveSeed {title:string;adventure:AdventureIdentity;characters:P
 export type InvitationStatus="waiting"|"paired"|"failed";
 export interface Invite {id:string;nonce:string;code:string;expiresAt:string;capability:GuestCapability}
 export interface PairRequest {memberId:string;sessionId:string;status:MemberStatus}
-export interface OwnerSnapshot extends SessionSummary {capability:"owner";adventure:AdventureIdentity;packageReady:boolean;members:Member[];characters:CharacterSlot[];projection:ProjectionDTO}
+export interface OwnerSnapshot extends SessionSummary {capability:"owner";adventure:AdventureIdentity;/** Immutable original compatible map/tools state scope; never disclosed in guest snapshots. */ stateAdventure?:AdventureIdentity;packageReady:boolean;members:Member[];characters:CharacterSlot[];projection:ProjectionDTO}
+export interface LiveRevisionReview {sessionId:string;expectedVersion:number;source:AdventureIdentity;target:AdventureIdentity;stateAdventure:AdventureIdentity}
 export interface ReaderSnapshot extends SessionSummary {capability:"reader";adventure:AdventureIdentity;packageReady:boolean}
 export interface ProjectionSnapshot {id:string;version:number;status:"active";capability:"projection";projection:ProjectionDTO}
 export interface PlayerSnapshot {id:string;version:number;status:"active";capability:"player";character:{id:string;sheet:SharedSheet;canonical?:true}|null}
