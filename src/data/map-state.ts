@@ -27,9 +27,9 @@ export async function openMapStateStore(repository?:DirectoryRepository):Promise
 }
 
 /** Serialize a reviewed live publication with other same-origin writes to this exact private map draft. Separate from the directory writer lock; never hold the directory lock across a live command. */
-export function withMapDraftFence<T>(scope:MapScope,work:()=>Promise<T>):Promise<T>{
+export async function withMapDraftFence<T>(scope:MapScope,work:()=>Promise<T>):Promise<T>{
  if(!navigator.locks)throw Error("Exclusive map draft lock unavailable");
- return navigator.locks.request("session-companion-map-draft-v1:"+scopeKey(validateScope(scope)),{mode:"exclusive"},()=>work());
+ return await navigator.locks.request("session-companion-map-draft-v1:"+scopeKey(validateScope(scope)),{mode:"exclusive"},()=>work());
 }
 export async function openDirectoryMapStateStore(repo:DirectoryRepository):Promise<MapStateStore>{
  let closed=false;async function run(scope:MapScope,source:MapDocument,change?:{version:number;action:MapAction}){if(closed)throw Error("Map store closed");const map=validateMap(source),s=validateScope(scope),fingerprint=await mapFingerprint(map),key="map-"+await digestBytes(new TextEncoder().encode(scopeKey(s))),disk=await repo.read(key);if(disk.recovered)throw Error("Explicit map recovery required");let state=initialMapState(s,map);if(disk.bytes){const o=exact(parseStrictJson(disk.bytes,"map state"),["fingerprint","state"],"map");if(o.fingerprint!==fingerprint)reject("MAP_CONFLICT","state","Geometry differs");state=validateMapState(o.state,s,map)}if(!change)return state;if(state.version!==change.version)reject("MAP_CONFLICT","state","Map state changed");const next=reduceMapState(state,map,change.action);if(closed)throw Error("Map store closed");await repo.commit(key,disk,new TextEncoder().encode(JSON.stringify({fingerprint,state:next})));return next}return {get:(s,m)=>run(s,m),apply:(s,m,version,action)=>withMapDraftFence(s,()=>run(s,m,{version,action})),close(){closed=true}}
