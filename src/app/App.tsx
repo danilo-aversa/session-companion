@@ -58,7 +58,7 @@ export function App(){
  // Only a confirmed owner route may remain mounted behind other DM workspaces.
  // Guest/Projection routes never retain private owner DOM or subscriptions.
  const slotId=browserTransport&&mode!=="guest"?(sessionId??(mode==="dm"?ownerSession:null)):null;
- const ownerAudience=liveRoute?.page==="live-session"?liveRoute.audience:undefined;
+ const ownerAudience=liveRoute?.page==="live-session"?liveRoute.audience:ownerSession?"owner":undefined;
  const slotRoute=useMemo<LiveRoute|null>(()=>slotId?{page:"live-session",sessionId:slotId,...(ownerAudience?{audience:ownerAudience}:{})}:null,[slotId,ownerAudience]);
  const slotVisible=!!sessionId&&slotId===sessionId;
  useEffect(()=>{if(mode==="guest"||!browserTransport||(sessionId&&ownerSession&&sessionId!==ownerSession))setOwnerSession(null)},[mode,browserTransport,sessionId,ownerSession]);
