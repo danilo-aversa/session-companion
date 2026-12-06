@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
-import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type SheetSection } from "./SheetPrimitives";
+import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type TextDraft, type SheetSection } from "./SheetPrimitives";
 import { activityResourceId } from "../../domain/character/foundry-details";
 import { characterDetails,characterViewSource } from "../../domain/character/importer";
 import { DetailSections, DetailsBrowser, EntryDetails, useSheetDisclosures } from "./SheetDetails";
@@ -79,22 +79,23 @@ export function CharacterSheet({record,derived,session,disabled,section,onSectio
  const play=session?.play??c.play,sendPlay:PlaySend|undefined=session?.play?action=>onAction({kind:"play",action}):undefined;
  const activityPool=(itemId:string,activityId:string)=>{const id=activityResourceId(itemId,activityId),r=pools.find(r=>r.id===id);return r?<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>:null;};
  const entryIndex=useMemo(()=>new Map(details?.entries.map(e=>[e.id,e])??[]),[details]);
- const [notesDraft,setNotesDraft]=useState<string|null>(null);
+ const [notesDraft,setNotesDraft]=useState<TextDraft|null>(null);
  const abilities=ABILITIES.map(key=><RuleStat key={key} label={ABILITY_LABELS[key]} stat={derived.abilities[key]} modifier detail={"Score: "+display(c.abilities[key])}/>);
- const skills=(Object.keys(SKILLS) as Skill[]).map(key=><StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} {...(c.skills[key]===2?{detail:"Expertise"}:c.skills[key]===1?{detail:"Proficient"}:c.skills[key]===0.5?{detail:"Half proficiency"}:{})}/>);
+ const training=(value:number|null)=>value===2?"Expertise":value===1?"Proficient":value===0.5?"Half proficiency":undefined;
+ const skills=(Object.keys(SKILLS) as Skill[]).map(key=>{const t=c.checks?.skills[key],detail=[training(t?t.training:c.skills[key]),t?.ability&&t.ability!==SKILLS[key]?ABILITY_LABELS[t.ability]:undefined].filter(Boolean).join(" · ");return <StatRow key={key} label={SKILL_LABELS[key]} stat={derived.skills[key]} {...(detail?{detail}:{})}/>;});
  return <div className="sc-c-shell">
  <div className="sc-c-vitals"><Health record={record} derived={derived} session={session} disabled={disabled} onAction={onAction}/>
  <RuleStat label="Armor class" stat={derived.ac} icon="shield"/><RuleStat label="Initiative" stat={derived.initiative} modifier icon="bolt"/><RuleStat label="Speed" stat={derived.speed} unit=" ft"/></div>
  <div className="sc-c-nav-anchor"><SheetNavigation section={section} onChange={onSection}/></div>
  {section==="overview"?<div className="sc-c-sheet-layout"><div className="sc-c-stack">
   <SheetPanel title="Abilities"><div className="sc-c-stat-grid">{abilities}</div></SheetPanel>
-  <SheetPanel title="Checks"><More label="Skills"><ul className="sc-c-row-list">{skills}</ul></More><More label="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(key=><StatRow key={key} label={ABILITY_LABELS[key]+" save"} stat={derived.saves[key]} {...(c.saves[key]===2?{detail:"Expertise"}:c.saves[key]===1?{detail:"Proficient"}:c.saves[key]===0.5?{detail:"Half proficiency"}:{})}/>)}</ul></More></SheetPanel>
+  <SheetPanel title="Checks">{derived.checks&&<More label="Ability checks"><ul className="sc-c-row-list">{ABILITIES.map(k=><StatRow key={k} label={ABILITY_LABELS[k]} stat={derived.checks!.abilities[k]}/>)}</ul></More>}<More label="Skills"><ul className="sc-c-row-list">{skills}</ul></More><More label="Saving throws"><ul className="sc-c-row-list">{ABILITIES.map(key=><StatRow key={key} label={ABILITY_LABELS[key]+" save"} stat={derived.saves[key]} {...(training(c.checks?c.checks.saves[key].training:c.saves[key])?{detail:training(c.checks?c.checks.saves[key].training:c.saves[key])!}:{})}/>)}</ul></More>{derived.checks&&derived.checks.tools.length>0&&<More label="Tool checks"><ul className="sc-c-row-list">{derived.checks.tools.map(t=><StatRow key={t.id} label={"Tool · "+t.id} stat={t.stat} detail={[t.ability?ABILITY_LABELS[t.ability]:"Ability unavailable",training(t.training)].filter(Boolean).join(" · ")}/>)}</ul></More>}{derived.checks&&<RuleStat label="Concentration save" stat={derived.checks.concentration} modifier/>}</SheetPanel>
  </div><div className="sc-c-stack">
  {!!pools.length&&<SheetPanel title="Quick resources" action={<Button onClick={()=>onSection("resources")}>All resources</Button>}>{pools.slice(0,3).map(r=><Pool key={r.id} resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>)}</SheetPanel>}
  <Conditions record={record} session={session} disabled={disabled} onAction={onAction}/>
  {play&&<PlayVitals state={play} disabled={disabled} send={sendPlay}/>}
  {details&&<SheetPanel title="Character details"><DetailSections sections={details.sections.filter(s=>!["biography","appearance","trait","ideal","bond","flaw","public-biography",...(play?["status","currency"]:[])].includes(s.id))} state={disclosures}/></SheetPanel>}
- <SheetPanel title="Passive scores (neutral)"><div className="sc-c-stat-grid">{(["prc","ins","inv"] as const).map(k=><StatValue key={k} label={SKILL_LABELS[k]} value={derived.skills[k].value===null?null:10+derived.skills[k].value}/>)}</div><p className="sc-meta">Before situational advantage or disadvantage.</p></SheetPanel>
+ <SheetPanel title="Passive scores (neutral)"><div className="sc-c-stat-grid">{(["prc","ins","inv"] as const).map(k=><StatValue key={k} label={SKILL_LABELS[k]} value={derived.checks?derived.checks.passive[k].value:derived.skills[k].value===null?null:10+derived.skills[k].value}/>)}</div><p className="sc-meta">Before situational advantage or disadvantage.</p></SheetPanel>
  {play&&details&&play.favorites.length>0&&<SheetPanel title="Favorites">{details.entries.filter(e=>play.favorites.includes(e.id)).map(e=><EntryDetails key={e.id} entry={e} state={disclosures} prefix="favorite" play={play} send={sendPlay} disabled={disabled} extra={(()=>{const r=pools.find(r=>r.id==="uses-"+e.id);return r?<Pool resource={r} session={!!session} disabled={disabled} onAction={onAction} quick/>:null;})()} activityExtra={a=>activityPool(e.id,a.id)}/>)}</SheetPanel>}
  <SheetPanel title="Progression"><div className="sc-c-stat-grid"><RuleStat label="Level" stat={derived.level}/><RuleStat label="Proficiency" stat={derived.proficiency} modifier/><RuleStat label="Next XP" stat={derived.nextXp} detail={"XP: "+display(c.xp)}/></div></SheetPanel>
  <SheetPanel title="Rules and corrections"><Button icon="edit" onClick={onOverride} disabled={disabled}>Stat overrides</Button>{derived.diagnostics.length>0&&<CharacterDiagnostics diagnostics={derived.diagnostics}/>}<More label="Import diagnostics"><CharacterDiagnostics diagnostics={record.diagnostics}/></More></SheetPanel>

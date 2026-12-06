@@ -1,7 +1,7 @@
 import {useEffect,useState} from "react";
 import {COINS,type PlayAction,type PlayState} from "../../domain/character/play-contracts";
 import {Button,Field} from "../primitives";
-import {IntegerControl,ResourceControl,SheetPanel,TextEditor} from "./SheetPrimitives";
+import {IntegerControl,ResourceControl,SheetPanel,TextEditor,type TextDraft} from "./SheetPrimitives";
 export type PlaySend=(action:PlayAction)=>void|Promise<boolean>;
 type Props={state:PlayState;disabled:boolean;send?:PlaySend|undefined};
 function Flag({label,value,disabled,onChange}:{label:string;value:boolean|null;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){
@@ -43,6 +43,6 @@ export function EntryPlayControls({entryId,state,disabled,send}:Props&{entryId:s
  </div>;
 }
 export function PublicNotes({state,disabled,send}:Props){
- const [draft,setDraft]=useState<string|null>(null);
+ const [draft,setDraft]=useState<TextDraft|null>(null);
  return <SheetPanel title="Shared notes">{send?<TextEditor label="Shared notes" value={state.publicNotes} maxLength={8192} disabled={disabled} draft={draft} setDraft={setDraft} onSave={text=>void send({kind:"public-notes",text})}/>:<p className="sc-c-note-copy">{state.publicNotes||"No shared notes."}</p>}<p className="sc-meta">Visible to the assigned player and Director. Private notes remain separate.</p></SheetPanel>;
 }
