@@ -8,7 +8,7 @@ export class LiveCommandNotSent extends Error{constructor(message:string){super(
 export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnapshot|null,action:LiveAction):boolean{
  if(!rendered||!current||rendered.id!==current.id||rendered.capability!==current.capability||rendered.status!==current.status)return false;
  if(rendered.version===current.version)return true;
- if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
+ if(current.version<rendered.version||rendered.capability!=="player"||current.capability!=="player"||!rendered.character||!current.character||!["hp","resource","condition","play","inventory","rest"].includes(action.kind)||!("characterId" in action)||rendered.character.id!==action.characterId||current.character.id!==action.characterId)return false;
  return JSON.stringify(rendered.character)===JSON.stringify(current.character);
 }
 /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */

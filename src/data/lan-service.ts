@@ -1,6 +1,8 @@
+import type {CanonicalSeedMember} from "../domain/character/canonical-live.ts";
+import {validateDetailPage,validateDetailRequest} from "../domain/character/detail-read.ts";
 import type {LiveService,GuestCapability,PairRequest,OwnerSnapshot,SnapshotResult,CommandResult,LiveSeed,InvitationStatus} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
-import {validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,version} from "../domain/live/validate.ts";
+import {uuid,validateSnapshotResult,validateCommand,validateCommandResult,validatePair,validateAdventureIdentity,version} from "../domain/live/validate.ts";
 import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority,type TableAdmissionClaim} from "./lan-authority.ts";
@@ -11,6 +13,7 @@ type Path=Awaited<ReturnType<typeof selectedIcePath>>;
 export interface LanHostService extends LiveService{
  readonly repository?:DirectoryRepository;
  createWithPackage(seed:LiveSeed,bytes:Uint8Array):Promise<OwnerSnapshot>;
+ createCanonicalWithPackage(seed:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array):Promise<OwnerSnapshot>;
  resume(sessionId:string):Promise<OwnerSnapshot>;
  checkTableResume(sessionId:string,memberId:string,role:GuestCapability,secret:string):Promise<"approved"|"missing"|"denied">;
  suspendTableAdmission(sessionId:string):void;
@@ -51,9 +54,10 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const service:LanHostService={transport:"lan",localAuthority:true,tools,...(repository?{repository}:{}),
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
- list:()=>queue(()=>authority.list()),resume:sid=>queue(()=>authority.resume(sid)),fenceTableResumes:()=>queue(()=>authority.fenceTableResumes()),tableGeneration:sid=>queue(()=>authority.tableGeneration(sid)),suspendTableAdmission(sid){admissionEpoch.set(sid,epoch(sid)+1);tableTokens.delete(sid);clearInvites(sid)},setTableToken(sid,token){if(token===null)tableTokens.delete(sid);else{requireHost();if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table token");tableTokens.set(sid,token)}},checkTableResume:(sid,mid,role,secret)=>queue(()=>authority.checkTableResume(sid,mid,role,secret)),subscribeAdmissionClosed(fn){admissionListeners.add(fn);return()=>{admissionListeners.delete(fn)}},create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();pruneInvites();if(inviteStatus.size>=24)throw Error("Invitation status capacity");const invite=await createOnlineLanInvite(service,sid,role,endpoint);inviteStatus.set(invite.inviteId,{status:"waiting",expires:Date.parse(invite.expiresAt),listeners:new Set()});void invite.ready.then(()=>publishInvite(invite.inviteId,"paired"),()=>publishInvite(invite.inviteId,"failed"));return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},
+ list:()=>queue(()=>authority.list()),resume:sid=>queue(()=>authority.resume(sid)),fenceTableResumes:()=>queue(()=>authority.fenceTableResumes()),tableGeneration:sid=>queue(()=>authority.tableGeneration(sid)),suspendTableAdmission(sid){admissionEpoch.set(sid,epoch(sid)+1);tableTokens.delete(sid);clearInvites(sid)},setTableToken(sid,token){if(token===null)tableTokens.delete(sid);else{requireHost();if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table token");tableTokens.set(sid,token)}},checkTableResume:(sid,mid,role,secret)=>queue(()=>authority.checkTableResume(sid,mid,role,secret)),subscribeAdmissionClosed(fn){admissionListeners.add(fn);return()=>{admissionListeners.delete(fn)}},create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),createCanonicalWithPackage:(seed,members,bytes)=>queue(()=>authority.createCanonicalWithPackage(seed,members,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();pruneInvites();if(inviteStatus.size>=24)throw Error("Invitation status capacity");const invite=await createOnlineLanInvite(service,sid,role,endpoint);inviteStatus.set(invite.inviteId,{status:"waiting",expires:Date.parse(invite.expiresAt),listeners:new Set()});void invite.ready.then(()=>publishInvite(invite.inviteId,"paired"),()=>publishInvite(invite.inviteId,"failed"));return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},
  watchInvitation(id,listener){const row=inviteStatus.get(id);if(!row){listener("failed");return ()=>{}}row.listeners.add(listener);listener(row.status);return ()=>{row.listeners.delete(listener);pruneInvites()}},pair:unsupported,
  async pairing(mid){requireHost();for(const s of await authority.list()){const p=await authority.pairing(s.id,mid);if(p)return p}return null},
+ async readCharacterDetail(sid,slot,request,expected){requireHost(expected);const validated=validateDetailRequest(request);return queue(()=>authority.detail(uid,sid,uuid(slot),validated))},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
  async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"||result.kind==="duplicate"){
  const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny"){retirePeer(action.memberId);if(result.kind==="applied"&&action.kind==="revoke"){closeAdmission(cmd.sessionId,"rotate");clearInvites(cmd.sessionId)}}
@@ -97,6 +101,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "table-token":if(args.length!==0)throw Error("Arguments");return peerQueue(async()=>{const result=await authority.snapshot(actor,sid);return result.kind==="snapshot"?tableTokens.get(sid)??null:null});
  case "available-characters":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>authority.available(sid,actor));
  case "claim-character":if(args.length!==1||typeof args[0]!=="string")throw Error("Arguments");return peerQueue(async()=>{await authority.claimCharacter(sid,actor,args[0] as string);return true});
+ case "character-detail":{if(args.length!==2||offer.capability!=="player")throw Error("Reference denied");const slot=uuid(args[0]),request=validateDetailRequest(args[1]);return peerQueue(()=>authority.detail(actor,sid,slot,request))}
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
@@ -139,6 +144,7 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  list:unsupported,create:unsupported,invite:unsupported,pair:unsupported,
  async pairing(mid){scope(uid,mid);const p=await call("pairing",[]);if(p===null)return null;const result=validatePair(p);scope(uid,result.memberId);scope(sid,result.sessionId);return result},
  async snapshot(sessionId,since,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);return snapshotFor(validateSnapshotResult(await call("snapshot",[since??null])),sid,offer.capability)},
+ async readCharacterDetail(sessionId,slot,request,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);if(offer.capability!=="player")throw Error("Reference denied");const checked=validateDetailRequest(request);return validateDetailPage(await call("character-detail",[uuid(slot),checked]),checked)},
  async command(raw,expected){if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);return receiptFor(validateCommandResult(await call("command",[cmd])),sid,offer.capability)},
  uploadPackage:unsupported,async downloadPackage(sessionId,identity){scope(sid,sessionId);const bytes=await call("package",[validateAdventureIdentity(identity)],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid package");await verifyLivePackage(bytes,identity);return bytes},
  exportBackup:unsupported,restoreBackup:unsupported,close

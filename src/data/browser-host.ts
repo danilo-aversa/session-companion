@@ -43,7 +43,7 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  const repo=service.repository;if(!repo)throw Error("Authorize the host data directory first");
  const {validatePackageBytes}=await import("../domain/adventure/package.ts");
  const {openNativeLibrary}=await import("./native-library.ts"),{openCharacterStore}=await import("./character-store.ts");
- const {initialCharacterSession}=await import("../domain/character/session.ts"),{playerSheet}=await import("../domain/character/player.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
+ const {initialCharacterSession}=await import("../domain/character/session.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
  const chosen={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),title:selection.title};
  if(chosen.characters.length>LIVE_LIMITS.characters||new Set(chosen.characters.map(c=>JSON.stringify([c.id,c.revision]))).size!==chosen.characters.length)throw Error("Invalid character selection");
  const library=await openNativeLibrary(repo);
@@ -52,12 +52,12 @@ export async function createBrowserSessionFromRevision(service:LanHostService,se
  if(pkg.digest!==chosen.adventure.digest||manifest.id!==chosen.adventure.id||manifest.revision!==chosen.adventure.revision)throw Error("Selected adventure revision changed. Review the archive.");
  const archive=await openCharacterStore(repo);
  try{
- const sheets=[];
+ const members:import("../domain/character/canonical-live.ts").CanonicalSeedMember[]=[];
  for(const selected of chosen.characters){
  const key={id:selected.id,revision:selected.revision};const record=await archive.get(key);if(!record||record.digest!==selected.digest)throw Error("Character revision changed. Reload archive.");
- const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");sheets.push(playerSheet(record,state));
+ const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");members.push({record,state,sourceSession:scope!==null});
  }
- return await service.createWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length},characters:sheets},bytes);
+ return await service.createCanonicalWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length}},members,bytes);
  }finally{archive.close()}
  }finally{library.close()}
 }
