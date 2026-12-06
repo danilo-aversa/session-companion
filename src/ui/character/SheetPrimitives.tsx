@@ -43,9 +43,10 @@ export function ResourceControl({label,current,max,disabled,onChange,detail}:{la
  <div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(current,max)+"%"}}/></div>
  <IntegerControl label={label} value={current} max={max} disabled={disabled} onChange={onChange}/></div>;
 }
-export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:string|null;setDraft:(value:string|null)=>void}){
- const shown=draft??value;
- useEffect(()=>{if(draft===value)setDraft(null);},[draft,value,setDraft]);
- return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled} onChange={event=>setDraft(event.currentTarget.value)}/></Field>
- {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
+export interface TextDraft{value:string;base:string}
+export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:TextDraft|null;setDraft:(value:TextDraft|null)=>void}){
+ const shown=draft?.value??value,stale=draft!==null&&draft.value!==value&&draft.base!==value;
+ useEffect(()=>{if(draft?.value===value)setDraft(null);},[draft,value,setDraft]);
+ return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled||stale} onChange={event=>setDraft({value:event.currentTarget.value,base:draft?.base??value})}/></Field>
+ {draft!==null&&draft.value!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled||stale} onClick={()=>{onSave(draft.value);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button>{stale&&<span role="status" className="sc-meta">The confirmed notes changed. Cancel and review the current notes before saving.</span>}</div>}</div>;
 }
