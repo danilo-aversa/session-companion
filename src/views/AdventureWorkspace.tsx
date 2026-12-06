@@ -142,7 +142,7 @@ export function AdventureWorkspace({ store, storageError, route, onNavigate, the
   return <div className={(framed?"sc-dm-view":"sc-theme")+" sc-native-workspace"} data-theme={theme}>
     <DraftingField/>
     <main className="sc-main sc-a-main" aria-busy={!storageError && (!store || childBusy)}>
-      {selected&&<div className="sc-dm-context"><Nav label="Adventure navigation" items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/></div>}
+      {selected&&route.page==="reference"&&<div className="sc-dm-context"><Nav label="Adventure navigation" items={navItems} current={route.page} onNavigate={navigate} disabled={mutating}/></div>}
       {storageError ? <Status tone="error"><p>{storageError}</p><Button onClick={() => window.location.reload()}>Retry storage connection</Button></Status>
         : !store ? <Status>Opening native library…</Status>
         : route.page === "native-library" ? <NativeLibrary store={store} onNavigate={onNavigate} onActivity={reportActivity}/>

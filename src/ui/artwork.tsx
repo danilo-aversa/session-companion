@@ -117,3 +117,6 @@ export function DraftingField() {
     </g>
   </svg>;
 }
+
+/** Review 18's neutral observatory illustration, used only when an archive has no explicit cover. */
+export function AdventureArtwork(){return <svg viewBox="0 0 600 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="600" height="320" fill="#202641"/><circle cx="310" cy="137" r="101" fill="none" stroke="#a7a5ed" opacity=".45"/><circle cx="310" cy="137" r="92" fill="none" stroke="#a7a5ed" strokeDasharray="1 5" opacity=".6"/><path d="M0 262L85 215 145 252 220 178 270 230 330 202 430 249 510 198 600 246V320H0Z" fill="#343760" stroke="#a7a5ed" opacity=".7"/>{Array.from({length:16},(_,i)=><path key={i} d={"M"+(i*42-80)+" 0l-145 320"} stroke="#a7a5ed" opacity=".08"/>)}<g stroke="#a7a5ed" fill="none" strokeWidth="1.5"><ellipse cx="310" cy="155" rx="124" ry="45" transform="rotate(-35 310 155)"/><ellipse cx="310" cy="155" rx="124" ry="45" transform="rotate(35 310 155)"/><circle cx="310" cy="155" r="61" fill="#202641"/><path d="M310 94v122M249 155h122M263 108l94 94m0-94-94 94M263 274l47-55 47 55M230 274h160"/><circle cx="310" cy="155" r="15" fill="#343760"/></g><g stroke="#a7a5ed" opacity=".4" fill="none"><path d="M30 30h32M30 30v32M570 30h-32M570 30v32M30 290h32M30 290v-32M570 290h-32M570 290v-32"/><path d="M310 15v24M298 27h24M310 291v20M300 301h20"/></g></svg>;}
