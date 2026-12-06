@@ -126,14 +126,19 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   const ordered=projection?publicScene:privateScene;
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
-  const gridVisible=grid && gridMm>0 && gridMm/view.width*Math.min(width,height*view.width/view.height)>=8;
+  const privateAmbient=ambient&&!projection;
+  const worldPerPixel=view.width/Math.max(1,Math.min(width,height*view.width/view.height));
+  const physicalStep=gridMm/worldPerPixel;
+  // Use integer multiples of the authored grid when zoomed out; never draw an unrelated screen-space grid.
+  const displayGrid=privateAmbient&&gridMm>0?gridMm*Math.max(1,Math.ceil(18/Math.max(.00001,physicalStep))):gridMm;
+  const gridVisible=grid&&gridMm>0&&(privateAmbient||physicalStep>=8);
   const drawnWidth=Math.min(width,height*view.width/view.height);
   const scale=scaleBar(view.width,drawnWidth);
   const gap=drawnWidth>0?2**Math.ceil(Math.log2(3*view.width/drawnWidth)):Infinity;
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={gridMm||1} height={gridMm||1}><path d={`M${gridMm||1} 0H0V${gridMm||1}`} fill="none" stroke={p.grid} strokeWidth="1" vectorEffect="non-scaling-stroke"/></pattern>
+        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={displayGrid||1} height={displayGrid||1}><path d={`M${displayGrid||1} 0H0V${displayGrid||1}`} fill="none" stroke={privateAmbient?"#9aa9df":p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
         <pattern id={symbols.steps} patternUnits="userSpaceOnUse" width="300" height="300"><path d="M0 0H300" stroke={p.ink} strokeWidth="1.2" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.void} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M-225 225 225-225M0 450 450 0M225 675 675 225" stroke={p.muted} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity=".55"/></pattern>
         <pattern id={symbols.bridge} patternUnits="userSpaceOnUse" width="400" height="400"><path d="M0 0V400" stroke={p.ink} strokeWidth=".9" vectorEffect="non-scaling-stroke"/></pattern>
@@ -141,11 +146,13 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
+      {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".14"/>}
       {!projection && regions && <RegionLayer regions={regions} palette={p}/>}
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap}/>
-      {gridVisible && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
-      {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
-      {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=><text key={i} x={region.shape.bounds.x+region.shape.bounds.width/2} y={region.shape.bounds.y+region.shape.bounds.height/2}>{region.label}</text>)}</g>}
+      {gridVisible && !privateAmbient && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
+      {privateAmbient&&regions&&<g pointerEvents="none">{regions.map((region,i)=>{const path=shapePath(region.shape),stroke=region.selected?"#bca8ff":region.revealed?"#aebbe2":"#aab8e0";return <g key={i}><path d={path} fill={region.revealed?"#657bad":"#10172b"} fillOpacity={region.revealed?.18:.55} fillRule="evenodd" stroke={stroke} strokeOpacity=".20" strokeWidth="7" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path d={path} fill="none" stroke={stroke} strokeWidth={region.selected?3:2} strokeDasharray={region.revealed?undefined:"6 4"} strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>{region.selected&&<path d={path} fill="none" stroke="#bca8ff" strokeOpacity=".33" strokeWidth="8" vectorEffect="non-scaling-stroke"/>}</g>})}</g>}
+      {!projection && !privateAmbient && regions && <SelectionLayer regions={regions} palette={p}/>}
+      {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=>{const b=region.shape.bounds,fs=Math.max(1,12*worldPerPixel);if(privateAmbient&&(b.width/worldPerPixel<52||b.height/worldPerPixel<30))return null;const limit=Math.max(4,Math.floor(b.width/worldPerPixel/7)),label=privateAmbient&&region.label.length>limit?region.label.slice(0,Math.max(1,limit-1))+"…":region.label;return <text key={i} x={b.x+b.width/2} y={b.y+b.height/2} {...(privateAmbient?{fontSize:fs,fontWeight:650,stroke:"#101326",strokeWidth:2*worldPerPixel,paintOrder:"stroke",letterSpacing:.45*worldPerPixel}: {})}>{label}{privateAmbient&&!region.revealed&&b.height/worldPerPixel>60&&<tspan x={b.x+b.width/2} dy={fs*1.65} fontSize={fs*.76} letterSpacing={worldPerPixel*1.2}>HIDDEN</tspan>}</text>})}</g>}
 
     {!projection && regions && <RegionHitLayer regions={regions}/>}
     </svg>

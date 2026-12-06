@@ -330,45 +330,6 @@
 .sc-library-live {display:grid;gap:8px;padding:10px 0;border-bottom:1px solid var(--sc-line)}
 .sc-library-party {display:flex;flex-wrap:wrap;gap:6px}
 
-/* Actual buttons use the same Etched Glass profile, including map tools.
-   The browser-shaped route tabs are the deliberate exception. */
-@media(forced-colors:none) {
- .sc-theme .sc-button.sc-button, .sc-theme .sc-file::file-selector-button {
-   --sc-button-glass:var(--sc-etched-glass);--sc-button-glass2:var(--sc-etched-glass2);
-   background-color:var(--sc-etched-base);
-   background-image:linear-gradient(110deg,var(--sc-button-glass2),var(--sc-button-glass),var(--sc-button-glass2));
-   background-size:100% 100%;background-position:0 0;
-   border:1px solid var(--sc-etched-edge);border-radius:2px;color:var(--sc-text);
-   box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow);
-   transition:filter 120ms,transform 120ms;animation:none;
- }
- .sc-theme .sc-button.sc-button:is(.sc-button--primary,[aria-pressed=true],[aria-current=page],[aria-current=true],[aria-current=location]) {
-   --sc-button-glass:#497f9ac9;--sc-button-glass2:#22495ed9;
-   background-color:var(--sc-etched-active);border-color:var(--sc-etched-active-edge);color:var(--sc-etched-active-ink);
- }
- .sc-theme .sc-button.sc-button--danger {
-   --sc-button-glass:color-mix(in srgb,var(--sc-danger) 75%,white);
-   --sc-button-glass2:color-mix(in srgb,var(--sc-danger) 80%,var(--sc-canvas));
-   background-color:var(--sc-danger);border-color:var(--sc-danger);color:var(--sc-on-danger);
- }
- .sc-theme .sc-button:hover:not(:disabled) {filter:brightness(1.09);animation:none;box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow)}
- .sc-theme .sc-button:active:not(:disabled) {transform:translateY(1px);filter:brightness(.93);box-shadow:inset 0 0 6px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow)}
- .sc-theme .sc-button:disabled {opacity:.55;filter:saturate(.45);cursor:not-allowed}
- /* Use the exact catalogue blur on ordinary controls; do not sample a
-    moving map, dense sheet or repeating utility/list surface per button. */
- @supports ((backdrop-filter:blur(5px)) or (-webkit-backdrop-filter:blur(5px))) {
-   .sc-theme .sc-actions>.sc-button,.sc-theme .sc-dialog-actions>.sc-button {
-     -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
-   }
-   .sc-theme :is(.sc-map-frame,.sc-c-shell,.sc-f-shell) .sc-button {
-     -webkit-backdrop-filter:none;backdrop-filter:none
-   }
- }
- .sc-theme :is(.sc-map-frame,.sc-c-shell,.sc-f-shell) .sc-button:not(:disabled) {
-   box-shadow:inset 0 0 4px var(--sc-etched-hi),0 1px 0 var(--sc-etched-shadow)
- }
- .sc-theme .sc-button:focus-visible {outline:2px solid var(--sc-focus);outline-offset:3px}
-}
 /* Port Workbench's browser-tab silhouette (Navigation.tsx + foundation.css).
    Fixed route navigation, not a closable/reorderable document-tab model. */
 html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
@@ -586,3 +547,34 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 .sc-theme[data-theme=dark] .sc-edge-panel .sc-button:not(.sc-button--primary):not(.sc-button--danger):hover:not(:disabled){background:rgba(92,81,162,.35);border-color:var(--sc-accent)}
 
 .sc-theme[data-theme=dark] .sc-preferences-nav .sc-button{border-radius:8px}.sc-theme[data-theme=dark] .sc-preferences-content{background:rgba(25,31,56,.82);backdrop-filter:blur(18px) saturate(140%);border-color:var(--sc-line)}
+
+/* Meridian 18: one authoritative button material. No internal bevel or glow. */
+@media(forced-colors:none){
+.sc-theme[data-theme=dark]{--sc-on-accent:#17102e;--sc-radius:7px;--sc-panel-radius:12px}
+.sc-theme[data-theme=dark] .sc-button.sc-button{font-family:var(--sc-font);font-size:13px;font-weight:550;line-height:1.35;min-height:40px;padding:9px 14px;gap:8px;background:rgba(32,38,66,.68);color:var(--sc-text);border:1px solid var(--sc-line);border-radius:7px;box-shadow:none;filter:none;animation:none;transition:background .2s,border-color .2s,box-shadow .2s,color .2s,transform .18s}
+.sc-theme[data-theme=dark] .sc-button.sc-button:hover:not(:disabled){background:rgba(92,81,162,.35);border-color:var(--sc-accent);box-shadow:0 0 15px #a18aff20;filter:none}
+.sc-theme[data-theme=dark] .sc-button.sc-button:active:not(:disabled){transform:translateY(1px);box-shadow:none;filter:none}
+.sc-theme[data-theme=dark] .sc-button.sc-button--primary,.sc-theme[data-theme=dark] .sc-button.sc-button[data-fill=selected]{background:linear-gradient(115deg,#c1a8ff,#9d8aff);color:#17102e;border-color:#bca2ff;font-weight:700;box-shadow:0 4px 19px #8f6df92b}
+.sc-theme[data-theme=dark] .sc-button.sc-button--primary:hover:not(:disabled){background:linear-gradient(115deg,#d0bdff,#b2a1ff);color:#17102e;box-shadow:0 4px 19px #8f6df92b}
+.sc-theme[data-theme=dark] .sc-button.sc-button--danger{background:transparent;color:var(--sc-danger);border-color:var(--sc-line)}
+.sc-theme[data-theme=dark] .sc-button.sc-button--danger:hover:not(:disabled){background:#f6a2b815;border-color:var(--sc-danger);color:var(--sc-danger)}
+.sc-theme[data-theme=dark] .sc-button.sc-button.sc-icon-button{padding:0;min-width:40px;width:40px;height:40px;flex:0 0 40px}
+.sc-theme[data-theme=dark] .sc-button .sc-glyph{width:16px;height:16px}
+.sc-theme[data-theme=dark] .sc-button.sc-button.sc-quiet{background:transparent;box-shadow:none;border-color:transparent}
+.sc-theme[data-theme=dark] .sc-button.sc-button.sc-quiet:hover:not(:disabled){background:rgba(92,81,162,.35);border-color:var(--sc-accent)}
+.sc-theme[data-theme=dark] .sc-chrome-v18 .sc-browser-tab-label{font-weight:550}
+.sc-theme[data-theme=dark] .sc-chrome-v18 .sc-browser-tab-label[aria-current=page]{font-weight:550}
+}
+html:has(.sc-theme[data-theme=dark]){background:#101326;scrollbar-color:#606b9288 transparent;scrollbar-width:thin}
+html:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){scrollbar-gutter:auto!important;overflow:hidden}
+html:has(.sc-theme[data-theme=dark])::-webkit-scrollbar{width:8px;background:transparent}
+html:has(.sc-theme[data-theme=dark])::-webkit-scrollbar-thumb{background:#606b9288;border:2px solid transparent;background-clip:padding-box;border-radius:8px}
+.sc-theme .sc-edge-scroll{scrollbar-width:thin;scrollbar-color:#606b9288 transparent;min-width:0}
+.sc-theme .sc-edge-scroll::-webkit-scrollbar{width:6px;background:transparent}
+.sc-theme .sc-edge-scroll::-webkit-scrollbar-thumb{background:#606b9288;border:1px solid transparent;background-clip:padding-box;border-radius:8px}
+.sc-theme .sc-edge-heading{align-items:center;min-width:0;gap:10px}
+.sc-theme .sc-edge-heading h2{flex:1;min-width:0;font-size:22px;font-weight:650;line-height:1.25}
+.sc-theme[data-theme=dark] .sc-edge-heading .sc-button.sc-icon-button{height:34px;width:34px;min-width:34px;min-height:34px;flex-basis:34px;background:transparent}
+.sc-theme .sc-main:has(>.sc-meridian-library),.sc-theme .sc-main:has(>.sc-v18-characters),.sc-theme .sc-main:has(>.sc-v18-reader){max-width:none;width:100%;padding:0;display:block}
+.sc-theme .sc-main:has(.sc-meridian-library),.sc-theme .sc-main:has(.sc-v18-characters),.sc-theme .sc-main:has(.sc-v18-reader){max-width:none;width:100%}
+@media(max-width:600px){.sc-theme[data-theme=dark] .sc-button.sc-button{min-height:40px;white-space:normal}}

@@ -173,3 +173,23 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-theme.sc-dm-shell:has(.sc-map-frame[data-immersive=true]:not(.sc-retained-live[hidden] *))>.sc-dm-chrome.sc-chrome-v18{display:none}
 
 .sc-v18-map-hint{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);color:var(--sc-muted);font-size:11px;pointer-events:none;white-space:nowrap;z-index:2}.sc-v18-map-options{margin:0 0 16px;padding:0 0 12px;border-top:0;border-bottom:1px solid var(--sc-line)}.sc-v18-map-options .sc-meridian-map-options{margin-top:8px}.sc-v18-region-detail{padding:10px 0 16px;display:grid;gap:8px}.sc-v18-region-detail h3{font-size:20px}.sc-v18-region-detail p{line-height:1.55}.sc-meridian-map-content .sc-map-region-actions strong{font-size:14px}.sc-meridian-map-content .sc-map-region-actions span{margin-left:auto}
+
+/* Dedicated layout, independent from the old full-width inspector button rules. */
+.sc-meridian-map-content,.sc-meridian-map-content>div,.sc-meridian-map-content section{min-width:0;width:100%;max-width:100%}
+.sc-meridian-disclosure-list{display:flex;flex-direction:column;list-style:none;margin:0;padding:0;min-width:0}
+.sc-meridian-disclosure-list>li{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--sc-line);min-width:0}
+.sc-theme .sc-meridian-region-name{display:block;width:100%;min-width:0;max-width:100%;text-align:left;overflow-wrap:break-word;word-break:normal;white-space:normal;font:550 13px/1.45 var(--sc-font);border:0;background:transparent;color:var(--sc-text);padding:7px 3px;border-radius:6px;cursor:pointer}
+.sc-theme .sc-meridian-region-name:hover{background:#9e8aff15}
+.sc-theme .sc-meridian-region-name[aria-current=true]{color:var(--sc-cyan);font-weight:700}
+.sc-theme[data-theme=dark] .sc-meridian-disclosure-list .sc-button.sc-button.sc-meridian-region-eye{width:34px;min-width:34px;max-width:34px;height:34px;min-height:34px;flex:0 0 34px;padding:0;justify-self:end}
+.sc-theme[data-theme=dark] .sc-meridian-disclosure-list .sc-button.sc-button.sc-meridian-region-eye[aria-pressed=true]{color:#83e3d2;border-color:#83e3d2;background:transparent}
+.sc-meridian-map-content .sc-map-region-actions{margin:8px 0 10px}
+.sc-meridian-map-content .sc-v18-region-detail{padding-top:2px;gap:6px}
+.sc-meridian-map .sc-meridian-camera{bottom:16px}
+.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button.sc-button{padding:7px 9px;width:38px;min-width:38px;height:36px;min-height:36px;flex:0 0 38px;background:transparent;border-color:transparent;box-shadow:none}
+.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button.sc-button[aria-pressed=true]{color:var(--sc-cyan);background:#68d7ff13}
+.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button.sc-button:hover{background:#827bcb24}
+.sc-v18-map-hint{left:16px;bottom:16px;transform:none;font-size:11px}
+.sc-meridian-map .sc-map-scale{left:24px;bottom:40px!important}
+.sc-meridian-map .sc-map-renderer>svg{overflow:hidden}
+@media(max-width:600px){.sc-v18-map-hint{display:none}.sc-meridian-map .sc-map-scale{bottom:72px!important}}

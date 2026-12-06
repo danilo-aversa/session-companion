@@ -105,3 +105,25 @@
 
 .sc-v18-table-member .sc-v18-avatar{border-radius:50%;background:#3a3765;color:#cbbaff}.sc-v18-member-bar i{background:#83e3d2}
 .sc-theme .sc-live-workspace:not(:has(.sc-meridian-director)) .sc-v18-player .sc-v18-player-nav{top:auto;bottom:0}.sc-theme .sc-live-workspace:not(:has(.sc-meridian-director)) .sc-v18-player .sc-d-heading{border-radius:0}
+
+/* Table follows the prototype: simple rows, compact HP controls, secondary tools on demand. */
+.sc-meridian-director .sc-edge-scroll{display:flex;flex-direction:column;gap:0;min-width:0}
+.sc-v18-table .sc-v18-section-title{margin:0 0 9px}.sc-v18-table .sc-v18-other-devices{margin-top:24px}
+.sc-v18-table .sc-v18-member-head{padding:11px 5px;gap:9px}.sc-v18-table .sc-v18-member-info{flex:1 1 0;min-width:0}
+.sc-v18-table .sc-v18-member-head strong{font-size:14px;font-weight:650;overflow-wrap:break-word}.sc-v18-member-head .sc-v18-member-status{flex:0 0 auto;min-width:0}
+.sc-v18-table .sc-v18-member-head>.sc-glyph{width:13px;height:13px;flex:0 0 13px}
+.sc-v18-table .sc-v18-member-detail{padding:4px 0 12px 47px;min-width:0}
+.sc-v18-member-quick{display:grid;gap:7px;min-width:0}.sc-v18-member-quick .sc-actions{gap:6px;flex-wrap:wrap}
+.sc-theme[data-theme=dark] .sc-v18-member-quick .sc-button.sc-icon-button{width:34px;height:34px;min-width:34px;min-height:34px;flex-basis:34px}
+.sc-meridian-full-sheet,.sc-meridian-pairing{margin-top:10px;min-width:0}.sc-meridian-full-sheet>summary,.sc-meridian-pairing>summary{font-size:13px;color:var(--sc-muted);cursor:pointer;padding:7px 0}
+.sc-meridian-full-sheet[open]{margin-left:-47px}
+.sc-meridian-pairing{margin-top:18px;border-top:1px solid var(--sc-line);padding-top:10px}
+.sc-v18-table .sc-d-member{padding:9px 0;border-bottom:1px solid var(--sc-line);border-top:0}
+.sc-v18-table .sc-d-member-top{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0}
+.sc-v18-table .sc-d-member-top>.sc-glyph{width:18px;height:18px;color:var(--sc-muted)}
+.sc-v18-table .sc-d-member-top .sc-d-member-copy{min-width:0;gap:2px;font-size:13px;overflow-wrap:break-word}
+.sc-v18-table .sc-d-member-top .sc-d-member-copy .sc-meta{font-size:11px}
+.sc-theme[data-theme=dark] .sc-v18-table .sc-d-member-top .sc-icon-button{width:34px;height:34px;min-width:34px;min-height:34px;flex-basis:34px}
+.sc-meridian-pairing .sc-play-table{display:flex;flex-direction:column;align-items:center;gap:10px}
+.sc-meridian-pairing .sc-d-qr{width:min(180px,100%);height:auto;max-width:100%}
+.sc-meridian-pairing .sc-d-panel{border:0;padding:0}

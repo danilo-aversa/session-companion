@@ -125,7 +125,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   });
  }
  return <div className="sc-c-shell sc-v18-characters" aria-busy={busy||loading}>
-  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Character JSON" accept=".json,application/json" disabled={busy||!ready} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importFile(file,"auto")}}/><IconButton label="Import character" icon="upload" variant="primary" disabled={busy||!ready} onClick={()=>importInput.current?.click()}/><IconButton label="Import options" icon="settings" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(v=>!v)}/></div></div>
+  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Character JSON" accept=".json,application/json" disabled={busy||!ready} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importFile(file,"auto")}}/><Button aria-label="Import character" icon="upload" disabled={busy||!ready} onClick={()=>importInput.current?.click()}>Import</Button><IconButton label="Import options" icon="settings" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(v=>!v)}/></div></div>
   {notice&&<span className="sc-visually-hidden" role="status">{notice}</span>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload library</Button></Status>}
   <div className="sc-c-library-layout" data-selected={!!selected}>
@@ -141,7 +141,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      </>}</details>
      <FileInput label="Character JSON" accept=".json,application/json" disabled={busy||!ready||mode==="foundry"&&!foundryReady} onFile={file=>importFile(file)}/>
     </SheetPanel>}
-    {items?<CharacterList items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:loading?<Status>Loading characters…</Status>:null}
+    {items?<CharacterList store={store} items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:loading?<Status>Loading characters…</Status>:null}
    </div>
    <div className="sc-c-stack" ref={detailAnchor}>
     {selected?<CharacterArchiveSummary record={selected.record} sessions={selected.sessions} disabled={busy} downloadDisabled={downloadCooling}

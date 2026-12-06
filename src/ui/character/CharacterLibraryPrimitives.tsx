@@ -1,5 +1,6 @@
+import {useEffect,useRef,useState} from "react";
 import {characterRevisionLabel} from "./revision-label";
-import type { CharacterDiagnostic, CharacterRecord, CharacterSource, CharacterSummary, CharacterScope } from "../../domain/character/contracts";
+import type { CharacterDiagnostic, CharacterRecord, CharacterSource, CharacterSummary, CharacterScope, CharacterStore } from "../../domain/character/contracts";
 import { Button, IconButton, EmptyState } from "../primitives";
 import { SearchField } from "../reader-primitives";
 import { SheetPanel } from "./SheetPrimitives";
@@ -11,18 +12,23 @@ export function CharacterDiagnostics({ diagnostics }: { diagnostics: readonly Ch
  {groupCharacterDiagnostics(diagnostics).map(group=><details key={group.id} className="sc-c-diagnostic-group" open={group.id==="vitals"||group.id==="resources"}><summary>{group.label} · {group.warnings.length}</summary><p className="sc-meta">{group.action}</p>{group.warnings.map((d,i)=><div className="sc-c-diagnostic" key={i}><strong>{d.code} · {d.severity}</strong><code>{d.path}</code><span>{d.message}</span></div>)}</details>)}
  </div> : <p className="sc-meta">No import warnings.</p>;
 }
-export function CharacterList({items,query,onQuery,selected,onSelect,disabled=false}:{
+function CharacterTile({item,store,selected,disabled,onSelect}:{item:CharacterSummary;store:CharacterStore;selected:boolean;disabled:boolean;onSelect:()=>void}){
+ const ref=useRef<HTMLButtonElement>(null),[record,setRecord]=useState<CharacterRecord|null>(null);
+ useEffect(()=>{let alive=true;const node=ref.current;if(!node)return;let started=false;const load=()=>{if(started)return;started=true;void store.get({id:item.id,revision:item.revision}).then(value=>{if(alive&&value?.digest===item.digest)setRecord(value)}).catch(()=>{})};const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();load()}},{rootMargin:"160px"});observer.observe(node);return()=>{alive=false;observer.disconnect()}},[store,item.id,item.revision,item.digest]);
+ const source=record?.source,hp=source?.hp,valid=hp?.current!=null&&hp.max!=null&&hp.max>0,percent=valid?Math.max(0,Math.min(100,hp.current!/hp.max!*100)):0;
+ return <button ref={ref} type="button" className="sc-meridian-character-tile" disabled={disabled} aria-pressed={selected} onClick={onSelect}><span className="sc-v18-avatar" aria-hidden="true">{item.name.trim().slice(0,1).toUpperCase()||"?"}</span><span className="sc-meridian-character-info"><strong>{item.name}</strong><span className="sc-meta">{source?.classes.map(c=>c.name+" "+c.level).join(" / ")||characterRevisionLabel(item.revision)}</span>{valid&&<span className="sc-v18-member-bar"><i style={{width:percent+"%"}}/></span>}</span>{valid&&<span className="sc-meta sc-meridian-character-hp">{hp.current}/{hp.max}</span>}</button>
+}
+export function CharacterList({items,store,query,onQuery,selected,onSelect,disabled=false}:{
+ store:CharacterStore;
  items:readonly CharacterSummary[];query:string;onQuery:(q:string)=>void;selected:string|null;
  onSelect:(item:CharacterSummary)=>void;disabled?:boolean
 }){
  const term=query.trim().toLocaleLowerCase();
  const results=items.filter(item=>(item.name+" "+item.id+" "+item.revision).toLocaleLowerCase().includes(term));
- return <section className="sc-c-panel sc-v18-character-collection" aria-label="Character revisions"><div className="sc-v18-section-title"><h2>Collection</h2><span className="sc-meta">{results.length} characters</span></div>
- <SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>
+ return <section className="sc-v18-character-collection" aria-label="Character revisions">
  {!items.length?<EmptyState title="No characters imported"/>:!results.length?<EmptyState title="No matching characters"/>:
- <ul className="sc-c-library-list">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><Button disabled={disabled} aria-current={selected===JSON.stringify([item.id,item.revision])?"true":undefined} onClick={()=>onSelect(item)}>
- <span className="sc-v18-avatar" aria-hidden="true">{item.name.trim().slice(0,1).toUpperCase()||"?"}</span><span className="sc-c-row-copy"><strong>{item.name}</strong><span className="sc-meta">{characterRevisionLabel(item.revision)}{item.warnings?" · "+item.warnings+" warnings":""}</span></span><span aria-hidden="true">›</span>
- </Button></li>)}</ul>}
+ <ul className="sc-meridian-character-strip">{results.map(item=><li key={JSON.stringify([item.id,item.revision])}><CharacterTile item={item} store={store} selected={selected===JSON.stringify([item.id,item.revision])} disabled={disabled} onSelect={()=>onSelect(item)}/></li>)}</ul>}
+ {(items.length>6||query)&&<SearchField label="Search characters" value={query} onChange={onQuery} disabled={disabled}/>}
  </section>;
 }
 export function CharacterArchiveSummary({record,sessions,onOpen,onSession,onExport,onOriginal,onDelete,onCorrect,disabled=false,downloadDisabled=false}:{
