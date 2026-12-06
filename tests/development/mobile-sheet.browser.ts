@@ -1,13 +1,13 @@
 import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
-async function mount(page:Page,fallback=false,longBio=false){
+async function mount(page:Page,fallback=false,longBio=false,failSections=0){
  const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";
  await page.goto("./");
- await page.evaluate(async({raw,fallback})=>{
+ await page.evaluate(async({raw,fallback,failSections})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
-  const {mountMobileSheet}=await import(/* @vite-ignore */new URL("tests/development/mobile-sheet-harness.tsx",location.href).href) as typeof import("./mobile-sheet-harness");await mountMobileSheet(raw);
- },{raw,fallback});
+  const {mountMobileSheet}=await import(/* @vite-ignore */new URL("tests/development/mobile-sheet-harness.tsx",location.href).href) as typeof import("./mobile-sheet-harness");await mountMobileSheet(raw,failSections);
+ },{raw,fallback,failSections});
  await expect(page.locator(".sc-mobile-v5")).toBeVisible();
 }
 const hp=(page:Page)=>page.getByRole("button",{name:/Adjust hit points:/});
@@ -33,7 +33,7 @@ test("mobile sheet survives missing browser animation, resize and native dialog 
 });
 
 test("catalogue failure is recoverable from Effects and private profile loads after retry",async({page})=>{
- await mount(page);await page.evaluate(()=>{(window as unknown as {qaFailSections:number}).qaFailSections=1;});
+ await mount(page,false,false,1);
  await tab(page,"Effects").click();
  const retry=page.getByRole("button",{name:"Retry character details",exact:true});
  await expect(retry).toBeVisible();await expect(page.getByText("Injected catalogue outage",{exact:true})).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
@@ -106,4 +106,42 @@ test("late HP confirmation cannot close a new editor or submit twice",async({pag
  await dialog.getByRole("button",{name:"Close dialog"}).click();await hp(page).click();await expect(dialog).toBeVisible();
  await page.waitForTimeout(1000);await expect(dialog).toBeVisible();await expect(dialog.locator("output")).toHaveText("0");
  expect(await page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+});
+
+test("polish: search and filters can be reset independently",async({page})=>{
+ await mount(page);
+ const search=page.getByRole("searchbox",{name:"Search skills"});
+ await search.fill("acro");await expect(page.locator(".sc-m-skills li")).toHaveCount(1);
+ await page.getByRole("button",{name:"Clear search",exact:true}).click();
+ await expect(search).toHaveValue("");await expect(page.locator(".sc-m-skills li")).toHaveCount(18);
+ await page.getByRole("button",{name:"Toggle filters",exact:true}).click();
+ const filter=page.getByRole("combobox",{name:"Filter proficiency"});
+ await filter.selectOption("trained");await expect(filter).toHaveValue("trained");
+ await page.getByRole("button",{name:"Clear filters",exact:true}).click();
+ await expect(filter).toHaveValue("all");
+ await expect(page.locator(".sc-m-skills li")).toHaveCount(18);
+});
+test("polish: gesture starting on resource or condition control does not navigate",async({page})=>{
+ await mount(page);await tab(page,"Effects").click();
+ const control=page.locator("[data-mobile-page=effects] .sc-m-conditions button").first();await expect(control).toBeVisible();
+ await control.evaluate(el=>{const b=el.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;
+  for(const [type,dx] of [["touchstart",0],["touchmove",-45],["touchend",-110]] as const){const point={identifier:1,target:el,clientX:x+dx,clientY:y};const event=new Event(type,{bubbles:true,cancelable:true});Object.defineProperties(event,{touches:{value:type==="touchend"?[]:[point]},changedTouches:{value:[point]}});el.dispatchEvent(event);}
+ });
+ await expect(tab(page,"Effects")).toHaveAttribute("aria-current","page");
+ expect(await page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(0);
+});
+test("polish: long spell reference retains description-first order and footer controls",async({page})=>{
+ await mount(page);await tab(page,"Spells").click();
+ const spell=page.getByRole("button",{name:/Arcane signal/}).first();await spell.click();const fold=spell.locator("..");
+ await expect(fold.locator(".sc-c-detail-copy")).toBeVisible();
+ await expect(fold.locator(".sc-c-entry-footer")).toBeVisible();
+ await expect(fold.getByRole("group",{name:"Spell preparation"})).toBeVisible();
+ await expect(fold.getByRole("button",{name:"Always Prepared",exact:true})).toBeVisible();
+ const ordered=await fold.evaluate(el=>{const copy=el.querySelector(".sc-c-detail-copy"),facts=el.querySelector(".sc-m-reference-facts"),footer=el.querySelector(".sc-c-entry-footer");return !!copy&&!!footer&&Boolean(copy.compareDocumentPosition(footer)&Node.DOCUMENT_POSITION_FOLLOWING)&&(!facts||Boolean(copy.compareDocumentPosition(facts)&Node.DOCUMENT_POSITION_FOLLOWING));});
+ expect(ordered).toBe(true);
+ await expect(fold.getByText("Damage scope",{exact:true})).toHaveCount(0);
+ await expect(fold.getByText("Equipped at import",{exact:true})).toHaveCount(0);
+ for(const size of [{width:320,height:680},{width:844,height:390},{width:768,height:1024}]){
+  await page.setViewportSize(size);await expect.poll(()=>page.locator(".sc-m-viewport").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ }
 });

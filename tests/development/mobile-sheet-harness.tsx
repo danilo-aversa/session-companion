@@ -11,12 +11,12 @@ import "../../src/ui/styles.css";
 import "../../src/ui/reader.css";
 import "../../src/ui/character/character.css";
 import "../../src/ui/live/live.css";
-export async function mountMobileSheet(raw:unknown){
+export async function mountMobileSheet(raw:unknown,failSections=0){
  const record=await importCharacterBytes(new TextEncoder().encode(JSON.stringify(raw)),{id:"synthetic-mobile",revision:"r1",rules:"2024"});
  const state=initialCharacterSession(record,{id:record.source.id,revision:record.source.revision,sessionId:"qa"});
  const slotId=crypto.randomUUID(),sessionId=crypto.randomUUID(),{sheet}=createCanonicalBinding(record,state,slotId);
  const initial:PlayerSnapshot={id:sessionId,version:0,status:"active",capability:"player",character:{id:slotId,canonical:true,sheet}};
- const counts:Record<string,number>={};const w=window as unknown as {qaReads:Record<string,number>;qaFailSections:number;qaContinuationDelay:number;qaApplyDelay:number;qaCommands:number;qaStatChange?:()=>void};w.qaReads=counts;w.qaFailSections=0;w.qaContinuationDelay=0;w.qaApplyDelay=0;w.qaCommands=0;
+ const counts:Record<string,number>={};const w=window as unknown as {qaReads:Record<string,number>;qaFailSections:number;qaContinuationDelay:number;qaApplyDelay:number;qaCommands:number;qaStatChange?:()=>void};w.qaReads=counts;w.qaFailSections=failSections;w.qaContinuationDelay=0;w.qaApplyDelay=0;w.qaCommands=0;
  function Harness(){
   const [snapshot,setSnapshot]=useState(initial),[pending,setPending]=useState(0),latest=useRef(initial);
   const load=async(request:DetailRequest)=>{const key=JSON.stringify(request);counts[key]=(counts[key]??0)+1;await new Promise(r=>setTimeout(r,request.target==="section"&&request.id==="biography"&&request.part==="description"&&request.offset>0?w.qaContinuationDelay||15:15));if(request.target==="catalog"&&request.part==="sections"&&w.qaFailSections>0){w.qaFailSections--;throw Error("Injected catalogue outage");}return readAssignedDetailPage(record,request,state);};

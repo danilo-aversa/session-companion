@@ -129,3 +129,7 @@ User requested deep follow-up polish. Reviewed real main and prior successful Pa
 
 ## 2026-12-06 — extended character polish / visual and gameplay affordance increment
 Preserve approved Meridian/Chrome composition. Correct source-aware casting fact pairing (no empty Area grid cell), small-screen ability grid, responsive landscape header, tablet reading measure, clear-search styling, input sizes and pips, readable long text and numeric values, focus contrast and light-theme favorite contrast. Known status flags reuse real switch control, unknown states remain explicit; manual typed numeric drafts no longer get silently discarded by +/-; no change to authoritative mutation rules. Attack affordance uses already confirmed activity modifier (or existing weapon bonus if no activity-specific attack stat), opens existing manual-roll reference only; no dice/target/result automation. Compact speed/empty states, removed redundant copy. Existing build/publish, targeted QA pending.
+
+
+## 2026-12-06 — targeted follow-up browser scenarios
+Added real harness scenarios for independent search/filter reset, swipe exclusion on condition control, spell description/controls order and 320px/landscape/tablet overflow. Catalogue recovery fixture now injects failure before initial Abilities catalogue load (not after mount). Existing on-demand workflow remains unchanged; connector does not expose dispatch; notify QA owner. Browser scenarios NOT_RUN in this turn. Production Pages candidate b07d0a89 run 47707491071.
