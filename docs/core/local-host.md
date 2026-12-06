@@ -1,3 +1,5 @@
+**SUPERSEDED / FROZEN for normal play by [Supabase-first directive](supabase-transport.md), 2026-12-06. Preserve native code; do not extend or require Host.**
+
 # Session Companion Host — local-first deployment (maintainer amendment, 2026-12-06)
 
 Status: ACCEPTED product direction; implementation and practical compatibility OPEN. This supersedes the no-installation-on-Master and mandatory public rendezvous requirements in PD-03/PD-07, lan-first, Play-first, D/F/G and related deployment mandates. All other accepted behavior, privacy, local data and ownership constraints remain. Render Free pilot is suspended, not provisioned; no remote pairing service is required for in-person play. Keep existing browser/WebRTC/Supabase code and data non-destructively until an exact functional replacement is integrated; no parallel hosted deployment work.
