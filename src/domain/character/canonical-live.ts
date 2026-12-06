@@ -7,6 +7,7 @@ import {exact,id,invalid,object,text,num} from "./validate.ts";
 import {readPublicDetailPage} from "./detail-read.ts";
 import {characterViewSource} from "./importer.ts";
 import {validatePlayAction} from "./play-state.ts";
+import {standardConditionName} from "./gameplay-state.ts";
 
 /** PRIVATE owner-side state only. Persist in the same authority record/transaction as
  * the public snapshot and command receipt. Never put this in a Player/Reader DTO
@@ -86,7 +87,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  case "hp":if(state.hp.max===null)invalid(p,"Maximum HP unavailable");apply({kind:"hp",current:action.current,max:state.hp.max,temp:action.temp});break;
  case "resource":{const row=sheet.resources.find(r=>r.id===action.resourceId);if(!row?.sourceId)invalid(p,"Unknown visible resource");apply({kind:"resource",id:row.sourceId,current:action.current});break;}
  case "condition":{
-  const name=text(action.name,p+"/condition"),visible=state.conditions.filter(c=>c.visibility==="player"&&c.name===name);
+  const name=standardConditionName(text(action.name,p+"/condition")),visible=state.conditions.filter(c=>c.visibility==="player"&&standardConditionName(c.name)===name);
   if(action.active){if(!visible.length)apply({kind:"condition",condition:{id:"live-"+requestId,name,visibility:"player"},active:true});}
   else for(const c of visible)apply({kind:"condition",condition:c,active:false});
   break;
@@ -94,7 +95,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  case "play":case "inventory":case "rest":{
   // This checks the public allowlist/known IDs before any canonical mutation.
   const preview=applySharedSheetAction(sheet,action);
-  if(action.kind==="play"&&action.action.kind==="use"||action.kind==="inventory"||action.kind==="rest")expectedUse=preview;
+  expectedUse=preview;
   if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
   else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
   else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{}),...(action.restoreMaximum?{restoreMaximum:action.restoreMaximum}:{})});
@@ -104,8 +105,19 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  }
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
  const projected=project(record,state,ids);
- // No invisible cost side effects or quantity differences beyond the reviewed public preview.
- if(expectedUse&&(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||!equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||!equal(expectedUse.hp,projected.hp)||expectedUse.play?.concentration!==projected.play?.concentration))invalid(p,"Operation requires owner review: projected costs differ from preview");
+ // All mutable visible outcomes must match the reviewed public preview.
+ // Favorite visibility may change when the bounded reference catalogue changes;
+ // compare explicit favorite intent separately, not unrelated omitted rows.
+ if(expectedUse){
+  const before=expectedUse.play,after=projected.play;
+  const comparable=(play:PlayerSheetDTO["play"])=>{if(!play)return null;const {favorites:_favorites,...rest}=play;return rest;};
+  if(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||
+     !equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||
+     !equal(expectedUse.hp,projected.hp)||!equal(comparable(before),comparable(after)))invalid(p,"Operation requires owner review: projected changes differ from preview");
+  if(action.kind==="play"&&action.action.kind==="favorite"){
+   const key=action.action.id;if(after?.favorites.includes(key)!==action.action.value)invalid(p,"Favorite is not present in the updated visible sheet");
+  }
+ }
  return {binding:{...binding,state},sheet:projected};
 }
 
