@@ -94,3 +94,9 @@
 .sc-meridian-director-layer{z-index:13}
 .sc-theme[data-theme=dark].sc-live-workspace{background:var(--sc-meridian-bg)}
 @media(max-width:600px){.sc-live-workspace:not(:has(.sc-meridian-director)) .sc-d-player .sc-d-heading{padding:16px;border:1px solid var(--sc-line);border-radius:13px;background:linear-gradient(135deg,#252244,#183447);color:#f0f2ff}.sc-live-workspace[data-theme=light] .sc-d-player .sc-d-heading{background:var(--sc-surface);color:var(--sc-text)}.sc-live-workspace:not(:has(.sc-meridian-director)) .sc-d-player .sc-c-nav-anchor{position:sticky;top:4px;z-index:4}.sc-live-workspace:not(:has(.sc-meridian-director)) .sc-d-player .sc-c-sheet-nav{background:var(--sc-tab-sunken,var(--sc-canvas));border:1px solid var(--sc-line);border-radius:12px;padding:4px;gap:4px}.sc-live-workspace:not(:has(.sc-meridian-director)) .sc-d-player .sc-c-sheet-nav .sc-button{border:1px solid transparent;background:transparent}.sc-live-workspace:not(:has(.sc-meridian-director)) .sc-d-player .sc-c-sheet-nav .sc-button[aria-current=page]{background:var(--sc-selected);color:var(--sc-cyan);border-color:var(--sc-line)}}
+
+/* Use the exact same viewport for the map and its drawer rails. */
+.sc-meridian-director-layer{overflow:hidden}
+.sc-meridian-director-layer .sc-edge-drawer{bottom:0}
+@media(max-width:899px){.sc-meridian-director-layer{bottom:58px}}
+@media(max-width:600px){.sc-meridian-director-layer{bottom:56px}}

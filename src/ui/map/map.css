@@ -154,3 +154,8 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-meridian-map .sc-map-scale{bottom:16px!important}
 .sc-theme[data-theme=dark] .sc-meridian-map [data-map-theme=obsidian]{--sc-map-stone:#3f4b76;--sc-map-wood:#59506c;--sc-map-metal:#4d5674;--sc-map-glass:#31506c;--sc-map-neutral:#3b4166;--sc-map-void:#18223a}
 @media(max-width:600px){.sc-meridian-map .sc-map-scale{bottom:72px!important}}
+
+.sc-meridian-map .sc-meridian-right-drawer{overflow:hidden}
+.sc-dm-shell:has(.sc-map-frame:not(.sc-retained-live[hidden] *))>.sc-dm-chrome.sc-chrome-v18{position:absolute;inset:0 0 auto;z-index:20}
+@media(max-width:899px){.sc-meridian-map .sc-meridian-right-drawer{bottom:58px}}
+@media(max-width:600px){.sc-meridian-map .sc-meridian-right-drawer{bottom:56px}}

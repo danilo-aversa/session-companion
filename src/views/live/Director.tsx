@@ -41,7 +41,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<(Confirmation&{version:number})|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
- const [view,setView]=useState<"participants"|"map"|"characters"|"tools"|"party">("participants");
+ const [view,setView]=useState<"participants"|"map"|"characters"|"tools"|"party">("map");
  const [drawerWidth,setDrawerWidth]=useState(()=>{try{const n=Number(localStorage.getItem("sc-live-table-width"));return n>0&&Number.isFinite(n)?clampDrawer(n):350}catch{return 350}});
  useEffect(()=>{try{localStorage.setItem("sc-live-table-width",String(drawerWidth))}catch{/* display-only preference */}},[drawerWidth]);
  const [localMissing,setLocalMissing]=useState(false),[toolsStatus,setToolsStatus]=useState<"idle"|"busy"|"unknown">("idle");
@@ -113,7 +113,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   {!snapshot.packageReady&&<Status><p>Adventure package not yet published.</p><Button icon="upload" disabled={locked||localMissing} onClick={upload}>{service.transport==="lan"?"Save exact adventure locally":"Upload exact adventure"}</Button>{localMissing&&<p>Import the matching revision into local Adventures first.</p>}</Status>}
   {toolsStatus==="unknown"&&view!=="tools"&&<Status tone="error"><p>An unresolved shared tools request is retained. Resolve it before issuing more changes.</p><IconButton label="Resolve session tools request" icon="reference" onClick={()=>setView("tools")}/></Status>}
   </div>
-  <ChromeDrawer side="left" active={leftActive} tabs={[{id:"table",label:"Table",icon:"person",disabled:drawerLocked},{id:"tools",label:"Session tools",icon:"reference",disabled:drawerLocked}]} onSelect={id=>setView(id==="tools"?"tools":"participants")} onClose={()=>setView("map")} closeDisabled={drawerLocked} title={snapshot.title} width={drawerWidth} onWidth={setDrawerWidth}
+  <ChromeDrawer side="left" active={leftActive} tabs={[{id:"table",label:"Table",icon:"users",disabled:drawerLocked},{id:"tools",label:"Session tools",icon:"list",disabled:drawerLocked}]} onSelect={id=>setView(id==="tools"?"tools":"participants")} onClose={()=>setView("map")} closeDisabled={drawerLocked} title={snapshot.title} width={drawerWidth} onWidth={setDrawerWidth}
    actions={<>{service.localAuthority===true&&adventure&&<IconButton label="Open adventure Reader" icon="book" disabled={locked} onClick={openReader}/>} {legacy&&<IconButton label="Export session" icon="download" disabled={locked} onClick={exportSnapshot}/>}</>}>
   {leftActive==="table"&&<nav className="sc-meridian-table-nav" aria-label="Table sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"party",label:"Party",icon:"shield"},{id:"characters",label:"Characters",icon:"heart"}] as const).map(item=><IconButton key={item.id} label={item.label} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={drawerLocked} onClick={()=>setView(item.id)}/>)}</nav>}
   {view==="participants"?<div className="sc-d-grid">
