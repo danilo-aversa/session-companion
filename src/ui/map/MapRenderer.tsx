@@ -134,6 +134,13 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const ordinary=useMemo(()=>ordered.filter(i=>!lineKinds.has(i.kind)),[ordered]);
   const architectural=useMemo(()=>ordered.filter(i=>lineKinds.has(i.kind)),[ordered]);
   const openings=useMemo(()=>architectural.filter(i=>i.kind!=="wall"),[architectural]);
+  // Public shapes have no private IDs. Stable geometry keys prevent a newly
+  // disclosed opening from reusing a different door's running animation.
+  const openingKeys=useMemo(()=>{const counts=new Map<string,number>();return openings.map(item=>{
+   if(item.id)return "id:"+item.id;
+   const base=JSON.stringify([item.kind,item.shape.outer,item.variant??null,item.material]);
+   const count=counts.get(base)??0;counts.set(base,count+1);return base+":"+count;
+  });},[openings]);
   const explicitRoomIds=useMemo(()=>new Set(ordinary.filter(i=>i.kind==="room").flatMap(i=>(i.regionId?[i.regionId]:[]))),[ordinary]);
   // Grid pattern uses physical millimetres. Suppress dense grids instead of drawing a different scale.
   const privateAmbient=ambient&&!projection;
@@ -174,7 +181,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       {gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridPaint(minorAlpha)}/>}
       {majorVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid-major)`} pointerEvents="none" opacity={gridPaint(majorAlpha)}/>}
       <WallNetworkLayer items={architectural} palette={p} gridMm={gridMm} detail={detail}/>
-      {openings.map((item,i)=><OpeningSymbol key={item.id??i} item={item} palette={p} gridMm={gridMm} detail={detail}/>)}
+      {openings.map((item,i)=><OpeningSymbol key={openingKeys[i]} item={item} palette={p} gridMm={gridMm} detail={detail}/>)}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
       {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=>{const b=region.shape.bounds,fs=Math.max(1,12*worldPerPixel);if(privateAmbient&&(b.width/worldPerPixel<52||b.height/worldPerPixel<30))return null;const limit=Math.max(4,Math.floor(b.width/worldPerPixel/7)),name=privateAmbient?region.label.toUpperCase():region.label,label=privateAmbient&&name.length>limit?name.slice(0,Math.max(1,limit-1))+"…":name;return <text key={region.id??i} className={privateAmbient?"sc-map-region-label":undefined} x={b.x+b.width/2} y={b.y+b.height/2} {...(privateAmbient?{fontSize:fs,fontWeight:region.revealed?650:550,opacity:region.revealed?1:.66,stroke:"#101326",strokeWidth:2*worldPerPixel,paintOrder:"stroke",letterSpacing:.45*worldPerPixel}: {})}>{label}</text>})}</g>}
 

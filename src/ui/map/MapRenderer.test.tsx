@@ -67,6 +67,16 @@ describe("Crate pattern paint optimization",()=>{
   expect(network([a,a]).outer).toBe(network([a]).outer);
   const actual=network([a,cross,door]);expect(covers(actual.outer,2100,0)).toBe(false);expect(covers(actual.core,2500,100)).toBe(true);expect(covers(actual.outer,1900,0)).toBe(true);expect(covers(actual.outer,3100,0)).toBe(true);
  });
+ it("renders hinged doors in their saved position with the dashed arc hidden when closed",()=>{
+  const shape=wall(2000,0,3500,0).shape;
+  const door:ProjectionShape={kind:"door",layer:"openings",material:"wood",variant:"hinged",shape};
+  const render=(item:ProjectionShape)=>renderToStaticMarkup(<MapRenderer items={[item]} view={{x:0,y:-2000,width:5000,height:5000}} theme="basalt" gridMm={1500} grid width={800} height={800} projection/>);
+  const closed=render(door),opened=render({...door,doorOpen:true});
+  expect(closed).toMatch(/<path[^>]*data-door-swing=""[^>]*stroke-dasharray="[^"]+"[^>]*opacity="0"/);
+  expect(opened).toMatch(/<path[^>]*data-door-swing=""[^>]*opacity="1"/);
+  expect(closed).toContain('class="sc-map-door-leaf" transform="rotate(0)"');
+  expect(opened).toContain('class="sc-map-door-leaf" transform="rotate(-90)"');
+ });
  it("renders all registered door symbols and the same composed wall network",()=>{
   const a=wall(0,0,5000,0),opening=wall(2000,0,3000,0).shape;
   for(const variant of DOOR_VARIANTS){const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant,shape:opening};const html=renderToStaticMarkup(<MapRenderer items={[a,door]} view={{x:-500,y:-500,width:6000,height:4000}} theme="basalt" gridMm={1500} grid width={800} height={600} projection/>);expect(html).toContain('data-opening-variant="'+variant+'"');expect(html).toContain('data-wall-network="uniform"');}
