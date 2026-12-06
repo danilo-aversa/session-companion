@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useDMNavigationLock} from "../../app/dm-navigation";
+import {hostLaunchMode} from "../../app/host-launch";
 import type {LiveWorkspaceProps} from "../LiveWorkspace";
 import type {SessionSummary} from "../../domain/live/contracts";
 import {takeTableFragment,takePrivateReaderFragment,inviteLink} from "../../app/live-router";
@@ -16,7 +17,7 @@ import {TableJoin} from "./TableJoin";
 import {RemoteProjection} from "./RemoteProjection";
 const message=(e:unknown)=>e instanceof Error?e.message:"Operation could not be confirmed.";
 function endpointAvailable(){try{return !!configuredSignaling()}catch{return false}}
-function guestHint(id:string){try{const role=localStorage.getItem("sc-live-role-hint:"+id);return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}
+function guestHint(id:string){try{const role=sessionStorage.getItem("sc-live-role-hint:"+id)??localStorage.getItem("sc-live-role-hint:"+id);if(role==="owner")return false;return role==="player"||role==="reader"||role==="projection"||hasTableResume(id)}catch{return false}}
 function HostEntry({service,onSession,onActivity,onNew}:{service:LanHostService;onSession:(id:string)=>void;onActivity:(busy:boolean)=>void;onNew:()=>void}){
  const [sessions,setSessions]=useState<SessionSummary[]|null>(null),[error,setError]=useState<string|null>(null),[childBusy,setChildBusy]=useState(false);
  useEffect(()=>{onActivity(childBusy);return()=>onActivity(false);},[childBusy,onActivity]);
@@ -35,7 +36,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  const mounted=useRef(false),active=useRef(false);
  useEffect(()=>{mounted.current=true;const stop=subscribeBrowserHost(()=>{setHost(currentBrowserHost());setGuest(currentBrowserGuest());setActiveSession(currentActiveBrowserSession())});return()=>{mounted.current=false;stop()}},[]);
  const autoStart=useRef(false),autoResume=useRef(false),ownerResume=useRef(new Set<string>());
- const guestSession=route.page==="live-session"&&(guest?.sessionId===route.sessionId||guestHint(route.sessionId))?route.sessionId:null;
+ const guestSession=route.page==="live-session"&&route.audience!=="owner"&&(route.audience==="guest"||hostLaunchMode()==="guest"||guest?.sessionId===route.sessionId||guestHint(route.sessionId))?route.sessionId:null;
  const guestRoute=route.page==="live-join"||!!guestSession;
  useEffect(()=>{if(guestRoute)return;let serial=0,alive=true;const update=()=>{const token=++serial;void directoryStatus().then(value=>{if(alive&&token===serial)setDirectory(value)})};update();const stop=subscribeDirectory(update);return()=>{alive=false;stop()}},[guestRoute]);
  useEffect(()=>{if(route.page==="live-join"){const privateInvitation=takePrivateReaderFragment();const invitation=privateInvitation?.token??takeTableFragment();if(invitation){setPrefill(invitation);setPrivateProof(privateInvitation?.proof??null);setJoinVersion(v=>v+1)}}else{setPrefill(null);setPrivateProof(null)}},[route]);
@@ -44,8 +45,8 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
   if(guestRoute||directory?.state!=="ready"){autoStart.current=false;return}
   if(!host&&!busy&&!autoStart.current){autoStart.current=true;void perform(startBrowserHost)}
  },[guestRoute,directory?.state,host,busy]);
- const navigateSession=useCallback((id:string)=>onNavigate({page:"live-session",sessionId:id}),[onNavigate]);
- const join=useCallback((value:LanGuest)=>{retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);navigateSession(value.sessionId)},[navigateSession]);
+ const navigateSession=useCallback((id:string)=>onNavigate({page:"live-session",sessionId:id,audience:"owner"}),[onNavigate]);
+ const join=useCallback((value:LanGuest)=>{retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);onNavigate({page:"live-session",sessionId:value.sessionId,audience:"guest"})},[onNavigate]);
  const exitGuest=useCallback(()=>{setError(null);void leaveBrowserGuest(guestSession??undefined).then(()=>onNavigate({page:"live-join"})).catch(e=>setError(message(e)))},[guestSession,onNavigate]);
  const resumeTarget=route.page==="live-session"&&!guestRoute?route.sessionId:null;
  useEffect(()=>{
@@ -63,7 +64,7 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
   return()=>{alive=false};
  },[guestSession,guest,guestClosed,resumeAttempt]);
 
- if(route.page==="live-session"&&guest?.sessionId===route.sessionId&&!guestClosed)return <ConnectedSession key={route.sessionId} guest={guest} service={guest.service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exitGuest} exitError={error} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
+ if(guestSession&&route.page==="live-session"&&guest?.sessionId===route.sessionId&&!guestClosed)return <ConnectedSession key={route.sessionId} guest={guest} service={guest.service} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={exitGuest} exitError={error} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;
  if(guestSession){if(projectionHint(guestSession))return <RemoteProjection dto={null} confirmed={false}/>;return <LiveShell theme={theme} role="Guest" state={rejoining?"connecting":"offline"} onExit={exitGuest}>{error&&<Status tone="error">{error}</Status>}<Status tone={resumeError?"error":"info"}>{rejoining?"Reconnecting…":"Connection unavailable"}</Status>{resumeError&&hasTableResume(guestSession)&&<IconButton label="Retry connection" icon="reset" onClick={()=>setResumeAttempt(n=>n+1)}/>}</LiveShell>}
  if(route.page==="live-join")return <LiveShell theme={theme} role="Pair device" state={endpointAvailable()?"connecting":"unconfigured"}><TableJoin key={joinVersion} prefill={prefill} privateProof={privateProof} onJoined={join}/></LiveShell>;
  if(route.page==="live-session"&&host&&activeSession===route.sessionId)return <ConnectedSession key={route.sessionId} service={host} sessionId={route.sessionId} createConnection={createLiveConnection} theme={theme} onExit={onBack} inviteLink={inviteLink} qrMatrix={inviteQrMatrix}/>;

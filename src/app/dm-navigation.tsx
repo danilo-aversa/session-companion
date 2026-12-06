@@ -1,11 +1,11 @@
 import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,useLayoutEffect,useRef,type ReactNode} from "react";
 import {Glyph,type Theme,type GlyphName} from "../ui";
-export type DMSection="library"|"characters"|"studio"|"live"|"settings";
+export type DMSection="library"|"characters"|"live"|"settings";
 type Mode="dm"|"guest"|"session";
 type Context={reportLock:(id:string,locked:boolean)=>void;reportOwner:(sessionId:string|null)=>void};
 const Frame=createContext<Context|null>(null);
-const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"studio",label:"Studio",icon:"edit"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings"}] as const satisfies readonly {id:DMSection;label:string;icon:GlyphName}[];
-const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",studio:"#/studio",live:"#/live",settings:"#/settings"};
+const items=[{id:"library",label:"Library",icon:"library"},{id:"characters",label:"Characters",icon:"person"},{id:"live",label:"Live session",icon:"project"},{id:"settings",label:"Preferences",icon:"settings"}] as const satisfies readonly {id:DMSection;label:string;icon:GlyphName}[];
+const hashes:Record<DMSection,string>={library:"#/adventures",characters:"#/characters",live:"#/live",settings:"#/settings"};
 export function useDMFrameMounted(){return useContext(Frame)!==null}
 export function useDMNavigationLock(locked:boolean){
  const report=useContext(Frame)?.reportLock,id=useId();
@@ -36,7 +36,7 @@ export function DMNavigationFrame({theme,active,mode,sessionId,children,onOwnerS
    measure();const ro=new ResizeObserver(measure);ro.observe(bar);ro.observe(nav);nav.addEventListener("scroll",measure,{passive:true});return()=>{ro.disconnect();nav.removeEventListener("scroll",measure)};
  },[visible,active]);
  const navigationTicket=useRef(0);
- function navigate(id:DMSection){if(locks.size)return;const ticket=++navigationTicket.current;if(id==="live"){void import("../data/browser-host").then(m=>{const session=m.currentActiveBrowserSession();if(navigationTicket.current===ticket)location.hash=session?"#/live/session/"+session:hashes.live;});return}location.hash=hashes[id];}
+ function navigate(id:DMSection){if(locks.size)return;const ticket=++navigationTicket.current;if(id==="live"){void import("../data/browser-host").then(m=>{const session=m.currentActiveBrowserSession();if(navigationTicket.current===ticket)location.hash=session?"#/live/owner/"+session:hashes.live;});return}location.hash=hashes[id];}
  return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible}>
   {visible&&<header ref={header} className="sc-header sc-dm-chrome"><svg className="sc-browser-tab-background" aria-hidden="true" focusable="false" viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none"><defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={mask.w} height={mask.h}><rect width={mask.w} height={mask.h} fill="white"/><path d={mask.path} fill="black"/></mask></defs><rect width={mask.w} height={mask.h} fill="var(--sc-tab-sunken)" mask={`url(#${maskId})`}/></svg><nav ref={strip} className="sc-browser-tabs" aria-label="Main navigation">
     {items.map(item=><div key={item.id} className="sc-browser-tab" data-active={active===item.id}>

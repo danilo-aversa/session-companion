@@ -4,6 +4,7 @@ import type { CommandResult,ConnectionState as ServiceState,LiveAction,LiveConne
 import { Button,ConfirmDialog,Status,type Theme } from "../../ui";
 import { LiveShell,PairingStatus,type ConnectionState } from "../../ui/live/LivePrimitives";
 import { Director } from "./Director";
+import {LocalMapProjection} from "./LocalMapProjection";
 import { SharedCharacterSheet } from "./SharedCharacterSheet";
 import type {LanGuest} from "../../data/lan-service";
 import {ChooseTableCharacter} from "./TableJoin";
@@ -15,8 +16,8 @@ import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-s
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
-export function rememberRoleHint(id:string,role:string){try{localStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
-export function projectionHint(id:string){try{return localStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
+export function rememberRoleHint(id:string,role:string){try{sessionStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
+export function projectionHint(id:string){try{return (sessionStorage.getItem(hintKey(id))??localStorage.getItem(hintKey(id)))==="projection";}catch{return false;}}
 const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
@@ -28,7 +29,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  // The data-layer host owns the only local-authority marker; LAN guests do not.
  const localAuthority=service.localAuthority===true;
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
- const [projection,setProjection]=useState(()=>projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
+ const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
@@ -90,6 +91,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={(!localAuthority&&!network)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
+   {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"}/>}
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":(localAuthority||network)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
    :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
