@@ -343,3 +343,19 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-map-resize-handle:hover rect{fill:#bca8ff}
 
 .sc-map-snap-label{font-size:12px;white-space:nowrap;color:#a8e1ff;padding:0 6px;font-variant-numeric:tabular-nums}
+
+/* Annotation toolbar: clearly separated commands and context, with padded swatches. */
+.sc-map-drawing-tools{width:max-content;box-sizing:border-box;padding:0;gap:0;overflow:hidden;border-radius:11px}
+.sc-map-drawing-tools .sc-map-drawing-primary{padding:7px 12px;gap:8px;justify-content:center}
+.sc-map-drawing-tools .sc-map-tool-group{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;min-width:0}
+.sc-map-drawing-tools .sc-map-tool-utilities{border-left:1px solid #53617b66;padding-left:9px}
+.sc-map-drawing-tools .sc-map-drawing-options{padding:10px 14px;gap:10px 14px;justify-content:center;border-top:1px solid #53617b80;background:#20283d88}
+.sc-map-drawing-tools .sc-map-color-palette{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 5px;flex-shrink:0}
+.sc-map-drawing-tools .sc-map-color-palette .sc-map-ink{box-sizing:border-box;width:20px;height:20px;border:2px solid #161b33;outline:1px solid transparent;outline-offset:2px}
+.sc-map-drawing-tools .sc-map-color-palette .sc-map-ink[aria-pressed=true]{outline-color:#e5e9f2}
+.sc-map-drawing-tools .sc-map-color-palette .sc-map-ink:hover:not(:disabled){outline-color:#a8e1ff}
+.sc-map-drawing-tools .sc-map-color-palette .sc-map-ink:focus-visible{outline:2px solid #a8e1ff}
+.sc-map-drawing-tools .sc-map-size-control{gap:4px}
+.sc-map-drawing-tools .sc-map-tool-actions{border-left:1px solid #53617b66;padding-left:10px}
+.sc-map-drawing-tools .sc-map-edit-pending,.sc-map-drawing-tools>.sc-status{padding:6px 12px}
+@media(max-width:600px){.sc-map-drawing-tools .sc-map-drawing-primary{padding:6px 8px;gap:6px}.sc-map-drawing-tools .sc-map-drawing-options{padding:8px 10px;gap:7px 10px}.sc-map-drawing-tools .sc-map-tool-utilities,.sc-map-drawing-tools .sc-map-tool-actions{padding-left:6px}.sc-map-drawing-tools .sc-map-color-palette{gap:5px}}

@@ -56,3 +56,6 @@ Both Director and Projection render the authored gridMm lattice at zero world or
 
 ## World-scaled annotations — 2026-12-06
 Marks now render in stable world millimetres using the authored grid, not inverse camera pixel scale. Existing size/width values preserved (40 units = one cell, default pin 90%, text 60%, symbol 80%); size and stroke controls display cell-relative percentages. Both editable surfaces and read-only public marks use the same grid conversion. Zoom scales pin diameter, initials, captions, text, symbols and pen width together. Resize handle remains a screen-sized editing affordance attached to the world-sized mark; drag delta is converted from screen pixels to world units. No storage migration or wire change; actual apparent size of old annotations changes to the new grid-relative convention. Build/deploy required.
+
+## Annotation toolbar polish — 2026-12-06
+Primary commands and utility group separated from contextual options by a divider and independent padded surface. Swatches have dedicated padded group, consistent spacing and visible focus/selected rings. Selected swatch reflects actual selected annotation; empty Select has no irrelevant color controls. Shared Director/Projection styling; no annotation model or transport changes. Build/deploy required.
