@@ -23,17 +23,17 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  async function access(sid:string,uid:string,owner=false,stateful=false){
  const result=await authority.snapshot(uid,sid);if(result.kind!=="snapshot"||result.snapshot.status!=="active"||owner&&result.snapshot.capability!=="owner")throw Error("Tools denied");
  const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady||host.snapshot.status!=="active"||Date.parse(host.snapshot.expiresAt)<=Date.now())throw Error("Package unavailable or session expired");
- const identity=stateful?(host.snapshot.stateAdventure??host.snapshot.adventure):host.snapshot.adventure;
+ const ownerSnapshot=host.snapshot,identity=stateful?(ownerSnapshot.stateAdventure??ownerSnapshot.adventure):ownerSnapshot.adventure;
  const key=JSON.stringify([sid,identity.digest]);let pending=contexts.get(key);
  if(!pending){
   if(contexts.size>=2){const oldest=[...contexts.keys()].find(k=>!loading.has(k));if(oldest===undefined)throw Error("Package preparation busy");contexts.delete(oldest);}
   loading.add(key);
-  pending=(async()=>{const pkg=await validatePackageArchive(stateful&&host.snapshot.stateAdventure?await authority.downloadStatePackage(sid,identity):await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest||pkg.bytes.length!==identity.bytes||pkg.adventure.manifest.id!==identity.id||pkg.adventure.manifest.revision!==identity.revision)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
+  pending=(async()=>{const pkg=await validatePackageArchive(stateful&&ownerSnapshot.stateAdventure?await authority.downloadStatePackage(sid,identity):await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest||pkg.bytes.length!==identity.bytes||pkg.adventure.manifest.id!==identity.id||pkg.adventure.manifest.revision!==identity.revision)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
   // Retain at most two exact validated packages. Never reuse a cached
   // context after the authoritative package identity changes.
   contexts.set(key,pending);const task=pending;void task.then(()=>{loading.delete(key)},()=>{loading.delete(key);if(contexts.get(key)===task)contexts.delete(key)});
  }else{contexts.delete(key);contexts.set(key,pending)}
- return {...await pending,ownerSnapshot:host.snapshot};
+ return {...await pending,ownerSnapshot};
  }
  async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files,ownerSnapshot}=await access(sid,uid,owner,true),store=await openSessionTools(context,undefined,repository,state=>verifyLiveInitiative(state,ownerSnapshot),async action=>{const review=action.review,entry=review&&action.entries.find(e=>e.id===review.entryId);if(!review||!entry?.liveSlotId||uid!==authority.uid)fail("initiative","Owner review required");if(review.expectedLiveVersion!==ownerSnapshot.version)fail("initiative","Live sheet changed; review the roll again");let total:number;try{total=(await authority.initiativeTotal(uid,sid,entry.liveSlotId,review.expectedLiveVersion,review.d20)).total;}catch{fail("initiative","Canonical modifier unavailable or stale; review the sheet or enter a manual total");}const {review:_review,...manual}=action;return {...manual,entries:manual.entries.map(e=>e.id===entry.id?{...e,initiative:total}:e)};});try{return await fn(store,context,files)}finally{store.close()}}
  async function readerAccess(sid:string,uid:string,identity:AdventureIdentity){
