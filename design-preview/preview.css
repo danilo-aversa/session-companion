@@ -103,3 +103,18 @@
 .meridian .director-stage{height:clamp(360px,calc(100dvh - var(--director-top,220px) - 18px),1200px)}
 @media(max-width:520px){.meridian .director-stage{height:clamp(350px,calc(100dvh - var(--director-top,255px) - 12px),900px)}}
 @media(max-width:999px){.reader-rail{align-self:stretch}.reader-rail>.reader-index,.reader-rail>.reader-reference{min-height:0;max-height:min(65dvh,580px)}}
+
+/* Review 07 — viewport-first map, Reader tab, stable scroll geometry, engraved moving traces. */
+html{scrollbar-gutter:stable both-edges;scrollbar-color:#606b9288 transparent;background:#101326}
+html::-webkit-scrollbar{width:12px;background:transparent}html::-webkit-scrollbar-track{background:transparent}html::-webkit-scrollbar-thumb{background:#606b9288;border:3px solid transparent;background-clip:padding-box;border-radius:12px}
+@supports not (scrollbar-gutter:stable both-edges){html{overflow-y:scroll}body{padding-left:12px}}
+.meridian .volume{border-radius:var(--sc-edge)}
+.meridian .map-first{padding:0 12px 12px}.meridian .director-stage{height:max(320px,calc(100dvh - var(--director-top,125px) - 12px));max-height:none;min-height:320px}.map-first .session-end{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}.map-first .session-end .btn{width:100%;color:var(--danger)}
+/* Five tabs remain centered. At phone widths use icon-only accessible tabs. */
+.meridian .chrome-shell .tabs button{min-width:112px;padding-inline:14px}.meridian .chrome-shell .tabs{gap:2px}
+@media(max-width:900px){.meridian .chrome-shell .tabs button{min-width:0;padding-inline:10px}}
+@media(max-width:600px){.meridian .chrome-shell .tabs button span{display:none}.meridian .chrome-shell .tabs button{min-width:44px;padding-inline:8px;flex:1}.meridian .chrome-shell .tabs button svg{width:19px;height:19px}.meridian .map-first{padding:0 6px 6px}.meridian .director-stage{height:max(300px,calc(100dvh - var(--director-top,125px) - 6px));min-height:300px}}
+/* Slow runes and traveling luminous engravings; underlying sigils stay fixed. */
+.sigil-rune-track{animation:rune-flow 38s linear infinite}.sigil-east .sigil-rune-track{animation-direction:reverse;animation-duration:52s}.sigil-trace{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-dasharray:8 92;stroke-dashoffset:100;opacity:.72;animation:trace-orbit 36s linear infinite;filter:drop-shadow(0 0 4px currentColor)}.trace-violet{stroke:#b99cff;color:#b99cff}.trace-cyan{stroke:#68d7ff;color:#68d7ff;animation-direction:reverse;animation-duration:49s}.trace-geometry{stroke-dasharray:4 96;opacity:.53;animation-delay:-13s;animation-duration:41s}.trace-cyan.trace-geometry{animation-duration:57s;animation-delay:-21s}
+@keyframes rune-flow{to{stroke-dashoffset:-120}}@keyframes trace-orbit{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.sigil-trace{display:none}.sigil-rune-track{animation:none!important}}
