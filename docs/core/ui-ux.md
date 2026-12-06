@@ -54,3 +54,6 @@ Maintainer override: exactly FOUR fixed global tabs (Library, Characters, Live S
 
 ## 2026-12-06 — Visual reference required
 [Visual design reference](visual-design-reference.md) supersedes ad hoc visual styling. Actual navigable high-fidelity prototype, screen-by-screen review and approval before global visual migration. Functional work continues; no automatic tests or new certification cycle. CHAT02 mandate #63/7455391555.
+
+## 2026-12-06 — Binding UI/UX Design Doctrine
+[UI/UX Design Doctrine](ui-ux-design-doctrine.md) defines strict composition, interaction, copy, material, motion, responsive and implementation rules. Both Vesper/Meridian review 01 rejected by maintainer; no new visual baseline accepted. Overrides conflicting generic styling guidance while preserving existing functional/security boundaries. New CHAT02 mandate #63/7455645247.
