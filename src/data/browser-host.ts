@@ -73,24 +73,41 @@ export interface BrowserSessionSelection{
 export async function createBrowserSessionFromRevision(service:LanHostService,selection:BrowserSessionSelection){
  const repo=service.repository;if(!repo)throw Error("Authorize the host data directory first");
  const {validatePackageBytes}=await import("../domain/adventure/package.ts");
- const {openNativeLibrary}=await import("./native-library.ts"),{openCharacterStore}=await import("./character-store.ts");
- const {initialCharacterSession}=await import("../domain/character/session.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
+ const {openNativeLibrary}=await import("./native-library.ts"),{LIVE_LIMITS}=await import("../domain/live/contracts.ts");
  const chosen={adventure:{...selection.adventure},characters:selection.characters.map(c=>({...c})),title:selection.title};
  if(chosen.characters.length>LIVE_LIMITS.characters||new Set(chosen.characters.map(c=>JSON.stringify([c.id,c.revision]))).size!==chosen.characters.length)throw Error("Invalid character selection");
  const library=await openNativeLibrary(repo);
  try{
  const bytes=await library.exportPackage({id:chosen.adventure.id,revision:chosen.adventure.revision}),pkg=await validatePackageBytes(bytes),manifest=pkg.adventure.manifest;
  if(pkg.digest!==chosen.adventure.digest||manifest.id!==chosen.adventure.id||manifest.revision!==chosen.adventure.revision)throw Error("Selected adventure revision changed. Review the archive.");
+ const members=await loadCanonicalMembers(repo,chosen.characters);
+ return await service.createCanonicalWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length}},members,bytes);
+ }finally{library.close()}
+}
+async function loadCanonicalMembers(repo:DirectoryRepository,characters:BrowserSessionSelection["characters"]){
+ const {openCharacterStore}=await import("./character-store.ts"),{initialCharacterSession}=await import("../domain/character/session.ts");
  const archive=await openCharacterStore(repo);
  try{
  const members:import("../domain/character/canonical-live.ts").CanonicalSeedMember[]=[];
- for(const selected of chosen.characters){
+ for(const selected of characters){
  const key={id:selected.id,revision:selected.revision};const record=await archive.get(key);if(!record||record.digest!==selected.digest)throw Error("Character revision changed. Reload archive.");
  const scope=selected.sessionId!==undefined?{...key,sessionId:selected.sessionId}:null;if(scope&&!(await archive.listSessions(key)).some(saved=>saved.sessionId===scope.sessionId&&saved.id===key.id&&saved.revision===key.revision))throw Error("Selected character session no longer exists. Review the party.");const state=scope?await archive.getSession(scope):initialCharacterSession(record,{...key,sessionId:"live-seed"});if(selected.expectedVersion!==undefined&&state.version!==selected.expectedVersion)throw Error("Saved party changed. Review the current state.");if(state.digest!==selected.digest||state.scope.id!==key.id||state.scope.revision!==key.revision||selected.sessionId!==undefined&&state.scope.sessionId!==selected.sessionId)throw Error("Saved character session changed. Review the party.");members.push({record,state,sourceSession:scope!==null});
  }
- return await service.createCanonicalWithPackage({title:chosen.title?.trim()||manifest.title,adventure:{id:manifest.id,revision:manifest.revision,digest:pkg.digest,bytes:bytes.length}},members,bytes);
+
+ return members;
  }finally{archive.close()}
- }finally{library.close()}
+}
+/** Explicit Master request to append only the saved campaign party's missing
+ * exact revisions. Not used by automatic resume and not callable by guests. */
+export async function addBrowserSavedParty(service:LanHostService,reviewed:OwnerSnapshot){
+ if(service!==host||!service.localAuthority||!service.repository||reviewed.capability!=="owner"||reviewed.status!=="active")throw Error("Active local Master required");
+ const identity=structuredClone(reviewed.adventure),expected=reviewed.version,sid=reviewed.id,repo=service.repository;
+ const {readCampaignParty}=await import("./campaign-parties.ts");
+ const refs=await readCampaignParty(repo,identity);
+ if(!refs.length)throw Error("Select and save the campaign party in Library first.");
+ const members=await loadCanonicalMembers(repo,refs);
+ if(service!==host||activeSession!==sid)throw Error("Live session changed");
+ return service.addCanonicalMembers(sid,expected,identity,members);
 }
 let launching=false;
 export type BrowserPlaySelection=Omit<BrowserSessionSelection,"characters">&{characters?:BrowserSessionSelection["characters"]};
