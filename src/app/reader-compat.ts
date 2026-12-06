@@ -10,25 +10,44 @@ const guestRoute=/^#\/live\/guest\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const outline:CompatTarget={kind:"outline"};
 function parseLink(raw:string){try{if(raw.length>1024)return null;const u=new URL(raw.trim());if(u.origin!==location.origin||!/^\/session-companion\/(?:index\.html)?$/.test(u.pathname)||u.search||u.username||u.password)return null;return invitation.exec(u.hash)}catch{return null}}
 function element<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+// Static Lucide geometry: never interpret adventure content as SVG or HTML.
+const glyphs={book:"M4 19.5A2.5 2.5 0 0 1 6.5 17H20 M6.5 2H20V22H6.5A2.5 2.5 0 0 1 4 19.5V4.5A2.5 2.5 0 0 1 6.5 2Z",contents:"M8 6H21 M8 12H21 M8 18H21 M3 6H3.01 M3 12H3.01 M3 18H3.01",back:"M19 12H5 M12 19L5 12 12 5",refresh:"M20 7V3L16 7 M4 17V21L8 17 M20 7A9 9 0 0 0 5 5 M4 17A9 9 0 0 0 19 19",leave:"M10 17L15 12 10 7 M15 12H3 M15 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H15",minus:"M5 12H19",plus:"M12 5V19 M5 12H19",chevron:"M9 18L15 12 9 6",image:"M21 19V5A2 2 0 0 0 19 3H5A2 2 0 0 0 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19Z M3 16L8 11 13 16 16 13 21 18 M8.5 7.5H8.51"} as const;
+function glyph(name:keyof typeof glyphs){
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","20");svg.setAttribute("height","20");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.75");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");svg.setAttribute("focusable","false");
+ const path=document.createElementNS("http://www.w3.org/2000/svg","path");path.setAttribute("d",glyphs[name]);svg.appendChild(path);return svg;
+}
+function iconButton(name:keyof typeof glyphs,label:string){
+ const b=element("button");b.type="button";b.className="sc-compat-icon";b.setAttribute("aria-label",label);b.title=label;b.appendChild(glyph(name));return b;
+}
 function imageType(b:Uint8Array){if([137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))return "image/png";if(b[0]===255&&b[1]===216&&b[b.length-2]===255&&b[b.length-1]===217)return "image/jpeg";throw Error("Invalid Reader raster");}
 export function mountCompatReader(root:HTMLElement){
  document.documentElement.classList.add("sc-compat-reader");
  root.textContent="";
- const shell=element("main"),head=element("header"),brand=element("strong","Session Companion · Reader"),status=element("p","Connecting…");status.setAttribute("role","status");
- const nav=element("nav"),contents=element("button","Contents"),back=element("button","Back"),reconnect=element("button","Reconnect"),leave=element("button","Leave");
- for(const b of [contents,back,reconnect,leave]){b.type="button";nav.appendChild(b)}
- head.appendChild(brand);head.appendChild(status);head.appendChild(nav);shell.appendChild(head);
+ const shell=element("main"),head=element("header"),brand=element("strong","Reader"),status=element("p","Connecting…");status.setAttribute("role","status");
+ const identityBar=element("div");identityBar.className="sc-compat-identity";identityBar.appendChild(glyph("book"));identityBar.appendChild(brand);
+ const nav=element("nav"),contents=iconButton("contents","Contents"),back=iconButton("back","Back"),reconnect=iconButton("refresh","Reconnect"),leave=iconButton("leave","Leave");
+ nav.setAttribute("aria-label","Reader navigation");
+ const typeControls=element("div"),smaller=iconButton("minus","Decrease reading size"),larger=iconButton("plus","Increase reading size"),sizeLabel=element("output","18");typeControls.className="sc-compat-type";sizeLabel.setAttribute("aria-label","Reading size in pixels");
+ typeControls.appendChild(smaller);typeControls.appendChild(sizeLabel);typeControls.appendChild(larger);
+ nav.appendChild(back);nav.appendChild(contents);nav.appendChild(typeControls);nav.appendChild(reconnect);nav.appendChild(leave);
+ const toolbar=element("div");toolbar.className="sc-compat-toolbar";toolbar.appendChild(identityBar);toolbar.appendChild(nav);
+ head.appendChild(toolbar);head.appendChild(status);shell.appendChild(head);
  const joinBox=element("section"),label=element("label","Private Reader link"),link=element("input"),join=element("button","Connect Reader");
- link.type="text";link.autocomplete="off";link.spellcheck=false;link.maxLength=1024;label.appendChild(link);joinBox.appendChild(label);joinBox.appendChild(join);shell.appendChild(joinBox);
- const doc=element("article"),title=element("h1"),body=element("div");doc.appendChild(title);doc.appendChild(body);shell.appendChild(doc);root.appendChild(shell);
+ joinBox.className="sc-compat-join";join.className="sc-compat-primary";join.type="button";
+ link.type="text";link.autocomplete="off";link.spellcheck=false;link.maxLength=1024;link.placeholder="Paste the private link";label.appendChild(link);joinBox.appendChild(label);joinBox.appendChild(join);shell.appendChild(joinBox);
+ const doc=element("article"),title=element("h1"),body=element("div");body.className="sc-compat-prose";doc.appendChild(title);doc.appendChild(body);shell.appendChild(doc);root.appendChild(shell);
+ let readingSize=18;
+ function resizeReading(delta:number){readingSize=Math.max(16,Math.min(26,readingSize+delta));body.style.fontSize=readingSize+"px";sizeLabel.textContent=String(readingSize);smaller.disabled=readingSize<=16;larger.disabled=readingSize>=26;}
+ smaller.addEventListener("click",()=>resizeReading(-1));larger.addEventListener("click",()=>resizeReading(1));
  let guest:LanGuest|null=null,identity:AdventureIdentity|null=null,sessionId:string|null=null,leaseUntil=0,lastToken=0,stopped=false,suspended=false,authEpoch=0,imagesPending=0,polling=false,connecting=false,terminal=false,connectTicket=0,pageTicket=0,attempt=0,target:CompatTarget=outline,historyStack:CompatTarget[]=[];
  let timer:ReturnType<typeof setTimeout>|undefined,retryTimer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|null=null,detach:(()=>void)|null=null;
  let pendingInvite:{token:string;proof:string}|null=null;
  const urls=new Set<string>();
  const active=()=>!stopped&&!suspended&&!terminal&&!document.hidden&&navigator.onLine!==false;
  const authorized=()=>active()&&!!guest&&!guest.isClosed()&&!!identity&&Date.now()<leaseUntil;
- function controls(){const ok=authorized();contents.disabled=!ok;back.disabled=!ok||historyStack.length===0;leave.disabled=!guest||guest.isClosed()||connecting;reconnect.disabled=connecting||(!sessionId&&!pendingInvite);join.disabled=connecting;joinBox.hidden=!!guest&&!guest.isClosed()&&ok;}
- function clearPage(){pageTicket++;title.textContent="";body.textContent="";for(const url of urls)URL.revokeObjectURL(url);urls.clear();controls();}
+ function controls(){const ok=authorized();contents.disabled=!ok||target.kind==="outline";contents.setAttribute("aria-current",ok&&target.kind==="outline"?"page":"false");back.disabled=!ok||historyStack.length===0;head.setAttribute("data-connected",ok?"true":"false");leave.disabled=!guest||guest.isClosed()||connecting;reconnect.disabled=connecting||(!sessionId&&!pendingInvite);join.disabled=connecting;joinBox.hidden=!!guest&&!guest.isClosed()&&ok;}
+ function clearPage(){pageTicket++;title.textContent="";body.textContent="";doc.removeAttribute("data-page");for(const url of urls)URL.revokeObjectURL(url);urls.clear();controls();}
  function fence(message:string){authEpoch++;leaseUntil=0;identity=null;clearPage();status.textContent=message;controls();}
  function clearTimers(){clearTimeout(timer);clearTimeout(retryTimer);timer=undefined;retryTimer=undefined;}
  function schedule(){clearTimeout(timer);if(active()&&guest&&!guest.isClosed())timer=setTimeout(()=>void poll(),1800);}
@@ -36,9 +55,9 @@ export function mountCompatReader(root:HTMLElement){
  function render(nodes:CompatNode[],container:HTMLElement,request:CompatRequest,g:LanGuest,ticket:number){
   for(const node of nodes){
    if(node.kind==="text"){container.appendChild(document.createTextNode(node.text));continue;}
-   if(node.kind==="element"){const e=element(node.tag);render(node.children,e,request,g,ticket);container.appendChild(e);continue;}
-   if(node.kind==="jump"){const b=element("button",node.label);b.type="button";b.className="sc-compat-link";b.addEventListener("click",()=>void navigate(node.target));container.appendChild(b);continue;}
-   const b=element("button",node.alt?"Show image: "+node.alt:"Show image");b.type="button";b.addEventListener("click",async()=>{
+   if(node.kind==="element"){const e=element(node.tag);render(node.children,e,request,g,ticket);if(node.tag==="table"){const wrapper=element("div");wrapper.className="sc-compat-table-scroll";wrapper.appendChild(e);container.appendChild(wrapper);}else container.appendChild(e);continue;}
+   if(node.kind==="jump"){const b=element("button",node.label);b.type="button";b.className="sc-compat-link";if(request.target.kind==="outline"){b.appendChild(glyph("chevron"));}b.addEventListener("click",()=>void navigate(node.target));container.appendChild(b);continue;}
+   const b=element("button",node.alt?"Show image: "+node.alt:"Show image");b.type="button";b.className="sc-compat-image-button";b.insertBefore(glyph("image"),b.firstChild);b.addEventListener("click",async()=>{
     if(!authorized()||guest!==g||ticket!==pageTicket||!identity||!sameCompatIdentity(identity,request.identity)||!g.readReaderCompatAsset||urls.size+imagesPending>=8)return;
     imagesPending++;b.disabled=true;b.textContent="Loading image…";
     try{
@@ -57,7 +76,7 @@ export function mountCompatReader(root:HTMLElement){
   try{
    const raw=await g.readReaderCompat(request),view=checkedCompatView(raw,request);
    if(ticket!==pageTicket||guest!==g||!authorized()||!identity||!sameCompatIdentity(identity,id))return;
-   const content=element("div");render(view.nodes,content,request,g,ticket);title.textContent=view.title;body.textContent="";body.appendChild(content);window.scrollTo(0,0);
+   const content=element("div");render(view.nodes,content,request,g,ticket);title.textContent=view.title;doc.setAttribute("data-page",view.target.kind);body.textContent="";body.appendChild(content);window.scrollTo(0,0);
   }catch{if(ticket===pageTicket&&guest===g&&authorized()){title.textContent="Page unavailable";const b=element("button","Retry page");b.addEventListener("click",()=>void loadPage());body.appendChild(b);}}
   controls();
  }
