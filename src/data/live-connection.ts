@@ -12,7 +12,7 @@ export function sameCommandPreimage(rendered:LiveSnapshot|null,current:LiveSnaps
  return JSON.stringify(rendered.character)===JSON.stringify(current.character);
 }
 /** Network hints must not fence the selected-directory local owner. Remote roles still fail closed. */
-export function liveNetworkAvailable(service:LiveService):boolean{return service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
+export function liveNetworkAvailable(service:LiveService):boolean{return service.transport==="lan"||service.localAuthority===true||typeof navigator==="undefined"||navigator.onLine!==false;}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
  let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0;
@@ -42,7 +42,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;
  function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
- const offline=()=>{if(service.localAuthority!==true)invalidate();},online=()=>{void refresh(true).finally(schedule);};
+ const offline=()=>{if(service.transport!=="lan"&&service.localAuthority!==true)invalidate();else void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
  const pagehide=()=>{suspended=true;invalidate();},pageshow=()=>{suspended=false;online();};
  const visibility=()=>{if(typeof document!=="undefined"&&document.visibilityState==="hidden"){invalidate();schedule();}else online();};
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;
