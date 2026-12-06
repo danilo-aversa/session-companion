@@ -26,3 +26,6 @@ Technical references: https://webrtc.org/getting-started/peer-connections ; http
 
 ## Maintainer override — Play-first (2026-12-05)
 [Play-first mandate](play-first.md) supersedes previous manual per-device approval, individual role-specific QR generation, manual host start, and descriptive UX text requirements. Fixed centered icon+text tabs with true cutout, simplified game-first interface, one reusable QR and device-side role selection, automatic eligible admission and retained session. Privileged Reader proof and real authorization remain; no unapproved hosted provisioning. No automatic testing. Apply this directive over contradictory historical text.
+
+## Superseding decision — 2026-12-06
+This online-only mandate is superseded where conflicting by [Session Companion Host](local-host.md). A one-time Master install is approved; browser-triggered local Host and same-LAN pairing replace mandatory external signaling. All local authority, privacy, role/receipt, recovery and no unnecessary setup requirements remain. Retain historical implementation and evidence; suspend Render provisioning.
