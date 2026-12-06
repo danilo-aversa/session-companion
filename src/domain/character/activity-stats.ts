@@ -21,11 +21,11 @@ export function validateActivityValues(raw:unknown):ActivityStatValue[]{
 }
 /** Supported deterministic activity-specific modifiers. Never calculate target
  * resolution, damage, dice, or situational actor/module rules. */
-export function buildActivityRules(raw:unknown,source:CharacterSource):ActivityStatRule[]{
+export function buildActivityRules(raw:unknown,source:CharacterSource,castingV3=false):ActivityStatRule[]{
  const items=rows(read(raw,"items")),index=new Map(items.map(i=>[read(i,"_id"),i])),refs=sourceNumericReferences(source),out:ActivityStatRule[]=[];
  const n=(v:unknown)=>v==null||v===""?0:numericFormula(v,refs);
  const casters=source.classes.filter(c=>c.progression!=="none"&&c.progression!=="unknown"&&c.ability!==null);
- function casting(entryId:string,item:unknown){const clsId=source.spells.find(s=>s.id===entryId)?.classId??recordedSpellClass(item,items),cls=casters.find(c=>c.id===clsId),explicit=ability(read(item,"system","ability"));
+ function casting(entryId:string,item:unknown){const clsId=source.spells.find(s=>s.id===entryId)?.classId??recordedSpellClass(item,items,castingV3),cls=casters.find(c=>c.id===clsId),explicit=ability(read(item,"system","ability"));
   if(explicit)return {ability:explicit,classId:cls?.ability===explicit?cls.id:null};
   if(cls)return {ability:cls.ability,classId:cls.id};
   const actorAbility=ability(read(raw,"system","attributes","spellcasting"));if(actorAbility)return {ability:actorAbility,classId:null};
@@ -39,7 +39,7 @@ export function buildActivityRules(raw:unknown,source:CharacterSource):ActivityS
    const kind=read(a,"type");if(kind!=="attack"&&kind!=="save")continue;
    let rule:ActivityStatRule={entryId:entry.id,activityId:activity.id,kind:kind==="attack"?"attack":"dc",mode:"unknown",ability:null,classId:null,bonus:null};
    if(kind==="save"){
-    const dc=obj(read(a,"save","dc")),calc=dc.calculation;
+    const dc=obj(read(a,"save","dc")),calc=castingV3&&(dc.calculation===undefined||dc.calculation==="initial")?(entry.kind==="spell"?"spellcasting":""):dc.calculation;
     if(calc===""&&dc.formula!=null&&dc.formula!=="")rule={...rule,mode:"flat",bonus:n(dc.formula)};
     else if(calc==="spellcasting"){const c=casting(entry.id,item);rule={...rule,...c,mode:c.classId?"class":c.ability?"ability":"unknown",bonus:0};}
     else if(ability(calc)){rule={...rule,mode:"ability",ability:ability(calc),bonus:0};}

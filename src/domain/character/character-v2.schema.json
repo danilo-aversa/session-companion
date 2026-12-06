@@ -4690,7 +4690,8 @@
         "version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ]
         },
         "attunementMax": {
@@ -5021,7 +5022,10 @@
           "if": {
             "properties": {
               "version": {
-                "const": 2
+                "enum": [
+                  2,
+                  3
+                ]
               }
             }
           },

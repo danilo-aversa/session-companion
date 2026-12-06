@@ -1,6 +1,7 @@
 /** Closed, source-backed D&D 2024 normalizations. No general formula evaluator. */
 import type {CharacterSource,ResourceInput,SpellInput,CharacterDiagnostic,RecoveryPolicy} from "./contracts.ts";
 import {foundryItemVisibility,foundryActivityVisibility,activityResourceId} from "./foundry-details.ts";
+import {resolveFoundryCastingClass} from "./foundry-casting.ts";
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const read=(v:unknown,...keys:string[])=>keys.reduce<unknown>((a,k)=>obj(a)[k],v);
 const array=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
@@ -65,14 +66,15 @@ export function recordedRecovery(raw:unknown):RecoveryPolicy{
  if(rows.length===2&&rows.some(r=>r.period==="lr"&&r.type==="recoverAll")&&rows.some(r=>r.period==="sr"&&r.type==="formula"&&integer(r.formula,1,1)===1))return "short-one-long";
  return "none";
 }
-export function recordedSpellClass(raw:unknown,items:unknown[]):string|null{
+export function recordedSpellClass(raw:unknown,items:unknown[],extended=false):string|null{
+ if(extended)return resolveFoundryCastingClass(raw,items,item=>foundryItemVisibility(item)==="player");
  const source=read(raw,"system","sourceItem");if(typeof source!=="string")return null;
  const m=/^class:([a-z0-9-]+)$/.exec(source);if(!m)return null;
  const cls=classByIdentifier(items,m[1]!);if(!cls||typeof cls._id!=="string"||foundryItemVisibility(cls)==="private")return null;
  return cls._id;
 }
 /** Extend v2 only; v1 normalization and its diagnostic order remain byte-compatible. */
-export function extendRecordedBaselines(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[],preserveHp=false):CharacterSource{
+export function extendRecordedBaselines(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[],preserveHp=false,castingV3=false):CharacterSource{
  const root=obj(value),items=array(root.items),warn=(path:string,message:string)=>{if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_REVIEW_BASELINE",path,message});};
  const removeWarnings=(...paths:string[])=>{for(let i=diagnostics.length-1;i>=0;i--)if(paths.includes(diagnostics[i]!.path))diagnostics.splice(i,1);};
  const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Source metadata retained; supported numeric baselines normalized. Runtime effects and arbitrary formulas are not executed. Review unresolved derived values.";
@@ -86,7 +88,7 @@ export function extendRecordedBaselines(value:unknown,source:CharacterSource,dia
  const spells:SpellInput[]=source.spells.map(r=>({...r}));
  for(const [index,raw] of items.entries()){
   const x=obj(raw),key=x._id;if(typeof key!=="string")continue;
-  const spell=spells.find(s=>s.id===key);if(spell){const classId=recordedSpellClass(x,items);if(classId&&source.classes.some(c=>c.id===classId)){spell.classId=classId;removeWarnings("foundry/items/"+index+"/system/sourceItem");}}
+  const spell=spells.find(s=>s.id===key);if(spell){const classId=recordedSpellClass(x,items,castingV3);if(classId&&source.classes.some(c=>c.id===classId)){spell.classId=classId;removeWarnings("foundry/items/"+index+"/system/sourceItem");}}
   if(!["weapon","equipment","consumable","tool","loot","container","backpack","feat","spell"].includes(String(x.type)))continue;
   const u=obj(read(x,"system","uses")),max=recordedUsesMaximum(u.max,items),spent=max===null?null:integer(u.spent,0,max);
   if(max===null||spent===null||u.max===""||u.max==null)continue;
