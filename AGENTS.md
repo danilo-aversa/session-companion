@@ -33,3 +33,8 @@ Binding maintainer direction: Supabase-first, Host paused. Read full new directi
 
 
 Maintainer-approved Meridian Arcane review 18 (2026-12-06): five global tabs (Library, Characters, Live Session, Reader, Preferences) supersede earlier four-tab count. Reader uses the real selected or current adventure. Source main is the downloadable development baseline; preserve canonical game services, current Supabase-first directive, and UI composition. This approval is visual-prototype approval, not production runtime QA or release approval. No automatic test or deployment changes.
+
+
+## Active coordination hold — 2026-12-06
+
+CHAT02 continues under maintainer control. CHAT03/04/05 pause new work, save coherent in-flight changes and report exact refs; await explicit new mandate. See `docs/checkpoint/direction.md` latest integration hold. On confirmed UI completion compose full app from exact current cloud candidate and owner deltas, compile and practically verify before promoting full source to existing main, preserving history/docs/workflows. Subsequent development restarts from that actual main. No native work, new suites, forced ref resets or premature publishing.
