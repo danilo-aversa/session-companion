@@ -12,8 +12,11 @@ export const markUnitMm=(gridMm:number)=>gridMm/MARK_UNITS_PER_CELL;
 export const markWorldSize=(mark:MapMark,gridMm:number)=>markSize(mark)*markUnitMm(gridMm);
 export const markSizeLabel=(value:number)=>`${Number((value/MARK_UNITS_PER_CELL*100).toFixed(1))}%`;
 export const clampMarkSize=(n:number)=>Math.max(MARK_SIZE_MIN,Math.min(MARK_SIZE_MAX,Math.round(n)));
-export type MarkEditor={key:string;apply:(before:MapMark[],after:MapMark[])=>boolean};
-export type MarkPublication={signature:string;marks:MapMark[];editor?:MarkEditor};
+export type MapPing={id:string;point:Point;until:number};
+export const pingDuration=1800;
+export function pingInRegions(p:Point,regions:readonly CompiledShape[]){return disclosedMarks([{id:"ping",kind:"pin",color:MARK_COLORS[0],width:1,points:[p],text:"",shared:true}],regions).length===1}
+export type MarkEditor={key:string;apply:(before:MapMark[],after:MapMark[])=>boolean;ping?:(point:Point)=>boolean};
+export type MarkPublication={signature:string;marks:MapMark[];editor?:MarkEditor;ping?:MapPing};
 const markKey=(marks:readonly MapMark[])=>JSON.stringify(marks.map(m=>[m.id,m.kind,m.color,m.width,m.text,m.shared,m.kind==="pen"?null:markSize(m),m.points.map(p=>[p.x,p.y])]));
 export const equalMarks=(a:readonly MapMark[],b:readonly MapMark[])=>markKey(a)===markKey(b);
 export const MAX_MARKS=128,MAX_POINTS=256;
