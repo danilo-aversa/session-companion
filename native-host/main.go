@@ -560,6 +560,8 @@ func main() {
 		e = install()
 	case len(args) == 1 && args[0] == "--install":
 		e = install()
+	case len(args) == 0 && strings.EqualFold(filepath.Base(os.Args[0]), "Uninstall.exe"):
+		e = uninstall()
 	case len(args) == 1 && args[0] == "--uninstall":
 		e = uninstall()
 	case len(args) == 1 && args[0] == "--stop":
