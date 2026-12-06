@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 810a5a7c14b5f55961c2dcb094343eddb95bd5df82a17078c4857150cae89eae
+  CANDIDATE_SHA: d73650af0deec1fd32c2e8ed3bb01895f49c6ebd2801321de54c206671a3cbd1
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -37,9 +37,9 @@ jobs:
         working-directory: candidate
         run: |
           npm ci
-          if [[ "$CANDIDATE_SHA" == "810a5a7c14b5f55961c2dcb094343eddb95bd5df82a17078c4857150cae89eae" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
+          if [[ "$CANDIDATE_SHA" == "d73650af0deec1fd32c2e8ed3bb01895f49c6ebd2801321de54c206671a3cbd1" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
           npm run build
-          if [[ "$CANDIDATE_SHA" == "810a5a7c14b5f55961c2dcb094343eddb95bd5df82a17078c4857150cae89eae" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
+          if [[ "$CANDIDATE_SHA" == "d73650af0deec1fd32c2e8ed3bb01895f49c6ebd2801321de54c206671a3cbd1" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
       - name: Stage allowlisted verified static app only
         id: stage
