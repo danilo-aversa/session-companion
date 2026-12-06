@@ -185,6 +185,11 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     // Foundry records concentration on actor ActiveEffects, not in the derived attribute.
     const concentration=Array.isArray(effects)?effects.some(e=>read(e,"disabled")!==true&&read(e,"isSuppressed")!==true&&read(e,"duration","expired")!==true&&Array.isArray(read(e,"statuses"))&&(read(e,"statuses") as unknown[]).includes("concentrating")):null;
     source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source,currentGameplay)});
+    if(currentGameplay&&source.gameplay?.recovery?.length){
+     const restored=new Set(source.gameplay.recovery.map(r=>r.poolId));
+     const items=arr(obj(value).items,"foundry/items");
+     for(let i=diagnostics.length-1;i>=0;i--){const match=/^foundry\/items\/(\d+)\/uses\/recovery$/.exec(diagnostics[i]!.path);if(match&&restored.has("uses-"+String(read(items[Number(match[1])],"_id"))))diagnostics.splice(i,1);}
+    }
     if(currentGameplay&&source.hp.max!==null){
      for(let i=diagnostics.length-1;i>=0;i--)if(["foundry/system/attributes/hp/max","foundry/system/attributes/hp/tempmax"].includes(diagnostics[i]!.path))diagnostics.splice(i,1);
     }

@@ -6,6 +6,7 @@ import { ABILITY_LABELS, SKILL_LABELS } from "../../ui/character/CharacterSheet"
 import { IntegerControl, ResourceControl, SheetPanel, StatValue } from "../../ui/character/SheetPrimitives";
 import { DetailSections, DetailsBrowser, EntryDetails, useSheetDisclosures } from "../../ui/character/SheetDetails";
 import {previewSharedRest,type SheetLiveAction} from "../../domain/character/shared-sheet-actions";
+import {recoveryLabel} from "../../domain/character/gameplay-state";
 import {PlayVitals,HitDice,Currency,PublicNotes,type PlaySend} from "../../ui/character/PlayControls";
 import type {LoadDetail} from "../../ui/character/LoadReference";
 import {activityResourceId} from "../../domain/character/foundry-details";
@@ -57,7 +58,7 @@ export function SharedCharacterSheet({characterId,sheet,disabled,send,sendSheetA
  const validHp=hp.current!==null&&hp.max!==null&&hp.current>=0&&hp.current<=hp.max;
  const hpAction=(current:number,temp:number)=>void send({kind:"hp",characterId,current,temp});
  const pools=(slotsOnly=false)=>sheet.resources.filter(resource=>!slotsOnly||resource.kind==="slot"||resource.kind==="pact");
- const resources=(slotsOnly=false)=>pools(slotsOnly).length?pools(slotsOnly).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>):<p className="sc-meta">No resource pools.</p>;
+ const resources=(slotsOnly=false)=>pools(slotsOnly).length?pools(slotsOnly).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} {...(r.reset!==undefined?{detail:recoveryLabel(r.reset,sheet.summary?.gameplay?.recovery?.find(x=>x.poolId===r.sourceId))}:{})} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>):<p className="sc-meta">No resource pools.</p>;
  const useContext=extended&&play?publicUseContext(sheet):undefined;
  const useControl=(entryId:string,activityId:string|null=null)=>useContext&&sendPlay&&editableIds.has(entryId)?<UseControl entryId={entryId} activityId={activityId} context={useContext} send={sendPlay} disabled={disabled}/>:null;
  const entryResources=(itemId:string,activityId?:string)=><>{activityId&&<ActivityStatLine stat={summary?.activityStats?.find(s=>s.entryId===itemId&&s.activityId===activityId)}/>} {useControl(itemId,activityId??null)}{sheet.resources.filter(r=>(r.itemId===itemId&&r.activityId===activityId)||r.sourceId===(activityId===undefined?"uses-"+itemId:activityResourceId(itemId,activityId))).map(r=><ResourceControl key={r.id} label={r.name} current={r.current} max={r.max} disabled={disabled} onChange={current=>void send({kind:"resource",characterId,resourceId:r.id,current})}/>)}</>;
