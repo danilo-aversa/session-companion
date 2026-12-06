@@ -82,10 +82,14 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  async readCharacterDetail(sid,slot,request,expected){requireHost(expected);const validated=validateDetailRequest(request);return queue(()=>authority.detail(uid,sid,uuid(slot),validated))},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
  async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"||result.kind==="duplicate"){
- const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny"){retirePeer(action.memberId);if(result.kind==="applied"&&action.kind==="revoke"){closeAdmission(cmd.sessionId,"rotate");clearInvites(cmd.sessionId)}}
+ const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny"){
+ // A Master revocation is already durable: never keep sending a private
+ // Reader package or an in-flight handout during a terminal grace period.
+ const cloud=cloudPeers.get(action.memberId);if(cloud?.sid===cmd.sessionId)cloud.wire.close();
+ retirePeer(action.memberId);if(result.kind==="applied"&&action.kind==="revoke"){closeAdmission(cmd.sessionId,"rotate");clearInvites(cmd.sessionId)}}
  if(action.kind==="rotate-invites"||action.kind==="end"){if(result.kind==="applied"||action.kind==="end"){closeAdmission(cmd.sessionId,action.kind==="end"?"end":"rotate");clearInvites(cmd.sessionId)}
-  if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id);for(const [id,p] of cloudPeers)if(p.sid===cmd.sessionId)retirePeer(id)}
-  else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied")retirePeer(m.id)}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
+  if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id);for(const p of cloudPeers.values())if(p.sid===cmd.sessionId)p.wire.close()}
+  else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied"){const cloud=cloudPeers.get(m.id);if(cloud?.sid===cmd.sessionId)cloud.wire.close();retirePeer(m.id)}}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
  }
  }return result},
  uploadPackage:(sid,bytes)=>queue(()=>authority.upload(sid,bytes)),
@@ -138,7 +142,16 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
   const peerQueue=<T>(fn:()=>Promise<T>)=>queue(()=>{if(cloudPeers.get(actor)!==entry)throw Error("Cloud peer replaced");return fn()});
   const wire:ReturnType<typeof cloudWire>=cloudWire(offer,"o",peer.ownerAuth,1024*1024,(id,value)=>{
    if(closed||++outstanding>8){wire.close();return;}
-   void dispatchPeer(sid,actor,offer.capability,peerQueue,value).then(v=>wire.send(id,v instanceof Uint8Array?v:{ok:true,value:v}),()=>wire.send(id,{ok:false})).catch(()=>wire.close()).finally(()=>outstanding--);
+   const dispatch=async()=>{
+    // Feature negotiation is encrypted and tied to the exact admitted peer.
+    // Old guests never request it; old hosts deny it without ending the wire.
+    const request=exact(value,["method","args"],"cloud request");
+    if(request.method==="relay-features"&&Array.isArray(request.args)&&request.args.length===0){
+     return peerQueue(async()=>{wire.enableMultiplex();return {multiplex:true}});
+    }
+    return dispatchPeer(sid,actor,offer.capability,peerQueue,value);
+   };
+   void dispatch().then(v=>wire.send(id,v instanceof Uint8Array?v:{ok:true,value:v}),()=>wire.send(id,{ok:false})).catch(()=>wire.close()).finally(()=>outstanding--);
   },()=>{if(cloudPeers.get(actor)===entry){if(entry.terminal)clearTimeout(entry.terminal);cloudPeers.delete(actor)}});
   entry={sid,wire};cloudPeers.set(actor,entry);const abort=()=>wire.close();signal.addEventListener("abort",abort,{once:true});
   try{confirm();await wire.send(actor,{ok:true,value:admitted});confirm();return admitted}catch(e){wire.close();throw e}finally{signal.removeEventListener("abort",abort)}
@@ -202,6 +215,9 @@ export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSigna
  }catch{close()}}
  wire=cloudWire(offer,"g",offer.guestAuth,LIVE_LIMITS.packageBytes,receive,close);
  async function call(method:string,args:unknown[],ms=15000){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms===60000?300000:ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
+ // Both new endpoints can receive multiplex frames immediately; transmit
+ // interleaved frames only once the old/new host's feature response confirms it.
+ void ready.then(()=>call("relay-features",[])).then(v=>{if(v&&typeof v==="object"&&"multiplex" in v&&v.multiplex===true)wire?.enableMultiplex()},()=>undefined);
  return guestView(offer,sid,uid,ready,call,close,()=>closed,closeListeners,JSON.stringify({protocol:"sc-cloud-v1",inviteId:offer.inviteId,memberId:uid,relayId:offer.relayId,name}),async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true);
 }
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}

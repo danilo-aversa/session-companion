@@ -1,6 +1,6 @@
 import {LIVE_LIMITS,type LiveService,type LiveConnection,type LiveSnapshot,type ConnectionState,type LiveAction,type LiveCommand,type CommandResult} from "../domain/live/contracts.ts";
 import {uuid,validateAction} from "../domain/live/validate.ts";
-import {readStoredLanPending,storeLanPending,clearStoredLanPending} from "./lan-pending.ts";
+import {readStoredLanPending,storeLanPending,clearStoredLanPending,hasStoredLanPending} from "./lan-pending.ts";
 /** A local pre-dispatch failure: no command reached the server. */
 export class LiveCommandNotSent extends Error{constructor(message:string){super(message);this.name="LiveCommandNotSent";}}
 /** D uses a single server CAS. Before first dispatch only, a player action may use a
@@ -33,7 +33,14 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   if(!clearStoredLanPending(sessionId,uid,envelope.requestId))return false;
   pendingLanCommands.delete(pendingScope);return true;
  }
- function denied(){clearRetained(state.pending);generation++;lastConfirmed=0;pendingUid=null;update({status:"denied",snapshot:null,pending:null});}
+ function denied(){
+  // Denial of authorization is not proof that an earlier dispatch did not
+  // commit. Retain the exact encrypted guest envelope, never a denied view.
+  const unresolved=!!(service.cloudRelay&&pendingScope&&uid&&(pendingLanCommands.has(pendingScope)||hasStoredLanPending(sessionId,uid)));
+  if(!unresolved)clearRetained(state.pending);
+  generation++;lastConfirmed=0;pendingUid=null;
+  update({status:"denied",snapshot:null,pending:null,...(unresolved?{recoveryBlocked:true}:{})});
+ }
  function accept(snapshot:LiveSnapshot){if(snapshot.id!==sessionId){stale();return;}if(state.snapshot&&snapshot.version<state.snapshot.version)return;lastConfirmed=Date.now();update({...state,status:"confirmed",snapshot,recoveryBlocked:false});}
  async function refresh(full=false,minimumVersion=0):Promise<void>{
  if(!eligible())return;
@@ -52,7 +59,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  // authority. Never dispatch from restoration or an online/focus event.
  if(pendingScope&&!state.pending&&(result.kind==="snapshot"?result.snapshot.capability:state.snapshot?.capability)==="player"){
   try{
-   const retained=pendingLanCommands.get(pendingScope)??await readStoredLanPending(sessionId,expectedUid);
+   const retained=pendingLanCommands.get(pendingScope)??await readStoredLanPending(sessionId,expectedUid,service.cloudRelay===true);
    if(closed||g!==generation||!canRead())return;
    if(retained&&!state.pending){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
   }catch{
@@ -92,7 +99,8 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   const receipt=await service.command(envelope,pendingUid??undefined);
  // An explicit response resolves the original envelope, except an ambiguous
  // retry rate limit. A late response cannot clear a different request.
- const resolved=retrying&&receipt.kind==="rate-limited"?false:clearRetained(envelope);
+ const ambiguous=retrying&&(receipt.kind==="rate-limited"||service.cloudRelay===true&&receipt.kind==="denied");
+ const resolved=ambiguous?false:clearRetained(envelope);
  if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(!resolved){update({...state,status:"stale",recoveryBlocked:true});return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
  pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
@@ -109,7 +117,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(!expectedUid){denied();throw new LiveCommandNotSent("Authentication required");}
  let validated:LiveAction;try{validated=validateAction(action);}catch{throw new LiveCommandNotSent("Invalid action; command not sent");}
  let identity;try{identity=await service.identity();}catch{invalidate();throw new LiveCommandNotSent("Authentication could not be confirmed; command not sent");}
- if(!identity||identity.uid!==expectedUid){denied();throw new LiveCommandNotSent("Identity changed; command discarded");}
+ if(!identity||identity.uid!==expectedUid){if(!identity&&service.cloudRelay)invalidate();else denied();throw new LiveCommandNotSent("Identity could not be confirmed; command not sent");}
  // Player data can stay identical while another role publishes a map. Obtain the
  // latest authorized full snapshot before the first dispatch, then compare the
  // exact assigned character preimage. Global server CAS still protects the race.
@@ -118,7 +126,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
  pendingUid=expectedUid;return issue(envelope);
  },
- async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; pending command discarded");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
+ async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; verify the retained request with the Master");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
  close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}
  };
 }

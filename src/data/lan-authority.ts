@@ -137,8 +137,11 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
  const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
  const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
- if(!owner&&(!active(s)||!["hp","resource","condition","play","inventory","rest"].includes(a.kind)||view.capability!=="player"||!target||target.assignedMemberId!==actor))return {kind:"denied"};
+ if(!owner&&(!active(s)||!["hp","resource","condition","play","inventory","rest"].includes(a.kind)||view.capability!=="player"))return {kind:"denied"};
+ // An approved Player may recover only their own exact durable receipt even
+ // after the Director reassigns that character. No sheet data is disclosed.
  const fingerprint=await digestBytes(enc.encode(JSON.stringify(command)));const old=row.receipts.find(r=>r.uid===actor&&r.id===command.requestId);if(old)return old.digest===fingerprint?{kind:"duplicate",version:old.version}:{kind:"invalid"};
+ if(!owner&&(!target||target.assignedMemberId!==actor))return {kind:"denied"};
  // A closed/expired session cannot accept a new write. The local owner may
  // still recover an exact already-durable receipt (including its end command).
  if(!active(s))return {kind:"denied"};
