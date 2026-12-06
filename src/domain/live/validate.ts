@@ -59,7 +59,7 @@ export function validateAction(v:unknown):LiveAction{const o=object(v,"action");
  case "rotate-invites":case "end":case "package-ready":case "blackout":exact(o,["kind"],"action");return {kind:o.kind};
  case "publish":exact(o,["kind","projection"],"action");limitBytes(o.projection,LIVE_LIMITS.projectionBytes,"projection");return {kind:o.kind,projection:validateProjectionDTO(o.projection)};
  case "play":case "inventory":case "rest":return validateSheetLiveAction(v,uuid);
- case "hp":exact(o,["kind","characterId","current","temp"],"action");return {kind:o.kind,characterId:uuid(o.characterId),current:number(o.current,"current"),temp:number(o.temp,"temp")};
+ case "hp":{exact(o,["kind","characterId","current","temp"],"action",["max"]);const current=number(o.current,"current"),maximum=Object.hasOwn(o,"max")?num(o.max,"max",1,1000000):undefined;if(maximum!==undefined&&current>maximum)invalid("action/current","Current HP above maximum");return {kind:o.kind,characterId:uuid(o.characterId),current,temp:number(o.temp,"temp"),...(maximum===undefined?{}:{max:maximum})};}
  case "resource":exact(o,["kind","characterId","resourceId","current"],"action");return {kind:o.kind,characterId:uuid(o.characterId),resourceId:uuid(o.resourceId),current:number(o.current,"current")};
  case "condition":exact(o,["kind","characterId","name","active"],"action");return {kind:o.kind,characterId:uuid(o.characterId),name:label(o.name,"condition"),active:bool(o.active,"active")};
  default:return invalid("action","Unknown command");}}

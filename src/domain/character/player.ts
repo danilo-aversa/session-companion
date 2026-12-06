@@ -37,13 +37,13 @@ function baseSheet(c:ReturnType<typeof characterViewSource>,s:CharacterSession,d
 }
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
-export type PlayerProjectionPolicy="legacy"|"gameplay-first"|"gameplay-first-v2";
+export type PlayerProjectionPolicy="legacy"|"gameplay-first"|"gameplay-first-v2"|"mobile-v5";
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession,policy:PlayerProjectionPolicy="legacy"):PlayerSheetDTO{
  const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record),base=baseSheet(c,s,d,hidden);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>visibleResource(r,c,hidden));
  const play=s.play?publicPlayState(record,s.play):undefined;
- const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,d,hidden),...(play?{play}:{}),
+ const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,d,hidden,policy==="mobile-v5"),...(play?{play}:{}),
   inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
@@ -61,7 +61,7 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession,poli
   ?new TextEncoder().encode(JSON.stringify(projectGameplay(c.gameplay,{...head,details:{version:1,sections:[],entries:publicDetailEntries(record),omittedEntries:0,omittedSections:0,omittedDescriptions:0}}))).length+64
   :Math.min(12000,new TextEncoder().encode(JSON.stringify(c.gameplay)).length+64)):0;
  const budget=initialBudget-Math.min(Math.max(0,initialBudget-512),reserve);
- const details=publicSheetDetails(record,budget,policy==="gameplay-first-v2"?"play-first":"legacy")??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
+ const details=publicSheetDetails(record,budget,policy==="gameplay-first-v2"||policy==="mobile-v5"?"play-first":"legacy")??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
  if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};

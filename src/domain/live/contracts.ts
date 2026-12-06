@@ -28,7 +28,7 @@ export type LiveAction=SheetLiveAction|
  {kind:"assign";memberId:string;characterId:string|null}|
  {kind:"rotate-invites"}|{kind:"end"}|{kind:"package-ready"}|
  {kind:"publish";projection:ProjectionDTO}|{kind:"blackout"}|
- {kind:"hp";characterId:string;current:number;temp:number}|
+ {kind:"hp";characterId:string;current:number;temp:number;max?:number}|
  {kind:"resource";characterId:string;resourceId:string;current:number}|
  {kind:"condition";characterId:string;name:string;active:boolean};
 export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction}

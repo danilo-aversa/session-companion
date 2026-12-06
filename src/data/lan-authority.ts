@@ -163,7 +163,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  case "publish":s.projection={...a.projection,version:next};break;
  case "blackout":s.projection=blank(next);break;
  case "play":case "inventory":case "rest":return {kind:"invalid"};
- case "hp":if(!target||target.sheet.hp.max===null||a.current>target.sheet.hp.max)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,hp:{...target.sheet.hp,current:a.current,temp:a.temp}});break;
+ case "hp":if(a.max!==undefined||!target||target.sheet.hp.max===null||a.current>target.sheet.hp.max)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,hp:{...target.sheet.hp,current:a.current,temp:a.temp}});break;
  case "resource":{const res=target?.sheet.resources.find(r=>r.id===a.resourceId);if(!target||!res||a.current>res.max)return {kind:"invalid"};res.current=a.current;target.sheet=validateSharedSheet(target.sheet);break}
  case "condition":if(!target)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,conditions:a.active?[...new Set([...target.sheet.conditions,a.name])]:target.sheet.conditions.filter(c=>c!==a.name)});break;
  }}catch{return {kind:"invalid"}}
