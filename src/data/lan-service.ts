@@ -8,7 +8,8 @@ import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority,type TableAdmissionClaim} from "./lan-authority.ts";
 import {lanTools} from "./lan-tools.ts";
 import {reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
-import {cloudWire,decodeCloudOffer,type CloudPeer} from "./cloud-channel.ts";
+import {cloudWire,type CloudPeer} from "./cloud-channel.ts";
+import {openCloudGuest} from "./cloud-guest.ts";
 import {channel,decodeOffer,decodeAnswer,encodeToken,gathered,opened,peer,proof,secret,selectedIcePath,type Offer,type Answer} from "./lan-channel.ts";
 type Path=Awaited<ReturnType<typeof selectedIcePath>>;
 export interface LanHostService extends LiveService{
@@ -30,7 +31,7 @@ export interface LanHostService extends LiveService{
  onOfferCancelled(inviteId:string,callback:()=>void):()=>void;
  shutdown():Promise<void>;
 }
-export interface LanGuest {answer:string;sessionId:string;memberId:string;capability:GuestCapability;service:LiveService;ready:Promise<PairRequest>;icePath():Promise<Path>;listAvailableCharacters():Promise<{id:string;name:string}[]>;claimCharacter(id:string):Promise<void>;isClosed():boolean;subscribeClosed(listener:()=>void):()=>void;currentTableToken():Promise<string|null>;leave():Promise<void>;close():void}
+export interface LanGuest {answer:string;sessionId:string;memberId:string;capability:GuestCapability;service:LiveService;ready:Promise<PairRequest>;icePath():Promise<Path>;listAvailableCharacters():Promise<{id:string;name:string}[]>;claimCharacter(id:string):Promise<void>;isClosed():boolean;subscribeClosed(listener:()=>void):()=>void;currentTableToken():Promise<string|null>;leave():Promise<void>;close():void;readReaderCompat?(request:unknown):Promise<unknown>;readReaderCompatAsset?(identity:unknown,assetId:string):Promise<Uint8Array>}
 const unsupported=async():Promise<never>=>{throw Error("Operation not available for this LAN role")};
 function scope(expected:string,actual:string){if(expected!==actual)throw Error("LAN scope denied")}
 function snapshotFor(result:SnapshotResult,sid:string,role:GuestCapability){if(result.kind==="snapshot"){scope(sid,result.snapshot.id);if(result.snapshot.capability!==role)throw Error("LAN role mismatch")}return result}
@@ -70,6 +71,8 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
+ case "reader-compat-view":if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");return peerQueue(()=>rawTools.readerCompat(sid,actor,args[0]));
+ case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return peerQueue(()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
  case "package":if(args.length!==1)throw Error("Arguments");const identity=validateAdventureIdentity(args[0]);return peerQueue(()=>authority.download(actor,sid,identity));
  default:throw Error("Forbidden method")
  }};
@@ -199,35 +202,10 @@ function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Pr
  return {answer,sessionId:sid,memberId:uid,capability:offer.capability,service,ready,icePath,isClosed,subscribeClosed(listener){if(isClosed()){listener();return()=>{}}closeListeners.add(listener);return()=>{closeListeners.delete(listener)}},async currentTableToken(){const result=await call("table-token",[]);if(result!==null&&(typeof result!=="string"||! /^[a-f0-9]{64}$/.test(result)))throw Error("Invalid table token");return result as string|null},async listAvailableCharacters(){const rows=await call("available-characters",[]);if(!Array.isArray(rows)||rows.length>LIVE_LIMITS.characters)throw Error("Invalid roster");return rows.map(raw=>{const x=exact(raw,["id","name"],"character choice");if(typeof x.id!=="string"||! /^[0-9a-f-]{36}$/.test(x.id))throw Error("Invalid character");return {id:x.id,name:text(x.name,"name",80)}})},async claimCharacter(id){if(await call("claim-character",[id])!==true)throw Error("Character claim not confirmed")},async leave(){if(await call("leave",[])!==true)throw Error("Leave not confirmed")},close}
 }
 export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSignal):LanGuest{
- signal?.throwIfAborted();const offer=decodeCloudOffer(token),sid=offer.sessionId,uid=offer.memberId,name=text(rawName,"name",80);
- let closed=false,paired=false,wire:ReturnType<typeof cloudWire>|null=null,bulkTail:Promise<unknown>=Promise.resolve(),bulkQueued=0;const closeListeners=new Set<()=>void>();
- const requests=new Map<string,{resolve:(v:unknown)=>void;reject:(e:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
- let resolveReady!:(v:PairRequest)=>void,rejectReady!:(e:unknown)=>void;
- const ready=new Promise<PairRequest>((r,j)=>{resolveReady=r;rejectReady=j});void ready.catch(()=>undefined);
- const timeout=setTimeout(()=>close(),65000),abort=()=>close();
- function close(){if(closed)return;closed=true;signal?.removeEventListener("abort",abort);clearTimeout(timeout);wire?.close();rejectReady(Error("Cloud peer closed"));for(const p of requests.values()){clearTimeout(p.timer);p.reject(Error("Cloud request outcome unknown"))}requests.clear();for(const listener of closeListeners)try{listener()}catch{/* observer */}closeListeners.clear()}
- signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted){close();throw Error("Cloud admission cancelled")}
- function receive(id:string,value:unknown){try{
-  if(id===uid&&!paired){const o=exact(value,["ok","value"],"cloud hello");if(o.ok!==true)throw Error("Pairing denied");const p=validatePair(o.value);scope(sid,p.sessionId);scope(uid,p.memberId);if(p.status!=="approved")throw Error("Cloud admission not approved");paired=true;clearTimeout(timeout);signal?.removeEventListener("abort",abort);wire?.setAwaiting(false);resolveReady(p);return}
-  const request=requests.get(id);if(!request)throw Error("Unknown cloud response");requests.delete(id);clearTimeout(request.timer);wire?.setAwaiting(requests.size>0);
-  if(value instanceof Uint8Array){request.resolve(value);return}
-  const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("Cloud request denied"))}else throw Error("Invalid cloud response")
- }catch{close()}}
- wire=cloudWire(offer,"g",offer.guestAuth,LIVE_LIMITS.packageBytes,receive,close);
- async function dispatch(method:string,args:unknown[],ms:number){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});wire!.setAwaiting(true);void wire!.send(id,{method,args}).catch(()=>close())})}
- async function call(method:string,args:unknown[],ms=15000){
-  if(method!=="asset"&&method!=="package")return dispatch(method,args,ms);
-  // Only one large binary response per peer at a time, retaining independent
-  // slots for snapshots, commands and receipts. Start the timeout at dispatch.
-  if(closed||bulkQueued>=8)throw Error("Cloud asset queue unavailable");bulkQueued++;
-  const job=bulkTail.then(()=>dispatch(method,args,300000));bulkTail=job.catch(()=>undefined);
-  try{return await job}finally{bulkQueued--}
- }
- // Both new endpoints can receive multiplex frames immediately; transmit
- // interleaved frames only once the old/new host's feature response confirms it.
- void ready.then(()=>call("relay-features",[])).then(v=>{if(v&&typeof v==="object"&&"multiplex" in v&&v.multiplex===true)wire?.enableMultiplex()},()=>undefined);
- return guestView(offer,sid,uid,ready,call,close,()=>closed,closeListeners,JSON.stringify({protocol:"sc-cloud-v1",inviteId:offer.inviteId,memberId:uid,relayId:offer.relayId,name}),async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true);
+ const g=openCloudGuest(token,rawName,signal);
+ return guestView(g.offer,g.sid,g.uid,g.ready,g.call,g.close,g.isClosed,g.closeListeners,g.answer,async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true);
 }
+
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}
 
 /** The live host and local catalog must use the same selected physical directory. */

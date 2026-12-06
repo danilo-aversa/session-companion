@@ -1,6 +1,7 @@
 import type {GuestCapability,PairRequest} from "../domain/live/contracts.ts";
 import type {LanHostService,LanGuest} from "./lan-service.ts";
-import {prepareLanGuest,prepareCloudGuest} from "./lan-service.ts";
+// The legacy Reader supplies a narrow guest factory; never evaluate the Master graph on that device.
+type ReaderGuestFactory=(token:string,name:string,signal:AbortSignal)=>LanGuest;
 import {CLOUD_ORIGIN,cloudRpc,CloudHttpError} from "./cloud-config.ts";
 import {cloudHash,cloudSecret,type CloudPeer} from "./cloud-channel.ts";
 import {secret} from "./lan-channel.ts";
@@ -54,7 +55,7 @@ export async function createOnlineLanInvite(host:LanHostService,sid:string,capab
 }
 export async function joinOnlineLanInvitation(token:string,name:string,rawEndpoint=configuredSignaling(),expectedRole?:GuestCapability):Promise<LanGuest>{
  if(!rawEndpoint)throw Error("Online signaling is not configured in this build");if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid invitation");const endpoint=origin(rawEndpoint),room=token.slice(0,32),key=token.slice(32),auth=await guestAuth(key);
- const raw=exact(await rpc(endpoint,"/rooms/"+room+"/offer",auth),["value"],"signal").value,guest=await prepareLanGuest(await unseal(key,room,"offer",raw),name);
+ const raw=exact(await rpc(endpoint,"/rooms/"+room+"/offer",auth),["value"],"signal").value,guest=await (await import("./lan-service.ts")).prepareLanGuest(await unseal(key,room,"offer",raw),name);
  try{if(expectedRole&&guest.capability!==expectedRole)throw Error("Invitation role mismatch");const response=exact(await rpc(endpoint,"/rooms/"+room+"/answer",auth,"PUT",{answer:await seal(key,room,"answer",guest.answer)}),["ok"],"signal");if(response.ok!==true)throw Error("Invitation unavailable");await guest.ready;return guest}catch(e){guest.close();throw e}
 }
 
@@ -280,7 +281,7 @@ export class TableCredentialRecovery extends Error{
 /** Advisory build mismatch: authorization still requires the pinned host key and encrypted proof. */
 export class GuestBuildMismatch extends Error{constructor(){super("This public app and the installed Host are different versions. Close all Session Companion tabs on this device, reopen the current site and scan the QR again.");this.name="GuestBuildMismatch";}}
 function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
-export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:TableCredentialRecovery):Promise<LanGuest>{
+export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:TableCredentialRecovery,readerFactory?:ReaderGuestFactory):Promise<LanGuest>{
  if(!rawEndpoint)throw Error("Online pairing is not configured");const cloud=rawEndpoint===CLOUD_ORIGIN,local=cloud?null:currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
  let guest:LanGuest|null=null,confirmed=false,claimed=false;
  const abort=()=>{controller.abort();guest?.close()};
@@ -323,7 +324,8 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
    const unresolved=mode==="new-device"&&(hasStoredLanPending(resume.sessionId,resume.memberId)||!!resume.previous&&hasStoredLanPending(resume.previous.sessionId,resume.previous.memberId));
    throw new TableCredentialRecovery(token,resume.memberId,mode,allowed,unresolved);
   }
-  guest=cloud?prepareCloudGuest(decodedOffer,name,controller.signal):await prepareLanGuest(decodedOffer,name,controller.signal);
+  if(readerFactory){if(!cloud||role!=="reader")throw Error("Compatibility Reader only");guest=readerFactory(decodedOffer,name,controller.signal)}
+  else{const service=await import("./lan-service.ts");guest=cloud?service.prepareCloudGuest(decodedOffer,name,controller.signal):await service.prepareLanGuest(decodedOffer,name,controller.signal);}
   controller.signal.throwIfAborted();if(guest.capability!==role||await tableTag(guest.sessionId)!==table.tag||resume&&(guest.memberId!==resume.memberId||guest.sessionId!==resume.sessionId))throw Error("Table identity differs");
   if(previous&&(guest.memberId===previous.memberId||guest.sessionId!==previous.sessionId))throw Error("New device identity differs");
   const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true,...(previous?{previous}:{})};
@@ -351,4 +353,4 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   confirmed=true;return guest;
  }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }
-export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal){const saved=readResume();if(!saved||saved.sessionId!==sessionId)throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal,saved)}
+export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal,readerFactory?:ReaderGuestFactory){const saved=readResume();if(!saved||saved.sessionId!==sessionId||readerFactory&&saved.role!=="reader")throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal,saved,undefined,readerFactory)}
