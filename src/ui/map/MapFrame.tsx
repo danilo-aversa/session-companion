@@ -38,7 +38,7 @@ export function MapFrame({scope,title,drawerTitle,mapChoice,toolbar,mapFields,ca
  function close(){setPrefs(p=>({...p,open:false}));toggle.current?.querySelector<HTMLButtonElement>("button:last-child")?.focus();}
  if(scope==="director")return <div className="sc-map-frame sc-meridian-map" data-immersive={immersive} data-sidebar={prefs.open} data-scope={scope} onFocusCapture={e=>explain(e.target)} onBlurCapture={e=>explain(e.relatedTarget)} onPointerOver={e=>explain(e.target)} onPointerLeave={()=>explain(null)}>
    <div className="sc-map-canvas">{children}</div>
-   <div className="sc-meridian-camera" role="group" aria-label="Map controls toolbar">{cameraToolbar}</div><div className="sc-v18-map-hint" aria-hidden="true">Drag to pan · Scroll to zoom</div>
+   <div className="sc-meridian-camera" role="group" aria-label="Map controls toolbar">{cameraToolbar}</div><div className="sc-v18-map-hint" aria-hidden="true">Middle drag to pan · Scroll to zoom · Hold left to ping</div>
    <div className="sc-meridian-map-status"><div ref={tooltip} className="sc-map-tooltip" aria-hidden="true"/>{status&&<div className="sc-map-alerts">{status}</div>}</div>
    <div className="sc-meridian-right-drawer"><ChromeDrawer side="right" active={prefs.open?tab??null:null} tabs={tabs.map(t=>({id:t.id,label:t.label,icon:t.icon,disabled:locked&&tab!==t.id}))} onSelect={id=>setPrefs(p=>({...p,open:true,tab:id}))} onClose={()=>setPrefs(p=>({...p,open:false}))} title={tab===tabs[0]?.id?title:tabs.find(t=>t.id===tab)?.label??drawerTitle??title} width={prefs.width} onWidth={width=>setPrefs(p=>({...p,width}))} closeDisabled={locked}>
      <div className="sc-meridian-map-content">

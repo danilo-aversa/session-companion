@@ -100,7 +100,7 @@ const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly 
 /* Hit geometry is painted last and remains transparent. Furnishings and
  walls can never intercept a room selection. This layer is private DM only. */
 const RegionHitLayer=memo(function RegionHitLayer({regions}:{regions:readonly RegionItem[]}){
- return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill="transparent" fillRule="evenodd" pointerEvents="fill" onClick={region.onSelect} onContextMenu={region.onContextMenu} className="sc-map-selectable sc-map-region-hit"><title>{region.label}</title></path>)}</>;
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill="transparent" fillRule="evenodd" pointerEvents="fill" data-region-id={region.id} onClick={region.onSelect} onContextMenu={region.onContextMenu} className="sc-map-selectable sc-map-region-hit"><title>{region.label}</title></path>)}</>;
 });
 const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
