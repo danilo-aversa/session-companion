@@ -36,7 +36,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  function denied(){
   // Denial of authorization is not proof that an earlier dispatch did not
   // commit. Retain the exact encrypted guest envelope, never a denied view.
-  const unresolved=!!(service.cloudRelay&&pendingScope&&uid&&(state.pending||pendingLanCommands.has(pendingScope)||hasStoredLanPending(sessionId,uid)));
+  const unresolved=!!(service.cloudRelay&&pendingScope&&uid&&(pendingLanCommands.has(pendingScope)||hasStoredLanPending(sessionId,uid)));
   if(!unresolved)clearRetained(state.pending);
   generation++;lastConfirmed=0;pendingUid=null;
   update({status:"denied",snapshot:null,pending:null,...(unresolved?{recoveryBlocked:true}:{})});
