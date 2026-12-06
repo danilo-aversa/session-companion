@@ -10,7 +10,7 @@ export interface Interaction {id:string;label:string;context?:ContextRef;conditi
 export type ToolConfig={kind:"initiative";id:string;label:string}|{kind:"clock";id:string;label:string;segments:number}|{kind:"timer";id:string;label:string;durationMs:number}|{kind:"journal"|"handout"|"party";id:string;label:string};
 export interface InteractionDocument {schemaVersion:1;variables:Variable[];actions:Interaction[];utilities:ToolConfig[]}
 export interface SessionScope extends RevisionKey {sessionId:string}
-export interface InitiativeEntry {id:string;label:string;initiative:number;notes:string;character?:RevisionKey;entity?:EntityRef}
+export interface InitiativeEntry {id:string;label:string;initiative:number;notes:string;character?:RevisionKey;entity?:EntityRef;liveSlotId?:string}
 export interface JournalEntry {id:string;text:string;createdAt:number;updatedAt:number;context?:ContextRef}
 export type ToolState={kind:"initiative";id:string;entries:InitiativeEntry[];turn:number;round:number}|{kind:"clock";id:string;value:number}|{kind:"timer";id:string;remainingMs:number;deadline:number|null}|{kind:"journal";id:string;entries:JournalEntry[]}|{kind:"handout"|"party";id:string};
 export interface Disclosure {handouts:{id:string;title:string;text:string;assetIds:string[]}[];clocks:{id:string;label:string;value:number;segments:number}[]}

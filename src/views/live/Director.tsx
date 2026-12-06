@@ -88,7 +88,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const toolsLocked=disabled||busy||confirming||snapshot.status!=="active";
  const locked=toolsLocked||toolsStatus!=="idle";
  const character=snapshot.characters.find(c=>c.id===selected)??snapshot.characters[0];
- const party:PartyMember[]=snapshot.characters.map(c=>({id:c.id,name:c.sheet.name,sessionId:snapshot.id,hp:c.sheet.hp,resources:c.sheet.resources,conditions:c.sheet.conditions,open:()=>{setSelected(c.id);setView("characters");}}));
+ const party:PartyMember[]=snapshot.characters.map(c=>({id:c.id,...(c.canonical===true&&service.transport==="lan"?{liveSlotId:c.id}:{}),name:c.sheet.name,sessionId:snapshot.id,hp:c.sheet.hp,resources:c.sheet.resources,conditions:c.sheet.conditions,open:()=>{setSelected(c.id);setView("characters");}}));
  const partyProps={members:party,loading:busy,error:null,onRefresh:()=>void refresh()};
  function stageConfirmation(target:Confirmation){setConfirmation({...target,version:snapshot.version});}
  function confirmAction(){
