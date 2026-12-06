@@ -78,7 +78,7 @@ export function DraftingField() {
       <path d="M-472-96H472 M-472 96H472 M-96-472V472 M96-472V472" opacity=".36"/>
       <g opacity=".66">
         <circle r="82"/><circle r="128"/><circle r="194"/><circle r="270"/><circle r="340"/><circle r="428"/>
-        <circle r="457" strokeDasharray="1 8"/><circle r="304" strokeDasharray="2 12"/>
+        <circle className="sc-arcane-runes" r="457" strokeDasharray="1 8"/><circle r="304" strokeDasharray="2 12"/>
         <path d="M0-316 274-158 274 158 0 316-274 158-274-158Z M0-316 274 158-274 158Z M0 316-274-158 274-158Z"/>
         <path d="M-389 0Q0-472 389 0Q0 472-389 0Z M0-389Q472 0 0 389Q-472 0 0-389Z"/>
         <path d="M-316-158H316 M-316 158H316 M-158-316V316 M158-316V316" opacity=".55"/>
@@ -92,13 +92,14 @@ export function DraftingField() {
       <circle r="164"/><circle r="224"/><circle r="292"/>
       <path d="M0-292 292 0 0 292-292 0Z M0-164 164 0 0 164-164 0Z M-292 0H292 M0-292V292 M-206-206 206 206 M206-206-206 206"/>
       <g opacity=".62">
-        <circle r="76"/><circle r="118"/><circle r="194"/><circle r="258"/><circle r="278" strokeDasharray="1 8"/>
+        <circle r="76"/><circle r="118"/><circle r="194"/><circle r="258"/><circle className="sc-arcane-runes sc-arcane-runes-reverse" r="278" strokeDasharray="1 8"/>
         <path d="M0-224 194-112 194 112 0 224-194 112-194-112Z M0-224 194 112-194 112Z M0 224-194-112 194-112Z"/>
         <path d="M-224 0Q0-292 224 0Q0 292-224 0Z M0-224Q292 0 0 224Q-292 0 0-224Z"/>
         <path d="M-118-118H118V118H-118Z M0-118 118 0 0 118-118 0Z"/>
         <circle cx="-164" cy="0" r="32"/><circle cx="164" cy="0" r="32"/><circle cx="0" cy="-164" r="32"/><circle cx="0" cy="164" r="32"/>
       </g>
     </g>
+    <g className="sc-arcane-glints" fill="currentColor" stroke="none">{[[160,140],[400,260],[1100,100],[1460,670],[690,830],[260,610],[950,470]].map(([x,y],i)=><path key={i} style={{animationDelay:`${i*1.7}s`}} d={`M${x} ${y-7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z`}/>)}</g>
     <path d="M0 530H1600 M480 0V1000 M0 1000 1000 0 M580 1000 1580 0" opacity=".35"/>
     <g opacity=".35">
       <path d="M170 840 1320 290 M170 840 1320 550 M170 840 480 530 1320 290 M0 1000 480 530 1000 0"/>

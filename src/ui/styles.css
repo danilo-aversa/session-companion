@@ -508,3 +508,7 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 .sc-theme[data-theme=dark] .sc-edge-panel .sc-button:not(.sc-button--primary):not(.sc-button--danger),.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button:not(.sc-button--primary):not(.sc-button--danger){background:transparent;box-shadow:none;border-color:transparent;border-radius:7px;filter:none}
 .sc-theme[data-theme=dark] .sc-edge-panel .sc-button:not(.sc-button--primary):not(.sc-button--danger):hover:not(:disabled),.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button:not(.sc-button--primary):not(.sc-button--danger):hover:not(:disabled){background:var(--sc-surface-hover);border-color:var(--sc-line)}
 .sc-theme[data-theme=dark] :is(.sc-edge-panel,.sc-meridian-camera) .sc-button:is([aria-pressed=true],[aria-current=page]){background:var(--sc-selected);color:var(--sc-cyan)}
+
+.sc-arcane-runes{animation:sc-arcane-runes 80s linear infinite;transform-origin:0 0}.sc-arcane-runes-reverse{animation-direction:reverse}.sc-arcane-glints path{opacity:0;animation:sc-arcane-glint 9s ease-in-out infinite}
+@keyframes sc-arcane-runes{to{transform:rotate(360deg)}}@keyframes sc-arcane-glint{0%,55%,100%{opacity:0}65%{opacity:.9}78%{opacity:.15}}
+@media(prefers-reduced-motion:reduce){.sc-arcane-runes,.sc-arcane-glints path{animation:none!important}}

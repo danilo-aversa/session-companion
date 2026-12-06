@@ -51,7 +51,7 @@ export function App(){
  const effectiveHash=guestOnly?"#/live/join":malformedJoin?"#/live/join":NativeWorkspace&&!known?"#/adventures":hash;
  useEffect(()=>{if(malformedJoin){history.replaceState(null,"",location.pathname+"#/live/join");setHash("#/live/join");}},[malformedJoin]);
  const liveRoute=readLiveRoute(effectiveHash),projection=effectiveHash.startsWith("#/projection"),gallery=effectiveHash==="#/gallery";
- const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readRoute(effectiveHash).page==="settings"?"settings":"library";
+ const active:DMSection=liveRoute?"live":readCharacterRoute(effectiveHash)?"characters":readRoute(effectiveHash).page==="settings"?"settings":(()=>{const route=readNativeRoute(effectiveHash);return route&&route.page!=="native-library"?"reader":"library"})();
  const guestSessionRoute=liveRoute?.page==="live-session"&&(liveRoute.audience==="guest"||hostGuest);
  const mode=projection||gallery||liveRoute?.page==="live-join"||guestSessionRoute?"guest":liveRoute?.page==="live-session"?"session":"dm";
  const sessionId=liveRoute?.page==="live-session"?liveRoute.sessionId:undefined;

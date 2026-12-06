@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { LIMITS, PackageError, revisionKey, type Diagnostic, type NativeStore, type RevisionSummary } from "../domain/adventure/contracts";
-import type { NativeRoute } from "../app/native-router";
-import { Button, ChoiceField, ConfirmDialog, EmptyState, IconButton, SearchField, Status, requestDownload } from "../ui";
+import { nativeHash,type NativeRoute } from "../app/native-router";
+import {useDMReaderTarget} from "../app/dm-navigation";
+import { Button, ChoiceField, ConfirmDialog, EmptyState, IconButton, SearchField, Status, Sigil, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
 import type {DiskPreimage} from "../data/directory-repository";
 import { useMasterRepository } from "../app/master-storage";
@@ -36,6 +37,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const [partyOpen,setPartyOpen]=useState(false),[partyAdventure,setPartyAdventure]=useState(""),[partyRows,setPartyRows]=useState<PartyChoice[]|null>(null),[partyError,setPartyError]=useState<string|null>(null),[party,setParty]=useState<CampaignCharacterRef[]>([]),[partyScope,setPartyScope]=useState(""),[partyScopes,setPartyScopes]=useState<string[]>([]),[partyLoading,setPartyLoading]=useState(false),[partyPreimage,setPartyPreimage]=useState<DiskPreimage|null>(null);
   const [savedParty,setSavedParty]=useState<CampaignCharacterRef[]>([]);
   const partyDirty=partyOpen&&partySignature(party)!==partySignature(savedParty);
+  const [selectedKey,setSelectedKey]=useState("");
   const [items, setItems] = useState<RevisionSummary[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -165,7 +167,9 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const outsidePartyDisabled=disabled||partyDirty||partyLoading;
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  return <div className="sc-a-shell" aria-busy={disabled}>
+  const selected=filtered.find(item=>revisionKey(item)===selectedKey)??filtered[0];
+  useDMReaderTarget(selected?nativeHash(readerRoute(selected)):null);
+  return <div className="sc-a-shell sc-meridian-library" aria-busy={disabled}>
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
       <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={outsidePartyDisabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={outsidePartyDisabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
@@ -182,7 +186,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     {loadError && <Status tone="error"><p>{loadError}</p><Button disabled={pending || reading} onClick={() => void refresh()}>Retry library load</Button></Status>}
     {items === null && !loadError && <Status>Opening native library…</Status>}
     {pending && <span className="sc-visually-hidden" role="status">Saving…</span>}
-    <div className="sc-a-library-layout sc-library-simple">
+    <div className="sc-a-library-layout sc-library-simple sc-meridian-library-layout">
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
 
         {items && (items.length > 4||query) && <SearchField value={query} onChange={setQuery} label="Filter library" disabled={partyDirty||partyLoading}/>}
@@ -190,12 +194,13 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         {items && items.length > 0 && !filtered.length && <p className="sc-meta">No matching revisions.</p>}
         {filtered.length > 0 && <ul className="sc-a-package-list">
           {filtered.map(item => <li key={revisionKey(item)} className="sc-a-package-row">
-            <div className="sc-a-package-copy">
-              <h3>{item.title}</h3>
-              <p className="sc-meta">{item.revision}</p>
-              {item.summary && <p>{shortText(item.summary)}</p>}
-            </div>
-            <div className="sc-actions sc-a-package-actions">
+            <button type="button" className="sc-meridian-adventure-select" aria-pressed={selected===item} disabled={outsidePartyDisabled||!!loadError} onClick={()=>{setSelectedKey(revisionKey(item));if(partyAdventure!==revisionKey(item))setPartyOpen(false)}}><span className="sc-meridian-cover-mini"><Sigil/></span><span className="sc-a-package-copy"><strong>{item.title}</strong><span className="sc-meta">{item.revision}</span></span></button>
+            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><p className="sc-meta">Party for new sessions. Saved sources use their current persisted character state. Existing sessions resume unchanged.</p>{partyDirty&&<Status>Unsaved party changes. Save or discard before Play.</Status>}<div className="sc-actions"><Button icon="check" variant="primary" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setSavedParty(party);setNotice({tone:"success",message:"Campaign party saved."})})}}>Save party</Button><Button disabled={disabled||partyLoading} onClick={()=>chooseParty(item,true)}>{partyDirty?"Discard changes & reload":"Reload party"}</Button><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyRows&&party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))&&<Status tone="error">A saved character revision or session is missing. Remove it or choose an available character before saving.</Status>}{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old.filter(row=>row.id!==c.id),c])}>{c.name} · {characterRevisionLabel(c.revision)}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
+        
+          </li>)}
+        </ul>}
+      </section>
+      {selected&&(()=>{const item=selected;return <section className="sc-meridian-library-detail" aria-label="Selected adventure"><div className="sc-meridian-cover-hero"><Sigil/></div><div className="sc-meridian-library-copy"><span className="sc-meta">{item.revision}</span><h2>{item.title}</h2>{item.summary&&<p>{shortText(item.summary)}</p>}            <div className="sc-actions sc-a-package-actions">
               <IconButton label="Open reader" icon="book" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}/>
               <Button variant="primary" icon="play" disabled={!liveReady||outsidePartyDisabled||!!loadError||hostBusy||launch.mode==="entry"&&launch.state.state==="incompatible"} onClick={()=>startLive(item)}>Play</Button>
               <IconButton label="Choose party" icon="person" disabled={!repository||outsidePartyDisabled} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}/>
@@ -203,11 +208,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={outsidePartyDisabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>
             </div></details></div>
-            {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><p className="sc-meta">Party for new sessions. Saved sources use their current persisted character state. Existing sessions resume unchanged.</p>{partyDirty&&<Status>Unsaved party changes. Save or discard before Play.</Status>}<div className="sc-actions"><Button icon="check" variant="primary" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setSavedParty(party);setNotice({tone:"success",message:"Campaign party saved."})})}}>Save party</Button><Button disabled={disabled||partyLoading} onClick={()=>chooseParty(item,true)}>{partyDirty?"Discard changes & reload":"Reload party"}</Button><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyRows&&party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))&&<Status tone="error">A saved character revision or session is missing. Remove it or choose an available character before saving.</Status>}{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old.filter(row=>row.id!==c.id),c])}>{c.name} · {characterRevisionLabel(c.revision)}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
-        
-          </li>)}
-        </ul>}
-      </section>
+</div></section>})()}
     </div>
     {confirmation && <ConfirmDialog title="Delete revision?"
       confirmLabel="Delete revision"
