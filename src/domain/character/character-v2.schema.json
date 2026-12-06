@@ -4619,6 +4619,60 @@
           }
         }
       }
+    },
+    "initiativeProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "ability",
+        "training",
+        "bonus",
+        "mode",
+        "unresolved"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ability": {
+          "enum": [
+            null,
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        },
+        "training": {
+          "enum": [
+            null,
+            0,
+            1
+          ]
+        },
+        "bonus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "mode": {
+          "enum": [
+            null,
+            -1,
+            0,
+            1
+          ]
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

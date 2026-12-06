@@ -1,4 +1,5 @@
-import {extendNumericFormulaPools} from "./formula-pools.ts";
+import {buildInitiativeProfile} from "./initiative-profile.ts";
+import {sourceNumericReferences,extendNumericFormulaPools} from "./formula-pools.ts";
 import {buildMovementProfile} from "./movement-profile.ts";
 import {buildFoundrySlots,effectiveFoundryClasses} from "./slot-profile.ts";
 import {buildCheckProfile} from "./check-profile.ts";
@@ -169,7 +170,11 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     const slotProfile=buildFoundrySlots(value,classes,diagnostics);
     source=validateCharacter({...source,classes,slotCurrent:{},slotProfile,...((normalization==="complete-movement"||normalization==="complete-effects")?{movementProfile:buildMovementProfile(value,new Set(source.items.map(i=>i.id)))}:{})});
    }
-   if(normalization==="complete-effects")source=validateCharacter({...extendNumericFormulaPools(value,source,diagnostics),reviewedModifiers:{version:1,rules:[]}});
+   if(normalization==="complete-effects"){
+    const initiativeProfile=buildInitiativeProfile(value,source),checks=buildCheckProfile(value,sourceNumericReferences(source));
+    source=validateCharacter({...extendNumericFormulaPools(value,source,diagnostics),initiativeProfile,checks,reviewedModifiers:{version:1,rules:[]}});
+    if(initiativeProfile.ability!==null&&initiativeProfile.training!==null&&initiativeProfile.bonus!==null&&!initiativeProfile.unresolved)for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path==="foundry/system/attributes/init")diagnostics.splice(i,1);
+   }
    if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
   }
  }
