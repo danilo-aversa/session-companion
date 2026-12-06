@@ -22,9 +22,12 @@ export function openCloudGuest(token:string,rawName:string,signal?:AbortSignal,m
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted){close();throw Error("Cloud admission cancelled")}
  function receive(id:string,value:unknown){try{
   if(id===uid&&!paired){const o=exact(value,["ok","value"],"cloud hello");if(o.ok!==true)throw Error("Pairing denied");const p=validatePair(o.value);scope(sid,p.sessionId);scope(uid,p.memberId);if(p.status!=="approved")throw Error("Cloud admission not approved");paired=true;clearTimeout(timeout);signal?.removeEventListener("abort",abort);wire?.setAwaiting(false);resolveReady(p);return}
-  const request=requests.get(id);if(!request)throw Error("Unknown cloud response");requests.delete(id);clearTimeout(request.timer);wire?.setAwaiting(requests.size>0);
-  if(value instanceof Uint8Array){request.resolve(value);return}
-  const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("Cloud request denied"))}else throw Error("Invalid cloud response")
+  const request=requests.get(id);if(!request)throw Error("Unknown cloud response");
+  // Keep the request registered until validation and settlement succeed.
+  // If validation throws, close() must reject this request as well as its peers.
+  if(value instanceof Uint8Array)request.resolve(value);
+  else{const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("Cloud request denied"))}else throw Error("Invalid cloud response")}
+  requests.delete(id);clearTimeout(request.timer);wire?.setAwaiting(requests.size>0);
  }catch{close()}}
  wire=cloudWire(offer,"g",offer.guestAuth,maxIncoming,receive,close);
  async function dispatch(method:string,args:unknown[],ms:number){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=secureRequestId();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});wire!.setAwaiting(true);void wire!.send(id,{method,args}).catch(()=>close())})}
