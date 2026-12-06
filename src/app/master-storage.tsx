@@ -3,6 +3,8 @@ import {chooseDirectory,directorySelectionEpoch,directoryStatus,reopenDirectory,
 import {readDirectoryTheme,writeDirectoryTheme,writeTheme,type AppTheme,type ThemePreference} from "./preferences";
 import {Button,IconButton,Status} from "../ui";
 import {useDMNavigationLock} from "./dm-navigation";
+import {HostEntryPanel,hostLaunchMode} from "./host-launch";
+import {readHostPlayIntent} from "./host-launch-contract";
 export type MasterAccess={mode:"checking"|"required"|"directory"|"diagnostic";repository:DirectoryRepository|null;status:DirectoryStatus|null;epoch:number;error:string|null};
 type Control=MasterAccess&{refresh:()=>void;openDiagnostic:()=>void};
 const Context=createContext<MasterAccess|null>(null);
@@ -46,6 +48,8 @@ export function DirectoryGate({access}:{access:Control}){
  const unsupported=access.status?.state==="unsupported";
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
   <h1>Data folder</h1>
+  <HostEntryPanel/>
+  {hostLaunchMode()==="owner"&&readHostPlayIntent(location.hash)&&<Status>Select the same existing Session Companion data folder. Do not select a new folder for a saved campaign.</Status>}
   
   {access.mode==="checking"?<Status>Opening data folder…</Status>:<>
    {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}

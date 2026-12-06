@@ -1,7 +1,9 @@
 export type MapRoute={page:"map";id:string;revision:string;mapId:string;floorId?:string;regionId?:string;entityType?:never;entityId?:never};
 import {validId,ENTITY_TYPES,type EntityType} from "../domain/adventure/contracts";
+import {readHostPlayIntent} from "./host-launch-contract";
 export type NativeRoute=MapRoute|{page:"native-library"}|{page:"reader";id:string;revision:string;chapterId?:string;sectionId?:string}|{page:"reference";id:string;revision:string;entityType?:EntityType;entityId?:string};
 export function readNativeRoute(hash:string):NativeRoute|null{
+ if(readHostPlayIntent(hash))return {page:"native-library"};
  const p=hash.split("/");if(p[0]!=="#"||p[1]!=="adventures")return null;
  if(p.length===2)return {page:"native-library"};
  const [, ,id,revision,view,a,b,c]=p;if(!validId(id)||!validId(revision))return {page:"native-library"};

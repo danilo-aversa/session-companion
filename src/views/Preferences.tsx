@@ -1,9 +1,10 @@
 import { useCallback,useEffect,useState,type ReactNode } from "react";
-import {Button,IconButton,ChoiceField,type Theme,type GlyphName} from "../ui";
+import {Button,IconButton,ChoiceField,Status,requestDownload,type Theme,type GlyphName} from "../ui";
 import {readMapAppearance,writeMapAppearance,type MapAppearanceTheme} from "../app/preferences";
 import {DirectoryPreferences} from "./DirectoryPreferences";
 import {ArchiveBackups} from "./ArchiveBackups";
 import {configuredSignaling} from "../data/lan-signaling";
+import {HostEntryPanel,hostLaunchMode} from "../app/host-launch";
 function signalingConfigured(){try{return !!configuredSignaling()}catch{return false}}
 const categories=[
  {id:"appearance",label:"Appearance",icon:"sun",description:"Choose the visual palette for Session Companion."},
@@ -15,6 +16,8 @@ type Category=typeof categories[number]["id"];
 export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,legacyBackup}:{theme:Theme;onThemeChange:(theme:Theme)=>void;offlineReady:boolean|undefined;busy:boolean;onActivity:(busy:boolean)=>void;legacyBackup:ReactNode}){
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
  const [mapTheme,setMapTheme]=useState(readMapAppearance);
+ const [kitBusy,setKitBusy]=useState(false),[kitError,setKitError]=useState(false);
+ async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip",{credentials:"same-origin"});if(!response.ok)throw Error("Kit unavailable");const blob=await response.blob();const magic=new Uint8Array(await blob.slice(0,4).arrayBuffer());if(blob.size<22||magic[0]!==80||magic[1]!==75||magic[2]!==3||magic[3]!==4)throw Error("Invalid kit");requestDownload(blob,"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
  const active=categories.find(c=>c.id===category)!;
  const locked=busy||storageBusy;
  const storageActivity=useCallback((value:boolean)=>{setStorageBusy(value);onActivity(value);},[onActivity]);
@@ -33,11 +36,12 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
     <DirectoryPreferences onActivity={storageActivity}/>
     <ArchiveBackups disabled={locked} onActivity={storageActivity}/><details className="sc-preferences-group"><summary>Legacy browser library</summary><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</details>
    </>:category==="connectivity"?<div className="sc-preferences-group">
-    <dl className="sc-pref-facts"><div><dt>Internet</dt><dd>{online?"Online":"Offline"}</dd></div><div><dt>Pairing service</dt><dd>{signalingConfigured()?"Configured":"Unavailable"}</dd></div></dl>
+    <HostEntryPanel/>
+    <dl className="sc-pref-facts"><div><dt>Internet</dt><dd>{online?"Online":"Offline"}</dd></div>{hostLaunchMode()!=="entry"&&<div><dt>Pairing service</dt><dd>{signalingConfigured()?"Configured":"Unavailable"}</dd></div>}</dl>
     
     <div className="sc-actions"><Button variant="primary" icon="project" onClick={()=>{location.hash="#/live";}}>Open live sessions</Button><Button icon="person" onClick={()=>{location.hash="#/live/join";}}>Join a session</Button></div>
     
-   </div>:<div className="sc-preferences-group"><h3>Application readiness</h3>
+   </div>:<div className="sc-preferences-group"><div className="sc-preferences-row"><h3>AI Authoring Kit</h3><IconButton label="Download AI Authoring Kit" icon="download" disabled={kitBusy} onClick={()=>void downloadKit()}/></div>{kitError&&<Status tone="error">Authoring kit unavailable</Status>}<h3>Application readiness</h3>
     <dl className="sc-pref-facts"><div><dt>Application</dt><dd>Session Companion</dd></div><div><dt>Secure context</dt><dd>{window.isSecureContext?"Available":"Unavailable"}</dd></div><div><dt>Offline app assets</dt><dd>{offlineReady===true?"Ready":"Not confirmed"}</dd></div><div><dt>Folder picker</dt><dd>{window.isSecureContext&&typeof (window as Window&{showDirectoryPicker?:unknown}).showDirectoryPicker==="function"&&!!navigator.locks?"Supported":"Unavailable"}</dd></div><div><dt>Browser connection</dt><dd>{online?"Online":"Offline"}</dd></div></dl>
     
    </div>}
