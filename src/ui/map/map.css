@@ -334,3 +334,10 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-map-edit-pending{font-size:12px;color:#a8e1ff;text-align:center}
 @media(hover:none){.sc-projection-surface .sc-map-drawing-tools{opacity:1}}
 @media(prefers-reduced-motion:reduce){.sc-projection-surface .sc-map-drawing-tools{transition:none}}
+
+/* Shared annotation size controls and screen-space resize handle. */
+.sc-map-size-control{display:flex;align-items:center;gap:3px;white-space:nowrap;color:#d9e3f7;font-size:12px}
+.sc-map-size-control>span{padding:0 3px}
+.sc-map-size-control select{min-width:65px;font-variant-numeric:tabular-nums;padding-inline:5px}
+.sc-map-resize-handle{cursor:nesw-resize}
+.sc-map-resize-handle:hover rect{fill:#bca8ff}

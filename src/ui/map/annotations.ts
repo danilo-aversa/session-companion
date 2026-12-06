@@ -1,10 +1,14 @@
 import type {Bounds,CompiledShape,Point,ProjectionDTO} from "../../domain/map/contracts";
 export const MARK_COLORS=["#bca8ff","#83e3d2","#eb8ba4","#eacb85","#e5e9f2","#78b9fa"] as const;
 export type MarkKind="pen"|"text"|"symbol"|"pin";
-export type MapMark={id:string;kind:MarkKind;color:string;width:number;points:Point[];text:string;shared:boolean};
+export type MapMark={id:string;kind:MarkKind;color:string;width:number;points:Point[];text:string;shared:boolean;size?:number};
+export const MARK_SIZE_MIN=12,MARK_SIZE_MAX=96;
+export const defaultMarkSize=(kind:MarkKind)=>kind==="pin"?36:kind==="symbol"?32:24;
+export const markSize=(mark:MapMark)=>mark.size??defaultMarkSize(mark.kind);
+export const clampMarkSize=(n:number)=>Math.max(MARK_SIZE_MIN,Math.min(MARK_SIZE_MAX,Math.round(n)));
 export type MarkEditor={key:string;apply:(before:MapMark[],after:MapMark[])=>boolean};
 export type MarkPublication={signature:string;marks:MapMark[];editor?:MarkEditor};
-const markKey=(marks:readonly MapMark[])=>JSON.stringify(marks.map(m=>[m.id,m.kind,m.color,m.width,m.text,m.shared,m.points.map(p=>[p.x,p.y])]));
+const markKey=(marks:readonly MapMark[])=>JSON.stringify(marks.map(m=>[m.id,m.kind,m.color,m.width,m.text,m.shared,m.kind==="pen"?null:markSize(m),m.points.map(p=>[p.x,p.y])]));
 export const equalMarks=(a:readonly MapMark[],b:readonly MapMark[])=>markKey(a)===markKey(b);
 export const MAX_MARKS=128,MAX_POINTS=256;
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -13,9 +17,9 @@ export function validateMarks(value:unknown,bounds?:Bounds,publicOnly=false):Map
  if(!Array.isArray(value)||value.length>MAX_MARKS)throw Error("Invalid annotation count");
  const ids=new Set<string>();
  return value.map((m:unknown)=>{
-  if(!record(m)||Object.keys(m).length!==7||typeof m.id!=="string"||!/^[-a-zA-Z0-9]{1,64}$/.test(m.id)||ids.has(m.id)||typeof m.kind!=="string"||!["pen","text","symbol","pin"].includes(m.kind)||typeof m.color!=="string"||!MARK_COLORS.includes(m.color as typeof MARK_COLORS[number])||typeof m.width!=="number"||!Number.isInteger(m.width)||m.width<1||m.width>8||typeof m.text!=="string"||m.text.length>100||typeof m.shared!=="boolean"||(publicOnly&&!m.shared)||!Array.isArray(m.points)||m.points.length<1||m.points.length>MAX_POINTS||(m.kind!=="pen"&&m.points.length!==1))throw Error("Invalid annotation");
+  if(!record(m)||Object.keys(m).length!==(Object.hasOwn(m,"size")?8:7)||typeof m.id!=="string"||!/^[-a-zA-Z0-9]{1,64}$/.test(m.id)||ids.has(m.id)||typeof m.kind!=="string"||!["pen","text","symbol","pin"].includes(m.kind)||typeof m.color!=="string"||!MARK_COLORS.includes(m.color as typeof MARK_COLORS[number])||typeof m.width!=="number"||!Number.isInteger(m.width)||m.width<1||m.width>8||typeof m.text!=="string"||m.text.length>100||typeof m.shared!=="boolean"||(publicOnly&&!m.shared)||!Array.isArray(m.points)||m.points.length<1||m.points.length>MAX_POINTS||(m.kind!=="pen"&&m.points.length!==1)||(Object.hasOwn(m,"size")&&(m.kind==="pen"||typeof m.size!=="number"||!Number.isInteger(m.size)||m.size<MARK_SIZE_MIN||m.size>MARK_SIZE_MAX)))throw Error("Invalid annotation");
   const points=m.points.map((q:unknown)=>{if(!record(q)||Object.keys(q).length!==2||typeof q.x!=="number"||typeof q.y!=="number"||!Number.isInteger(q.x)||!Number.isInteger(q.y)||Math.abs(q.x)>1000000||Math.abs(q.y)>1000000)throw Error("Invalid annotation coordinate");const pt={x:q.x,y:q.y};if(bounds&&!within(pt,bounds))throw Error("Annotation outside floor");return pt});
-  ids.add(m.id);return {id:m.id,kind:m.kind as MarkKind,color:m.color,width:m.width,text:m.text,shared:m.shared,points};
+  ids.add(m.id);return {id:m.id,kind:m.kind as MarkKind,color:m.color,width:m.width,text:m.text,shared:m.shared,points,...(m.kind!=="pen"?{size:typeof m.size==="number"?m.size:defaultMarkSize(m.kind as MarkKind)}:{})};
  });
 }
 export const sceneSignature=(dto:ProjectionDTO)=>JSON.stringify([dto.blackout,dto.bounds,dto.gridMm,dto.shapes]);
