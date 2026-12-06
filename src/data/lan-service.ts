@@ -21,8 +21,8 @@ export interface LanHostService extends LiveService{
  fenceTableResumes():Promise<void>;
  tableGeneration(sessionId:string):Promise<number>;
  setTableToken(sessionId:string,token:string|null):void;
- createOffer(sessionId:string,capability:GuestCapability,claim?:TableAdmissionClaim):Promise<{offer:string;inviteId:string;expiresAt:string;capability:GuestCapability}>;
- acceptAnswer(answer:string):Promise<PairRequest>;
+ createOffer(sessionId:string,capability:GuestCapability,claim?:TableAdmissionClaim,signal?:AbortSignal):Promise<{offer:string;inviteId:string;expiresAt:string;capability:GuestCapability}>;
+ acceptAnswer(answer:string,signal?:AbortSignal):Promise<PairRequest>;
  icePath(memberId:string):Promise<Path>;
  cancelOffer(inviteId:string):void;
  onOfferCancelled(inviteId:string,callback:()=>void):()=>void;
@@ -38,6 +38,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const ownsRepository=!options.repository&&!options.diagnosticIndexedDb;
  const authority=await openLanAuthority(repository).catch(e=>{if(ownsRepository)repository?.close();throw e}),uid=authority.uid,rawTools=lanTools(authority,repository);
  const invitations=new Map<string,{offer:Offer;pc:RTCPeerConnection;dc:RTCDataChannel;claim?:TableAdmissionClaim;epoch:number}>(),peers=new Map<string,{pc:RTCPeerConnection;close:()=>void;sid:string;terminal?:ReturnType<typeof setTimeout>}>();
+ const gathering=new Map<string,{sid:string;abort:()=>void}>(),negotiating=new Map<string,{sid:string;actor:string;abort:()=>void}>();
  const admissionListeners=new Set<(sid:string|null,reason:"rotate"|"end"|"shutdown")=>void>(),admissionEpoch=new Map<string,number>(),tableTokens=new Map<string,string>();
  const epoch=(sid:string)=>admissionEpoch.get(sid)??0;
  function closeAdmission(sid:string|null,reason:"rotate"|"end"|"shutdown"){if(sid!==null){admissionEpoch.set(sid,epoch(sid)+1);tableTokens.delete(sid)}else tableTokens.clear();for(const fn of admissionListeners)try{fn(sid,reason)}catch{/* observer */}}
@@ -49,8 +50,8 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const queue=<T>(fn:()=>Promise<T>):Promise<T>=>{if(closed)return Promise.reject(Error("LAN host closed"));const job=tail.then(()=>{if(closed)throw Error("LAN host closed");return fn()});tail=job.catch(()=>undefined);return job};
  const tools:NonNullable<LiveService["tools"]>={native:true,snapshot:(sid,uid)=>queue(()=>rawTools.snapshot(sid,uid)),init:(sid,source,uid)=>queue(()=>rawTools.init(sid,source,uid)),command:(sid,cmd,uid)=>queue(()=>rawTools.command(sid,cmd,uid)),backup:(sid,uid)=>queue(()=>rawTools.backup(sid,uid)),restore:(sid,source,events,uid)=>queue(()=>rawTools.restore(sid,source,events,uid)),nativeBackup:(sid,uid)=>queue(()=>rawTools.nativeBackup!(sid,uid)),restoreNative:(sid,bytes,uid)=>queue(()=>rawTools.restoreNative!(sid,bytes,uid)),asset:(sid,asset,uid)=>queue(()=>rawTools.asset!(sid,asset,uid))};
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
- const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
- const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid)cancelOffer(id)};
+ const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}gathering.get(id)?.abort();negotiating.get(id)?.abort();const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
+ const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid)cancelOffer(id);for(const [id,p] of gathering)if(!sid||p.sid===sid)cancelOffer(id);for(const [id,p] of negotiating)if(!sid||p.sid===sid)cancelOffer(id)};
  const service:LanHostService={transport:"lan",localAuthority:true,tools,...(repository?{repository}:{}),
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
@@ -70,25 +71,33 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  downloadPackage:(sid,identity)=>queue(()=>authority.download(uid,sid,identity)),
  exportBackup:sid=>queue(()=>authority.export(sid)),restoreBackup:(bytes,pkg)=>queue(()=>authority.restore(bytes,pkg)),
  cancelOffer,onOfferCancelled(id,fn){if(!invitations.has(id))throw Error("Invitation unavailable");cancellation.set(id,fn);return ()=>{if(cancellation.get(id)===fn)cancellation.delete(id)}},
- async createOffer(sid,capability,claim){
- requireHost();if(!["reader","projection","player"].includes(capability))throw Error("Invalid role");if(claim&&await authority.tableGeneration(sid)!==claim.generation)throw Error("Admission changed");
- const startedEpoch=epoch(sid);const state=await authority.snapshot(uid,sid);if(state.kind!=="snapshot"||state.snapshot.capability!=="owner"||state.snapshot.status!=="active"||Date.parse(state.snapshot.expiresAt)<=Date.now())throw Error("Session unavailable");
+ async createOffer(sid,capability,claim,signal){
+ requireHost();signal?.throwIfAborted();const startedEpoch=epoch(sid);if(!["reader","projection","player"].includes(capability))throw Error("Invalid role");if(claim&&await authority.tableGeneration(sid)!==claim.generation)throw Error("Admission changed");
+ const state=await authority.snapshot(uid,sid);if(state.kind!=="snapshot"||state.snapshot.capability!=="owner"||state.snapshot.status!=="active"||Date.parse(state.snapshot.expiresAt)<=Date.now())throw Error("Session unavailable");
+ requireHost();signal?.throwIfAborted();if(startedEpoch!==epoch(sid))throw Error("Admission changed");
  for(const [id,p] of invitations)if(Date.parse(p.offer.expiresAt)<=Date.now())cancelOffer(id)
- if(invitations.size>=LIVE_LIMITS.invites||peers.size>=LIVE_LIMITS.members&&!claim?.memberId)throw Error("LAN peer capacity");
- const pc=peer();try{const dc=pc.createDataChannel("sc-lan-v1",{ordered:true});const offer:Offer={schemaVersion:1,sessionId:sid,inviteId:crypto.randomUUID(),...(claim?{memberId:claim.memberId??claim.newMemberId??crypto.randomUUID()}:{}),secret:secret(),capability,expiresAt:new Date(Date.now()+LIVE_LIMITS.inviteMinutes*60000).toISOString(),description:await gathered(pc,await pc.createOffer())};requireHost();if(startedEpoch!==epoch(sid)||invitations.has(offer.inviteId))throw Error("Admission changed");invitations.set(offer.inviteId,{offer,pc,dc,epoch:startedEpoch,...(claim?{claim}:{})});return {offer:encodeToken(offer),inviteId:offer.inviteId,expiresAt:offer.expiresAt,capability}}catch(e){pc.close();throw e}
+ if(invitations.size+gathering.size+negotiating.size>=LIVE_LIMITS.invites||peers.size>=LIVE_LIMITS.members&&!claim?.memberId)throw Error("LAN peer capacity");
+ const pc=peer(),inviteId=crypto.randomUUID(),controller=new AbortController(),abort=()=>{controller.abort();pc.close()};gathering.set(inviteId,{sid,abort});signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
+ try{controller.signal.throwIfAborted();const dc=pc.createDataChannel("sc-lan-v1",{ordered:true});const offer:Offer={schemaVersion:1,sessionId:sid,inviteId,...(claim?{memberId:claim.memberId??claim.newMemberId??crypto.randomUUID()}:{}),secret:secret(),capability,expiresAt:new Date(Date.now()+LIVE_LIMITS.inviteMinutes*60000).toISOString(),description:await gathered(pc,await pc.createOffer(),controller.signal)};requireHost();controller.signal.throwIfAborted();if(startedEpoch!==epoch(sid)||invitations.has(offer.inviteId))throw Error("Admission changed");invitations.set(offer.inviteId,{offer,pc,dc,epoch:startedEpoch,...(claim?{claim}:{})});return {offer:encodeToken(offer),inviteId:offer.inviteId,expiresAt:offer.expiresAt,capability}}catch(e){pc.close();throw e}finally{gathering.delete(inviteId);signal?.removeEventListener("abort",abort)}
  },
- async acceptAnswer(token){
- requireHost();const answer=decodeAnswer(token),entry=invitations.get(answer.inviteId);if(!entry)throw Error("Invitation unavailable");
+ async acceptAnswer(token,signal){
+ requireHost();signal?.throwIfAborted();const answer=decodeAnswer(token),entry=invitations.get(answer.inviteId);if(!entry)throw Error("Invitation unavailable");
  const {offer,pc,dc}=entry;scope(offer.sessionId,answer.sessionId);if(Date.parse(offer.expiresAt)<=Date.now()||await proof(offer,answer)!==answer.proof)throw Error("Invalid or expired answer");
- // Consume before asynchronous negotiation; no two answers can bind one invitation.
- if(invitations.get(answer.inviteId)!==entry)throw Error("Invitation consumed");invitations.delete(answer.inviteId);cancellation.delete(answer.inviteId);
+ if(invitations.get(answer.inviteId)!==entry)throw Error("Invitation consumed");signal?.throwIfAborted();invitations.delete(answer.inviteId);
  const actor=offer.memberId??offer.inviteId,sid=offer.sessionId;let wire:ReturnType<typeof channel>|null=null;
+ const controller=new AbortController(),abort=()=>{controller.abort();wire?.close();pc.close()};
+ // Consumed offers remain cancellable until hello is delivered. A newer
+ // verified answer for the same identity supersedes unfinished negotiation.
+ for(const [id,job] of negotiating)if(job.sid===sid&&job.actor===actor)cancelOffer(id);
+ negotiating.set(offer.inviteId,{sid,actor,abort});signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
+ const confirm=()=>{requireHost();controller.signal.throwIfAborted();if(entry.epoch!==epoch(sid)||dc.readyState!=="open")throw Error("Admission closed")};
  try{
- await pc.setRemoteDescription(answer.description);await opened(dc);requireHost();if(peers.size>=LIVE_LIMITS.members&&!peers.has(actor))throw Error("Peer capacity");
+ controller.signal.throwIfAborted();await pc.setRemoteDescription(answer.description);await opened(dc,controller.signal);confirm();if(peers.size>=LIVE_LIMITS.members&&!peers.has(actor))throw Error("Peer capacity");
  let outstanding=0;
- const pending=await queue(()=>{if(entry.epoch!==epoch(sid))throw Error("Admission closed");return entry.claim?authority.admit(sid,actor,answer.name,offer.capability,Date.parse(offer.expiresAt),entry.claim):authority.pending(sid,actor,answer.name,offer.capability,Date.parse(offer.expiresAt))});
- const previous=peers.get(actor);previous?.close();
- requireHost();
+ const pending=await queue(()=>{confirm();return entry.claim?authority.admit(sid,actor,answer.name,offer.capability,Date.parse(offer.expiresAt),entry.claim):authority.pending(sid,actor,answer.name,offer.capability,Date.parse(offer.expiresAt))});
+ // A committed but unconfirmed identity remains recoverable with its exact
+ // pending proof. A cancelled negotiation never installs a late peer.
+ confirm();const previous=peers.get(actor);previous?.close();
  // The old DataChannel may have enqueued RPCs before a same-identity rejoin.
  // Recheck the transport instance inside the serialized operation, not just at receive time.
  const peerQueue=<T>(fn:()=>Promise<T>):Promise<T>=>queue(()=>{if(peers.get(actor)?.pc!==pc||dc.readyState!=="open")throw Error("Peer replaced");return fn()});
@@ -111,8 +120,8 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  wire=channel(dc,1024*1024,(id,value)=>{if(closed||++outstanding>8){wire?.close();return}void dispatch(value).then(value=>wire?.send(id,value instanceof Uint8Array?value:{ok:true,value}),()=>wire?.send(id,{ok:false})).catch(()=>wire?.close()).finally(()=>outstanding--)},()=>{pc.close();const entry=peers.get(actor);if(entry?.pc===pc){if(entry.terminal)clearTimeout(entry.terminal);peers.delete(actor)}});
  peers.set(actor,{pc,sid,close:()=>{wire?.close();pc.close()}});
  pc.addEventListener("connectionstatechange",()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")wire?.close()});
- await wire.send(actor,{ok:true,value:pending});return pending;
- }catch(e){wire?.close();pc.close();throw e}
+ await wire.send(actor,{ok:true,value:pending});confirm();return pending;
+ }catch(e){wire?.close();pc.close();throw e}finally{negotiating.delete(offer.inviteId);cancellation.delete(offer.inviteId);signal?.removeEventListener("abort",abort)}
  },
  async icePath(mid){const p=peers.get(mid);if(!p)throw Error("Peer unavailable");return selectedIcePath(p.pc)},
  shutdown(){if(shutdown)return shutdown;closed=true;closeAdmission(null,"shutdown");admissionListeners.clear();clearInvites();for(const p of peers.values())p.close();peers.clear();for(const id of inviteStatus.keys())publishInvite(id,"failed");inviteStatus.clear();shutdown=tail.then(()=>authority.shutdown()).finally(()=>{if(ownsRepository)repository?.close()});return shutdown},
