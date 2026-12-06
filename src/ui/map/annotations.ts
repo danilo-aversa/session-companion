@@ -2,7 +2,9 @@ import type {Bounds,CompiledShape,Point,ProjectionDTO} from "../../domain/map/co
 export const MARK_COLORS=["#bca8ff","#83e3d2","#eb8ba4","#eacb85","#e5e9f2","#78b9fa"] as const;
 export type MarkKind="pen"|"text"|"symbol"|"pin";
 export type MapMark={id:string;kind:MarkKind;color:string;width:number;points:Point[];text:string;shared:boolean};
-export type MarkPublication={signature:string;marks:MapMark[]};
+export type MarkEditor={key:string;apply:(before:MapMark[],after:MapMark[])=>boolean};
+export type MarkPublication={signature:string;marks:MapMark[];editor?:MarkEditor};
+export const equalMarks=(a:readonly MapMark[],b:readonly MapMark[])=>JSON.stringify(a)===JSON.stringify(b);
 export const MAX_MARKS=128,MAX_POINTS=256;
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const within=(p:Point,b:Bounds)=>p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height;

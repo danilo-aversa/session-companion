@@ -19,8 +19,9 @@ export function LocalMapProjection({projection,confirmed,target,sessionId,showQR
  useEffect(()=>{let alive=true;setQR(null);if(token&&expires&&Date.parse(expires)>Date.now()){try{void inviteQrMatrix(tableLink(token)).then(rows=>{if(alive)setQR({token,value:{rows,expiresAt:Date.parse(expires)}})},()=>{if(alive)setError(true)})}catch{setError(true)}}return()=>{alive=false}},[token,expires]);
  const publicQR=eligible&&qr&&qr.token===token&&qr.value.expiresAt>Date.now()?qr.value:null;
  const publicMarks=confirmed&&!projection.blackout&&marks?.signature===sceneSignature(projection)?marks.marks:undefined;
- const latest=useRef({projection,confirmed,publicQR,publicMarks});latest.current={projection,confirmed,publicQR,publicMarks};
- function publish(){const value=latest.current;if(!publisher.current)return;try{publisher.current.publish(value.confirmed?value.projection:blackoutProjection(value.projection.version),value.confirmed?value.publicQR:null,value.confirmed?value.publicMarks:undefined);}catch{publisher.current.close();publisher.current=null;setError(true);}}
+ const editor=confirmed&&!publicQR&&!projection.blackout&&marks?.signature===sceneSignature(projection)?marks.editor:undefined;
+ const latest=useRef({projection,confirmed,publicQR,publicMarks,editor});latest.current={projection,confirmed,publicQR,publicMarks,editor};
+ function publish(){const value=latest.current;if(!publisher.current)return;try{publisher.current.publish(value.confirmed?value.projection:blackoutProjection(value.projection.version),value.confirmed?value.publicQR:null,value.confirmed?value.publicMarks:undefined,value.confirmed?value.editor:undefined);}catch{publisher.current.close();publisher.current=null;setError(true);}}
  function start(){if(!latest.current.confirmed)return;try{
   if(popup.current&&!popup.current.closed){popup.current.focus();if(!publisher.current)publisher.current=openProjectionPublisher(id);publish();return;}
   if(!publisher.current)publisher.current=openProjectionPublisher(id);
@@ -28,7 +29,7 @@ export function LocalMapProjection({projection,confirmed,target,sessionId,showQR
   const next=window.open(href,"sc_projection_"+id,"popup,width=1100,height=760");if(!next)throw Error("Popup blocked");popup.current=next;try{next.opener=null}catch{/* scoped channel */}
   publish();setError(false);
  }catch{publisher.current?.close();publisher.current=null;setError(true)}}
- useEffect(()=>{publish()},[projection,confirmed,publicQR,publicMarks]);
+ useEffect(()=>{publish()},[projection,confirmed,publicQR,publicMarks,editor]);
  useEffect(()=>{const hide=()=>{publisher.current?.close();publisher.current=null;};const show=(event:PageTransitionEvent)=>{if(event.persisted&&popup.current&&!popup.current.closed&&latest.current.confirmed){publisher.current=openProjectionPublisher(id);publish();}};window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);return()=>{hide();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show)}},[id]);
  const control=<><IconButton label="Open projection window" icon="screen" disabled={!confirmed||typeof BroadcastChannel==="undefined"} onClick={start}/>{error&&<Status tone="error">Projection window unavailable. Allow pop-ups and retry.</Status>}</>;
  return target===undefined?control:target?createPortal(control,target):null;

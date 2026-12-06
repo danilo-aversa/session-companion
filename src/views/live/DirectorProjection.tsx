@@ -11,7 +11,7 @@ import type {DirectoryRepository} from "../../data/directory-repository";
 import type { OwnerSnapshot } from "../../domain/live/contracts";
 import { Button,IconButton,ChoiceField,SearchField,Status,Glyph,type GlyphName } from "../../ui";
 import { MapRenderer } from "../../ui/map/MapRenderer";
-import {MapAnnotations} from "../../ui/map/MapAnnotations";
+import {MapAnnotations,type AnnotationEditorHandle} from "../../ui/map/MapAnnotations";
 import {disclosedMarks,sceneSignature,type MapMark,type MarkPublication} from "../../ui/map/annotations";
 import {readMapAppearance} from "../../app/preferences";
 import { MapViewport,type MapViewportHandle } from "../../ui/map/MapViewport";
@@ -105,8 +105,16 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
  // saved, validated public DTO; private camera and source never leave Director.
  const publicScene=useMemo(()=>{if(!draftReady)return null;return projectMap(map,{...draft,projectedFloorId:draft.selectedFloorId,camera:null,blackout});},[map,draft,draftReady,blackout]);
  const [annotationState,setAnnotationState]=useState<{floorId:string;marks:MapMark[]}|null>(null);
+ const annotationEditor=useRef<AnnotationEditorHandle>(null),annotationKey=useMemo(()=>crypto.randomUUID(),[floor.id,scope]);
+ const allowedMarks=useMemo(()=>compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).map(r=>r.shape),[compiled,revealed,floor.id]);
  const desired=publicScene?sceneSignature(publicScene):null,actual=sceneSignature(snapshot.projection);
- useLayoutEffect(()=>{if(!active||!onPublicMarks)return;onPublicMarks(desired!==null&&desired===actual&&!blackout&&!snapshot.projection.blackout&&annotationState?.floorId===floor.id?{signature:actual,marks:disclosedMarks(annotationState.marks,compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).map(r=>r.shape))}:null)},[active,onPublicMarks,desired,actual,blackout,snapshot.projection.blackout,annotationState,floor.id,compiled,revealed]);
+ useLayoutEffect(()=>{
+  if(!active||!onPublicMarks)return;
+  if(desired===null||desired!==actual||blackout||snapshot.projection.blackout||annotationState?.floorId!==floor.id){onPublicMarks(null);return}
+  const marks=disclosedMarks(annotationState.marks,allowedMarks);
+  const editable=!disabled&&!publishing&&!draftBusy&&draftReady&&allowedMarks.length>0;
+  onPublicMarks({signature:actual,marks,...(editable?{editor:{key:annotationKey,apply:(before:MapMark[],after:MapMark[])=>!draftWriting.current&&currentDraft.current.selectedFloorId===floor.id&&annotationEditor.current?.applyShared(before,after,allowedMarks)===true}}:{})});
+ },[active,onPublicMarks,desired,actual,blackout,snapshot.projection.blackout,annotationState,floor.id,allowedMarks,annotationKey,disabled,publishing,draftBusy,draftReady]);
  useEffect(()=>{
   if(!active||disabled||publishing||draftBusy||draftWriting.current||!draftReady||!publicScene||desired===null||desired===actual||failedSync.current===desired)return;
   const life=draftLife.current,store=draftStore.current,base=structuredClone(currentDraft.current);
@@ -151,7 +159,7 @@ function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDi
    {id:"region",label:"Selected region",icon:"reference",content:<section className="sc-map-option-group sc-selected-region" aria-label="Selected region">{selectedRegion?<><div className="sc-selected-region-heading"><h3>{selectedRegion.label}</h3><span className="sc-region-disclosure" data-visible={selectedShown}><Glyph name={selectedShown?"eye":"eye-off"}/>{selectedShown?"Visible":"Hidden"}</span></div><div className="sc-selected-region-actions"><Button icon={selectedShown?"eye-off":"eye"} variant="primary" disabled={locked} onClick={()=>toggleRegion(selectedRegion.id)}>{selectedShown?"Hide region":"Reveal region"}</Button><IconButton label="Fit selected region" icon="fit" onClick={focusSelected}/><IconButton label="Region session tools" icon="reference" disabled={locked} onClick={()=>regionTools(selectedRegion.id)}/></div>{selectedDescription&&<div className="sc-selected-region-description"><h3>Description</h3><p>{selectedDescription}</p></div>}</>:<p className="sc-meta">Select a region on the map.</p>}</section>}
 
   ]}>
-    <MapViewport controls={viewport} sceneKey={floor.id} bounds={sceneBounds} onZoomChange={setZoomPercent} view={cameras[floor.id]??null} onView={view=>setCameras(old=>({...old,[floor.id]:view}))}>{(view,size)=><><MapRenderer key={floor.id} items={items} regions={regions} view={view} theme={theme} ambient gridMm={map.gridMm} grid={grid} gridColor={gridAppearance.color} gridOpacity={gridAppearance.opacity} labels={labels} width={size.width} height={size.height}/><MapAnnotations key={floor.id} storageKey={"session-companion:annotations:v1:"+JSON.stringify([scope.id,scope.revision,scope.sessionId,scope.mapId,floor.id])} floorId={floor.id} bounds={floor.bounds} view={view} size={size} party={snapshot.characters.map(c=>({id:c.id,name:c.sheet.name}))} disabled={locked} onMarks={setAnnotationState}/></>}</MapViewport>
+    <MapViewport controls={viewport} sceneKey={floor.id} bounds={sceneBounds} onZoomChange={setZoomPercent} view={cameras[floor.id]??null} onView={view=>setCameras(old=>({...old,[floor.id]:view}))}>{(view,size)=><><MapRenderer key={floor.id} items={items} regions={regions} view={view} theme={theme} ambient gridMm={map.gridMm} grid={grid} gridColor={gridAppearance.color} gridOpacity={gridAppearance.opacity} labels={labels} width={size.width} height={size.height}/><MapAnnotations key={floor.id} editorRef={annotationEditor} storageKey={"session-companion:annotations:v1:"+JSON.stringify([scope.id,scope.revision,scope.sessionId,scope.mapId,floor.id])} floorId={floor.id} bounds={floor.bounds} view={view} size={size} party={snapshot.characters.map(c=>({id:c.id,name:c.sheet.name}))} disabled={locked} onMarks={setAnnotationState}/></>}</MapViewport>
     {contextMenu&&menuRegion&&<RegionContextMenu x={contextMenu.x} y={contextMenu.y} title={menuRegion.label} onClose={()=>setContextMenu(null)} actions={[{label:revealed.has(regionKey(floor.id,menuRegion.id))?"Hide region":"Reveal region",icon:revealed.has(regionKey(floor.id,menuRegion.id))?"eye-off":"eye",disabled:locked,run:()=>toggleRegion(menuRegion.id)},{label:"Inspect region",icon:"reference",run:()=>inspectRegion(menuRegion.id)},{label:"Fit region",icon:"fit",run:()=>focusRegion(menuRegion.id)},{label:"Region session tools",icon:"list",disabled:locked,run:()=>regionTools(menuRegion.id)}]}/>}
   </MapFrame>
 

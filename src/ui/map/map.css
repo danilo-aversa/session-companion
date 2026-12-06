@@ -322,3 +322,15 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-map-drawing-tools input,.sc-map-drawing-tools select{height:32px;max-width:170px;min-width:0;padding:4px 6px;background:#252d46;color:#e5e9f2;border:1px solid #53617b;border-radius:5px;font:13px system-ui}
 .sc-map-drawing-tools .sc-status{max-width:340px}
 @media(max-width:600px){.sc-map-drawing-tools{top:8px;max-width:calc(100% - 90px)}.sc-theme[data-theme] .sc-map-drawing-tools .sc-button.sc-icon-button{width:29px;min-width:29px;height:29px;min-height:29px;flex-basis:29px}}
+
+/* Second-monitor drawing uses the same controls, independent of the DM theme. */
+.sc-projection-surface .sc-map-drawing-tools{top:auto;bottom:18px;z-index:15;opacity:0;transition:opacity .2s ease;max-width:calc(100% - 24px)}
+.sc-projection-surface[data-controls=true] .sc-map-drawing-tools,.sc-projection-surface .sc-map-drawing-tools:hover,.sc-projection-surface .sc-map-drawing-tools:focus-within{opacity:1}
+.sc-projection-surface .sc-map-drawing-tools .sc-button.sc-icon-button{display:grid;place-items:center;box-sizing:border-box;width:34px;min-width:34px;height:34px;min-height:34px;flex:0 0 34px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#d9e3f7;box-shadow:none;cursor:pointer}
+.sc-projection-surface .sc-map-drawing-tools .sc-button.sc-icon-button[aria-pressed=true]{color:#a8e1ff;background:#68d7ff21;border-color:#68d7ff55}
+.sc-projection-surface .sc-map-drawing-tools .sc-button.sc-icon-button:hover:not(:disabled){background:#827bcb24}
+.sc-projection-surface .sc-map-drawing-tools .sc-button:disabled{opacity:.35;cursor:not-allowed}
+.sc-projection-surface .sc-map-drawing-tools .sc-glyph{width:17px;height:17px}
+.sc-map-edit-pending{font-size:12px;color:#a8e1ff;text-align:center}
+@media(hover:none){.sc-projection-surface .sc-map-drawing-tools{opacity:1}}
+@media(prefers-reduced-motion:reduce){.sc-projection-surface .sc-map-drawing-tools{transition:none}}
