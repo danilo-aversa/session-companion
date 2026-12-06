@@ -341,3 +341,7 @@ Verified actual #83 merge 48359b0fe49ccc7044ead27276c0c26e391b80189e2d23d6a7dbb7
 
 ## 2026-12-06 20:36 CET — Real legacy bootstrap PASS
 Maintainer reports iPad mini 2 Safari now opens legacy Reader with Private Reader Link input; visual CSS differs from main. Source confirms separate hardcoded legacy stylesheet and exact auto-admission regex for private table-reader fragment. Whether scanned QR was private is unknown; admission and actual content remain unverified. Guided maintainer to Show private Reader QR / Copy private Reader link. #62 and #64 informed; #63 notified for owner-directed design parity compatible with iOS12, no modern dependency graph changes. Latest Pages 47688379171 SUCCESS; distinct one-off visual run 47688452997 FAILURE. No runtime or DB modifications by Direction.
+
+
+## 2026-12-06 — Real legacy Reader content access PASS
+Maintainer reports actual iPad mini 2 Reader displays the adventure ('Si vede tutto. Male, ma si vede tutto'). Physical bootstrap and content access confirmed; inadequate visual quality. Exact auto-QR admission, all asset types, maps/search, reconnect, concurrent usage and latency not established. Updated 03/04 and notified 02 to harmonize style with approved Meridian using iOS12-compatible CSS, retaining working legacy transport. Next physical gate: Projection then reconnect/concurrency. No runtime or DB changes by Direction.
