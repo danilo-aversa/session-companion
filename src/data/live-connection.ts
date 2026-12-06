@@ -56,7 +56,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;
   // Do not display another user's cached data while checking a replaced credential.
   const g=++generation;lastConfirmed=0;update({...state,status:"connecting",snapshot:null});
-  void service.identity().then(i=>{if(closed||g!==generation)return;if(!i&&pendingScope){stale();return;}if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation)denied();}).finally(schedule);
+  void service.identity().then(i=>{if(closed||g!==generation)return;if(!i&&pendingScope){stale();return;}if(i?.uid!==uid){denied();return;}return refresh(true);}).catch(()=>{if(g===generation){if(pendingScope)stale();else denied();}}).finally(schedule);
  };
  async function issue(envelope:LiveCommand):Promise<CommandResult>{
  if(busy||closed||state.status!=="confirmed")throw Error("Confirmed live connection required");const retrying=state.pending===envelope;
