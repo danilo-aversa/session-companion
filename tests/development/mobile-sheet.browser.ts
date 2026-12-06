@@ -1,8 +1,9 @@
 import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
-async function mount(page:Page,fallback=false,longBio=false,failSections=0,sectionDelay=15){
+async function mount(page:Page,fallback=false,longBio=false,failSections=0,sectionDelay=15,nestedInventory=false){
  const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";raw.items[1].system.method="spell";raw.items[1].system.prepared=1;raw.items[1].system.description={value:"<p>Arcane signal reference.</p><p>"+"Signal text. ".repeat(120)+"</p>"};
+ if(nestedInventory){const bag=(id:string,name:string,parent?:string)=>({_id:id,name,type:"container",system:{quantity:1,weight:{value:1,units:"lb"},...(parent?{container:parent}:{})}});raw.items.push(bag("BagOuter01","Travel pack"),bag("BagInner01","Inner pouch","BagOuter01"),{_id:"NeedleItem01",name:"Silver needle",type:"loot",system:{quantity:1,weight:{value:0,units:"lb"},container:"BagInner01"}});}
  await page.goto("./");
  await page.evaluate(async({raw,fallback,failSections,sectionDelay})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
@@ -186,4 +187,28 @@ test("long rest confirmation dispatches once and updates the local sheet",async(
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
  await expect(dialog).toHaveCount(0);await expect(hp(page)).toHaveAccessibleName(/27 plus 0 temporary/);
  expect(await page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+});
+
+test("polish: nested inventory search opens matching path without changing ordinary folds",async({page})=>{
+ await mount(page,false,false,0,15,true);await tab(page,"Inventory").click();
+ const pane=page.locator("[data-mobile-page=inventory]"),pack=pane.getByRole("button",{name:/Travel pack/}),needle=pane.getByRole("button",{name:/Silver needle/});
+ await expect(pack).toHaveAttribute("aria-expanded","false");
+ await pane.getByRole("searchbox",{name:"Search inventory"}).fill("Silver needle");
+ await expect(pack).toHaveAttribute("aria-expanded","true");
+ await expect(needle).toBeVisible();
+ await pane.getByRole("button",{name:"Clear search",exact:true}).click();
+ await expect(pack).toHaveAttribute("aria-expanded","false");
+});
+test("polish: retry resumes failed fields and keeps already loaded spell description",async({page})=>{
+ await mount(page);await page.evaluate(()=>{(window as unknown as {qaFailFields:number}).qaFailFields=1;});
+ await tab(page,"Spells").click();
+ const spell=page.getByRole("button",{name:/Arcane signal/}).first();await spell.click();const fold=spell.locator("..");
+ await expect(fold.getByText("Injected reference outage",{exact:true})).toBeVisible();
+ await expect(fold.locator(".sc-c-detail-copy")).toContainText("Arcane signal reference.");
+ const count=(part:string)=>page.evaluate(k=>(window as unknown as {qaReads:Record<string,number>}).qaReads[k]??0,JSON.stringify({target:"entry",id:"SpellItem01",part,offset:0}));
+ expect(await count("description")).toBe(1);await fold.getByRole("button",{name:"Retry details",exact:true}).click();
+ await expect(fold.getByText("Injected reference outage",{exact:true})).toHaveCount(0);
+ await expect.poll(()=>count("fields")).toBe(2);
+ await expect(fold.getByRole("group",{name:"Spell preparation"})).toBeVisible();
+ expect(await count("description")).toBe(1);
 });

@@ -17,3 +17,9 @@ export function parseHpDraft(current:string,max:string,temp:string,limit:number)
  const now=parseIntegerDraft(current,0,maximum),temporary=parseIntegerDraft(temp,0,limit);
  return now===null||temporary===null?null:{current:now,max:maximum,temp:temporary};
 }
+
+/** Step toward the editable range. A null/invalid draft never becomes zero. */
+export function stepIntegerValue(base:number|null,min:number,max:number,delta:-1|1):number|null{
+ if(base===null||!Number.isSafeInteger(base)||!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min>max||(delta<0?base<=min:base>=max))return null;
+ return Math.max(min,Math.min(max,base+delta));
+}
