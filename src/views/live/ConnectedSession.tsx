@@ -32,10 +32,11 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const [state,setState]=useState<ServiceState>(initialState),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[conflict,setConflict]=useState(false);
  const [projection,setProjection]=useState(()=>!localAuthority&&projectionHint(sessionId)),[network,setNetwork]=useState(()=>navigator.onLine);
  const [fresh,setFresh]=useState(false),[toolsOperation,setToolsOperation]=useState<"idle"|"busy"|"unknown">("idle"),[confirmExit,setConfirmExit]=useState(false);
+ const binding=useRef<{service:LiveService;sessionId:string}|null>(null);
  const connection=useRef<LiveConnection|null>(null),active=useRef(false),life=useRef(0),foreground=useRef(true);
  useEffect(()=>{
   let live=true;const token=++life.current;active.current=false;setBusy(false);setConflict(false);setError(null);setNotice(null);setState(initialState);setProjection(!localAuthority&&(guest?.capability==="projection"||projectionHint(sessionId)));setFresh(false);setToolsOperation("idle");setConfirmExit(false);foreground.current=document.visibilityState!=="hidden";
-  const c=createConnection(service,sessionId);connection.current=c;
+  const c=createConnection(service,sessionId);connection.current=c;binding.current={service,sessionId};
   const unsubscribe=c.subscribe(next=>{
    if(!live||life.current!==token)return;
    setState(next);
@@ -48,9 +49,11 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   const pagehide=()=>{foreground.current=false;setFresh(false);};
   const visibility=()=>{foreground.current=document.visibilityState!=="hidden";if(!foreground.current)setFresh(false);else on();};
   window.addEventListener("offline",off);window.addEventListener("online",on);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",on);document.addEventListener("visibilitychange",visibility);
-  return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
+  return()=>{live=false;life.current++;unsubscribe();c.close();connection.current=null;binding.current=null;window.removeEventListener("offline",off);window.removeEventListener("online",on);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",on);document.removeEventListener("visibilitychange",visibility);};
  },[service,sessionId,createConnection,localAuthority,guest?.capability]);
- const online=confirmedOnline(state,liveNetworkAvailable(service),fresh);
+ const bound=binding.current?.service===service&&binding.current.sessionId===sessionId;
+ const roleMatches=!guest||!state.snapshot||state.snapshot.capability===guest.capability;
+ const online=bound&&roleMatches&&confirmedOnline(state,liveNetworkAvailable(service),fresh);
  const locked=!online||busy||!!state.pending||conflict;
  async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction):Promise<boolean>{
@@ -76,7 +79,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
   }catch(e){if(life.current===token){const latest=c.getState();if(e instanceof LiveCommandNotSent){setConflict(true);setError(e.message+". Refresh and review the current state before trying again.");}else if(latest.pending)setError("Result unknown. Reconnect and verify before retrying the same request.");else if(latest.status==="denied")setError("This action is no longer authorized.");else{setConflict(true);setError("Command not confirmed; no pending request remains. Refresh and review the current state before trying again.");}}return false;}
   finally{if(life.current===token){active.current=false;setBusy(false);}}
  }
- const snapshot=visibleSnapshot(state);
+ const snapshot=bound&&roleMatches?visibleSnapshot(state):null;
  const unresolved=!!state.pending||(snapshot?.capability==="owner"&&toolsOperation==="unknown");
  async function loadCharacterDetail(slotId:string,request:DetailRequest):Promise<DetailPage>{
   const c=connection.current,token=life.current;
