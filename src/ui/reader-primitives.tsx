@@ -40,12 +40,12 @@ export function ReferenceLink({ children, onOpen, label }: { children: ReactNode
   return <button type="button" className="sc-a-inline-ref" onClick={onOpen} aria-label={label}>{children}</button>;
 }
 
-export function Disclosure({ label, children, open, onToggle }: {
-  label: string; children: ReactNode; open: boolean; onToggle: () => void;
+export function Disclosure({ label, children, open, onToggle, disabled=false }: {
+  label: string; children: ReactNode; open: boolean; onToggle: () => void; disabled?:boolean;
 }) {
   const id = useId();
   return <section className="sc-a-disclosure">
-    <Button className="sc-a-disclosure-button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+    <Button className="sc-a-disclosure-button" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={onToggle}>
       {label}<Glyph name="chevron"/>
     </Button>
     <div id={id} hidden={!open}>{children}</div>

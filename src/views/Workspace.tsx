@@ -2,7 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Route } from "../app/router";
 import type { LibraryStore } from "../data/library";
 import { BACKUP_BYTES, MANIFEST_BYTES, readJsonFile, type AdventureManifest } from "../domain/manifest";
-import { Brand, Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Nav, Status, type Theme } from "../ui";
+import { Button, ConfirmDialog, DraftingField, EmptyState, FileInput, IconButton, Status, type Theme } from "../ui";
+import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
+import { Preferences } from "./Preferences";
 import { errorText, previewSummary } from "../ui/presentation";
 import "../ui/styles.css";
 
@@ -21,7 +23,6 @@ type Notice = { tone: "info" | "success" | "error"; message: string };
 type PendingConfirmation = { kind: "delete"; snapshot: AdventureManifest } | { kind: "restore"; file: File };
 // Keep deliberate backup requests below browser burst-download protection.
 const EXPORT_COOLDOWN_MS = 1100;
-const navItems = [{ id: "library", label: "Library", icon: "library" }, { id: "settings", label: "Preferences", icon: "settings", iconOnly: true }] as const;
 function AdventureSummary({ summary }: { summary: string }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
@@ -56,6 +57,9 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const [notice, setNotice] = useState<Notice | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [directoryBusy,setDirectoryBusy]=useState(false);
+  useDMNavigationLock(pending||directoryBusy);
+  const framed=useDMFrameMounted();
   const [reading, setReading] = useState(false);
   const [exportCoolingDown, setExportCoolingDown] = useState(false);
   const exportCooldown = useRef<number | null>(null);
@@ -155,7 +159,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
     });
   }
   const available = !!store && !storageError;
-  const disabled = !available || pending || reading;
+  const disabled = !available || pending || reading || directoryBusy;
   const busy = pending || reading || (!storageError && (!store || (items === null && !listError)));
   const selected = route.page === "detail" ? items?.find(item => item.id === route.id) : undefined;
   const selectedId = selected?.id;
@@ -165,17 +169,13 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
   const settings = route.page === "settings";
   const showError = storageError ?? listError;
 
-  return <div className="sc-theme" data-theme={theme}>
+  return <div className={framed?"sc-dm-view":"sc-theme"} data-theme={theme}>
     <DraftingField/>
-    <header className="sc-header"><div className="sc-header-inner">
-      <Brand title="Session Companion"/>
-      <Nav items={navItems} current={settings ? "settings" : "library"} disabled={pending}
-        onNavigate={id => { setNotice(null); onNavigate({ page: id === "settings" ? "settings" : "library" }); }} />
-    </div></header>
-    <main className="sc-main" aria-busy={busy}>
+    <main className="sc-main" aria-busy={settings?pending||directoryBusy:busy}>
       <div className="sc-page-heading">
-        <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Library"}</h1>
-        {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Adventures</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
+        <h1 ref={heading} tabIndex={-1}>{settings ? "Preferences" : "Legacy library"}</h1>
+        {!settings&&route.page==="detail"&&<Button icon="back" disabled={pending} onClick={()=>onNavigate({page:"library"})}>Back to legacy library</Button>}
+        {!settings && (onOpenNative ? <div className="sc-actions sc-a-legacy-actions"><Button variant="primary" icon="book" disabled={pending} onClick={onOpenNative}>Native Library</Button><IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/></div> : <IconButton label="Export backup" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}/>)}
       </div>
       {preferenceWarning && <Status>{preferenceWarning}</Status>}
       {notice && notice.tone !== "error" && <Status tone={notice.tone}>{notice.message}</Status>}
@@ -183,7 +183,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         {notice?.tone === "error" && <p>{notice.message}</p>}
         {showError && <p>{showError}</p>}
       </Status>}
-      {!showError && (!store || items === null) && <Status>Opening local library…</Status>}
+      {!settings && !showError && (!store || items === null) && <Status>Opening local library…</Status>}
       {pending && <Status>Working with local storage…</Status>}
       {storageError && <section className="sc-recovery" aria-label="Storage recovery">
         <p>Local storage could not be opened. Check browser permissions, then reload. This action does not reset or delete your library.</p>
@@ -193,21 +193,10 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
         <p>{items ? "The visible list may be out of date. Reload the library before deleting an adventure." : "The library could not be read. Retry without deleting or resetting any data."}</p>
         <div><Button disabled={pending || reading} onClick={() => { if (store) void refresh(store); }}>Retry library load</Button></div>
       </section>}
-      {settings ? <div className="sc-settings">
-        <section className="sc-panel" aria-label="Appearance">
-          <h2>Appearance</h2>
-          <div className="sc-actions sc-theme-options">
-            <Button className="sc-theme-choice sc-theme-choice--light" aria-pressed={theme === "light"} variant={theme === "light" ? "primary" : "secondary"} onClick={() => onThemeChange("light")}>Paper · Light</Button>
-            <Button className="sc-theme-choice sc-theme-choice--dark" aria-pressed={theme === "dark"} variant={theme === "dark" ? "primary" : "secondary"} onClick={() => onThemeChange("dark")}>Slate · Dark</Button>
-          </div>
-        </section>
-        <section className="sc-panel" aria-label="Backup and restore">
-          <h2>Backup and restore</h2>
+      {settings ? <Preferences theme={theme} onThemeChange={onThemeChange} offlineReady={offlineReady} busy={pending} onActivity={setDirectoryBusy} legacyBackup={<>
           <div><Button variant="primary" icon="download" onClick={exportFile} disabled={disabled || exportCoolingDown}>Export backup</Button></div>
-          <hr className="sc-rule"/>
-          <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire library. Export a backup first." disabled={disabled} onFile={file => setConfirmation({ kind: "restore", file })} />
-        </section>
-      </div> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>
+          <FileInput label="Restore backup (JSON)" description="Up to 16 MiB · Replaces the entire legacy library. Export a backup first." disabled={disabled} onFile={file => {if(!disabled&&!active.current)setConfirmation({ kind: "restore", file });}} />
+        </>}/> : <div className={`sc-workspace${items?.length === 0 && route.page === "library" && !listError ? " sc-workspace--empty" : ""}`}>
         <div className="sc-stack sc-sidebar">
           <section className="sc-import" aria-label="Import adventure">
             <h2>Import adventure</h2>
@@ -238,7 +227,7 @@ export function Workspace({ store, storageError, route, onNavigate, theme, onThe
             {route.page === "detail" && <p>This adventure is no longer in the local library.</p>}
           </EmptyState>}
       </div>}
-      <footer className="sc-footer"><span>Browser data may be cleared · Keep a backup.</span>{offlineReady !== undefined && <span>{offlineReady ? "Offline assets ready" : "Offline readiness not confirmed"}</span>}</footer>
+      {!settings&&<footer className="sc-footer"><span>Legacy browser storage</span></footer>}
     </main>
     {confirmation && <ConfirmDialog title={confirmation.kind === "delete" ? "Delete adventure?" : "Replace local library?"}
       confirmLabel={confirmation.kind === "delete" ? "Delete adventure" : "Restore backup"}

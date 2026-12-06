@@ -1,57 +1,88 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect,useMemo, useRef, useState } from "react";
 import type { Adventure } from "../../domain/adventure/contracts";
-import { regionKey,type MapDocument,type MapSessionState,type MapAction } from "../../domain/map/contracts";
+import { regionKey,type MapDocument,type MapSessionState,type MapAction,type Layer } from "../../domain/map/contracts";
 import { compileFloor } from "../../domain/map/geometry";
 import { initialMapState,reduceMapState } from "../../domain/map/state";
 import { projectMap } from "../../domain/map/projection";
 import type { OwnerSnapshot } from "../../domain/live/contracts";
-import { Button,ChoiceField,ConfirmDialog,Status } from "../../ui";
+import { IconButton,ChoiceField,ConfirmDialog,SearchField,Status } from "../../ui";
 import { MapRenderer } from "../../ui/map/MapRenderer";
+import {readMapAppearance} from "../../app/preferences";
 import { MapViewport,type MapViewportHandle } from "../../ui/map/MapViewport";
-import { cameraInsideFloor } from "../../ui/map/camera";
-import { LivePanel } from "../../ui/live/LivePrimitives";
+import { cameraInsideFloor,type ViewRect } from "../../ui/map/camera";
+import { MapFrame } from "../../ui/map/MapFrame";
+import { MAP_LAYERS,MapLayerControls,MapTools } from "../../ui/map/MapControls";
+import "../../ui/map/map.css";
+import type {PlayMapIntent} from "../../app/play-navigation";
 import type { SendAction } from "./SharedCharacterSheet";
 
-function DraftMap({map,snapshot,disabled,send}:{map:MapDocument;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction}){
+function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,active,intent}:{map:MapDocument;active:boolean;intent:PlayMapIntent|null;maps:readonly MapDocument[];onMap:(id:string)=>void;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;onBack:()=>void;backDisabled:boolean}){
  const scope={id:snapshot.adventure.id,revision:snapshot.adventure.revision,mapId:map.id,sessionId:snapshot.id};
  const [draft,setDraft]=useState<MapSessionState>(()=>initialMapState(scope,map));
  const [error,setError]=useState<string|null>(null);
- const [confirm,setConfirm]=useState(false);
+ const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number}|null>(null),[publishing,setPublishing]=useState(false);
  const viewport=useRef<MapViewportHandle>(null);
- const [view,setView]=useState<import("../../domain/map/contracts").Bounds|null>(null);
+ const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
+ const [cameras,setCameras]=useState<Record<string,ViewRect>>({}),[selections,setSelections]=useState<Record<string,string>>({});
+ const theme=readMapAppearance();
+ const [layers,setLayers]=useState<ReadonlySet<Layer>>(()=>new Set(MAP_LAYERS.map(x=>x.id)));
  const floor=map.floors.find(f=>f.id===draft.selectedFloorId)!;
+ const selected=selections[floor.id]??"";
+ const setSelected=(id:string)=>setSelections(old=>({...old,[floor.id]:id}));
+ useEffect(()=>{if(!intent||intent.mapId!==map.id||!intent.floorId)return;const target=map.floors.find(f=>f.id===intent.floorId);if(!target)return;setDraft(old=>old.selectedFloorId===target.id?old:reduceMapState(old,map,{kind:"select-floor",floorId:target.id}));if(intent.regionId&&target.regions.some(r=>r.id===intent.regionId))setSelections(old=>({...old,[target.id]:intent.regionId!}));},[intent,map]);
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
- const revealed=new Set(draft.revealed);
- const items=compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))}));
+ const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
+ const items=useMemo(()=>compiled.elements.filter(element=>layers.has(element.layer)).map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id,layers]);
+ const regions=useMemo(()=>compiled.regions.map(r=>({shape:r.shape,label:r.label,revealed:revealed.has(regionKey(floor.id,r.id)),selected:selected===r.id,onSelect:()=>setSelected(r.id)})),[compiled,revealed,floor.id,selected]);
  function change(action:MapAction){try{setDraft(reduceMapState(draft,map,action));setError(null);}catch{setError("Invalid map selection.");}}
- async function publish(){
-  setConfirm(false);
+ function reviewPublication(){
+  if(disabled||publishing)return;
+  setError(null);
   try{
    const camera=cameraInsideFloor(viewport.current?.currentView()??null,floor.bounds);
    if(!camera)throw Error("Fit or pan to the floor before sending.");
    const candidate=reduceMapState(reduceMapState(draft,map,{kind:"send",floorId:floor.id,camera}),map,{kind:"blackout",value:false});
    const projection=projectMap(map,candidate);
    if(projection.blackout)throw Error("The selected view has no disclosed map.");
-   if(await send({kind:"publish",projection})){setDraft(candidate);setError(null);}
+   setConfirm({candidate,projection,version:snapshot.version});
   }catch(e){setError(e instanceof Error?e.message:"Projection rejected.");}
  }
- return <div className="sc-d-stack">
-  <ChoiceField label="Floor" value={floor.id} disabled={disabled} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>{setView(null);change({kind:"select-floor",floorId});}}/>
-  <div className="sc-d-map-surface"><MapViewport controls={viewport} key={floor.id} bounds={floor.bounds} view={view} onView={setView}>{(view,size)=><MapRenderer items={items} view={view} theme="blueprint" gridMm={map.gridMm} grid width={size.width} height={size.height}/>}</MapViewport></div>
-  <div className="sc-actions"><Button icon="zoom-in" onClick={()=>viewport.current?.zoom(1.25)}>Zoom in</Button><Button icon="zoom-out" onClick={()=>viewport.current?.zoom(.8)}>Zoom out</Button><Button icon="fit" onClick={()=>viewport.current?.fit()}>Fit floor</Button></div>
-  <div className="sc-d-reveal-list" aria-label="Draft disclosed regions">{floor.regions.map(region=>{const shown=revealed.has(regionKey(floor.id,region.id));return <Button key={region.id} icon={shown?"eye":"eye-off"} aria-pressed={shown} disabled={disabled} onClick={()=>change({kind:shown?"hide":"reveal",floorId:floor.id,regionId:region.id})}>{region.label}</Button>;})}</div>
-  <p className="sc-meta">Draft selection is private. Send explicitly to replace the shared projection.</p>
-  {error&&<Status tone="error">{error}</Status>}
-  <div className="sc-actions"><Button icon="reset" disabled={disabled} onClick={()=>change({kind:"reset"})}>Clear draft</Button><Button icon="project" variant="primary" disabled={disabled||!draft.revealed.length} onClick={()=>setConfirm(true)}>Send to projection</Button></div>
-  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(false)} pending={false} onConfirm={()=>{if(!disabled)void publish();else setConfirm(false);}}><p>Only selected disclosed regions in the current camera will be published. This replaces the existing shared view.</p></ConfirmDialog>}
+ async function publish(){
+  if(disabled||publishing||!confirm)return;
+  const reviewed=confirm;
+  if(reviewed.version!==snapshot.version){setConfirm(null);setError("Shared session changed. Review the projection before confirming again.");return;}
+  setPublishing(true);setError(null);
+  try{if(await send({kind:"publish",projection:reviewed.projection})){setDraft(reviewed.candidate);setError(null);}else setError("Projection not confirmed. Review the shared session status and send the retained draft again only after confirmation.");}
+  catch(e){setError(e instanceof Error?e.message:"Projection rejected.");}
+  finally{setPublishing(false);setConfirm(null);}
+ }
+ const disclosed=compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).map(r=>r.shape.bounds);
+ function fitRevealed(){if(!disclosed.length){viewport.current?.fit();return;}const x=Math.min(...disclosed.map(b=>b.x)),y=Math.min(...disclosed.map(b=>b.y));viewport.current?.fitBounds({x,y,width:Math.max(...disclosed.map(b=>b.x+b.width))-x,height:Math.max(...disclosed.map(b=>b.y+b.height))-y});}
+ const locked=disabled||publishing;
+ if(!active)return null;
+ return <div>
+  <MapFrame scope="director" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:onMap}} locked={locked} toolbar={<>
+   <IconButton label="Back to Director" icon="back" disabled={backDisabled||publishing} onClick={onBack}/>
+   <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>
+   {map.floors.length>1&&<ChoiceField label="Floor" value={floor.id} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>change({kind:"select-floor",floorId})}/>}
+   <IconButton label="Send to projection" icon="upload" variant="primary" disabled={locked||!draft.revealed.length} onClick={reviewPublication}/>
+   <IconButton label="Blackout" icon="eye-off" disabled={locked||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}/>
+  </>} status={error?<Status tone="error">{error}</Status>:locked?<Status>Read only</Status>:null} tabs={[
+   {id:"regions",label:"Regions",icon:"map",content:<section aria-label="Draft disclosed regions">{(floor.regions.length>8||query)&&<SearchField label="Search regions" value={query} onChange={setQuery}/>}<ul className="sc-b-regions">{floor.regions.filter(r=>r.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(region=>{const shown=revealed.has(regionKey(floor.id,region.id));return <li key={region.id}><button type="button" className="sc-play-room-select" aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}>{region.label}<span className="sc-visually-hidden">{shown?" · Revealed":" · Hidden"}</span></button><IconButton label={region.label} icon={shown?"eye":"eye-off"} aria-pressed={shown} disabled={locked} onClick={()=>{setSelected(region.id);change({kind:shown?"hide":"reveal",floorId:floor.id,regionId:region.id});}}/></li>;})}</ul></section>},
+   {id:"layers",label:"Layers",icon:"layers",content:<MapLayerControls visible={layers} onToggle={layer=>setLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;})}/>},
+   {id:"session",label:"Session & projection",icon:"project",content:<section aria-label="Projection status"><p role="status">{snapshot.projection.blackout?"Blackout confirmed":"Published map · "+snapshot.projection.shapes.length+" shapes"}</p><div className="sc-b-panel-heading"><span>Clear draft</span><IconButton label="Clear draft" icon="reset" disabled={locked} onClick={()=>change({kind:"reset"})}/></div></section>}
+  ]}>
+    <MapViewport controls={viewport} key={floor.id} bounds={floor.bounds} view={cameras[floor.id]??null} onView={view=>setCameras(old=>({...old,[floor.id]:view}))}>{(view,size)=><MapRenderer items={items} regions={regions} view={view} theme={theme} gridMm={map.gridMm} grid={grid} labels={labels} width={size.width} height={size.height}/>}</MapViewport>
+  </MapFrame>
+  {confirm&&<ConfirmDialog title="Publish disclosed map?" confirmLabel="Send projection" onCancel={()=>setConfirm(null)} pending={publishing} confirmDisabled={disabled||confirm.version!==snapshot.version} onConfirm={()=>{if(!disabled&&!publishing)void publish();}}><p>Only the reviewed camera and disclosed regions will be published. This replaces the existing shared view.</p>{!publishing&&confirm.version!==snapshot.version&&<p>Shared state changed. Cancel and review the projection again.</p>}</ConfirmDialog>}
  </div>;
 }
-export function DirectorProjection({adventure,snapshot,disabled,send}:{adventure:Adventure|null;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction}){
+export function DirectorProjection({adventure,snapshot,disabled,send,onBack,backDisabled,active=true,intent=null}:{adventure:Adventure|null;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;onBack:()=>void;backDisabled:boolean;active?:boolean;intent?:PlayMapIntent|null}){
  const maps=adventure?.maps??[];
- const [id,setId]=useState("");
+ const [id,setId]=useState(""),[visited,setVisited]=useState<ReadonlySet<string>>(()=>new Set());
  const map=maps.find(m=>m.id===id)??maps[0];
- return <LivePanel title="Projection" action={<Button icon="eye-off" disabled={disabled||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}>Blackout</Button>}>
-  <p className="sc-meta">{snapshot.projection.blackout?"Blackout confirmed":"Published map · "+snapshot.projection.shapes.length+" shapes"}</p>
-  {map?<><ChoiceField label="Map" value={map.id} disabled={disabled} options={maps.map(m=>({value:m.id,label:m.title}))} onChange={setId}/><DraftMap key={map.id} map={map} snapshot={snapshot} disabled={disabled} send={send}/></>:<Status>Load the exact local adventure to prepare a map.</Status>}
- </LivePanel>;
+ function choose(next:string){setId(next);setVisited(old=>new Set([...old,next]));}
+ useEffect(()=>{if(map)setVisited(old=>old.has(map.id)?old:new Set([...old,map.id]));},[map?.id]);
+ useEffect(()=>{if(intent&&maps.some(m=>m.id===intent.mapId))choose(intent.mapId);},[intent,maps]);
+ return maps.length?<>{maps.filter(m=>m.id===map?.id||visited.has(m.id)).map(m=><DraftMap key={m.id} map={m} maps={maps} active={active&&m.id===map?.id} intent={intent?.mapId===m.id?intent:null} onMap={choose} snapshot={snapshot} disabled={disabled} send={send} onBack={onBack} backDisabled={backDisabled}/>)}</>:active?<Status>No map</Status>:null;
 }

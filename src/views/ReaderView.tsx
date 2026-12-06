@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ContextRef } from "../domain/session-tools/contracts";
 import type { Adventure, EntityRef, Position, ReaderState } from "../domain/adventure/contracts";
 import type { NativeRoute } from "../app/native-router";
-import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel, Status } from "../ui";
+import { Button, Disclosure, EmptyState, IconButton, ReadingToolbar, ReferencePanel } from "../ui";
 import { BlockContent, type RenderContext, type ReaderQueryStore } from "../ui/adventure-content";
 import { orderedPositions, readerRoute, referenceRoute, resolvePosition, samePosition, sectionAt } from "./adventure-presentation";
 import { ReferenceBrowser } from "./ReferenceBrowser";
@@ -17,9 +18,10 @@ export interface ReaderProps {
   onPosition: (position: Position) => void;
   onBookmark: (position: Position) => void;
   saving: boolean;
+  sessionTools?: (context:ContextRef)=>ReactNode;
 }
 
-export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving, remote=false }: ReaderProps) {
+export function ReaderView({ store, adventure, readerState, route, onNavigate, onPosition, onBookmark, saving, remote=false,sessionTools }: ReaderProps) {
   const [tocOpen, setTocOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches);
   const [panel, setPanel] = useState<Panel | null>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
@@ -83,7 +85,7 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
   };
   return <div className="sc-a-shell">
     <div className="sc-a-heading">
-      <div className="sc-a-title"><h1>{adventure.manifest.title}</h1><p className="sc-meta">{revision.id} / {revision.revision}</p></div>
+      <div className="sc-a-title"><h1>{adventure.manifest.title}</h1></div>
       <div className="sc-a-toolbar">{!remote && !!adventure.maps?.length && <IconButton label="Open map" icon="map" onClick={()=>{const map=adventure.maps?.[0];if(map)onNavigate({page:"map",...revision,mapId:map.id});}}/>}
       <ReadingToolbar bookmarked={bookmarked} bookmarkPending={saving} onBookmark={() => onBookmark(position)}
         onPrevious={previous ? () => go(previous) : undefined} onNext={next ? () => go(next) : undefined}
@@ -131,20 +133,18 @@ export function ReaderView({ store, adventure, readerState, route, onNavigate, o
         <section className="sc-a-reading-section" aria-label={current.section.title}>
           <div className="sc-a-prose"><BlockContent blocks={current.section.blocks} context={context} visibility={current.section.visibility}/></div>
         </section>
-        <div className="sc-a-reader-pagination">
-          {previous && <Button icon="back" aria-label="Go to previous section" onClick={() => go(previous)}>Previous</Button>}
-          <span className="sc-meta">{index + 1} / {positions.length}</span>
-          {next && <Button icon="next" aria-label="Go to next section" onClick={() => go(next)}>Next</Button>}
-        </div>
+        {sessionTools?.({kind:"section",position})}
+        <div className="sc-a-reader-pagination">{previous&&<IconButton label="Go to previous section" icon="back" onClick={()=>go(previous)}/>}<span className="sc-meta">{index+1}/{positions.length}</span>{next&&<IconButton label="Go to next section" icon="next" onClick={()=>go(next)}/>}</div>
       </article>
       {panel && <ReferencePanel title={panel.mode === "search" ? "Search" : "Reference"} onClose={closePanel}>
         <ReferenceBrowser key={panel.mode === "search" ? "search" : "reference"} store={store} adventure={adventure}
           compact initialSearch={panel.mode === "search"} selected={panel.entity}
           onEntity={entity => setPanel(currentPanel => ({ mode: currentPanel?.mode ?? "entity", entity }))}
           onSection={go}/>
-        {!remote&&<Button onClick={() => onNavigate(referenceRoute(revision, panel.entity))}>Open reference view</Button>}
+        {panel.entity&&sessionTools?.({kind:"entity",ref:panel.entity})}
+        {!remote&&<IconButton label="Open reference view" icon="reference" onClick={()=>onNavigate(referenceRoute(revision,panel.entity))}/>}
       </ReferencePanel>}
     </div>
-    {saving && <Status>Saving reading state…</Status>}
+    {saving&&<span className="sc-visually-hidden" role="status">Saving</span>}
   </div>;
 }

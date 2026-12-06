@@ -117,3 +117,14 @@
 .sc-a-document-header h2:focus {outline:none}
 .sc-a-document-header h2:focus-visible {outline:3px solid var(--sc-focus);outline-offset:3px}
 .sc-a-toc-nav .sc-button[aria-current=location] {box-shadow:inset 2px 0 var(--sc-accent)}
+
+/* Party setup belongs to its campaign row, not a second column or a modal wizard. */
+.sc-a-package-row>section[aria-label="Live character selection"]{grid-column:1/-1;min-width:0;display:grid;gap:8px;padding:8px 0;border-top:1px solid var(--sc-line)}
+.sc-a-package-row .sc-library-party{display:flex;flex-wrap:wrap;gap:4px}
+.sc-a-package-row .sc-library-party .sc-button{width:auto;max-width:100%;white-space:normal}
+.sc-library-more{position:relative;flex:none}
+.sc-library-more>summary{display:grid;place-items:center;min-width:44px;min-height:44px;cursor:pointer;list-style:none;border:1px solid var(--sc-line);border-radius:2px;color:var(--sc-text);background:var(--sc-surface)}
+.sc-library-more>summary::-webkit-details-marker{display:none}
+.sc-library-more>summary:focus-visible{outline:2px solid var(--sc-focus);outline-offset:2px}
+.sc-library-more[open]>.sc-actions{position:absolute;inset-inline-end:0;inset-block-start:100%;z-index:5;display:flex;flex-wrap:nowrap;padding:4px;border:1px solid var(--sc-line);border-radius:4px;background:var(--sc-surface);box-shadow:0 6px 18px #0003}
+@media (max-width:600px){.sc-library-more[open]>.sc-actions{inset-inline-end:auto;inset-inline-start:0}}

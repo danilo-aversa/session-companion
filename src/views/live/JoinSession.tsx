@@ -10,11 +10,12 @@ function savedRole(uid:string):GuestCapability{try{const role=localStorage.getIt
 const roles=[{value:"reader",label:"Reader · trusted DM device"},{value:"projection",label:"Projection"},{value:"player",label:"Player"}] as const;
 function savedPair(uid:string){try{return localStorage.getItem(pairKey(uid));}catch{return null;}}
 function remember(uid:string,id:string|null,role?:GuestCapability){try{if(id){localStorage.setItem(pairKey(uid),id);if(role)localStorage.setItem(pairRoleKey(uid),role);}else{localStorage.removeItem(pairKey(uid));localStorage.removeItem(pairRoleKey(uid));}}catch{/* Auth still revalidates the request. */}}
-export function JoinSession({service,identity,prefill,onPaired,onIdentity}:{service:LiveService;identity:Identity|null;prefill:JoinPrefill|null;onPaired:(sessionId:string,role:GuestCapability)=>void;onIdentity:(identity:Identity)=>void}){
+export function JoinSession({service,identity,prefill,onPaired,onIdentity,onActivity}:{service:LiveService;identity:Identity|null;prefill:JoinPrefill|null;onPaired:(sessionId:string,role:GuestCapability)=>void;onIdentity:(identity:Identity)=>void;onActivity?:(busy:boolean)=>void}){
  const [secret,setSecret]=useState(prefill?.secret??""),[capability,setCapability]=useState<GuestCapability>(prefill?.capability??(identity?savedRole(identity.uid):"player")),[name,setName]=useState(""),[request,setRequest]=useState<PairRequest|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[offline,setOffline]=useState(false);
  const [resume,setResume]=useState(()=>identity?.anonymous&&!prefill?savedPair(identity.uid):null);
  const [retry,setRetry]=useState(0);
+ useEffect(()=>{onActivity?.(busy);return()=>onActivity?.(false);},[busy,onActivity]);
  const life=useRef(0),active=useRef(false);
  useEffect(()=>{const token=++life.current;return()=>{if(life.current===token)life.current++;};},[service]);
  useEffect(()=>{

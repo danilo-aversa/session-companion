@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { CHARACTER_LIMITS, characterKey, type CharacterRecord, type CharacterStore, type CharacterSummary, type CharacterScope, type FoundryOptions } from "../domain/character/contracts";
+import { CHARACTER_LIMITS, characterKey, type CharacterRecord, type CharacterSource, type CharacterStore, type CharacterSummary, type CharacterScope, type FoundryOptions } from "../domain/character/contracts";
 import { PackageError, validId } from "../domain/adventure/contracts";
 import type { CharacterRoute } from "../app/character-router";
-import { TextInput, Button, ChoiceField, ConfirmDialog, Field, FileInput, Status, EmptyState, requestDownload } from "../ui";
+import { TextInput, Button, IconButton, ChoiceField, ConfirmDialog, Field, FileInput, Status, requestDownload } from "../ui";
 import { errorText } from "../ui/presentation";
 import { CharacterArchiveSummary, CharacterList } from "../ui/character/CharacterLibraryPrimitives";
+import {characterRevisionLabel} from "../ui/character/revision-label";
 import { SheetPanel } from "../ui/character/SheetPrimitives";
+import {nativeBytes,parseCharacterJson} from "../domain/character/importer";
+import {digestBytes} from "../domain/adventure/zip";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
 const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
@@ -15,13 +18,14 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [items,setItems]=useState<CharacterSummary[]|null>(null);
  const [selected,setSelected]=useState<Selection|null>(null);
  const [query,setQuery]=useState("");
- const [mode,setMode]=useState<"native"|"foundry">("native");
+ const [mode,setMode]=useState<"auto"|"native"|"foundry">("auto");
  const [importOpen,setImportOpen]=useState<boolean|null>(null);
- const showImport=importOpen??items?.length===0;
+ const showImport=importOpen===true;
+ const importInput=useRef<HTMLInputElement>(null);
  const [downloadCooling,setDownloadCooling]=useState(false);
  const cooldownTimer=useRef<number|null>(null),detailAnchor=useRef<HTMLDivElement>(null);
  const [foundryId,setFoundryId]=useState("");
- const [revision,setRevision]=useState("r1");
+ const [revision,setRevision]=useState("");
  const [error,setError]=useState<string|null>(null);
  const [notice,setNotice]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -43,8 +47,9 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   const token=++selectionToken.current;setError(null);setSelected(null);
   try{
    const record=await store.get(keyOf(item)),sessions=await store.listSessions(keyOf(item));
+   const exact=await store.get(keyOf(item));
    if(token!==selectionToken.current)return;
-   if(!record||record.digest!==item.digest)throw Error("Character revision changed. Reload the library.");
+   if(!record||record.digest!==item.digest||exact?.digest!==record.digest)throw Error("Character revision changed. Reload the library.");
    setSelected({record,sessions});
   }catch(e){if(token===selectionToken.current)setError(diagnosticText(e));}
  }
@@ -57,18 +62,44 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   try{await operation();}catch(e){if(generation.current===token)setError(diagnosticText(e));}
   finally{active.current=false;if(generation.current===token){setBusy(false);setConfirmation(null);}}
  }
- const foundryReady=validId(foundryId)&&validId(revision);
- function importFile(file:File){
+ const foundryReady=(!foundryId||validId(foundryId))&&(!revision||validId(revision));
+ const ready=!loading&&items!==null;
+ function importFile(file:File,importMode:typeof mode=mode){
+  if(!ready||active.current)return;
   void operate(async()=>{
    if(file.size===0||file.size>CHARACTER_LIMITS.file)throw Error("Character file is empty or exceeds the size limit.");
-   if(mode==="foundry"&&!foundryReady)throw Error("Enter valid archive and revision IDs.");
-   const options:FoundryOptions|undefined=mode==="foundry"?{id:foundryId,revision,rules:"2024"}:undefined;
+   if(importMode==="foundry"&&!foundryReady)throw Error("Enter valid archive and revision IDs.");
+   let options:FoundryOptions|undefined;
+   if(importMode!=="native"){
+    const bytes=new Uint8Array(await file.arrayBuffer()),parsed=parseCharacterJson(bytes);
+    const actor=parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed as Record<string,unknown>:null;
+    if(actor?.format!=="session-companion-character"){
+     const digest=await digestBytes(bytes),actorId=actor?._id;
+     const identity=typeof actorId==="string"&&/^[A-Za-z0-9]{16}$/.test(actorId)?"foundry-"+await digestBytes(new TextEncoder().encode("foundry:Actor:"+actorId)):digest;
+     const automatic=importMode!=="foundry"||!foundryId&&!revision;
+     const existing=automatic?(await store.list()).filter(row=>row.origin==="foundry"&&row.digest===digest):[];
+     const canonical=existing.find(row=>row.id===identity&&row.revision===digest)??(existing.length===1?existing[0]:undefined);
+     if(existing.length&&!canonical)throw Error("This file matches multiple archived revisions. Choose the archive in Import options.");
+     if(canonical){const exact=await store.get(keyOf(canonical));if(!exact||exact.digest!==digest)throw Error("Character revision changed. Reload the library.");const rows=await refresh();const row=rows.find(item=>characterKey(item)===characterKey(canonical)&&item.digest===digest);if(!row)throw Error("Character revision changed. Reload the library.");await select(row);setNotice("Identical character revision already exists.");setImportOpen(false);return;}
+     options={id:importMode==="foundry"&&foundryId?foundryId:identity,revision:importMode==="foundry"&&revision?revision:digest,rules:"2024"};
+    }
+   }
    const result=await store.importCharacter(file,options);
    setNotice(result.status==="imported"?"Character imported.":"Identical character revision already exists.");
    const rows=await refresh();
    const row=rows.find(item=>characterKey(item)===characterKey(result.record.source));
    if(row)await select(row);
    setImportOpen(false);
+  });
+ }
+ function importCorrection(source:CharacterSource){
+  void operate(async()=>{
+   const before=selected?.record;if(!before||source.id!==before.source.id||source.revision===before.source.revision)throw Error("Choose a new revision for this archive.");
+   const exact=await store.get(keyOf(before.source));if(!exact||exact.digest!==before.digest)throw Error("Original revision changed. Reload the library.");
+   if(await store.get(keyOf(source)))throw Error("Revision already exists. Choose a new revision ID.");
+   const result=await store.importCharacter(new Blob([Uint8Array.from(nativeBytes(source))],{type:"application/json"}));
+   setNotice("Corrected native revision imported. Original retained.");
+   const rows=await refresh();const row=rows.find(item=>characterKey(item)===characterKey(result.record.source));if(row)await select(row);
   });
  }
  function download(kind:"native"|"original"|"backup",record?:CharacterRecord){
@@ -93,22 +124,22 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    }
   });
  }
- return <div className="sc-c-shell" aria-busy={busy}>
-  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><Button icon="upload" variant="primary" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(!showImport)}>Import character</Button><Button icon="download" disabled={busy||downloadCooling} onClick={()=>download("backup")}>Backup</Button></div></div>
-  {notice&&<Status tone={notice.startsWith("Download requested")?"info":"success"}>{notice}</Status>}
+ return <div className="sc-c-shell" aria-busy={busy||loading}>
+  <div className="sc-c-heading"><h1>Characters</h1><div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Character JSON" accept=".json,application/json" disabled={busy||!ready} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importFile(file,"auto")}}/><IconButton label="Import character" icon="upload" variant="primary" disabled={busy||!ready} onClick={()=>importInput.current?.click()}/><IconButton label="Import options" icon="settings" disabled={busy} aria-expanded={showImport} onClick={()=>setImportOpen(v=>!v)}/></div></div>
+  {notice&&<span className="sc-visually-hidden" role="status">{notice}</span>}
   {error&&<Status tone="error"><p>{error}</p><Button disabled={busy} onClick={()=>setRetry(v=>v+1)}>Reload library</Button></Status>}
-  <div className="sc-c-library-layout">
+  <div className="sc-c-library-layout" data-selected={!!selected}>
    <div className="sc-c-stack">
-    {showImport&&<SheetPanel title="Import character">
-     <ChoiceField label="Import format" value={mode} disabled={busy} options={[{value:"native",label:"Native JSON"},{value:"foundry",label:"Foundry actor JSON"}]} onChange={value=>setMode(value==="foundry"?"foundry":"native")}/>
+    {showImport&&<SheetPanel title="Import character" action={<IconButton label="Close import" icon="close" disabled={busy} onClick={()=>setImportOpen(false)}/>}>
+     <details><summary>Import options</summary><ChoiceField label="Import format" value={mode} disabled={busy} options={[{value:"auto",label:"Automatic"},{value:"native",label:"Native JSON"},{value:"foundry",label:"Foundry actor JSON"}]} onChange={value=>setMode(value==="foundry"?"foundry":value==="native"?"native":"auto")}/>
      {mode==="foundry"&&<>
-      <p className="sc-meta">Reference: Foundry 14.371 · dnd5e 6.1.2 · D&D 2024. Unsupported fields are reported.</p>
+
       <div className="sc-c-import-options">
-       <Field label="Archive ID"><TextInput value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
-       <Field label="Revision ID"><TextInput value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} aria-invalid={!validId(revision)}/></Field>
+       <Field label="Archive ID"><TextInput value={foundryId} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setFoundryId(e.currentTarget.value)} placeholder="Automatic" aria-invalid={!!foundryId&&!validId(foundryId)}/></Field>
+       <Field label="Revision ID"><TextInput value={revision} maxLength={128} autoComplete="off" spellCheck={false} disabled={busy} onChange={e=>setRevision(e.currentTarget.value)} placeholder="Automatic" aria-invalid={!!revision&&!validId(revision)}/></Field>
       </div>
-     </>}
-     <FileInput label="Character JSON" accept=".json,application/json" description="Maximum 2 MiB. Original source retained locally." disabled={busy||mode==="foundry"&&!foundryReady} onFile={importFile}/>
+     </>}</details>
+     <FileInput label="Character JSON" accept=".json,application/json" disabled={busy||!ready||mode==="foundry"&&!foundryReady} onFile={file=>importFile(file)}/>
     </SheetPanel>}
     {items?<CharacterList items={items} query={query} onQuery={setQuery} selected={selected?characterKey(selected.record.source):null} onSelect={item=>void select(item)} disabled={busy}/>:loading?<Status>Loading characters…</Status>:null}
    </div>
@@ -117,13 +148,13 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      onOpen={()=>onNavigate({page:"character-sheet",id:selected.record.source.id,revision:selected.record.source.revision})}
      onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}
-     onDelete={()=>setConfirmation({kind:"delete",record:selected.record})}/>:<EmptyState title="Select a character"/>}
-    <SheetPanel title="Restore character backup"><FileInput label="Character backup JSON" accept=".json,application/json" disabled={busy} onFile={file=>setConfirmation({kind:"restore",file})}/></SheetPanel>
+     onDelete={()=>setConfirmation({kind:"delete",record:selected.record})} onCorrect={importCorrection}/>:null}
+
    </div>
   </div>
   {confirmation&&<ConfirmDialog title={confirmation.kind==="delete"?"Delete character revision?":"Restore character backup?"}
     confirmLabel={confirmation.kind==="delete"?"Delete revision":"Restore backup"} pending={busy} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
-    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {confirmation.record.source.revision}</p><p>This removes the revision and its associated session data from this browser if permitted. Keep a backup before deleting.</p></>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
+    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {characterRevisionLabel(confirmation.record.source.revision)}</p><p>This removes the revision and its associated session data from this browser if permitted. Keep a backup before deleting.</p></>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
   </ConfirmDialog>}
  </div>;
 }
