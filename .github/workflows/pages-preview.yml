@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 028da5642f006133cb9172b3d12a32ce9b98c2eb335afb883bf2f94be5bc71a4
+  CANDIDATE_SHA: 4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -37,10 +37,17 @@ jobs:
         working-directory: candidate
         run: |
           npm ci
-          if [[ "$CANDIDATE_SHA" == "edbe6385c141a5ef77f035f56b796038a7fe3e0488733eeb7b80104f82b30389" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
+          if [[ "$CANDIDATE_SHA" == "4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
           npm run build
-          if [[ "$CANDIDATE_SHA" == "edbe6385c141a5ef77f035f56b796038a7fe3e0488733eeb7b80104f82b30389" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
+          if [[ "$CANDIDATE_SHA" == "4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
+      - name: Retain targeted browser failure evidence
+        if: failure() && env.CANDIDATE_SHA == '4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-qa-failures-cycle6
+          path: candidate/test-results/
+          if-no-files-found: ignore
       - name: Stage allowlisted verified static app only
         id: stage
         working-directory: candidate
