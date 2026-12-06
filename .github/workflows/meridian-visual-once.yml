@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '1619290edc9a22ca2b18342bdb1ec219b3f4aaccc0625d2858d40d7012e6a461'
+      CANDIDATE_SHA: '1570216fe35429398215d8efc817af679510ed174360b9cdf0d89d99f279fb00'
     steps:
       - name: Checkout exact main
         env:
@@ -41,7 +41,7 @@ jobs:
           import {source,archive,title} from "./tests/qa/iteration-f/playable-fixture.mjs";
           const entries=source(),map=JSON.parse(entries.get("maps/tideworks.json").toString("utf8"));
           const geometry={kind:"rectangle",bounds:{x:0,y:0,width:8000,height:6000}};
-          map.floors.push({id:"upper",label:"Upper QA floor",elevation:4000,height:3500,bounds:{x:-1000,y:-1000,width:10000,height:8000},regions:[{id:"upper-room",label:"Upper QA region",geometry,isolated:true}],elements:[{id:"upper-shape",kind:"room",label:"Upper QA region",regionId:"upper-room",geometry,z:0,height:3000,material:"stone"}]});
+          map.floors.push({id:"upper",label:"Upper QA floor",elevation:4000,height:3500,bounds:{x:-1000,y:-1000,width:10000,height:8000},regions:[{id:"upper-room",label:"Upper QA region",geometry,isolated:true}],elements:[{id:"upper-shape",kind:"room",label:"Upper QA region",regionId:"upper-room",geometry,z:4000,height:3000,material:"stone"}]});
           entries.set("maps/tideworks.json",Buffer.from(JSON.stringify(map)));
           const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:"no-preference",serviceWorkers:"allow"});
           const root="http://127.0.0.1:4189/session-companion/",page=await context.newPage(),errors=[];
@@ -61,12 +61,13 @@ jobs:
            await card.getByRole("button",{name:"Play",exact:true}).click();
            const map=page.locator(".sc-meridian-map");await expect(map).toBeVisible({timeout:45000});
            const tab=page.getByRole("button",{name:"Map tools",exact:true});if(await tab.getAttribute("aria-expanded")!=="true")await tab.click();
-           const floor=page.getByLabel("Floor",{exact:true});await expect(floor).toBeVisible();await floor.selectOption("upper");await expect(floor).toHaveValue("upper");
-           const scene=map.locator(".sc-map-floor-scene");await expect(scene).toBeAttached();await expect(scene.locator(".sc-map-region-appearance")).toHaveCount(1);await expect(scene).toHaveCSS("animation-name","sc-floor-arrive");console.log("FLOOR_ANIMATION "+await scene.evaluate(e=>getComputedStyle(e).animationDuration));await shot("floor");
+           const floor=page.getByLabel("Floor",{exact:true});await expect(floor).toBeVisible();await page.evaluate(()=>{window.__viewport=document.querySelector(".sc-meridian-map .sc-b-viewport");window.__frames=[];window.__watchFrames=true;function frame(){if(!window.__watchFrames)return;const v=document.querySelector(".sc-meridian-map .sc-b-viewport"),s=v?.querySelector("svg"),g=s?.querySelector(".sc-map-floor-scene");if(v&&s&&g){const a=s.viewBox.baseVal,r=s.getBoundingClientRect();window.__frames.push({scene:v.dataset.scene,measured:v.dataset.measured,same:v===window.__viewport,aspect:a.width/a.height,pixels:r.width/r.height,opacity:Number(getComputedStyle(g).opacity)})}requestAnimationFrame(frame)}requestAnimationFrame(frame)});
+           await floor.selectOption("upper");await expect(floor).toHaveValue("upper");
+           const scene=map.locator(".sc-map-floor-scene");await expect(scene).toBeAttached();await expect(scene.locator(".sc-map-region-appearance")).toHaveCount(1);await expect(scene).toHaveCSS("animation-name","sc-floor-arrive");await expect(scene).toHaveCSS("opacity","1");const frames=await page.evaluate(()=>{window.__watchFrames=false;return window.__frames.filter(f=>f.scene==="upper")});console.log("UPPER_FRAMES "+JSON.stringify(frames));expect(frames.length).toBeGreaterThan(2);expect(frames.every(f=>f.same&&f.measured==="true"&&Math.abs(f.aspect-f.pixels)<.02)).toBe(true);expect(frames.some(f=>f.opacity<.85)).toBe(true);console.log("FLOOR_ANIMATION "+await scene.evaluate(e=>getComputedStyle(e).animationDuration));await shot("floor");
            const row=map.locator(".sc-meridian-disclosure-list li").filter({hasText:"Upper QA region"}),reveal=row.getByRole("button",{name:"Reveal Upper QA region",exact:true});await expect(reveal).toBeEnabled({timeout:30000});
            const geometry=scene.locator(".sc-map-visibility-geometry").first();await expect(geometry).toHaveAttribute("data-undisclosed","true");await geometry.evaluate(e=>window.__geometry=e);await reveal.click();await expect(geometry).toHaveAttribute("data-undisclosed","false");const state=await geometry.evaluate(e=>({same:e===window.__geometry,transition:getComputedStyle(e).transitionDuration,opacity:getComputedStyle(e).opacity}));console.log("REVEAL "+JSON.stringify(state));expect(state.same).toBe(true);expect(state.transition).toBe("0.38s");await expect(geometry).toHaveCSS("opacity","1");await shot("reveal");
            await row.getByRole("button",{name:"Hide Upper QA region",exact:true}).click();await expect(geometry).toHaveAttribute("data-undisclosed","true");await expect(geometry).toHaveCSS("opacity","0.45");
-           await nav("Library").click();await expect(card).toBeVisible();const continuity=await page.evaluate(()=>({same:window.__spin===document.querySelector(".sc-arcane-west"),sameAnimation:window.__spinAnimation===window.__spin.getAnimations()[0],glints:getComputedStyle(document.querySelector(".sc-persistent-arcane .sc-v18-glints")).display,hiddenLive:!!document.querySelector(".sc-retained-live[hidden]")}));console.log("CONTINUITY "+JSON.stringify(continuity));expect(continuity.same).toBe(true);expect(continuity.sameAnimation).toBe(true);expect(continuity.glints).not.toBe("none");
+           await floor.selectOption("ground");await expect(floor).toHaveValue("ground");await expect(scene.locator(".sc-map-region-appearance")).toHaveCount(3);await expect(scene).toHaveCSS("opacity","1");expect(await page.evaluate(()=>document.querySelector(".sc-meridian-map .sc-b-viewport")===window.__viewport)).toBe(true);await nav("Library").click();await expect(card).toBeVisible();const continuity=await page.evaluate(()=>({same:window.__spin===document.querySelector(".sc-arcane-west"),sameAnimation:window.__spinAnimation===window.__spin.getAnimations()[0],glints:getComputedStyle(document.querySelector(".sc-persistent-arcane .sc-v18-glints")).display,hiddenLive:!!document.querySelector(".sc-retained-live[hidden]")}));console.log("CONTINUITY "+JSON.stringify(continuity));expect(continuity.same).toBe(true);expect(continuity.sameAnimation).toBe(true);expect(continuity.glints).not.toBe("none");
            const glint=page.locator(".sc-persistent-arcane .sc-v18-glint");await expect(glint).toBeVisible({timeout:75000});await shot("glint");console.log("GLINT_VISIBLE");
            await page.emulateMedia({reducedMotion:"reduce"});await expect(page.locator(".sc-arcane-west")).toHaveCSS("animation-name","none");await expect(page.locator(".sc-persistent-arcane .sc-v18-glints")).toHaveCSS("display","none");
            console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("MERIDIAN_MOTION_PASS");
@@ -79,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meridian-motion-1619290e
+          name: meridian-floor-1570216f
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
