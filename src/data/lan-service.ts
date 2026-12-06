@@ -7,6 +7,7 @@ import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority,type TableAdmissionClaim} from "./lan-authority.ts";
 import {lanTools} from "./lan-tools.ts";
+import {compatRequest,sameCompatIdentity} from "../domain/adventure/reader-compat-contract.ts";
 import {reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
 import {cloudWire,type CloudPeer} from "./cloud-channel.ts";
 import {openCloudGuest} from "./cloud-guest.ts";
@@ -59,6 +60,22 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
  const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}gathering.get(id)?.abort();negotiating.get(id)?.abort();const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
  const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid)cancelOffer(id);for(const [id,p] of gathering)if(!sid||p.sid===sid)cancelOffer(id);for(const [id,p] of negotiating)if(!sid||p.sid===sid)cancelOffer(id)};
+ // Expensive immutable Reader preparation must not hold the global live
+ // mutation queue. Bound the total work and one operation per exact member.
+ // Both checks run through the current peer fence; no detached work can send
+ // private bytes to a replaced, revoked or expired peer.
+ const preparingReaders=new Set<string>();
+ async function prepareReader<T>(sid:string,actor:string,identity:OwnerSnapshot["adventure"],peerQueue:<V>(fn:()=>Promise<V>)=>Promise<V>,prepare:()=>Promise<T>):Promise<T>{
+  const key=JSON.stringify([sid,actor]);if(preparingReaders.has(key)||preparingReaders.size>=3)throw Error("Reader preparation busy");
+  preparingReaders.add(key);
+  async function check(){const result=await authority.snapshot(actor,sid);if(result.kind!=="snapshot"||result.snapshot.capability!=="reader"||result.snapshot.status!=="active"||Date.parse(result.snapshot.expiresAt)<=Date.now()||!result.snapshot.packageReady||!sameCompatIdentity(result.snapshot.adventure,identity))throw Error("Reader access denied");}
+  try{
+   await peerQueue(check);
+   const result=await prepare();
+   await peerQueue(check);
+   return result;
+  }finally{preparingReaders.delete(key);}
+ }
  const dispatchPeer=async(sid:string,actor:string,capability:GuestCapability,peerQueue:<T>(fn:()=>Promise<T>)=>Promise<T>,value:unknown)=>{
  const req=exact(value,["method","args"],"request");const args=req.args;if(!Array.isArray(args))throw Error("Invalid arguments");
  switch(req.method){
@@ -83,8 +100,8 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
- case "reader-compat-view":if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");return peerQueue(()=>rawTools.readerCompat(sid,actor,args[0]));
- case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return peerQueue(()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
+ case "reader-compat-view":{if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");const request=compatRequest(args[0]);return prepareReader(sid,actor,request.identity,peerQueue,()=>rawTools.readerCompat(sid,actor,request));}
+ case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return prepareReader(sid,actor,identity,peerQueue,()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
  case "package":if(args.length!==1)throw Error("Arguments");const identity=validateAdventureIdentity(args[0]);return peerQueue(()=>authority.download(actor,sid,identity));
  default:throw Error("Forbidden method")
  }};
