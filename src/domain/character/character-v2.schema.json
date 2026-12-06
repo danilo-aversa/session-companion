@@ -4681,7 +4681,8 @@
         "version",
         "attunementMax",
         "methods",
-        "activities"
+        "activities",
+        "depletion"
       ],
       "properties": {
         "version": {
@@ -4740,7 +4741,8 @@
               "entryId",
               "activityId",
               "unresolved",
-              "costs"
+              "costs",
+              "slot"
             ],
             "properties": {
               "entryId": {
@@ -4803,6 +4805,49 @@
                       "maximum": 1000000
                     }
                   }
+                }
+              },
+              "slot": {
+                "enum": [
+                  "required",
+                  "none",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        },
+        "depletion": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "itemId",
+              "poolId"
+            ],
+            "properties": {
+              "itemId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "poolId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
                 }
               }
             }

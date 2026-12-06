@@ -6,22 +6,25 @@ import {arr,exact,id,invalid,nullable,num,bool,choice,unique} from "./validate.t
 export const SPELL_METHODS=["spell","pact","atwill","innate","ritual","unknown"] as const;
 export type SpellMethod=typeof SPELL_METHODS[number];
 export interface GameplayCost {kind:"pool"|"item";id:string;amount:number}
-export interface ActivityCost {entryId:string;activityId:string;costs:GameplayCost[];unresolved:boolean}
-export interface GameplayProfile {version:1;attunementMax:number|null;methods:{id:string;method:SpellMethod}[];activities:ActivityCost[]}
+export interface ActivityCost {entryId:string;activityId:string;costs:GameplayCost[];unresolved:boolean;slot:"required"|"none"|"unknown"}
+export interface GameplayProfile {version:1;attunementMax:number|null;methods:{id:string;method:SpellMethod}[];activities:ActivityCost[];depletion:{itemId:string;poolId:string}[]}
 const p="character/gameplay";
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const read=(v:unknown,...keys:string[])=>keys.reduce<unknown>((a,k)=>obj(a)[k],v);
 const rows=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
 export function validateGameplayProfile(raw:unknown):GameplayProfile{
- const x=exact(raw,["version","attunementMax","methods","activities"],p);if(x.version!==1)invalid(p,"Unsupported gameplay profile");
+ const x=exact(raw,["version","attunementMax","methods","activities","depletion"],p);if(x.version!==1)invalid(p,"Unsupported gameplay profile");
  const methods=unique(arr(x.methods,p,512).map(v=>{const r=exact(v,["id","method"],p);return {id:id(r.id,p),method:choice(r.method,SPELL_METHODS,p)};}),p);
- const activities=arr(x.activities,p,256).map((v):ActivityCost=>{const r=exact(v,["entryId","activityId","costs","unresolved"],p),costs=arr(r.costs,p,16).map((v):GameplayCost=>{const c=exact(v,["kind","id","amount"],p);return {kind:choice(c.kind,["pool","item"] as const,p),id:id(c.id,p),amount:num(c.amount,p,1,1000000)};});
-  if(new Set(costs.map(c=>c.kind+":"+c.id)).size!==costs.length)invalid(p,"Duplicate linked cost");return {entryId:id(r.entryId,p),activityId:id(r.activityId,p),costs,unresolved:bool(r.unresolved,p)};});
+ const activities=arr(x.activities,p,256).map((v):ActivityCost=>{const r=exact(v,["entryId","activityId","costs","unresolved","slot"],p),costs=arr(r.costs,p,16).map((v):GameplayCost=>{const c=exact(v,["kind","id","amount"],p);return {kind:choice(c.kind,["pool","item"] as const,p),id:id(c.id,p),amount:num(c.amount,p,1,1000000)};});
+  if(new Set(costs.map(c=>c.kind+":"+c.id)).size!==costs.length)invalid(p,"Duplicate linked cost");return {entryId:id(r.entryId,p),activityId:id(r.activityId,p),costs,unresolved:bool(r.unresolved,p),slot:choice(r.slot,["required","none","unknown"] as const,p)};});
  if(new Set(activities.map(a=>a.entryId+":"+a.activityId)).size!==activities.length)invalid(p,"Duplicate activity costs");
- return {version:1,attunementMax:nullable(x.attunementMax,v=>num(v,p,0,100)),methods,activities};
+ const depletion=arr(x.depletion,p,512).map(v=>{const r=exact(v,["itemId","poolId"],p),itemId=id(r.itemId,p),poolId=id(r.poolId,p);if(poolId!=="uses-"+itemId)invalid(p,"Depletion pool must belong to item");return {itemId,poolId};});
+ if(new Set(depletion.map(d=>d.itemId)).size!==depletion.length)invalid(p,"Duplicate depletion item");
+ return {version:1,attunementMax:nullable(x.attunementMax,v=>num(v,p,0,100)),methods,activities,depletion};
 }
 export function validateSourceGameplay(raw:unknown,source:CharacterSource):GameplayProfile{
  const profile=validateGameplayProfile(raw);
+ if(profile.depletion.some(d=>!source.items.some(i=>i.id===d.itemId)||!source.resources.some(r=>r.id===d.poolId&&r.max>0)))invalid(p,"Unknown or invalid depletion pool");
  if(profile.methods.some(m=>!source.spells.some(s=>s.id===m.id)))invalid(p,"Unknown spell method identity");
  for(const a of profile.activities){if(!source.details?.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)))invalid(p,"Unknown activity identity");
   for(const c of a.costs)if(c.kind==="item"?!source.items.some(i=>i.id===c.id):!source.resources.some(r=>r.id===c.id)&&!source.slotProfile?.pools.some(r=>r.kind+"-"+r.level===c.id&&r.max!==null&&r.current!==null))invalid(p,"Unknown linked cost identity");}
@@ -39,7 +42,7 @@ export function buildGameplayProfile(raw:unknown,source:CharacterSource):Gamepla
   for(const activity of entry.activities){
    if(activities.length>=256)break;
    const a=Object.entries(obj(read(rawItem,"system","activities"))).find(([key,v])=>(read(v,"_id")??key)===activity.id)?.[1];
-   const targets=rows(read(a,"consumption","targets"));if(!targets.length)continue;
+   const targets=rows(read(a,"consumption","targets")),slotFlag=read(a,"consumption","spellSlot"),slot=entry.kind==="spell"&&slotFlag===true?"required":entry.kind==="spell"&&slotFlag===false?"none":"unknown";if(!targets.length&&slot==="unknown")continue;
    const costs=new Map<string,GameplayCost>();let unresolved=false;
    for(const v of targets){
     const t=obj(v),target=t.target,kind=t.type,scale=obj(t.scaling);
@@ -55,10 +58,11 @@ export function buildGameplayProfile(raw:unknown,source:CharacterSource):Gamepla
     const key=c.kind+":"+c.id,prior=costs.get(key),total=(prior?.amount??0)+c.amount;
     if(total>1000000||!prior&&costs.size>=16){unresolved=true;continue;}costs.set(key,{...c,amount:total});
    }
-   activities.push({entryId:entry.id,activityId:activity.id,costs:[...costs.values()],unresolved});
+   activities.push({entryId:entry.id,activityId:activity.id,costs:[...costs.values()],unresolved,slot});
   }
  }
- return validateSourceGameplay({version:1,attunementMax,methods,activities},source);
+ const depletion=source.items.flatMap(i=>read(index.get(i.id),"system","uses","autoDestroy")===true&&source.resources.some(r=>r.id==="uses-"+i.id&&r.max>0)?[{itemId:i.id,poolId:"uses-"+i.id}]:[]);
+ return validateSourceGameplay({version:1,attunementMax,methods,activities,depletion},source);
 }
 /** Public subset only after bounded details and base rows are selected. No omitted
  * or private source target IDs/names; the owner still adjudicates missing costs. */
@@ -69,5 +73,5 @@ export function projectGameplay(profile:GameplayProfile,sheet:PlayerSheetDTO):Ga
   const costs=a.costs.filter(c=>c.kind==="item"?items.has(c.id):pools.has(c.id));
   return [{...a,costs,unresolved:a.unresolved||costs.length!==a.costs.length}];
  });
- return {version:1,attunementMax:profile.attunementMax,methods,activities};
+ return {version:1,attunementMax:profile.attunementMax,methods,activities,depletion:profile.depletion.filter(d=>items.has(d.itemId)&&pools.has(d.poolId))};
 }
