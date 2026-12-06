@@ -1,4 +1,5 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,type SessionResource,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {activityStatValues} from "./activity-stats.ts";
 import {projectGameplay} from "./gameplay-profile.ts";
 import {publicSummary} from "./public-summary.ts";
 import {activityResourceId} from "./foundry-details.ts";
@@ -62,6 +63,10 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   const projected={...gameplay,activities:[] as typeof gameplay.activities};
   const fits=()=>new TextEncoder().encode(JSON.stringify(projected)).length<=available;
   if(fits()){for(const a of gameplay.activities){projected.activities.push(a);if(!fits()){projected.activities.pop();break;}}result.summary={...result.summary,gameplay:projected};}
+  const stats=activityStatValues(c,s,deriveCharacter(c,s)).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
+  const included:typeof stats=[];
+  for(const a of stats){included.push(a);if(new TextEncoder().encode(JSON.stringify({...result,summary:{...result.summary,activityStats:included}})).length>64*1024-128){included.pop();break;}}
+  if(included.length)result.summary={...result.summary,activityStats:included};
  }
  return result;
 }

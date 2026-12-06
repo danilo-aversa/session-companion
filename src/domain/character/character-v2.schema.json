@@ -4682,7 +4682,8 @@
         "attunementMax",
         "methods",
         "activities",
-        "depletion"
+        "depletion",
+        "statistics"
       ],
       "properties": {
         "version": {
@@ -4849,6 +4850,99 @@
                     "prototype"
                   ]
                 }
+              }
+            }
+          }
+        },
+        "statistics": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entryId",
+              "activityId",
+              "kind",
+              "mode",
+              "ability",
+              "classId",
+              "bonus"
+            ],
+            "properties": {
+              "entryId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "activityId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "kind": {
+                "enum": [
+                  "attack",
+                  "dc"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "weapon",
+                  "class",
+                  "ability",
+                  "flat",
+                  "unknown"
+                ]
+              },
+              "ability": {
+                "enum": [
+                  null,
+                  "str",
+                  "dex",
+                  "con",
+                  "int",
+                  "wis",
+                  "cha"
+                ]
+              },
+              "classId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                    "not": {
+                      "enum": [
+                        "__proto__",
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bonus": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -10000,
+                "maximum": 10000
               }
             }
           }
