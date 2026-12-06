@@ -26,7 +26,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  type InFrame={id:string;binary:boolean;data:Uint8Array;offset:number;deadline:number};
  type OutFrame={id:string;binary:boolean;data:Uint8Array;offset:number;resolve:()=>void;reject:(e:Error)=>void};
  const incoming=new Map<string,InFrame>(),outgoing:OutFrame[]=[];
- let closed=false,sent=0,ack=0,lastExchange=0,tail:Promise<unknown>=Promise.resolve(),timer:ReturnType<typeof setTimeout>|undefined,multiplex=false,pumping=false,polling=false,awaiting=side==="g",incomingBytes=0,outgoingBytes=0,controlBurst=0;
+ let closed=false,sent=0,ack=0,lastExchange=0,tail:Promise<unknown>=Promise.resolve(),timer:ReturnType<typeof setTimeout>|undefined,multiplex=false,pumping=false,polling=false,awaiting=side==="g",incomingBytes=0,outgoingBytes=0,controlBurst=0,shortBurst=0;
  const bufferLimit=(max:number)=>max+2*1024*1024;
  const controller=new AbortController();
  function close(){if(closed)return;closed=true;clearTimeout(timer);if(typeof window!=="undefined"){window.removeEventListener("online",wake);window.removeEventListener("pageshow",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}controller.abort();incoming.clear();incomingBytes=0;for(const f of outgoing.splice(0))f.reject(Error("Cloud peer closed"));outgoingBytes=0;void cloudRpc(path,auth,"DELETE").catch(()=>undefined);onClose()}
@@ -87,7 +87,8 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   const first=outgoing[0];if(!multiplex||!first)return first;
   // All non-binary game messages (including full map projections) bypass
   // a large binary transfer. Every fifth chunk serves waiting binary data.
-  const control=outgoing.find(f=>!f.binary),bulk=outgoing.find(f=>f.binary);
+  const small=outgoing.find(f=>!f.binary&&f.data.length<=CHUNK),large=outgoing.find(f=>!f.binary&&f.data.length>CHUNK),bulk=outgoing.find(f=>f.binary);
+  const control=small&&(!large||shortBurst<3)?small:large??small;
   return control&&(!bulk||controlBurst<4)?control:bulk??first;
  }
  async function pump(){
@@ -101,7 +102,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
     }
     if(closed)return;
     const selected=multiplex?selectFrame()??frame:frame;
-    if(!selected.binary)controlBurst=Math.min(4,controlBurst+1);else controlBurst=0;
+    if(!selected.binary){controlBurst=Math.min(4,controlBurst+1);if(selected.data.length<=CHUNK)shortBurst=Math.min(3,shortBurst+1);else shortBurst=0;}else controlBurst=0;
     const offset=selected.offset,part=selected.data.subarray(offset,offset+CHUNK),head=enc.encode(JSON.stringify({id:selected.id,binary:selected.binary,length:selected.data.length,offset})+"\n"),plain=new Uint8Array(head.length+part.length);
     plain.set(head);plain.set(part,head.length);
     await serialize(async()=>{const seq=sent+1,cipher=await seal(seq,plain);await exchange(seq,cipher)});

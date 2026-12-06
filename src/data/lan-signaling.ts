@@ -113,10 +113,22 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  async function register(){
   // Recover the persisted owner capability first. A refresh or a lost create
   // response must not delete an existing table or rotate the shared QR.
+  const hostProof=cloud?await qrProof(key,"host:"+room+":"+tag,keys.publicKey):undefined;
+  const body={table:room,guestHash,publicKey:keys.publicKey,tag,...(hostProof?{hostProof}:{})};
   if(cloud){
-   try{await renew();return}catch(e){if(!(e instanceof SignalingHttpError)||e.status!==404)throw e}
+   let existing=false;
+   try{await renew();existing=true}catch(e){if(!(e instanceof SignalingHttpError)||e.status!==404)throw e}
+   if(existing){
+    const metadata=exact(await rpc(endpoint,base,await guestAuth(key),"GET",undefined,controller.signal),["publicKey","tag","expires","hostProof"],"table identity");
+    expiry(metadata.expires);
+    if(metadata.tag!==tag)throw Error("Stored table belongs to a different session");
+    if(metadata.publicKey===keys.publicKey&&metadata.hostProof===hostProof)return;
+    // Owner renewal succeeded but the registered public key is stale (e.g.
+    // an older build did not persist its ECDH key). Repair only this exact
+    // owned lobby, never rotate the QR or overwrite another owner's table.
+    await rpc(endpoint,base,hostAuth,"DELETE",undefined,controller.signal);
+   }
   }
-  const body={table:room,guestHash,publicKey:keys.publicKey,tag,...(cloud?{hostProof:await qrProof(key,"host:"+room+":"+tag,keys.publicKey)}:{})};
   try{const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",body,controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable")}
   catch(e){
    // POST may have committed even if the HTTP response was lost. Only this
@@ -183,7 +195,8 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    const response=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",offer.offer)},job.controller.signal),["ok"],"table offer");if(response.ok!==true)throw Error("Offer denied");
    const deadline=Date.now()+65000;
    while(!stopped&&!job.controller.signal.aborted&&Date.now()<deadline){
-    const value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value;
+    let value:unknown;try{value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value}
+    catch(e){if(!cloud||!retryable(e)||job.controller.signal.aborted)throw e;await delay(2000,job.controller.signal);continue;}
     if(value!==null){const decodedAnswer=await unseal(shared,scope,"answer",value);
      if(cloudPeer){const answer=exact(JSON.parse(decodedAnswer),["protocol","inviteId","memberId","relayId","name"],"cloud answer");if(answer.protocol!=="sc-cloud-v1"||answer.inviteId!==cloudPeer.offer.inviteId||answer.memberId!==cloudPeer.offer.memberId||answer.relayId!==cloudPeer.offer.relayId||answer.name!==name)throw Error("Cloud answer identity differs");await host.acceptCloudPeer(cloudPeer,name,claim,job.controller.signal);cloudAccepted=true;}
      else await host.acceptAnswer(decodedAnswer,job.controller.signal);delete job.offerId;return}await delay(750,job.controller.signal)
@@ -290,7 +303,11 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&(resume.token===token||pendingDevice===true)}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...((local||cloud)?{qrProof:await qrProof(key,scope,keys.publicKey),...(local?{candidate}:{})}:{}),...(previous?{replacement:{room:tableParts(previous.token).room,memberId:previous.memberId}}:{})};
   claimed=true;const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
   const deadline=Date.now()+65000;let offer:unknown=null;
-  while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
+  while(Date.now()<deadline&&!controller.signal.aborted){
+   try{offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value}
+   catch(e){if(!cloud||!retryable(e)||controller.signal.aborted)throw e;await delay(2000,controller.signal);continue;}
+   if(offer!==null)break;await delay(750,controller.signal)
+  }
   if(offer===null)throw Error("Table connection timed out");
   const decodedOffer=await unseal(shared,scope,"offer",offer);
   if((local||cloud)&&resume&&(decodedOffer===RETIRED_RESUME||decodedOffer===MISSING_RESUME)){
@@ -306,7 +323,20 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
   if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record,cloud||!!readmit);
-  const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
+  const answerCipher=await seal(shared,scope,"answer",guest.answer);
+  // A lost answer response cannot create another device. Retry the identical
+  // ciphertext against the existing idempotent slot, or accept a verified
+  // encrypted hello if the Master already consumed and removed the claim.
+  const answerDeadline=Date.now()+12000;
+  for(;;){
+   try{const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:answerCipher},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");break;}
+   catch(e){
+    if(!cloud||controller.signal.aborted)throw e;
+    if(e instanceof SignalingHttpError&&e.status===404){await guest.ready;break;}
+    if(!retryable(e)||Date.now()>=answerDeadline)throw e;
+    await delay(1000,controller.signal);
+   }
+  }
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   // Only confirmed admission replaces the old credential. An ambiguous answer
   // retains both identities atomically; retry uses the exact pending member.
