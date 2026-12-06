@@ -22,7 +22,7 @@ const pendingKey=(sessionId:string,uid:string)=>JSON.stringify([sessionId,uid]);
 export function discardLanGuestPending(sessionId:string,uid:string){pendingLanCommands.delete(pendingKey(sessionId,uid));clearStoredLanPending(sessionId,uid);}
 export function createLiveConnection(service:LiveService,sessionId:string):LiveConnection{
  uuid(sessionId);
- let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0,pendingScope:string|null=null;
+ let state:ConnectionState={status:"connecting",snapshot:null,pending:null},closed=false,started=false,suspended=false,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,refreshing:Promise<void>|null=null,busy=false,lastConfirmed=0,uid:string|null=null,pendingUid:string|null=null,generation=0,pendingScope:string|null=null,waking:{generation:number;promise:Promise<void>}|null=null;
  const canRead=()=>!closed&&!suspended&&(typeof document==="undefined"||document.visibilityState!=="hidden")&&liveNetworkAvailable(service);
  const eligible=()=>canRead()&&(uid!==null||state.status!=="denied");
  const listeners=new Set<(state:ConnectionState)=>void>();
@@ -75,7 +75,14 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:service.cloudRelay?1500:LIVE_LIMITS.activePollMs;
  function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
- const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
+ const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);};
+ const online=()=>{
+  if(!eligible()||state.status==="confirmed"&&Date.now()-lastConfirmed<1000)return;
+  const g=generation;if(waking?.generation===g)return;
+  const job=refresh(true).finally(()=>{if(waking?.promise===job)waking=null;schedule()});
+  waking={generation:g,promise:job};
+ };
+ const focus=()=>{if(service.cloudRelay)online()};
  const pagehide=()=>{suspended=true;invalidate();},pageshow=()=>{suspended=false;online();};
  const visibility=()=>{if(typeof document!=="undefined"&&document.visibilityState==="hidden"){invalidate();schedule();}else online();};
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;
@@ -107,7 +114,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  }
  return {
  getState:()=>state,subscribe(listener){listeners.add(listener);listener(state);return()=>listeners.delete(listener);},
- start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",offline);window.addEventListener("online",online);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",pageshow);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}
+ start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",offline);window.addEventListener("online",online);window.addEventListener("focus",focus);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",pageshow);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}
  lease=setInterval(()=>{if(state.status==="confirmed"&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)invalidate();},500);
  void refresh(true).finally(schedule);
  },
@@ -127,6 +134,6 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  pendingUid=expectedUid;return issue(envelope);
  },
  async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; verify the retained request with the Master");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},
- close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}
+ close(){if(closed)return;closed=true;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",offline);window.removeEventListener("online",online);window.removeEventListener("focus",focus);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}state={status:"denied",snapshot:null,pending:null};for(const fn of listeners)fn(state);listeners.clear();}
  };
 }

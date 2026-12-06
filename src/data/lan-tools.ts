@@ -21,7 +21,14 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  const result=await authority.snapshot(uid,sid);if(result.kind!=="snapshot"||result.snapshot.status!=="active"||owner&&result.snapshot.capability!=="owner")throw Error("Tools denied");
  const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady||host.snapshot.status!=="active"||Date.parse(host.snapshot.expiresAt)<=Date.now())throw Error("Package unavailable or session expired");
  const identity=host.snapshot.adventure;
- let pending=contexts.get(sid);if(!pending){pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();contexts.set(sid,pending);void pending.catch(()=>contexts.delete(sid))}
+ const key=JSON.stringify([sid,identity.digest]);let pending=contexts.get(key);
+ if(!pending){
+  pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
+  // Retain at most two exact validated packages. Never reuse a cached
+  // context after the authoritative package identity changes.
+  if(contexts.size>=2){const oldest=contexts.keys().next().value;if(oldest!==undefined)contexts.delete(oldest);}
+  contexts.set(key,pending);const task=pending;void task.catch(()=>{if(contexts.get(key)===task)contexts.delete(key)});
+ }else{contexts.delete(key);contexts.set(key,pending)}
  return {...await pending,ownerSnapshot:host.snapshot};
  }
  async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files,ownerSnapshot}=await access(sid,uid,owner),store=await openSessionTools(context,undefined,repository,state=>verifyLiveInitiative(state,ownerSnapshot),async action=>{const review=action.review,entry=review&&action.entries.find(e=>e.id===review.entryId);if(!review||!entry?.liveSlotId||uid!==authority.uid)fail("initiative","Owner review required");if(review.expectedLiveVersion!==ownerSnapshot.version)fail("initiative","Live sheet changed; review the roll again");let total:number;try{total=(await authority.initiativeTotal(uid,sid,entry.liveSlotId,review.expectedLiveVersion,review.d20)).total;}catch{fail("initiative","Canonical modifier unavailable or stale; review the sheet or enter a manual total");}const {review:_review,...manual}=action;return {...manual,entries:manual.entries.map(e=>e.id===entry.id?{...e,initiative:total}:e)};});try{return await fn(store,context,files)}finally{store.close()}}
@@ -29,6 +36,9 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  return {native:true,
  async snapshot(sid,uid){try{return await use(sid,uid,false,async(store,context)=>uid===authority.uid?await store.exists()?{kind:"owner",state:await store.get()}:{kind:"uninitialized"}:{kind:"guest",disclosure:disclosureView(context.adventure,await store.get())})}catch{return {kind:"denied"}}},
  async init(sid,source,uid){return use(sid,uid,true,async(store,c)=>{same(source,remoteToolSource(c));return {kind:"owner",state:await store.initialize()}})},
+ // Only the local owner wrapper exposes this method. The context is derived
+ // from the authoritative package, not from caller-provided adventure data.
+ async initNative(sid,sourceDigest,uid){return use(sid,uid,true,async(store,c)=>{if(sourceDigest!==c.sourceDigest)throw Error("Tool source identity differs");return {kind:"owner",state:await store.initialize()}})},
  async command(sid,cmd:ToolCommand,uid){if(uid!==authority.uid)return {kind:"denied"};try{return await use(sid,uid,true,async store=>{if(!await store.exists())return {kind:"invalid"};return store.apply(cmd)})}catch(e){if(e instanceof PackageError)return {kind:"invalid"};throw e}},
  async backup(){throw Error("Use native LAN backup")},async restore(){throw Error("Use native LAN restore")},
  nativeBackup:(sid,uid)=>use(sid,uid,true,store=>store.exportBackup()),

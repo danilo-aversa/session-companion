@@ -26,10 +26,10 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  type InFrame={id:string;binary:boolean;data:Uint8Array;offset:number;deadline:number};
  type OutFrame={id:string;binary:boolean;data:Uint8Array;offset:number;resolve:()=>void;reject:(e:Error)=>void};
  const incoming=new Map<string,InFrame>(),outgoing:OutFrame[]=[];
- let closed=false,sent=0,ack=0,lastExchange=0,tail:Promise<unknown>=Promise.resolve(),timer:ReturnType<typeof setTimeout>|undefined,multiplex=false,pumping=false,incomingBytes=0,outgoingBytes=0,controlBurst=0;
+ let closed=false,sent=0,ack=0,lastExchange=0,tail:Promise<unknown>=Promise.resolve(),timer:ReturnType<typeof setTimeout>|undefined,multiplex=false,pumping=false,polling=false,awaiting=side==="g",incomingBytes=0,outgoingBytes=0,controlBurst=0,shortBurst=0;
  const bufferLimit=(max:number)=>max+2*1024*1024;
  const controller=new AbortController();
- function close(){if(closed)return;closed=true;clearTimeout(timer);controller.abort();incoming.clear();incomingBytes=0;for(const f of outgoing.splice(0))f.reject(Error("Cloud peer closed"));outgoingBytes=0;void cloudRpc(path,auth,"DELETE").catch(()=>undefined);onClose()}
+ function close(){if(closed)return;closed=true;clearTimeout(timer);if(typeof window!=="undefined"){window.removeEventListener("online",wake);window.removeEventListener("pageshow",wake);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}controller.abort();incoming.clear();incomingBytes=0;for(const f of outgoing.splice(0))f.reject(Error("Cloud peer closed"));outgoingBytes=0;void cloudRpc(path,auth,"DELETE").catch(()=>undefined);onClose()}
  async function seal(seq:number,plain:Uint8Array){const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(side,seq)},await key,plain.buffer as ArrayBuffer));const out=new Uint8Array(iv.length+cipher.length);out.set(iv);out.set(cipher,iv.length);return b64(out)}
  async function open(seq:number,raw:unknown){const bytes=unb64(raw);if(bytes.length<28)throw Error("Invalid relay ciphertext");return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:aad(opposite,seq)},await key,bytes.slice(12)))}
  function receive(plain:Uint8Array){
@@ -62,12 +62,33 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   lastExchange=Date.now();
  }
  function serialize<T>(fn:()=>Promise<T>):Promise<T>{const job=tail.then(fn);tail=job.catch(()=>undefined);return job}
- function poll(){if(closed)return;void serialize(async()=>{if(Date.now()-lastExchange>=750)await exchange()}).then(()=>{if(!closed)timer=setTimeout(poll,side==="o"?900:1200)},close)}
+ // Guests have no unsolicited messages after the admission hello: every
+ // subsequent response is correlated to a request. Idle heartbeat maintains
+ // the 90-second server lease without spinning alongside snapshot RPCs.
+ function pollInterval(){return side==="o"?900:awaiting?500:15000}
+ function schedulePoll(ms=pollInterval()){
+  clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms);
+ }
+ function poll(){
+  if(closed||polling)return;polling=true;
+  void serialize(async()=>{
+   if(typeof navigator!=="undefined"&&navigator.onLine===false)return;
+   const minimum=side==="o"?750:awaiting?400:10000;
+   if(Date.now()-lastExchange>=minimum)await exchange();
+  }).then(()=>{polling=false;schedulePoll()},()=>{polling=false;close()})
+ }
+ function wake(){
+  if(closed||typeof document!=="undefined"&&document.visibilityState==="hidden"||typeof navigator!=="undefined"&&navigator.onLine===false)return;
+  schedulePoll(0);
+ }
+ function setAwaiting(value:boolean){if(side!=="g"||awaiting===value)return;awaiting=value;schedulePoll(value?500:15000)}
+ if(typeof window!=="undefined"){window.addEventListener("online",wake);window.addEventListener("pageshow",wake);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake)}
  function selectFrame():OutFrame|undefined{
   const first=outgoing[0];if(!multiplex||!first)return first;
   // All non-binary game messages (including full map projections) bypass
   // a large binary transfer. Every fifth chunk serves waiting binary data.
-  const control=outgoing.find(f=>!f.binary),bulk=outgoing.find(f=>f.binary);
+  const small=outgoing.find(f=>!f.binary&&f.data.length<=CHUNK),large=outgoing.find(f=>!f.binary&&f.data.length>CHUNK),bulk=outgoing.find(f=>f.binary);
+  const control=small&&(!large||shortBurst<3)?small:large??small;
   return control&&(!bulk||controlBurst<4)?control:bulk??first;
  }
  async function pump(){
@@ -81,7 +102,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
     }
     if(closed)return;
     const selected=multiplex?selectFrame()??frame:frame;
-    if(!selected.binary)controlBurst=Math.min(4,controlBurst+1);else controlBurst=0;
+    if(!selected.binary){controlBurst=Math.min(4,controlBurst+1);if(selected.data.length<=CHUNK)shortBurst=Math.min(3,shortBurst+1);else shortBurst=0;}else controlBurst=0;
     const offset=selected.offset,part=selected.data.subarray(offset,offset+CHUNK),head=enc.encode(JSON.stringify({id:selected.id,binary:selected.binary,length:selected.data.length,offset})+"\n"),plain=new Uint8Array(head.length+part.length);
     plain.set(head);plain.set(part,head.length);
     await serialize(async()=>{const seq=sent+1,cipher=await seal(seq,plain);await exchange(seq,cipher)});
@@ -99,5 +120,5 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
   if(data.length>MAX||outgoingBytes+data.length>bufferLimit(MAX))return Promise.reject(Error("Cloud frame limit"));
   uuid(id);return new Promise<void>((resolve,reject)=>{outgoing.push({id,binary,data,offset:0,resolve,reject});outgoingBytes+=data.length;void pump()});
  }
- poll();return {send,close,enableMultiplex(){multiplex=true}};
+ poll();return {send,close,setAwaiting,enableMultiplex(){multiplex=true}};
 }
