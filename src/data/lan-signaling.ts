@@ -159,7 +159,7 @@ export function hasTableResume(sessionId:string){return readResume()?.sessionId=
  * Rejoin only with the same locally retained credential; never fall back to new admission
  * after a denied resume. A fresh explicit scan after expiry is a separate choice. */
 export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord):Promise<LanGuest>{
- if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,auth=await guestAuth(key),id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
+ if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
  let guest:LanGuest|null=null,confirmed=false,claimed=false;
  const abort=()=>{controller.abort();guest?.close()};
  signal?.throwIfAborted();
@@ -167,7 +167,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
  activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
  try{
-  controller.signal.throwIfAborted();const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
+  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(),resume=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   // Automatic reconnect is never a new admission, even if a stale route or
   // a different table returns a valid response. Match the retained identity.
