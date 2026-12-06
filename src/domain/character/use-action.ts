@@ -37,6 +37,7 @@ export function poolLinked(context:UseContext,entryId:string,activityId:string|n
 export function planUse(context:UseContext,raw:unknown){
  const a=validateUseAction(raw),entry=context.entries.find(e=>e.id===a.entryId),spell=context.spells.find(e=>e.id===a.entryId),item=context.inventory.find(e=>e.id===a.entryId);
  if(!entry&&!spell&&!item)invalid(p,"Unknown or unavailable entry");
+ if(a.activityId===null&&context.gameplay?.activities.some(v=>v.entryId===a.entryId))invalid(p,"Choose the specific activity to review its costs");
  if(a.activityId!==null&&!entry?.activities.some(v=>v.id===a.activityId))invalid(p,"Unknown or unavailable activity");
  if(item&&item.quantity===0)invalid(p,"Item no longer available");
  const changes:{id:string;current:number}[]=[],inventory:{id:string;quantity:number}[]=[],labels:string[]=[];

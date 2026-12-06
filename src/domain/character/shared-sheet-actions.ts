@@ -1,4 +1,4 @@
-import {validateGearChange,clearEmptyGear,validateConcentrationStart} from "./gameplay-state.ts";
+import {validatePreparationChange,validateGearChange,clearEmptyGear,validateConcentrationStart} from "./gameplay-state.ts";
 import {applyShortRestSelection,validateShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
 import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
@@ -91,6 +91,7 @@ export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:
  const visible=new Set<string>();
  for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
  if(action.action.kind==="concentration"&&action.action.value)validateConcentrationStart(next.conditions);
+ if(action.action.kind==="preparation"&&next.summary?.gameplay)validatePreparationChange(next.spells,next.summary.gameplay.methods,action.action);
  if(action.action.kind==="gear")validateGearChange(next.play,Object.fromEntries(next.inventory.flatMap(i=>i.id?[[i.id,i.quantity]]:[])),next.summary?.gameplay?.attunementMax??null,action.action);
  next.play=applyPlayAction(next.play,action.action,visible);
  return next;

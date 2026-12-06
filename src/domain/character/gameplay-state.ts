@@ -21,3 +21,7 @@ export function clearDeathSavesAfterHealing(play:PlayState|undefined,before:numb
  if(play&&before===0&&after!==null&&after>0)play.death={success:0,failure:0};
 }
 export function standardConditionName(name:string){const value=name.trim().toLowerCase();return DND_CONDITIONS.find(c=>c.toLowerCase()===value)??name.trim();}
+
+/** Preparation is only mutable for leveled spells with a preparation-capable method. Unknown legacy methods remain manually editable. */
+export function preparationEditable(method:string|undefined,level:number|undefined){return level!==0&&method!=="atwill"&&method!=="innate"&&method!=="ritual";}
+export function validatePreparationChange(spells:readonly {id?:string;level:number}[],methods:readonly {id:string;method:string}[],action:Record<string,unknown>){const spell=spells.find(s=>s.id===action.id);if(!spell||!preparationEditable(methods.find(m=>m.id===spell.id)?.method,spell.level))invalid("play/preparation","This casting method or spell level does not support preparation");}

@@ -2,6 +2,7 @@ import {useState,type ReactNode} from "react";
 import type {DetailEntry,DetailSection,DetailActivity,DetailField,PublicDetailEntry,PublicDetailSection,PublicDetailActivity,PublicDetailField} from "../../domain/character/detail-contracts";
 import type {PlayState} from "../../domain/character/play-contracts";
 import {LoadReference,type LoadDetail,type FullReference} from "./LoadReference";
+import {preparationEditable} from "../../domain/character/gameplay-state";
 import {EntryPlayControls,type PlaySend} from "./PlayControls";
 import {Field} from "../primitives";
 import {SheetPanel} from "./SheetPrimitives";
@@ -34,7 +35,7 @@ export function EntryDetails({entry,state,prefix="entry",label,play,send,disable
  const currentFields=(full?.fields??entry.fields).map(f=>f.label==="Preparation"&&play?.spells.some(s=>s.id===entry.id)?{...f,value:fieldValue(entry,"Preparation",play)??f.value}:f);
  const subtitle=entry.kind==="spell"?[levelLabel(entry),fieldValue(entry,"School"),fieldValue(entry,"Preparation",play)].filter(Boolean).join(" · "):fieldValue(entry,"Type")??"";
  return <Fold id={key} state={state} label={<span className="sc-c-detail-summary"><strong>{play?.favorites.includes(entry.id)?"★ ":""}{label??entry.name}</strong>{subtitle&&<span className="sc-meta">{subtitle}</span>}{restricted(entry)&&<span className="sc-meta">Private</span>}</span>}>
-  {play&&<EntryPlayControls entryId={entry.id} state={play} send={send} disabled={disabled}/>} {extra}<Fields fields={currentFields}/><Copy text={full?.description??entry.description}/>
+  {play&&<EntryPlayControls entryId={entry.id} canPrepare={preparationEditable(fieldValue(entry,"Casting method"),fieldValue(entry,"Level")==="0"?0:undefined)} state={play} send={send} disabled={disabled}/>} {extra}<Fields fields={currentFields}/><Copy text={full?.description??entry.description}/>
   {!(full?.description??entry.description)&&<p className="sc-meta">Description unavailable in this view.</p>}
   {loadDetail&&!full&&<LoadReference target={{target:"entry",id:entry.id}} load={loadDetail} disabled={disabled} onLoaded={setFull}/>}
   {(full?full.activities.map(a=>entry.activities.find(x=>x.id===a.id)??{...a,fields:[],description:""}):entry.activities).map(a=><ActivityReference key={a.id} entryId={entry.id} activity={a} foldId={key+"/activity/"+a.id} state={state} disabled={disabled} loadDetail={loadDetail} extra={activityExtra?.(a)}/>)} 
