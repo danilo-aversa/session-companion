@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Adventure, ReaderState, RevisionKey, Position } from "../../domain/adventure/contracts";
-import { validatePackageArchive } from "../../domain/adventure/package";
+import { openReaderPackage,readerPackageKey } from "./reader-package";
 import { createReaderIndex, checkPosition } from "../../domain/adventure/reader";
 import type { LiveService, ReaderSnapshot } from "../../domain/live/contracts";
 import type { NativeRoute } from "../../app/native-router";
@@ -9,10 +9,9 @@ import { ReaderView } from "../ReaderView";
 import { IconButton, Status } from "../../ui";
 
 type Loaded={key:string;adventure:Adventure;store:ReaderQueryStore};
-const identityKey=(s:ReaderSnapshot)=>JSON.stringify([s.id,s.adventure.id,s.adventure.revision,s.adventure.digest,s.adventure.bytes]);
 /** A trusted Reader gets only the exact authorized package, in memory. Never import into the DM library. */
 export function RemoteReader({service,snapshot,online}:{service:LiveService;snapshot:ReaderSnapshot;online:boolean}){
- const key=identityKey(snapshot);
+ const key=readerPackageKey(snapshot);
  const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  const [state,setState]=useState<ReaderState>({position:null,bookmarks:[]});
  const [route,setRoute]=useState<Extract<NativeRoute,{page:"reader"}>>({page:"reader",id:snapshot.adventure.id,revision:snapshot.adventure.revision});
@@ -23,11 +22,8 @@ export function RemoteReader({service,snapshot,online}:{service:LiveService;snap
   setError(false);
   void (async()=>{
    try{
-    const bytes=await service.downloadPackage(snapshot.id,snapshot.adventure);
-    if(bytes.byteLength!==snapshot.adventure.bytes)throw Error("Package length mismatch");
-    const validated=await validatePackageArchive(bytes);
+    const validated=await openReaderPackage(service,snapshot);
     const a=validated.adventure;
-    if(validated.digest!==snapshot.adventure.digest||a.manifest.id!==snapshot.adventure.id||a.manifest.revision!==snapshot.adventure.revision)throw Error("Package identity mismatch");
     if(!alive)return;
     const index=createReaderIndex(a);
     const guard=(revision:RevisionKey)=>{if(revision.id!==a.manifest.id||revision.revision!==a.manifest.revision)throw Error("Unauthorized revision");};

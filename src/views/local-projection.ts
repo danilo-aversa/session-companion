@@ -3,6 +3,7 @@ import type { MapDocument, MapScope, MapSessionState, MapStateStore, ProjectionD
 import { scopeKey } from "../domain/map/contracts";
 import { projectMap } from "../domain/map/projection";
 import { openMapStateStore } from "../data/map-state";
+import { directorySelectionEpoch,subscribeDirectory,type DirectoryRepository } from "../data/directory-repository";
 import { openProjectionPublisher, type ProjectionPublisher } from "../app/projection-channel";
 
 /** Master-window controller. No source model is sent to the receiver. The
@@ -10,17 +11,18 @@ import { openProjectionPublisher, type ProjectionPublisher } from "../app/projec
 interface ActiveProjection {
   scope:string; publisher:ProjectionPublisher; window:Window; map:MapDocument; nativeStore:NativeStore; digest:string;
   last:MapSessionState|null; black:boolean; timer:number; guard:MapStateStore|null; checking:boolean;
+  repository:DirectoryRepository|undefined; selectionEpoch:number; unsubscribe:()=>void;
 }
 let current:ActiveProjection|null=null;
 const listeners=new Set<()=>void>();
 function notify(){for(const callback of listeners)callback();}
 export function watchProjection(callback:()=>void){listeners.add(callback);return()=>{listeners.delete(callback);};}
-function forScope(scope:MapScope){return current?.scope===scopeKey(scope)&&!current.window.closed?current:null;}
+function forScope(scope:MapScope){return current?.scope===scopeKey(scope)&&current.selectionEpoch===directorySelectionEpoch()&&!current.window.closed?current:null;}
 export function projectionOpen(scope:MapScope){return forScope(scope)!==null;}
 export function projectionStatus(scope:MapScope){const p=forScope(scope);return {open:!!p,hasView:!!p?.last,blackout:p?.black??true};}
 export function closeLocalProjection(){
   const old=current;current=null;
-  if(old){window.clearInterval(old.timer);old.guard?.close();try{old.publisher.close();}catch{/* Channel timeout also clears receiver. */}}
+  if(old){window.clearInterval(old.timer);old.unsubscribe();old.guard?.close();try{old.publisher.close();}catch{/* Channel timeout also clears receiver. */}}
   notify();
 }
 function emit(p:ActiveProjection,dto:ProjectionDTO){
@@ -46,13 +48,13 @@ export function revokeLocalProjection(scope:MapScope,state:MapSessionState,prior
 }
 async function guardPublication(p:ActiveProjection,scope:MapScope){
   if(current!==p||p.checking)return;
-  if(p.window.closed){closeLocalProjection();return;}
+  if(p.window.closed||p.selectionEpoch!==directorySelectionEpoch()){closeLocalProjection();return;}
   if(!p.last)return;
   p.checking=true;
   const prior=p.last;
   try{
     if(!p.guard){
-      const service=await openMapStateStore();
+      const service=await openMapStateStore(p.repository);
       if(current!==p){service.close();return;}
       p.guard=service;
     }
@@ -76,8 +78,8 @@ async function guardPublication(p:ActiveProjection,scope:MapScope){
   finally{p.checking=false;}
 }
 /** Direct user gesture opens a dedicated route with only a random channel ID. */
-export function launchProjection(scope:MapScope,map:MapDocument,nativeStore:NativeStore,digest:string):void {
-  const existing=forScope(scope);if(existing){existing.window.focus();return;}
+export function launchProjection(scope:MapScope,map:MapDocument,nativeStore:NativeStore,digest:string,repository?:DirectoryRepository):boolean {
+  const existing=forScope(scope);if(existing&&existing.repository===repository&&existing.nativeStore===nativeStore&&existing.digest===digest){existing.window.focus();return true;}
   closeLocalProjection();
   const channel=crypto.randomUUID();
   const target=new URL(location.href);target.search="";target.hash="#/projection/"+channel;
@@ -86,9 +88,10 @@ export function launchProjection(scope:MapScope,map:MapDocument,nativeStore:Nati
     const popup=window.open(target.href,"sc_projection_"+channel,"popup,width=1000,height=740");
     if(!popup)throw Error("Projection window blocked. Allow pop-ups for this site and retry.");
     try{popup.opener=null;}catch{/* Dedicated route still has no source rendering input. */}
-    const p:ActiveProjection={scope:scopeKey(scope),publisher,window:popup,map,nativeStore,digest,last:null,black:true,timer:0,guard:null,checking:false};
+    const p:ActiveProjection={scope:scopeKey(scope),publisher,window:popup,map,nativeStore,digest,last:null,black:true,timer:0,guard:null,checking:false,repository,selectionEpoch:directorySelectionEpoch(),unsubscribe:()=>{}};
+    p.unsubscribe=subscribeDirectory(()=>{if(current===p&&p.selectionEpoch!==directorySelectionEpoch())closeLocalProjection();});
     p.timer=window.setInterval(()=>void guardPublication(p,scope),750);
-    current=p;notify();
+    current=p;notify();return false;
   }catch(error){publisher.close();throw error;}
 }
 if(typeof window!=="undefined")window.addEventListener("pagehide",closeLocalProjection);
