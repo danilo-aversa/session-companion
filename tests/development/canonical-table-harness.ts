@@ -151,7 +151,7 @@ export async function exerciseCanonicalTable(raw:unknown){
    connection=createLiveConnection(adapter(interruptedActor),sid);
    await connection.refresh();
    const ready=connection.getState();ensure(ready.status==="confirmed"&&ready.snapshot?.capability==="player"&&ready.snapshot.character,"Connection fixture unavailable");
-   const before=ready.snapshot,action:LiveAction={kind:"hp",characterId:before.character.id,current:before.character.sheet.hp.current!-1,temp:0};
+   const before=ready.snapshot,character=ready.snapshot.character,action:LiveAction={kind:"hp",characterId:character.id,current:character.sheet.hp.current!-1,temp:0};
    let interrupted=false;try{await connection.send(action,before);}catch{interrupted=true;}
    ensure(interrupted&&connection.getState().status==="stale"&&connection.getState().pending,"Lost reply did not retain pending command");
    const envelope=connection.getState().pending!;
@@ -168,7 +168,7 @@ export async function exerciseCanonicalTable(raw:unknown){
    ensure(refused&&dispatched.length===1,"New edit bypassed pending fence");
    const retry=await connection.retry();const recovered=connection.getState();
    ensure(retry.kind==="duplicate"&&retry.version===committed.version,"Connection did not recover exact receipt");
-   ensure(dispatched.length===2&&JSON.stringify(dispatched[1])===JSON.stringify(envelope),"Retry changed original envelope");
+   ensure(Number(dispatched.length)===2&&JSON.stringify(dispatched[1])===JSON.stringify(envelope),"Retry changed original envelope");
    ensure(recovered.status==="confirmed"&&!recovered.pending&&recovered.snapshot?.version===committed.version,"Recovered view did not converge");
    ensure((await owner()).version===committed.version,"Lost reply retry duplicated mutation");
    checks+=11;changes++;
