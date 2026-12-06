@@ -1,5 +1,6 @@
 import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,useLayoutEffect,useRef,type ReactNode} from "react";
 import {Glyph,type Theme,type GlyphName} from "../ui";
+import {ArcaneField,SharedArcaneField} from "../ui/artwork";
 import {nativeHash,readNativeRoute} from "./native-router";
 export type DMSection="library"|"characters"|"live"|"reader"|"settings";
 type Mode="dm"|"guest"|"session";
@@ -39,12 +40,15 @@ export function DMNavigationFrame({theme,active,mode,sessionId,children,onOwnerS
  const fill=curve+' V 0 H 0 Z';setShape(old=>old&&old.w===w&&old.h===hh&&old.curve===curve?old:{w,h:hh,curve,fill});}
  measure();const ro=new ResizeObserver(measure);ro.observe(bar);ro.observe(nav);Array.from(nav.children).forEach(el=>ro.observe(el));window.addEventListener("resize",measure);nav.addEventListener("scroll",measure,{passive:true});return()=>{ro.disconnect();window.removeEventListener("resize",measure);nav.removeEventListener("scroll",measure)};
  },[visible,active]);
+ const content=useRef<HTMLDivElement>(null),previousSection=useRef(active);
+ useLayoutEffect(()=>{const changed=previousSection.current!==active;previousSection.current=active;if(!changed||!visible||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;const node=content.current;if(!node?.animate)return;const animation=node.animate([{opacity:.25},{opacity:1}],{duration:280,easing:"cubic-bezier(.22,.8,.25,1)"});return()=>animation.cancel();},[active,visible]);
  const navigationTicket=useRef(0);
  function navigate(id:DMSection){if(locks.size)return;const ticket=++navigationTicket.current,from=location.hash;if(id==="reader"){const route=readNativeRoute(from);if(route&&route.page!=="native-library"){if(route.page!=="reader")location.hash=nativeHash({page:"reader",id:route.id,revision:route.revision});return;}if(active==="live"&&readerAction.current){readerAction.current();return;}location.hash=lastReader.current??hashes.reader;return;}if(id==="live"){void import("../data/browser-host").then(m=>{const session=m.currentActiveBrowserSession();if(navigationTicket.current===ticket&&location.hash===from)location.hash=session?"#/live/owner/"+session:hashes.live;},()=>{if(navigationTicket.current===ticket&&location.hash===from)location.hash=hashes.live});return}location.hash=hashes[id];}
- return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible}>
+ return <Frame.Provider value={context}><div className={visible?"sc-theme sc-dm-shell":"sc-dm-shell"} data-theme={theme} data-dm={visible} data-section={active}>
+  <div className="sc-persistent-arcane" aria-hidden="true"><ArcaneField/></div>
   {visible&&<header ref={header} className="sc-header sc-dm-chrome sc-chrome-v18">{shape&&<svg className="sc-browser-tab-background" aria-hidden="true" focusable="false" viewBox={`0 0 ${shape.w} ${shape.h}`} preserveAspectRatio="none"><path className="sc-chrome-fill" d={shape.fill}/><path className="sc-chrome-contour" d={shape.curve}/></svg>}<nav ref={strip} className="sc-browser-tabs" aria-label="Main navigation">
  {items.map(item=><button key={item.id} type="button" className="sc-browser-tab-label" aria-current={active===item.id?"page":undefined} disabled={locks.size>0} aria-label={item.label} title={item.label} onClick={()=>navigate(item.id)}><Glyph name={item.icon}/><span>{item.label}</span></button>)}
  </nav></header>}
-  {children}
+  <SharedArcaneField.Provider value={visible}><div ref={content} className="sc-dm-route-content">{children}</div></SharedArcaneField.Provider>
  </div></Frame.Provider>;
 }

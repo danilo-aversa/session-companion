@@ -578,3 +578,32 @@ html:has(.sc-theme[data-theme=dark])::-webkit-scrollbar-thumb{background:#606b92
 .sc-theme .sc-main:has(>.sc-meridian-library),.sc-theme .sc-main:has(>.sc-v18-characters),.sc-theme .sc-main:has(>.sc-v18-reader){max-width:none;width:100%;padding:0;display:block}
 .sc-theme .sc-main:has(.sc-meridian-library),.sc-theme .sc-main:has(.sc-v18-characters),.sc-theme .sc-main:has(.sc-v18-reader){max-width:none;width:100%}
 @media(max-width:600px){.sc-theme[data-theme=dark] .sc-button.sc-button{min-height:40px;white-space:normal}}
+
+/* Persistent Meridian atmosphere; never remount for ordinary DM navigation. */
+.sc-dm-shell>.sc-persistent-arcane{position:fixed;inset:0;pointer-events:none;z-index:-1;isolation:isolate;overflow:hidden;opacity:1;transition:opacity .55s ease}
+.sc-dm-shell[data-dm=false]>.sc-persistent-arcane,.sc-dm-shell[data-section=live]>.sc-persistent-arcane{opacity:0;visibility:hidden}
+.sc-dm-shell[data-section=reader]>.sc-persistent-arcane{opacity:.42}
+.sc-dm-shell>.sc-persistent-arcane .sc-drafting-field{position:absolute;inset:0;width:100%;height:100%;opacity:.47}
+.sc-dm-shell>.sc-persistent-arcane .sc-drafting-field>svg{min-height:0}
+.sc-dm-shell>.sc-dm-route-content{min-width:0}
+.sc-arcane-west,.sc-arcane-east{transform-box:fill-box;transform-origin:center;will-change:transform}
+.sc-arcane-west{animation:sc-arcane-rotate 196s linear infinite}
+.sc-arcane-east{animation:sc-arcane-rotate 267s linear -83s infinite reverse}
+@keyframes sc-arcane-rotate{to{transform:rotate(360deg)}}
+.sc-arcane-pulse-a{animation:sc-arcane-ring-pulse 9s ease-in-out infinite alternate}
+.sc-arcane-pulse-b{animation:sc-arcane-ring-pulse 15s ease-in-out -5s infinite alternate}
+@keyframes sc-arcane-ring-pulse{0%,15%{opacity:.28}70%,100%{opacity:1}}
+.sc-arcane-ink-a{animation:sc-arcane-hue-a 27s ease-in-out infinite}
+.sc-arcane-ink-b{animation:sc-arcane-hue-b 33s ease-in-out -11s infinite}
+.sc-arcane-ink-c{animation:sc-arcane-hue-c 27s ease-in-out -6s infinite}
+@keyframes sc-arcane-hue-a{0%,100%{stop-color:#a18aff}35%{stop-color:#68d7ff}70%{stop-color:#eaa1df}}
+@keyframes sc-arcane-hue-b{0%,100%{stop-color:#8ca7ff}45%{stop-color:#c8a9ff}75%{stop-color:#70e1d3}}
+@keyframes sc-arcane-hue-c{0%,100%{stop-color:#4ed8ff}40%{stop-color:#a18aff}75%{stop-color:#9ae5d8}}
+.sc-theme[data-theme=dark] .sc-edge-drawer{--sc-edge-nav:#37365e;--drawer-tone:rgba(42,41,75,.97)}
+.sc-theme[data-theme=dark] .sc-edge-drawer[data-kind=tools]{--sc-edge-nav:#304566;--drawer-tone:rgba(36,54,81,.97)}
+.sc-theme[data-theme=dark] .sc-edge-drawer[data-kind=map]{--sc-edge-nav:#294c63;--drawer-tone:rgba(29,57,76,.97)}
+.sc-theme[data-theme=dark] .sc-edge-drawer .sc-edge-tab[aria-expanded=false]{border-color:#9babdf59;color:#e4e6ff;box-shadow:0 3px 14px #05091938}
+.sc-theme[data-theme=dark] .sc-edge-drawer .sc-edge-tab[aria-expanded=false]:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,var(--edge-active) 24%,var(--sc-edge-nav));border-color:var(--edge-active);color:#fff}
+.sc-theme[data-theme=dark] .sc-edge-drawer .sc-edge-tab[aria-expanded=true]{color:var(--edge-active)}
+@media(prefers-reduced-motion:reduce){.sc-persistent-arcane{transition:none!important}.sc-arcane-west,.sc-arcane-east,.sc-arcane-pulse-a,.sc-arcane-pulse-b,.sc-arcane-ink-a,.sc-arcane-ink-b,.sc-arcane-ink-c{animation:none!important}}
+@media(forced-colors:active){.sc-persistent-arcane{visibility:hidden!important}}

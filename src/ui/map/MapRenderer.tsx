@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from "react";
+import { memo, useId, useMemo,type MouseEvent } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
 import { scaleBar } from "./camera";
 
@@ -66,7 +66,7 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
 },(before,after)=>before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
-type RegionItem={shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;label:string};
+type RegionItem={shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
 /** Combine only consecutive rectangular crates whose inflated paint envelopes
@@ -100,19 +100,19 @@ const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly 
 /* Hit geometry is painted last and remains transparent. Furnishings and
  walls can never intercept a room selection. This layer is private DM only. */
 const RegionHitLayer=memo(function RegionHitLayer({regions}:{regions:readonly RegionItem[]}){
- return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill="transparent" fillRule="evenodd" pointerEvents="fill" onClick={region.onSelect} className="sc-map-selectable"><title>{region.label}</title></path>)}</>;
+ return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill="transparent" fillRule="evenodd" pointerEvents="fill" onClick={region.onSelect} onContextMenu={region.onContextMenu} className="sc-map-selectable sc-map-region-hit"><title>{region.label}</title></path>)}</>;
 });
 const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
 });
 interface SharedMapRendererProps {
-  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;
+  view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;gridColor?:string;gridOpacity?:number;
 }
 export type MapRendererProps=SharedMapRendererProps & (
   {projection:true;items:readonly ProjectionShape[];regions?:never} |
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
-export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false}:MapRendererProps) {
+export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false,gridColor="#9aa9df",gridOpacity=.14}:MapRendererProps) {
   const p=useMemo<Palette>(()=>ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme],[ambient,projection,theme]);
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
@@ -138,7 +138,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={displayGrid||1} height={displayGrid||1}><path d={`M${displayGrid||1} 0H0V${displayGrid||1}`} fill="none" stroke={privateAmbient?"#9aa9df":p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
+        <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={displayGrid||1} height={displayGrid||1}><path d={`M${displayGrid||1} 0H0V${displayGrid||1}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
         {privateAmbient&&<pattern id={prefix+"stone"} patternUnits="userSpaceOnUse" width={displayGrid||Math.max(1,18*worldPerPixel)} height={displayGrid||Math.max(1,18*worldPerPixel)}><path d={`M0 0H${displayGrid||18*worldPerPixel}M0 ${(displayGrid||18*worldPerPixel)/2}H${displayGrid||18*worldPerPixel}M${(displayGrid||18*worldPerPixel)/2} 0V${(displayGrid||18*worldPerPixel)/2}M0 ${(displayGrid||18*worldPerPixel)/2}V${displayGrid||18*worldPerPixel}`} fill="none" stroke="#92a5d9" strokeWidth={.65*worldPerPixel}/></pattern>}
         <pattern id={symbols.steps} patternUnits="userSpaceOnUse" width="300" height="300"><path d="M0 0H300" stroke={p.ink} strokeWidth="1.2" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.void} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M-225 225 225-225M0 450 450 0M225 675 675 225" stroke={p.muted} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity=".55"/></pattern>
@@ -147,7 +147,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.bed} patternUnits="userSpaceOnUse" width="450" height="450"><path d="M0 225H450" stroke={p.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke"/></pattern>
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
-      {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity=".14"/>}
+      {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridOpacity}/>}
       {!projection && regions && <RegionLayer regions={regions} palette={p}/>}
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap}/>
       {gridVisible && !privateAmbient && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
