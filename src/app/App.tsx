@@ -11,7 +11,7 @@ import {DMNavigationFrame,type DMSection} from "./dm-navigation";
 import {Workspace} from "../views/Workspace";
 import {readLiveRoute,navigateLive,type LiveRoute} from "./live-router";
 import {PlayWorkspaceVisibility} from "./play-navigation";
-import {hostLaunchMode} from "./host-launch";
+import {hostLaunchMode,HostLaunchProvider} from "./host-launch";
 import {useOfflineReady} from "./offline";
 import "./root.css";
 
@@ -72,8 +72,10 @@ export function App(){
  else if(projection){const m=/^#\/projection\/([A-Za-z0-9_-]{1,128})$/.exec(effectiveHash);page=m&&ProjectionWorkspace?<Suspense fallback={<p role="status">Opening projection…</p>}><ProjectionWorkspace key={m[1]} channelId={m[1]!}/></Suspense>:<main role="status">Projection unavailable — blackout</main>;}
  else page=<DMApp hash={effectiveHash} preference={preference} onPreference={setPreference}/>;
  return <DMNavigationFrame theme={preference.theme} active={active} mode={mode} sessionId={sessionId} onOwnerSession={rememberOwner}>
+  <HostLaunchProvider enabled={mode!=="guest"} routeHash={hash}>
   {page}
   {slotRoute&&LiveWorkspace&&<div key={slotId} className="sc-retained-live" hidden={!slotVisible} inert={!slotVisible}><PlayWorkspaceVisibility.Provider value={slotVisible}><Suspense fallback={<main role="status">Opening live session…</main>}><LiveWorkspace route={slotRoute} onNavigate={navigateLive} onBack={()=>navigateNative({page:"native-library"})} theme={preference.theme}/></Suspense></PlayWorkspaceVisibility.Provider></div>}
+  </HostLaunchProvider>
  </DMNavigationFrame>;
 }
 function DMApp({hash,preference,onPreference}:{hash:string;preference:ThemePreference;onPreference:(value:ThemePreference)=>void}){

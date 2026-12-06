@@ -3,8 +3,8 @@ import {chooseDirectory,directorySelectionEpoch,directoryStatus,reopenDirectory,
 import {readDirectoryTheme,writeDirectoryTheme,writeTheme,type AppTheme,type ThemePreference} from "./preferences";
 import {Button,IconButton,Status} from "../ui";
 import {useDMNavigationLock} from "./dm-navigation";
-import {HostEntryPanel,hostLaunchMode} from "./host-launch";
-import {readHostPlayIntent} from "./host-launch-contract";
+import {HostEntryPanel,hostLaunchMode,useHostLaunch} from "./host-launch";
+import {requiresHostRegrant} from "./host-launch-contract";
 export type MasterAccess={mode:"checking"|"required"|"directory"|"diagnostic";repository:DirectoryRepository|null;status:DirectoryStatus|null;epoch:number;error:string|null};
 type Control=MasterAccess&{refresh:()=>void;openDiagnostic:()=>void};
 const Context=createContext<MasterAccess|null>(null);
@@ -40,23 +40,23 @@ export function useMasterAccess():Control{
  return {...access,refresh,openDiagnostic};
 }
 export function DirectoryGate({access}:{access:Control}){
- const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);const active=useRef(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);const active=useRef(false);const launch=useHostLaunch();
  useDMNavigationLock(busy);
- function authorize(){if(active.current)return;active.current=true;setBusy(true);setError(null);
+ function authorize(){if(active.current||launch.busy)return;active.current=true;setBusy(true);setError(null);
   void (async()=>{try{const repo=access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory();repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
  }
- const unsupported=access.status?.state==="unsupported",publicEntry=hostLaunchMode()==="entry",requested=hostLaunchMode()==="owner"&&!!readHostPlayIntent(location.hash);
+ const unsupported=access.status?.state==="unsupported",publicEntry=hostLaunchMode()==="entry",requested=hostLaunchMode()==="owner"&&requiresHostRegrant(location.hash);
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
   <h1>{publicEntry?"Play locally":"Data folder"}</h1>
-  {publicEntry&&<HostEntryPanel/>}
+  {publicEntry&&<HostEntryPanel disabled={busy}/>}
   {requested&&<Status>Choose a data folder already prepared for this Host. Existing browser data requires a verified transfer. Do not create a new folder for a saved campaign.</Status>}
   {publicEntry&&<p className="sc-meta">Use the local workspace for new campaigns. Open existing browser data only to access your previous archive.</p>}
   
   {access.mode==="checking"?<Status>Opening data folder…</Status>:<details open={!publicEntry||!!access.status?.name||!!error||!!access.error}><summary>{publicEntry?"Existing browser data":"Data folder access"}</summary>
    {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
-   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy} onClick={()=>{location.hash="#/settings";}}/></div>
-   {!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
+   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy||launch.busy} onClick={authorize}>{access.status?.state==="permission"?"Grant folder access":"Choose data folder"}</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy||launch.busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy||launch.busy} onClick={()=>{location.hash="#/settings";}}/></div>
+   {!requested&&!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
   </details>}
  </section></main>;
 }

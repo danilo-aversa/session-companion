@@ -49,7 +49,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const importInput=useRef<HTMLInputElement>(null);
 
   const liveReady=!!repository||launch.mode==="entry";
-  const hostBusy=launch.mode==="entry"&&launch.state.state==="launching";
+  const hostBusy=launch.mode==="entry"&&launch.busy;
   useEffect(()=>{
     if(!partyOpen||!repository||partyLoading||!partyPreimage)return;
     let alive=true;setPartyRows(null);setPartyError(null);
@@ -86,7 +86,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   useEffect(() => { onActivity(pending || reading || (items === null && !loadError), pending); }, [pending, reading, items, loadError, onActivity]);
 
   async function perform(message: string, action: (generation: number) => Promise<void>) {
-    if (active.current || reading || items === null || loadError) return;
+    if (active.current || hostBusy || reading || items === null || loadError) return;
     const generation = life.current;
     active.current = true; setPending(true); setNotice(null);
     try { await action(generation); }
@@ -148,14 +148,14 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       }
     });
   }
-  const disabled = pending || reading || items === null;
+  const disabled = pending || reading || items === null || hostBusy;
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className="sc-a-shell" aria-busy={disabled}>
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Library</h1>
       <div className="sc-actions"><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={disabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><IconButton label="Import adventure" icon="upload" variant="primary" disabled={disabled||!!loadError} onClick={()=>importInput.current?.click()}/></div>
     </div>
-    {launch.mode==="entry"&&<HostLaunchPanel launch={launch} compact/>}
+    {launch.mode==="entry"&&<HostLaunchPanel launch={launch} compact disabled={pending||reading||partyLoading}/>}
     {handoff&&items&&<section className="sc-panel sc-host-launch" aria-label="Requested campaign">{(()=>{const exact=items.find(item=>item.id===handoff.id&&item.revision===handoff.revision&&item.digest===handoff.digest);return exact?<div className="sc-actions"><strong>{exact.title}</strong><Button icon="play" variant="primary" disabled={disabled||!repository} onClick={()=>startLive(exact)}>Play selected campaign</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div>:<><Status tone="error">The requested campaign revision is not in this Host data folder. Transfer or open the verified archive before playing.</Status><div className="sc-actions"><Button icon="settings" onClick={()=>{location.hash="#/settings"}}>Data folder settings</Button><IconButton label="Cancel selected campaign" icon="close" onClick={()=>{location.hash="#/adventures"}}/></div></>})()}</section>}
     {notice && notice.tone!=="error"&&<span className="sc-visually-hidden" role="status">{notice.message}</span>}
     {notice?.tone==="error" && <Status tone={notice.tone}>
