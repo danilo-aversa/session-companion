@@ -24,3 +24,6 @@ Maintainer adds fifth persistent role: CHAT 05 — Character Sheets & D&D adapte
 Maintainer override 2026-12-06: [Session Companion Host](docs/core/local-host.md) is the active deployment/transport mandate. One-time native Host installation on Master, browser-triggered Play, local LAN pairing, no Render dependency. Supersedes conflicting no-installation/online rendezvous text; preserve local authority, privacy, existing code and role ownership. No automatic test workflows.
 
 UI/UX mandatory: before any new or modified UI, read [UI/UX Design Doctrine](docs/core/ui-ux-design-doctrine.md) and [Visual Design Reference](docs/core/visual-design-reference.md). Review 01 Vesper/Meridian rejected. Icon-first, task-first composition, direct interaction, minimal copy, meaningful art direction/motion, shared approved primitives. No template-driven redesign or aesthetic migration before maintainer approval. Functional/security work continues; no automatic suites.
+
+
+Mandatory native installation/storage: explicit user-selected installation directory on any drive; no application payload/runtime state in AppData/LocalAppData. Portable state stays beside executable; updates keep chosen path. See docs/core/local-host.md.
