@@ -69,7 +69,11 @@ jobs:
       - name: Package exact runnable local diagnostic candidate
         id: preview
         if: always() && steps.build.outcome == 'success'
-        run: node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-local-preview"
+        run: |
+          node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-local-preview"
+          if [ "${{ github.head_ref }}" = iteration-f/integration-candidate ]; then
+            node tests/qa/iteration-f/prepare-table.mjs dist "$RUNNER_TEMP/sc-local-preview/qa-table-inputs"
+          fi
       - name: G.1 actual preview and configuration preflight/tamper regression
         if: always() && steps.preview.outcome == 'success'
         env:

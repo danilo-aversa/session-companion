@@ -42,7 +42,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  const interval=()=>typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:LIVE_LIMITS.activePollMs;
  function schedule(){if(closed||!started)return;clearTimeout(timer);timer=setTimeout(()=>{void refresh().finally(schedule);},state.status==="denied"?LIVE_LIMITS.idlePollMs:state.status==="stale"?Math.min(5000,interval()*2):interval());}
  const invalidate=()=>{generation++;lastConfirmed=0;stale();};
- const offline=()=>{if(service.transport!=="lan"&&service.localAuthority!==true)invalidate();else void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
+ const offline=()=>{if(service.localAuthority!==true)invalidate();if(service.transport==="lan"||service.localAuthority===true)void refresh(true).finally(schedule);},online=()=>{void refresh(true).finally(schedule);};
  const pagehide=()=>{suspended=true;invalidate();},pageshow=()=>{suspended=false;online();};
  const visibility=()=>{if(typeof document!=="undefined"&&document.visibilityState==="hidden"){invalidate();schedule();}else online();};
  const storage=(event:StorageEvent)=>{if(event.key!==null&&!event.key.startsWith("session-companion:live-auth:v1:"))return;

@@ -88,7 +88,7 @@ export function StudioMapEditor({files,validated,stage,onSelect,disabled}:{files
  if(!mapShape(map)||!floor)return <Status tone="error"><p>Map properties unavailable for this source. Correct its JSON and validate.</p><Button onClick={()=>onSelect(descriptor.path)}>Open map source</Button></Status>;
  const source=map,currentFloor=floor;
  const commit=(value:MapDocument)=>{
-  if(value.title!==source.title&&manifest?.schemaVersion===2)stage([replaceJson(descriptor.path,value),replaceJson("manifest.json",{...manifest,maps:manifest.maps.map(item=>item.path===descriptor.path?{...item,title:value.title}:item)})]);
+  if(value.title!==source.title&&(manifest?.schemaVersion===2||manifest?.schemaVersion===3))stage([replaceJson(descriptor.path,value),replaceJson("manifest.json",{...manifest,maps:manifest.maps.map(item=>item.path===descriptor.path?{...item,title:value.title}:item)})]);
   else stage([replaceJson(descriptor.path,value)]);
  };
  const updateFloor=(next:MapFloor)=>commit({...source,floors:source.floors.map(f=>f===currentFloor?next:f)});

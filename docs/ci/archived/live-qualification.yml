@@ -1,7 +1,7 @@
 name: D isolated Supabase qualification
 on:
   pull_request:
-    branches: [iteration-d/base]
+    branches: [iteration-d/base, iteration-f/base]
     paths:
       - 'backend/**'
       - 'src/domain/live/**'
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   qualify:
-    if: github.head_ref == 'iteration-d/development' || github.head_ref == 'iteration-d/integration-candidate'
+    if: github.head_ref == 'iteration-d/development' || github.head_ref == 'iteration-d/integration-candidate' || github.head_ref == 'iteration-f/integration-candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

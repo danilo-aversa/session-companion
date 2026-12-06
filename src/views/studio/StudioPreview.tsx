@@ -30,10 +30,11 @@ export function StudioReaderPreview({adventure,files}:{adventure:Adventure;files
 export function StudioMapPreview({map,floorId,selectedId,onSelect,theme="blueprint"}:{map:MapDocument;floorId:string;selectedId?:string;onSelect?:(id:string)=>void;theme?:"blueprint"|"obsidian"}){
  const {ref,size}=useMeasuredSize<HTMLDivElement>();
  const compiled=useMemo(()=>{try{return compileFloor(map,floorId);}catch{return null;}},[map,floorId]);
+ const items=useMemo(()=>compiled?.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,selected:element.id===selectedId,...(onSelect?{onSelect:()=>onSelect(element.id)}:{})}))??[],[compiled,selectedId,onSelect]);
  if(!compiled)return <Status tone="error">Unable to compile this validated floor.</Status>;
  const dimensions={width:size.width>1?size.width:960,height:size.height>1?size.height:540};
  return <div ref={ref} className="sc-e-map-preview" aria-label="Draft map preview">
-  <MapRenderer items={compiled.elements.map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,selected:element.id===selectedId,...(onSelect?{onSelect:()=>onSelect(element.id)}:{})}))} view={fitView(compiled.bounds,dimensions)} theme={theme} gridMm={map.gridMm} grid width={dimensions.width} height={dimensions.height}/>
+  <MapRenderer items={items} view={fitView(compiled.bounds,dimensions)} theme={theme} gridMm={map.gridMm} grid width={dimensions.width} height={dimensions.height}/>
  </div>;
 }
 export function AdventureMapPreview({adventure}:{adventure:Adventure}){

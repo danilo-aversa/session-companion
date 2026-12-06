@@ -1951,6 +1951,2515 @@
           }
         }
       }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "abilities",
+        "saves",
+        "skills",
+        "tools",
+        "attacks",
+        "spellDc",
+        "concentration",
+        "unresolved"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "abilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ],
+          "properties": {
+            "str": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "dex": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "con": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "int": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "wis": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "cha": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "saves": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ],
+          "properties": {
+            "str": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "dex": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "con": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "int": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "wis": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "cha": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "skills": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "acr",
+            "ani",
+            "arc",
+            "ath",
+            "dec",
+            "his",
+            "ins",
+            "itm",
+            "inv",
+            "med",
+            "nat",
+            "prc",
+            "prf",
+            "per",
+            "rel",
+            "slt",
+            "ste",
+            "sur"
+          ],
+          "properties": {
+            "acr": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "ani": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "arc": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "ath": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "dec": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "his": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "ins": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "itm": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "inv": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "med": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "nat": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "prc": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "prf": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "per": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "rel": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "slt": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "ste": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "sur": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ability",
+                "training",
+                "bonus",
+                "passiveBonus"
+              ],
+              "properties": {
+                "ability": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "str",
+                        "dex",
+                        "con",
+                        "int",
+                        "wis",
+                        "cha"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "training": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        0,
+                        0.5,
+                        1,
+                        2
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "passiveBonus": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "ability",
+              "training",
+              "bonus"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "ability": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "str",
+                      "dex",
+                      "con",
+                      "int",
+                      "wis",
+                      "cha"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "training": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      0,
+                      0.5,
+                      1,
+                      2
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bonus": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "attacks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ],
+          "properties": {
+            "str": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dex": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "con": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "int": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wis": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cha": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "spellDc": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "concentration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ability",
+            "bonus"
+          ],
+          "properties": {
+            "ability": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "str",
+                    "dex",
+                    "con",
+                    "int",
+                    "wis",
+                    "cha"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "bonus": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "slotProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "pools"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "pools": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "level",
+              "max",
+              "current",
+              "origin"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "slot",
+                  "pact"
+                ]
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "current": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "origin": {
+                "enum": [
+                  "progression",
+                  "override",
+                  "review"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "movementProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "unit",
+        "speeds",
+        "hover",
+        "armor",
+        "ignoreArmorPenalty",
+        "immunities",
+        "modifiers",
+        "bonus",
+        "multiplier",
+        "antimagic",
+        "unresolved"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "enum": [
+                "ft",
+                "m"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "speeds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "walk",
+            "fly",
+            "swim",
+            "climb",
+            "burrow"
+          ],
+          "properties": {
+            "walk": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fly": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "swim": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "climb": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "burrow": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "hover": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "armor": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "strength",
+              "equipped"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "equipped": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "ignoreArmorPenalty": {
+          "type": "boolean"
+        },
+        "immunities": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 7,
+          "items": {
+            "enum": [
+              "grappled",
+              "paralyzed",
+              "petrified",
+              "restrained",
+              "unconscious",
+              "prone",
+              "exhaustion"
+            ]
+          }
+        },
+        "modifiers": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "amount",
+              "gearId",
+              "requiresEquipped",
+              "requiresAttunement",
+              "equipped",
+              "attuned",
+              "magical"
+            ],
+            "properties": {
+              "mode": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "walk",
+                      "fly",
+                      "swim",
+                      "climb",
+                      "burrow"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "amount": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "gearId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                    "not": {
+                      "enum": [
+                        "__proto__",
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requiresEquipped": {
+                "type": "boolean"
+              },
+              "requiresAttunement": {
+                "type": "boolean"
+              },
+              "equipped": {
+                "type": "boolean"
+              },
+              "attuned": {
+                "type": "boolean"
+              },
+              "magical": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "bonus": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "multiplier": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "antimagic": {
+          "type": "boolean"
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

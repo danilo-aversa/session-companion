@@ -25,10 +25,11 @@ export async function exactLocalPackage(identity:LiveSeed["adventure"],repositor
 export async function exactSessionPackage(service:LiveService,snapshot:OwnerSnapshot){if(service.transport!=="lan"||!snapshot.packageReady)return exactLocalPackage(snapshot.adventure,hostDirectory(service));const bytes=await service.downloadPackage(snapshot.id,snapshot.adventure),pkg=await validatePackageBytes(bytes);if(pkg.digest!==snapshot.adventure.digest||pkg.bytes.length!==snapshot.adventure.bytes)throw Error("Session package differs");return {bytes,adventure:pkg.adventure}}
 const key=(r:{id:string;revision:string})=>JSON.stringify([r.id,r.revision]);
 type LocalCatalog={adventures:RevisionSummary[];characters:CharacterSummary[]};
-export function CreateLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
+export function CreateLiveSession({service,onCreated,onActivity}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void;onActivity?:(busy:boolean)=>void}){
  const [catalog,setCatalog]=useState<LocalCatalog|null>(null),[selection,setSelection]=useState(""),[characters,setCharacters]=useState<string[]>([]),[title,setTitle]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[confirmation,setConfirmation]=useState(false);
  const active=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{onActivity?.(busy);return()=>onActivity?.(false);},[busy,onActivity]);
  useEffect(()=>{
   let alive=true;let library:NativeStore|undefined,archive:CharacterStore|undefined;
   void (async()=>{try{const repository=hostDirectory(service);library=await openNativeLibrary(repository);archive=await openCharacterStore(repository);const result={adventures:await library.list(),characters:await archive.list()};if(alive){setCatalog(result);if(service.transport==="lan"&&result.adventures.length===1)setSelection(key(result.adventures[0]!));}}catch{if(alive)setError("Local archive unavailable.");}finally{library?.close();archive?.close();}})();
@@ -40,11 +41,11 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
   active.current=true;setBusy(true);setError(null);
   let archive:CharacterStore|undefined;
   try{
+   const identity={id:adventure.id,revision:adventure.revision,digest:adventure.digest,bytes:adventure.bytes};
    if(service.transport==="lan"){
     const selected=characters.map(value=>{const found=catalog!.characters.find(c=>key(c)===value);if(!found)throw Error("Character revision unavailable.");return found});
     const created=await createBrowserSessionFromRevision(service as LanHostService,{adventure,characters:selected,title});if(mounted.current)onCreated(created);return;
    }
-   const identity={id:adventure.id,revision:adventure.revision,digest:adventure.digest,bytes:adventure.bytes};
    const repository=hostDirectory(service),{bytes}=await exactLocalPackage(identity,repository);
    archive=await openCharacterStore(repository);
    const sheets=[];
@@ -72,18 +73,19 @@ export function CreateLiveSession({service,onCreated}:{service:LiveService;onCre
    {adventure&&<p className="sc-meta">{(adventure.bytes/1048576).toFixed(2)} MiB · exact revision {adventure.revision}</p>}
    <h3>Character revisions ({characters.length}/{LIVE_LIMITS.characters})</h3>
    {!catalog.characters.length?<p className="sc-meta">No local characters.</p>:<div className="sc-d-character-picker">{catalog.characters.map(c=><Button key={key(c)} aria-pressed={characters.includes(key(c))} disabled={busy||!characters.includes(key(c))&&characters.length>=LIVE_LIMITS.characters} onClick={()=>setCharacters(old=>old.includes(key(c))?old.filter(x=>x!==key(c)):[...old,key(c)])}>{c.name} · {c.revision}</Button>)}</div>}
-   <p className="sc-meta">Limits: {LIVE_LIMITS.packageBytes/1048576} MiB package · {LIVE_LIMITS.characters} shared characters · {LIVE_LIMITS.sessionHours} h session lifetime.</p>
-   <p className="sc-d-private-warning">The selected adventure includes private DM content for approved Reader devices. Only filtered character sheets are shared. Original actor files and local archive records stay local.</p>
+   
+   
    <Button variant="primary" icon="upload" disabled={busy||(!title.trim()&&service.transport!=="lan")||!adventure} onClick={()=>service.transport==="lan"?void create():setConfirmation(true)}>{service.transport==="lan"?"Start session":"Create and upload"}</Button>
   </div>}
   {confirmation&&<ConfirmDialog title="Create shared session?" confirmLabel="Create and upload" pending={busy} onCancel={()=>setConfirmation(false)} onConfirm={()=>void create()}><p>{adventure?.title} · {adventure?.revision}</p><p>{characters.length} filtered character sheet(s). Uploads the exact selected adventure, including its private Reader content, to the configured service.</p></ConfirmDialog>}
  </LivePanel>;
 }
 
-export function RestoreLiveSession({service,onCreated}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void}){
+export function RestoreLiveSession({service,onCreated,onActivity}:{service:LiveService;onCreated:(snapshot:OwnerSnapshot)=>void;onActivity?:(busy:boolean)=>void}){
  const [backup,setBackup]=useState<File|null>(null),[pkg,setPkg]=useState<File|null>(null),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[error,setError]=useState(false);
  const active=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{onActivity?.(busy);return()=>onActivity?.(false);},[busy,onActivity]);
  async function restore(){
   if(!backup||!pkg||active.current)return;active.current=true;setBusy(true);setError(false);
   try{

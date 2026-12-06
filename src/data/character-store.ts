@@ -3,6 +3,8 @@ import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes,sameCh
 import {initialCharacterSession,validateCharacterSession,reduceCharacterSession} from "../domain/character/session.ts";
 import {keyValue,scopeValue,exact,arr,object,invalid,id} from "../domain/character/validate.ts";
 import {reject} from "../domain/adventure/contracts.ts";
+import {characterSourceDigest,sameImmutableCharacter,preserveImmutableRevisions} from "../domain/character/source-identity.ts";
+import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
 const ARCHIVE="archive",SESSIONS="sessions",META="meta",DB="session-companion-character";
 type Entry={key:string;record:CharacterRecord};type SessionEntry={key:string;archiveKey:string;state:CharacterSession};
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
@@ -22,7 +24,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"combat")?"complete":Object.hasOwn(source,"play")?"play":"extended"):"current");
+  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"movementProfile")?"complete-movement":Object.hasOwn(source,"slotProfile")?"complete-slots":Object.hasOwn(source,"checks")?"complete-checks":Object.hasOwn(source,"combat")?"complete":Object.hasOwn(source,"play")?"play":"extended"):"current");
   const matches=(candidate:CharacterRecord)=>candidate.origin===o.origin&&candidate.digest===o.digest&&equal(candidate.source,o.source)&&equal(candidate.diagnostics,o.diagnostics);
   if(!matches(r)&&o.origin==="foundry")r=await importCharacterBytes(original,opts,"legacy");
   if(!matches(r))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
@@ -70,8 +72,13 @@ export async function openCharacterStore(repository?:import('./directory-reposit
  });},
  listSessions(key){const k=characterKey(keyValue(key));return tx("readonly",(_a,s,done,guard)=>{const q=s.index("archiveKey").getAll(k);q.onsuccess=guard(()=>done((q.result as SessionEntry[]).map(e=>e.state.scope)));});},
  openSession:scope=>state(scope,undefined,true),getSession:scope=>state(scope),apply:(scope,expectedVersion,action)=>state(scope,{version:expectedVersion,action}),
+ async saveSessionCopy(request:SessionCopyRequest){const copy=structuredClone(request),scope=scopeValue(copy.target),k=characterScopeKey(scope),ak=characterKey(scope),reviewed=requireRecord(await get({id:scope.id,revision:scope.revision}));
+  if(await characterSourceDigest(reviewed)!==copy.sourceDigest)invalid("session","Normalized source revision changed");
+  return tx("readwrite",(a,s,done,guard,meta)=>{const q=a.get(ak);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record);if(!sameImmutableCharacter(reviewed,r))invalid("session","Normalized source revision changed during copy");const p=s.get(k);p.onsuccess=guard(()=>{const old=(p.result as SessionEntry|undefined)?.state,result=prepareSessionCopy(r,copy,old);if(!result.changed){done(result.state);return;}
+   const save=()=>allocate(meta,(old?.version??0)+1,guard,v=>{const state={...result.state,version:v};sessionSize(state);s.put({key:k,archiveKey:ak,state});done(state);});if(old)save();else{const count=s.count();count.onsuccess=guard(()=>{if(count.result>=CHARACTER_LIMITS.sessions)invalid("session","Session count limit");save();});}
+  });});});},
  async exportBackup(){const snapshot=await tx<{records:CharacterRecord[];sessions:CharacterSession[]}>("readonly",(a,s,done,guard)=>{const q=a.getAll(),p=s.getAll();let records:CharacterRecord[]|undefined,sessions:CharacterSession[]|undefined;const finish=()=>{if(records&&sessions)done({records,sessions});};q.onsuccess=guard(()=>{records=(q.result as Entry[]).map(x=>x.record);finish();});p.onsuccess=guard(()=>{sessions=(p.result as SessionEntry[]).map(x=>x.state);finish();});});return makeCharacterBackup(snapshot.records,snapshot.sessions);},
- async restoreBackup(file){const staged=await parseCharacterBackup(await readFile(file,CHARACTER_LIMITS.backup));return tx("readwrite",(a,s,done,guard,meta)=>{const min=staged.sessions.reduce((n,v)=>Math.max(n,v.version),0)+1;allocate(meta,min,guard,version=>{s.clear();a.clear();for(const r of staged.records)a.add({key:characterKey(r.source),record:r});for(const state of staged.sessions){state.version=version++;sessionSize(state);s.add({key:characterScopeKey(state.scope),archiveKey:characterKey(state.scope),state});}if(!Number.isSafeInteger(version)||version>=Number.MAX_SAFE_INTEGER-1)invalid("backup","Revision clock exhausted");meta.put(version,"clock");done(undefined);});});},
+ async restoreBackup(file){const staged=await parseCharacterBackup(await readFile(file,CHARACTER_LIMITS.backup));return tx("readwrite",(a,s,done,guard,meta)=>{const current=a.getAll();current.onsuccess=guard(()=>{preserveImmutableRevisions((current.result as Entry[]).map(e=>e.record),staged.records);const min=staged.sessions.reduce((n,v)=>Math.max(n,v.version),0)+1;allocate(meta,min,guard,version=>{s.clear();a.clear();for(const r of staged.records)a.add({key:characterKey(r.source),record:r});for(const state of staged.sessions){state.version=version++;sessionSize(state);s.add({key:characterScopeKey(state.scope),archiveKey:characterKey(state.scope),state});}if(!Number.isSafeInteger(version)||version>=Number.MAX_SAFE_INTEGER-1)invalid("backup","Revision clock exhausted");meta.put(version,"clock");done(undefined);});});});},
  close(){db.close();}
  };
 }

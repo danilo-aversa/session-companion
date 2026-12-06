@@ -15,17 +15,21 @@ export function ProjectionWorkspace({channelId}:{channelId:string}) {
     setSnapshot(null);
     let unsubscribe:(()=>void)|undefined;
     const clear=()=>{if(active)setSnapshot({channelId,dto:null});};
-    try{unsubscribe=subscribeProjection(channelId,dto=>{if(active)setSnapshot({channelId,dto});});}
-    catch{clear();}
-    // Never retain an old public scene when the document is restored from BFCache.
-    window.addEventListener("pagehide",clear);
-    return()=>{active=false;unsubscribe?.();window.removeEventListener("pagehide",clear);};
+    const connect=()=>{unsubscribe?.();clear();try{unsubscribe=subscribeProjection(channelId,dto=>{if(active)setSnapshot({channelId,dto});});}catch{clear();}};
+    const hide=()=>{unsubscribe?.();unsubscribe=undefined;clear();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted&&document.visibilityState!=="hidden")connect();};
+    const visibility=()=>{if(document.visibilityState==="hidden")hide();else connect()};
+    if(document.visibilityState!=="hidden")connect();
+    document.addEventListener("visibilitychange",visibility);
+    // Discard the old public scene and reauthorize through a new subscription after BFCache.
+    window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);
+    return()=>{active=false;unsubscribe?.();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show);document.removeEventListener("visibilitychange",visibility);};
   },[channelId]);
   const dto=snapshot?.channelId===channelId?snapshot.dto:null;
   const visible=dto&&!dto.blackout&&dto.bounds&&dto.shapes.length>0;
   return <main className="sc-b-projection" ref={ref} aria-label="Player projection">
     {visible&&dto?.bounds
       ? <MapRenderer items={dto.shapes} view={fitView(dto.bounds,size)} theme="obsidian" gridMm={dto.gridMm} grid width={size.width} height={size.height} projection/>
-      : <div className="sc-b-projection-wait" role="status">{dto?.blackout ? <span className="sc-visually-hidden">Projection blacked out</span> : dto ? "No disclosed map" : "Projection disconnected"}</div>}
+      : <div className="sc-b-projection-wait" role="status"><span className="sc-visually-hidden">{dto?.blackout?"Projection blacked out":dto?"No disclosed map":"Projection disconnected"}</span></div>}
   </main>;
 }

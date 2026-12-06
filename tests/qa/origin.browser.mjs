@@ -32,7 +32,7 @@ test("F06 actual cached app and local operations with origin unavailable and the
   const input=page.getByLabel("Adventure manifest (JSON)",{exact:true});
   const detail=page.getByRole("article",{name:"Adventure detail"});
   try{
-    await page.goto(url+"#/library");
+    await page.goto(url+"?storage=browser-diagnostic#/library");
     await expect(input).toBeEnabled();await expect(page.locator("main")).toHaveAttribute("aria-busy","false");
     await input.setInputFiles({name:"qa-origin.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(original))});
     await expect(detail).toContainText(original.summary);
@@ -73,10 +73,11 @@ test("F06 actual cached app and local operations with origin unavailable and the
     await expect(page.getByRole("region",{name:"Adventures"})).not.toContainText(second.title);
     const nav=page.getByRole("navigation",{name:"Main navigation"});
     await nav.getByRole("button",{name:"Preferences",exact:true}).click();
+    await page.getByRole("navigation",{name:"Preference categories"}).getByRole("button",{name:"Storage",exact:true}).click();
     await page.getByLabel("Restore backup (JSON)",{exact:true}).setInputFiles(path);
     await page.getByRole("dialog",{name:"Replace local library?"}).getByRole("button",{name:"Restore backup",exact:true}).click();
     await expect(page.getByRole("dialog",{name:"Replace local library?"})).not.toBeVisible();
-    await nav.getByRole("button",{name:"Library",exact:true}).click();
+    await page.evaluate(()=>{location.hash="#/library";});
     await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
     await page.reload();await expect(page.getByRole("region",{name:"Adventures"})).toContainText(second.title);
     unavailable=false;

@@ -19,22 +19,23 @@ export function StatValue({label,value,detail,icon,status,children}:{label:strin
   <div className="sc-c-stat-label">{icon&&<Glyph name={icon}/>}<span>{label}</span></div>
   <div className="sc-c-stat-number">{value??"—"}</div>
   {detail&&<span className="sc-meta">{detail}</span>}{status&&<span className="sc-c-stat-status">{status}</span>}
-  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{children}</div></>}
+  {children&&<><IconButton icon="info" label={"Calculation: "+label} aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(old=>!old)}/><div className="sc-c-breakdown" id={id} hidden={!expanded}>{expanded?children:null}</div></>}
  </div>;
 }
 /** Explicit integer editing. The parent owns limits and commits; never coerce a blank input to zero. */
 export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{label:string;value:number;min?:number;max:number;disabled?:boolean;onChange:(value:number)=>void}){
- const [draft,setDraft]=useState<string|null>(null);const number=draft===null?value:parseIntegerDraft(draft,min,max);
+ const [draft,setDraft]=useState<string|null>(null),[editBase,setEditBase]=useState<number|null>(null);const number=draft===null?value:parseIntegerDraft(draft,min,max);
+ const stale=draft!==null&&editBase!==value&&draft!==String(value);
  const valid=number!==null;
  useEffect(()=>{if(draft===String(value))setDraft(null);},[draft,value]);
  return <div className="sc-c-number-control">
-  <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
-  <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled}
-   aria-invalid={draft!==null&&!valid} onChange={event=>setDraft(event.currentTarget.value)}
-   onKeyDown={event=>{if(event.key==="Enter"&&valid){event.preventDefault();onChange(number!);}else if(event.key==="Escape"){setDraft(null);}}}
+  <IconButton label={"Decrease "+label} icon="minus" disabled={disabled||stale||value<=min} onClick={()=>{setDraft(null);onChange(value-1);}}/>
+  <Field label={label} compact><input className="sc-a-input sc-c-number-input" inputMode="numeric" pattern="-?[0-9]*" value={draft??String(value)} disabled={disabled||stale}
+   aria-invalid={draft!==null&&(!valid||stale)} onChange={event=>{if(draft===null)setEditBase(value);setDraft(event.currentTarget.value);}}
+   onKeyDown={event=>{if(event.key==="Enter"&&valid&&!stale&&!disabled){event.preventDefault();onChange(number!);}else if(event.key==="Escape"){setDraft(null);}}}
    onBlur={()=>{if(draft===String(value))setDraft(null);}}/></Field>
-  <IconButton label={"Increase "+label} icon="plus" disabled={disabled||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
-  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||!valid||number===value} variant="primary" onClick={()=>{onChange(number!);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
+  <IconButton label={"Increase "+label} icon="plus" disabled={disabled||stale||value>=max} onClick={()=>{setDraft(null);onChange(value+1);}}/>
+  {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||stale||!valid||number===value} variant="primary" onClick={()=>{onChange(number!);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{stale?<span role="status" className="sc-meta">Confirmed value changed to {value}. Cancel this edit and review the current value.</span>:!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
  </div>;
 }
 export function ResourceControl({label,current,max,disabled,onChange,detail}:{label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string}){
@@ -42,9 +43,10 @@ export function ResourceControl({label,current,max,disabled,onChange,detail}:{la
  <div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(current,max)+"%"}}/></div>
  <IntegerControl label={label} value={current} max={max} disabled={disabled} onChange={onChange}/></div>;
 }
-export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:string|null;setDraft:(value:string|null)=>void}){
- const shown=draft??value;
- useEffect(()=>{if(draft===value)setDraft(null);},[draft,value,setDraft]);
- return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled} onChange={event=>setDraft(event.currentTarget.value)}/></Field>
- {draft!==null&&draft!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled} onClick={()=>{onSave(draft);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button></div>}</div>;
+export interface TextDraft{value:string;base:string}
+export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:TextDraft|null;setDraft:(value:TextDraft|null)=>void}){
+ const shown=draft?.value??value,stale=draft!==null&&draft.value!==value&&draft.base!==value;
+ useEffect(()=>{if(draft?.value===value)setDraft(null);},[draft,value,setDraft]);
+ return <div className="sc-c-text-edit"><Field label={label}><textarea className="sc-c-textarea" value={shown} maxLength={maxLength} rows={5} disabled={disabled||stale} onChange={event=>setDraft({value:event.currentTarget.value,base:draft?.base??value})}/></Field>
+ {draft!==null&&draft.value!==value&&<div className="sc-actions"><Button variant="primary" disabled={disabled||stale} onClick={()=>{onSave(draft.value);}}>Save {label}</Button><Button onClick={()=>setDraft(null)}>Cancel</Button>{stale&&<span role="status" className="sc-meta">The confirmed notes changed. Cancel and review the current notes before saving.</span>}</div>}</div>;
 }

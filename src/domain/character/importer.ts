@@ -1,3 +1,6 @@
+import {buildMovementProfile} from "./movement-profile.ts";
+import {buildFoundrySlots,effectiveFoundryClasses} from "./slot-profile.ts";
+import {buildCheckProfile} from "./check-profile.ts";
 import {foundryInitiativeBonus,foundryWalkingBaseline} from "./stat-baselines.ts";
 import {minimalNativeDetails,emptyNativePlay} from "./native-view.ts";
 import {DETAIL_LIMITS,type SheetDetails} from "./detail-contracts.ts";
@@ -6,7 +9,7 @@ import {buildCombatProfile} from "./combat-profile.ts";
 import {foundryPlay} from "./foundry-play.ts";
 import {extendEquipmentBaselines} from "./foundry-combat.ts";
 import {extendRecordedBaselines,addActivityPools} from "./foundry-baselines.ts";
-import {extractFoundryDetails,foundryItemVisibility} from "./foundry-details.ts";
+import {extractFoundryDetails,foundryItemVisibility,foundryActivityVisibility,activityResourceId} from "./foundry-details.ts";
 import {parseStrictJson} from "../adventure/json.ts";
 import {digestBytes} from "../adventure/zip.ts";
 import {ABILITIES,SKILLS,CHARACTER_LIMITS,type CharacterRecord,type CharacterSource,type CharacterDiagnostic,type FoundryOptions,type Ability,type Proficiency,type Skill,type Progression,type Size,type ResourceInput,type ItemInput,type AttackInput,type SpellInput,type ClassInput,type Override,type ConditionInput} from "./contracts.ts";
@@ -141,22 +144,31 @@ function completeFoundryStats(raw:unknown,source:CharacterSource):CharacterSourc
  return {...source,initiativeBonus:source.initiativeBonus??initiative,speedFt:walking?.units==="ft"?walking.value:source.speedFt};
 }
 
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete"|"play"|"extended"|"current"|"legacy"="complete"):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-movement"):Promise<CharacterRecord>{
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
  let source=base;
- if(normalization==="extended"||normalization==="play"||normalization==="complete"){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,normalization==="complete"),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,normalization==="complete"),diagnostics):baseline;
+ const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement";
+ if(normalization==="extended"||normalization==="play"||complete){
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
-  if(normalization==="complete"){
+  if(complete){
    const stats=completeFoundryStats(value,source);
-   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id)))});
+   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement")?{checks:buildCheckProfile(value)}:{})});
    const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Supported source-backed equipment, transferred numeric modifiers, statuses, initiative, resources and sheet metadata retained. Unknown units, conditional effects and arbitrary expressions require review.";
    if(stats.initiativeBonus!==null)for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path==="foundry/system/attributes/init")diagnostics.splice(i,1);
+   if(normalization==="complete-slots"||normalization==="complete-movement"){
+    const classes=effectiveFoundryClasses(value,source.classes);
+    // Previous slot diagnostics referred to a different derived progression.
+    for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path.startsWith("foundry/system/spells/"))diagnostics.splice(i,1);
+    const slotProfile=buildFoundrySlots(value,classes,diagnostics);
+    source=validateCharacter({...source,classes,slotCurrent:{},slotProfile,...(normalization==="complete-movement"?{movementProfile:buildMovementProfile(value,new Set(source.items.map(i=>i.id)))}:{})});
+   }
+   if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
   }
  }
  deriveCharacter(source);return {source,digest,original,origin:"foundry",diagnostics};
@@ -173,13 +185,38 @@ export function groupCharacterDiagnostics(diagnostics:readonly CharacterDiagnost
  return groups.map(({id,label,action})=>({id,label,action,warnings:diagnostics.filter(w=>groups.find(g=>g.match.test(w.path))?.id===id)})).filter(g=>g.warnings.length);
 }
 /** Only omitted pools, not recovery warnings for pools already imported. One prompt per source pool. */
+/** Resolve missing pools by their real source identity, never by a user-entered name.
+ * A reviewed resource retains the same stable ID used by normal import and sheet controls.
+ */
+function resourceTarget(record:CharacterRecord,items:unknown[],path:string):Pick<ResourceInput,"id"|"kind"|"visibility">|undefined{
+ const source=characterViewSource(record);
+ const actor=/^foundry\/resources\/(primary|secondary|tertiary)\/(max|value)$/.exec(path);
+ if(actor)return {id:"resource-"+actor[1],kind:"custom",visibility:"player"};
+ const item=/^foundry\/items\/(\d+)\/uses\/(max|spent)$/.exec(path);
+ const activity=/^foundry\/items\/(\d+)\/activities\/([A-Za-z0-9_-]+)\/uses$/.exec(path);
+ const index=item?.[1]??activity?.[1];if(index===undefined)return undefined;
+ const raw=obj(items[Number(index)]),key=raw._id;if(typeof key!=="string"||!validReviewId(key))return undefined;
+ const entry=source.details?.entries.find(e=>e.id===key);
+ const hidden=foundryItemVisibility(raw)==="private"||entry?.visibility==="private"||source.items.some(i=>i.id===key&&i.visibility==="private")||source.spells.some(i=>i.id===key&&i.visibility==="private")||source.attacks.some(i=>i.id===key&&i.visibility==="private")||source.resources.some(r=>r.id==="uses-"+key&&r.visibility==="private");
+ const visibility=hidden?"private":"player";
+ if(item){const id="uses-"+key;return validReviewId(id)?{id,kind:"charge",visibility}:undefined;}
+ const aid=activity![2]!,rows=Object.entries(obj(read(raw,"system","activities"))).filter(([k,a])=>(obj(a)._id??k)===aid);
+ if(rows.length!==1)return undefined;
+ const id=activityResourceId(key,aid);if(!id)return undefined;
+ const detail=entry?.activities.find(a=>a.id===aid);
+ return {id,kind:"charge",visibility:detail?.visibility==="private"?"private":foundryActivityVisibility(rows[0]![1],visibility,true)};
+}
+const validReviewId=(v:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!["__proto__","prototype","constructor"].includes(v);
+const reviewItemCache=new WeakMap<CharacterRecord,unknown[]>();
+function reviewItems(record:CharacterRecord):unknown[]{if(record.origin!=="foundry")return [];const cached=reviewItemCache.get(record);if(cached)return cached;let items:unknown[]=[];try{items=arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{/* unresolved source is not repairable */}reviewItemCache.set(record,items);return items;}
+export function resourceReviewTarget(record:CharacterRecord,path:string):Pick<ResourceInput,"id"|"kind"|"visibility">|undefined{
+ if(record.origin!=="foundry"||!record.diagnostics.some(d=>d.path===path))return undefined;
+ return resourceTarget(record,reviewItems(record),path);
+}
 export function resourceReviewDiagnostics(record:CharacterRecord):CharacterDiagnostic[]{
- const result:CharacterDiagnostic[]=[];const seen=new Set<string>();
- const resources=new Set(characterViewSource(record).resources.map(r=>r.id));let items:unknown[]=[];if(record.origin==="foundry")try{items=arr(obj(parseCharacterJson(encoder.encode(record.original))).items,"foundry/items");}catch{/* retain unresolved warnings */}
- for(const d of record.diagnostics){
-  const pool=d.path.match(/^(foundry\/items\/\d+\/uses)\/(max|spent)$/)?.[1]??d.path.match(/^(foundry\/resources\/(primary|secondary|tertiary))\/(max|value)$/)?.[1];
-  if(pool&&!seen.has(pool)){const item=/^foundry\/items\/(\d+)\/uses$/.exec(pool),custom=/^foundry\/resources\/(primary|secondary|tertiary)$/.exec(pool),key=item?read(items[Number(item[1])],"_id"):undefined;if(typeof key==="string"&&resources.has("uses-"+key)||custom&&resources.has("resource-"+custom[1]))continue;seen.add(pool);result.push(d);}
- }
+ const result:CharacterDiagnostic[]=[],seen=new Set(characterViewSource(record).resources.map(r=>r.id)),items=reviewItems(record);
+ if(record.origin!=="foundry")return result;
+ for(const d of record.diagnostics){const pool=resourceTarget(record,items,d.path);if(pool&&!seen.has(pool.id)){seen.add(pool.id);result.push(d);}}
  return result;
 }
 export const nativeBytes=(source:CharacterSource)=>encoder.encode(JSON.stringify(validateCharacter(source),null,2)+"\n");
@@ -189,7 +226,7 @@ export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.origi
 export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
  if(old.digest!==next.digest||old.origin!==next.origin)return false;
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
- return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+ return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
 
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */

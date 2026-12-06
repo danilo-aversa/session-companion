@@ -14,8 +14,8 @@ const strings=(v:unknown,keys:string[])=>isObject(v)&&keys.every(key=>typeof v[k
 export function editableManifest(files:ReadonlyMap<string,Uint8Array>):PackageManifest|null{
  const m=jsonSource<PackageManifest>(files.get("manifest.json"));
  if(!m||!strings(m,["id","revision","title","summary"])||!Array.isArray(m.chapters)||!Array.isArray(m.entities)||!Array.isArray(m.assets)||!m.chapters.every(c=>strings(c,["id","title","path"]))||!m.entities.every(e=>strings(e,["id","type","path"]))||!m.assets.every(a=>strings(a,["id","path","mediaType","visibility"])))return null;
- if(m.schemaVersion!==1&&m.schemaVersion!==2)return null;
- if(m.schemaVersion===2&&(!Array.isArray(m.maps)||!m.maps.every(d=>strings(d,["id","title","path"]))))return null;
+ if(m.schemaVersion!==1&&m.schemaVersion!==2&&m.schemaVersion!==3)return null;
+ if((m.schemaVersion===2||m.schemaVersion===3)&&(!Array.isArray(m.maps)||!m.maps.every(d=>strings(d,["id","title","path"]))))return null;
  return m;
 }
 function EntityEditor({entity,manifest,disabled,onChange}:{entity:Entity;manifest:PackageManifest;disabled:boolean;onChange:(entity:Entity)=>void}){
