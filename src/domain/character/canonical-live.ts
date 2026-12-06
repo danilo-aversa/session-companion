@@ -1,5 +1,5 @@
 import {type CharacterAction,type CharacterRecord,type CharacterSession,type PlayerSheetDTO,characterScopeKey} from "./contracts.ts";
-import {playerSheet,playerSheetV2} from "./player.ts";
+import {playerSheet,playerSheetV2,type PlayerProjectionPolicy} from "./player.ts";
 import {makeSessionTransfer,equalStateValue} from "./session-transfer.ts";
 import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
 import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
@@ -34,7 +34,7 @@ export function validateCanonicalBinding(record:CharacterRecord,value:unknown,ex
  if(state.version<archiveVersion)invalid(p,"Canonical state predates its archive origin");
  return {schemaVersion:1,slotId:expectedSlot,archiveVersion,state};
 }
-function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string,policy:"legacy"|"gameplay-first"="gameplay-first"):CanonicalSharedSheet{
+function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string,policy:PlayerProjectionPolicy="gameplay-first-v2"):CanonicalSharedSheet{
  const preferred=playerSheetV2(record,state,policy);
  // Keep basic play available for an extreme sheet that cannot carry the
  // full visible policy. Its old projection remains subject to parity checks.
@@ -72,7 +72,7 @@ function equal(a:unknown,b:unknown):boolean{
 export function verifyCanonicalSnapshot(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet):CanonicalLiveBinding{
  const binding=validateCanonicalBinding(record,raw,slotId);
  const ids=resourceMapping(sheet);
- if(!equal(project(record,binding.state,ids),sheet)&&!equal(project(record,binding.state,ids,undefined,"legacy"),sheet))invalid(p,"Persisted public sheet differs from canonical state");
+ if(!equal(project(record,binding.state,ids),sheet)&&!equal(project(record,binding.state,ids,undefined,"gameplay-first"),sheet)&&!equal(project(record,binding.state,ids,undefined,"legacy"),sheet))invalid(p,"Persisted public sheet differs from canonical state");
  return binding;
 }
 /** Caller MUST first validate command, role, assignment, expected live version and receipt.
@@ -152,7 +152,7 @@ export function prepareLegacyBinding(record:CharacterRecord,state:CharacterSessi
  const binding:CanonicalLiveBinding={schemaVersion:1,slotId:uuid(slotId),archiveVersion:state.version,state:validateCharacterSession(record,state,state.scope)};
  if(previous.schemaVersion===2){
   const sheet=project(record,binding.state,resourceMapping(previous));
-  if(!equalStateValue(sheet,previous)&&!equalStateValue(project(record,binding.state,resourceMapping(previous),undefined,"legacy"),previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
+  if(!equalStateValue(sheet,previous)&&!equalStateValue(project(record,binding.state,resourceMapping(previous),undefined,"gameplay-first"),previous)&&!equalStateValue(project(record,binding.state,resourceMapping(previous),undefined,"legacy"),previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
   return {binding,sheet};
  }
  if(previous.schemaVersion!==1)invalid(p,"Unsupported legacy sheet");
