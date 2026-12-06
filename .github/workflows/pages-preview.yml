@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596
+  CANDIDATE_SHA: 9eb9be56835e7d2d9258809406ef547c3918051e6c19e026e1c780f1ce8b09fd
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -37,15 +37,15 @@ jobs:
         working-directory: candidate
         run: |
           npm ci
-          if [[ "$CANDIDATE_SHA" == "4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
+          if [[ "$CANDIDATE_SHA" == "9eb9be56835e7d2d9258809406ef547c3918051e6c19e026e1c780f1ce8b09fd" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
           npm run build
-          if [[ "$CANDIDATE_SHA" == "4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
+          if [[ "$CANDIDATE_SHA" == "9eb9be56835e7d2d9258809406ef547c3918051e6c19e026e1c780f1ce8b09fd" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
       - name: Retain targeted browser failure evidence
-        if: failure() && env.CANDIDATE_SHA == '4602f117e0d58af023190d9acb8c6867aeaac3fe798158a6048918ffe35a7596'
+        if: failure() && env.CANDIDATE_SHA == '9eb9be56835e7d2d9258809406ef547c3918051e6c19e026e1c780f1ce8b09fd'
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-qa-failures-cycle6
+          name: mobile-qa-failures-cycle6-recheck
           path: candidate/test-results/
           if-no-files-found: ignore
       - name: Stage allowlisted verified static app only
