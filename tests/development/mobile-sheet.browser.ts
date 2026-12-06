@@ -2,7 +2,7 @@ import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
 async function mount(page:Page,fallback=false,longBio=false,failSections=0,sectionDelay=15){
- const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";
+ const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";raw.items[1].system.description={value:"<p>Arcane signal reference.</p><p>"+"Signal text. ".repeat(120)+"</p>"};
  await page.goto("./");
  await page.evaluate(async({raw,fallback,failSections,sectionDelay})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
@@ -37,7 +37,7 @@ test("catalogue failure is recoverable from Effects and private profile loads af
  await expect(page.getByRole("button",{name:"Retry character details",exact:true})).toBeVisible();
  await tab(page,"Effects").click();
  const retry=page.getByRole("button",{name:"Retry character details",exact:true});
- await expect(retry).toBeVisible();await expect(page.getByText("Injected catalogue outage",{exact:true})).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
+ await expect(retry).toBeVisible();await expect(page.getByRole("alert").filter({hasText:"Injected catalogue outage"})).toBeVisible();await retry.click();await expect(retry).toHaveCount(0);
  await tab(page,"Character").click();await page.getByRole("button",{name:"Biography",exact:true}).click();
  await expect(page.getByText("Personal history.",{exact:true})).toBeVisible();
  const reads=await page.evaluate(()=> (window as unknown as {qaReads:Record<string,number>}).qaReads);
@@ -134,7 +134,7 @@ test("polish: gesture starting on resource or condition control does not navigat
 test("polish: long spell reference retains description-first order and footer controls",async({page})=>{
  await mount(page);await tab(page,"Spells").click();
  const spell=page.getByRole("button",{name:/Arcane signal/}).first();await spell.click();const fold=spell.locator("..");
- await expect(fold.locator(".sc-c-detail-copy")).toBeVisible();
+ await expect(fold.locator(".sc-c-detail-copy")).toBeVisible();await expect(fold.locator(".sc-c-detail-copy")).toContainText("Arcane signal reference.");
  await expect(fold.locator(".sc-c-entry-footer")).toBeVisible();
  await expect(fold.getByRole("group",{name:"Spell preparation"})).toBeVisible();
  await expect(fold.getByRole("button",{name:"Always Prepared",exact:true})).toBeVisible();
