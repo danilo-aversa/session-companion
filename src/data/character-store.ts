@@ -29,7 +29,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Reconstruct from the exact original using known normalization modes only.
   // Earlier gameplay archives must remain byte/field-identical, never silently upgraded.
   let r:CharacterRecord|undefined;
-  const modes=[historicalMode,...(o.origin==="foundry"?["legacy" as const]:[])] as const;
+  const modes=[...(historicalMode==="complete-gameplay-v3"?["complete-gameplay-v4" as const]:[]),historicalMode,...(o.origin==="foundry"?["legacy" as const]:[])] as const;
   for(const mode of modes){try{const candidate=await importCharacterBytes(original,opts,mode);if(matches(candidate)){r=candidate;break;}}catch{/* try only the other known historical normalizations */}}
   if(!r)invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
  }
