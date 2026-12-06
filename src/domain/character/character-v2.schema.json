@@ -1904,6 +1904,51 @@
             }
           },
           "maxItems": 512
+        },
+        "weapons": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "magic",
+              "requiresAttunement",
+              "attuned"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "magic": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -100,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requiresAttunement": {
+                "type": "boolean"
+              },
+              "attuned": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     }

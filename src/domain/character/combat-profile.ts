@@ -2,7 +2,8 @@
 export type ArmorKind="light"|"medium"|"heavy"|"shield";
 export interface CombatArmor {id:string;kind:ArmorKind;base:number|null;cap:number|null;magic:number|null;requiresAttunement:boolean;equipped:boolean;attuned:boolean}
 export interface CombatModifier {gearId:string|null;target:"ac"|"save";amount:number;magical:boolean;equipped:boolean;attuned:boolean;requiresEquipped:boolean;requiresAttunement:boolean}
-export interface CombatProfile {version:1;armorSupported:boolean;antimagic:boolean;armor:CombatArmor[];modifiers:CombatModifier[];unresolved:boolean}
+export interface CombatWeapon {id:string;magic:number|null;requiresAttunement:boolean;attuned:boolean}
+export interface CombatProfile {version:1;weapons?:CombatWeapon[];armorSupported:boolean;antimagic:boolean;armor:CombatArmor[];modifiers:CombatModifier[];unresolved:boolean}
 type Scores=Record<string,number|null>;
 type Gear={id:string;equipped:boolean|null;attuned:boolean|null};
 const obj=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
@@ -19,13 +20,13 @@ function numericReference(v:unknown,scores:Scores):number|null{
 }
 function changes(e:unknown):unknown[]{return rows(read(e,"system","changes"));}
 const usable=(e:unknown)=>read(e,"disabled")!==true&&read(e,"duration","expired")!==true;
-function armorMagic(item:unknown):number|null{
- const s=obj(read(item,"system"));let value=literal(read(s,"armor","magicalBonus")),magical=rows(s.properties).includes("mgc");
+function equipmentMagic(item:unknown,armor:boolean):number|null{
+ const s=obj(read(item,"system")),key=armor?"system.armor.magicalBonus":"system.magicalBonus";let value=literal(armor?read(s,"armor","magicalBonus"):s.magicalBonus),magical=rows(s.properties).includes("mgc");
  for(const e of rows(read(item,"effects"))){if(!usable(e)||read(e,"type")!=="enchantment")continue;
-  for(const raw of changes(e)){const c=obj(raw);if(!["system.properties","system.armor.magicalBonus","system.attunement","system.attuned"].includes(String(c.key)))continue;
+  for(const raw of changes(e)){const c=obj(raw);if(!["system.properties",key,"system.attunement","system.attuned"].includes(String(c.key)))continue;
    if(!unconditional(read(e,"system","conditions"))||!unconditional(c.conditions)||c.phase!=="initial"||c.priority!=null)return null;
    if(c.key==="system.properties"){if(c.type!=="add")return null;if(c.value==="mgc")magical=true;continue;}
-   if(c.key!=="system.armor.magicalBonus")return null;
+   if(c.key!==key)return null;
    const n=integer(c.value,-100,100);if(n===null||value===null||c.type!=="upgrade")return null;value=Math.max(value,n);
   }
  }
@@ -34,7 +35,7 @@ function armorMagic(item:unknown):number|null{
 export function buildCombatProfile(raw:unknown,scores:Scores,knownItems:ReadonlySet<string>):CombatProfile{
  const root=obj(raw),system=obj(root.system),ac=obj(read(system,"attributes","ac"));
  const calcs=rows(ac.calcs),armorSupported=calcs.includes("armored")&&calcs.includes("unarmored")&&calcs.every(v=>v==="armored"||v==="unarmored")&&rows(ac.formulas).length===0&&(ac.calc==null||ac.calc==="");
- const profile:CombatProfile={version:1,armorSupported,antimagic:rows(root.effects).some(e=>usable(e)&&rows(read(e,"statuses")).includes("antimagic")),armor:[],modifiers:[],unresolved:false};
+ const profile:CombatProfile={version:1,armorSupported,antimagic:rows(root.effects).some(e=>usable(e)&&rows(read(e,"statuses")).includes("antimagic")),armor:[],weapons:[],modifiers:[],unresolved:false};
  function addEffects(list:unknown[],item:Record<string,unknown>|null){
   const s=obj(item?.system),key=item?item._id:null,physical=item&&["equipment","weapon","tool","consumable","loot","container","backpack"].includes(String(item.type));
   for(const e of list){if(!usable(e)||item&&read(e,"transfer")!==true||read(e,"type")==="enchantment")continue;
@@ -52,8 +53,9 @@ export function buildCombatProfile(raw:unknown,scores:Scores,knownItems:Readonly
   if(item.type==="equipment"&&(kind==="light"||kind==="medium"||kind==="heavy"||kind==="shield")){
    if(!id(item._id)||!knownItems.has(item._id)||profile.armor.length>=512){profile.armorSupported=false;continue;}
    const base=integer(read(s,"armor","value"),0,100),cap=kind==="medium"?integer(read(s,"armor","dex"),0,10):null;
-   profile.armor.push({id:item._id,kind,base,cap,magic:armorMagic(item),requiresAttunement:s.attunement==="required",equipped:s.equipped===true,attuned:s.attuned===true});
+   profile.armor.push({id:item._id,kind,base,cap,magic:equipmentMagic(item,true),requiresAttunement:s.attunement==="required",equipped:s.equipped===true,attuned:s.attuned===true});
   }
+  if(item.type==="weapon"&&id(item._id)&&knownItems.has(item._id)&&profile.weapons!.length<512)profile.weapons!.push({id:item._id,magic:equipmentMagic(item,false),requiresAttunement:s.attunement==="required",attuned:s.attuned===true});
   addEffects(rows(item.effects),item);
  }
  return profile;
@@ -73,5 +75,6 @@ export function evaluateCombat(profile:CombatProfile,gear:readonly Gear[],invent
   const modifier=a?.kind==="heavy"?0:dex===null?null:a?.kind==="medium"?a.cap===null?null:Math.min(dex,a.cap):dex;
   if(shield!==null&&base!==null&&modifier!==null&&base+shield+modifier+acBonus>=0)ac=base+shield+modifier+acBonus;
  }
- return {ac,saveBonus,acBonus,unresolved:profile.unresolved};
+ const attackBonuses=new Map((profile.weapons??[]).map(w=>[w.id,!present(w.id)?null:profile.antimagic||w.requiresAttunement&&!attuned(w.id,w.attuned)?0:w.magic] as const));
+ return {ac,saveBonus,acBonus,attackBonuses,unresolved:profile.unresolved};
 }
