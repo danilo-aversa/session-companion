@@ -87,7 +87,8 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  const native=local?await probeNativeHost(signal):null;if(local&&(!credential.privateKey||native?.state!=="ready"||!native.host.lanOrigin))throw Error("Local network unavailable; check Host and private network access");
  const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(credential.privateKey),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
  const generation=await host.tableGeneration(sid),tag=await tableTag(sid),base="/tables/"+room,controller=new AbortController(),jobs=new Map<string,ClaimJob>();let stopped=false,cleanup:Promise<void>|null=null,expires=0,readerProof=secret().slice(0,32),readerExpires=Date.now()+600000;
- if(native?.state==="ready"&&native.host.lanOrigin)retainNativeOwnerRoute(room+key,native.host.lanOrigin,await digestBytes(enc.encode(keys.publicKey)));
+ const pin=local?await digestBytes(enc.encode(keys.publicKey)):"";let lanOrigin=native?.state==="ready"?native.host.lanOrigin:null;
+ if(lanOrigin)retainNativeOwnerRoute(room+key,lanOrigin,pin);
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
  function stop():Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
  const abortLobby=()=>{void stop()};
@@ -122,7 +123,15 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
   finally{if(job.offerId)host.cancelOffer(job.offerId);jobs.delete(id);await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}
  }
  const loop=(async()=>{let failures=0,nextAuthorityCheck=0;while(!stopped){try{
-   if(Date.now()>=nextAuthorityCheck){if(await host.tableGeneration(sid)!==generation)throw Error("Table admission changed");nextAuthorityCheck=Date.now()+15000}
+   if(Date.now()>=nextAuthorityCheck){
+    if(await host.tableGeneration(sid)!==generation)throw Error("Table admission changed");
+    if(local){
+     const ready=await probeNativeHost(controller.signal);
+     if(ready.state!=="ready"||!ready.host.lanOrigin)throw Error("Local network unavailable; check Host and private network access");
+     if(ready.host.lanOrigin!==lanOrigin){lanOrigin=ready.host.lanOrigin;retainNativeOwnerRoute(room+key,lanOrigin,pin);readerProof=secret().slice(0,32);readerExpires=Date.now()+600000;onStatus(info())}
+    }
+    nextAuthorityCheck=Date.now()+15000
+   }
    if(Date.now()>=readerExpires){readerProof=secret().slice(0,32);readerExpires=Date.now()+600000;onStatus(info())}
    if(expires-Date.now()<300000){const reply=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"renew table");expires=expiry(reply.expires);onStatus(info())}
    const response=exact(await rpc(endpoint,base+"/claims",hostAuth,"GET",undefined,controller.signal),["claims"],"table claims");

@@ -12,7 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-		"log"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -488,13 +488,18 @@ type boundedConn struct {
 
 func (c *boundedConn) Close() error { e := c.Conn.Close(); c.once.Do(func() { <-c.slots }); return e }
 func (l boundedListener) Accept() (net.Conn, error) {
-	l.slots <- struct{}{}
-	c, e := l.Listener.Accept()
-	if e != nil {
-		<-l.slots
-		return nil, e
+	for {
+		c, e := l.Listener.Accept()
+		if e != nil {
+			return nil, e
+		}
+		select {
+		case l.slots <- struct{}{}:
+			return &boundedConn{Conn: c, slots: l.slots}, nil
+		default:
+			_ = c.Close()
+		}
 	}
-	return &boundedConn{Conn: c, slots: l.slots}, nil
 }
 func server(h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
