@@ -205,7 +205,7 @@ function saveResume(record:ResumeRecord,requireStored=false){
  try{sessionStorage.setItem(RESUME_KEY,bytes);if(strict&&sessionStorage.getItem(RESUME_KEY)!==bytes)throw Error("Credential storage unavailable")}
  catch{if(strict)throw Error("Cannot safely retain the device recovery credentials.");/* Normal join retains existing storage fallback. */}
 }
-export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);updateNativeGuestToken(saved.token,token);saveResume({...saved,token})}}
+export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);if(saved.token===token)return;saveResume({...saved,token},configuredSignaling()===CLOUD_ORIGIN);updateNativeGuestToken(saved.token,token)}}
 export function clearTableResume(){activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
 export function hasTableResume(sessionId:string){return readResume()?.sessionId===sessionId}
 /** A tab-local pending command key exists only for this exact retained Player.

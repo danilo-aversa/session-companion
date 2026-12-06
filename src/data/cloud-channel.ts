@@ -65,10 +65,9 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  function poll(){if(closed)return;void serialize(async()=>{if(Date.now()-lastExchange>=750)await exchange()}).then(()=>{if(!closed)timer=setTimeout(poll,side==="o"?900:1200)},close)}
  function selectFrame():OutFrame|undefined{
   const first=outgoing[0];if(!multiplex||!first)return first;
-  // Small non-binary messages (commands, receipts, lease and snapshot
-  // responses) bypass a large binary transfer. Every fifth chunk serves
-  // bulk if it is waiting, so control traffic cannot starve assets.
-  const control=outgoing.find(f=>!f.binary&&f.data.length<=2*CHUNK),bulk=outgoing.find(f=>f.binary||f.data.length>2*CHUNK);
+  // All non-binary game messages (including full map projections) bypass
+  // a large binary transfer. Every fifth chunk serves waiting binary data.
+  const control=outgoing.find(f=>!f.binary),bulk=outgoing.find(f=>f.binary);
   return control&&(!bulk||controlBurst<4)?control:bulk??first;
  }
  async function pump(){
@@ -82,7 +81,7 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
     }
     if(closed)return;
     const selected=multiplex?selectFrame()??frame:frame;
-    if(!selected.binary&&selected.data.length<=2*CHUNK)controlBurst=Math.min(4,controlBurst+1);else controlBurst=0;
+    if(!selected.binary)controlBurst=Math.min(4,controlBurst+1);else controlBurst=0;
     const offset=selected.offset,part=selected.data.subarray(offset,offset+CHUNK),head=enc.encode(JSON.stringify({id:selected.id,binary:selected.binary,length:selected.data.length,offset})+"\n"),plain=new Uint8Array(head.length+part.length);
     plain.set(head);plain.set(part,head.length);
     await serialize(async()=>{const seq=sent+1,cipher=await seal(seq,plain);await exchange(seq,cipher)});

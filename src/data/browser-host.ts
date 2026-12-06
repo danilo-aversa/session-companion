@@ -7,7 +7,7 @@ import type {OwnerSnapshot} from "../domain/live/contracts.ts";
 import {exact} from "../domain/character/validate.ts";
 import {uuid,version} from "../domain/live/validate.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
-import {configuredSignaling,newTableLobbyCredential,ensureTableKey,checkedTableKey,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
+import {configuredSignaling,newTableLobbyCredential,ensureTableKey,checkedTableKey,openTableLobby,clearTableResume,hasTableResume,resumeTableAdmission,updateTableResumeToken,TableCredentialRecovery,type TableLobby,type TableLobbyCredential,type TableLobbyStatus} from "./lan-signaling.ts";
 
 let host:LanHostService|null=null,opening:Promise<LanHostService>|null=null,closing:Promise<void>|null=null,permissionTimer:ReturnType<typeof setTimeout>|null=null;
 const expectedNativeCandidate:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
@@ -27,7 +27,15 @@ export const subscribeBrowserHost=(fn:()=>void)=>{listeners.add(fn);return()=>{l
 export const currentBrowserHost=()=>host;
 export const currentBrowserGuest=()=>guest;
 let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|null=null,guestRetry:ReturnType<typeof setTimeout>|null=null,guestOpening:{sessionId:string;controller:AbortController;promise:Promise<LanGuest|null>}|null=null,guestAbort:AbortController|null=null,guestIntent=0;
- function scheduleRejoin(value:LanGuest,attempt=0){if(guest!==value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=6)return;if(guestRetry)clearTimeout(guestRetry);guestRetry=setTimeout(()=>{if(guest!==value)return;guestRetry=null;void ensureBrowserGuest(value.sessionId).then(result=>{if(!result)scheduleRejoin(value,attempt+1)},()=>scheduleRejoin(value,attempt+1))},Math.min(15000,1000*2**attempt))}
+ function scheduleRejoin(value:LanGuest,attempt=0){
+  if(guest!==value||!value.isClosed()||!hasTableResume(value.sessionId)||attempt>=6)return;
+  // Do not repeatedly hit the relay when the browser is offline or retry an
+  // authenticated terminal denial. A fresh explicit QR is then required.
+  if(value.service.cloudRelay&&typeof navigator!=="undefined"&&navigator.onLine===false)return;
+  if(guestRetry)clearTimeout(guestRetry);guestRetry=setTimeout(()=>{if(guest!==value)return;guestRetry=null;
+   void ensureBrowserGuest(value.sessionId).then(result=>{if(!result)scheduleRejoin(value,attempt+1)},e=>{if(!(e instanceof TableCredentialRecovery))scheduleRejoin(value,attempt+1)});
+  },Math.min(15000,1000*2**attempt))
+ }
  export function retainBrowserGuest(value:LanGuest){if(guest===value)return;guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=value;previous?.close();const id=value.sessionId;detachGuest=value.subscribeClosed(()=>scheduleRejoin(value));async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)}catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}void refreshToken();notify()}
 export function closeBrowserGuest(){guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);if(guestRetry)clearTimeout(guestRetry);guestTimer=guestRetry=null;const previous=guest;guest=null;if(previous){discardLanGuestPending(previous.sessionId,previous.memberId);previous.close()}clearTableResume();notify()}
  /** Explicit exit confirms release of the character on the local authority before forgetting the device. */

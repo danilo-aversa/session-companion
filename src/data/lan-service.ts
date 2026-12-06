@@ -82,10 +82,14 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  async readCharacterDetail(sid,slot,request,expected){requireHost(expected);const validated=validateDetailRequest(request);return queue(()=>authority.detail(uid,sid,uuid(slot),validated))},
  async snapshot(sid,since,expected){requireHost(expected);return queue(()=>authority.snapshot(uid,sid,since))},
  async command(cmd,expected){requireHost(expected);const result=await queue(()=>authority.command(uid,cmd));if(result.kind==="applied"||result.kind==="duplicate"){
- const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny"){retirePeer(action.memberId);if(result.kind==="applied"&&action.kind==="revoke"){closeAdmission(cmd.sessionId,"rotate");clearInvites(cmd.sessionId)}}
+ const action=cmd.action;if(action.kind==="revoke"||action.kind==="deny"){
+ // A Master revocation is already durable: never keep sending a private
+ // Reader package or an in-flight handout during a terminal grace period.
+ const cloud=cloudPeers.get(action.memberId);if(cloud?.sid===cmd.sessionId)cloud.wire.close();
+ retirePeer(action.memberId);if(result.kind==="applied"&&action.kind==="revoke"){closeAdmission(cmd.sessionId,"rotate");clearInvites(cmd.sessionId)}}
  if(action.kind==="rotate-invites"||action.kind==="end"){if(result.kind==="applied"||action.kind==="end"){closeAdmission(cmd.sessionId,action.kind==="end"?"end":"rotate");clearInvites(cmd.sessionId)}
-  if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id);for(const [id,p] of cloudPeers)if(p.sid===cmd.sessionId)retirePeer(id)}
-  else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied")retirePeer(m.id)}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
+  if(action.kind==="end"){for(const [id,p] of peers)if(p.sid===cmd.sessionId)retirePeer(id);for(const p of cloudPeers.values())if(p.sid===cmd.sessionId)p.wire.close()}
+  else{try{const current=await authority.snapshot(uid,cmd.sessionId);if(current.kind==="snapshot"&&current.snapshot.capability==="owner")for(const m of current.snapshot.members)if(m.status==="expired"||m.status==="revoked"||m.status==="denied"){const cloud=cloudPeers.get(m.id);if(cloud?.sid===cmd.sessionId)cloud.wire.close();retirePeer(m.id)}}catch{/* Already committed receipt remains definitive. Authorization still fences RPCs. */}}
  }
  }return result},
  uploadPackage:(sid,bytes)=>queue(()=>authority.upload(sid,bytes)),
