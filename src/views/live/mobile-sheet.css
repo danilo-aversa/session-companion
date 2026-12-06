@@ -90,3 +90,6 @@
 @media(max-width:350px){.sc-theme .sc-mobile-v5 .sc-m-metric b{font-size:17px}.sc-theme .sc-mobile-v5 .sc-m-metric small{font-size:9px}.sc-m-fold--entry>.sc-m-fold-summary{grid-template-columns:30px minmax(0,1fr) auto 14px;gap:6px;padding:7px}.sc-m-entry-icon{width:30px;height:30px}.sc-m-entry-end{max-width:60px;font-size:11px}.sc-m-filter-panel{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.sc-m-fold-reveal,.sc-m-fold-chevron,.sc-m-fold-body,.sc-m-filter-panel,.sc-m-spinner{transition:none!important;animation:none!important}}
 @media(forced-colors:active){.sc-m-entry-icon,.sc-m-fold--entry,.sc-m-fold--section,.sc-m-filter-toggle,.sc-m-resource-pips button{border:1px solid CanvasText}.sc-m-filter-toggle[data-active=true],.sc-m-resource-pips button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}}
+
+/* Only a subtle sync indicator; the displayed values and bars remain responsive. */
+.sc-m-sync-dot{width:7px;height:7px;border-radius:50%;background:var(--sc-cyan);box-shadow:0 0 6px var(--sc-cyan);animation:sc-m-sync-pulse .9s ease-in-out infinite alternate;flex:none}.sc-m-slot:disabled{opacity:.7;cursor:not-allowed}@keyframes sc-m-sync-pulse{from{opacity:.5}to{opacity:1}}@media(prefers-reduced-motion:reduce){.sc-m-sync-dot{animation:none}}
