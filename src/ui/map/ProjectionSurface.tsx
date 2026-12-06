@@ -1,0 +1,25 @@
+import {useEffect,useRef,useState,type ReactNode} from "react";
+import type {ProjectionDTO} from "../../domain/map/contracts";
+import {MapRenderer} from "./MapRenderer";
+import {MapViewport,useMeasuredSize,type MapViewportHandle} from "./MapViewport";
+import {fitView,type ViewRect} from "./camera";
+import {Glyph} from "../artwork";
+import "./map.css";
+/** Only filtered public geometry enters this component. Camera is receiver-local. */
+export function ProjectionSurface({dto,children}:{dto:ProjectionDTO|null;children?:ReactNode}){
+ const {ref,size,ready}=useMeasuredSize<HTMLDivElement>(),camera=useRef<MapViewportHandle>(null);
+ const [manual,setManual]=useState(false),[view,setView]=useState<ViewRect|null>(null),[controls,setControls]=useState(false),[full,setFull]=useState(false),[error,setError]=useState(false);
+ const timer=useRef<number|undefined>(undefined);
+ const visible=!!dto&&!dto.blackout&&!!dto.bounds&&dto.shapes.length>0;
+ function wake(){setControls(true);window.clearTimeout(timer.current);timer.current=window.setTimeout(()=>setControls(false),2600)}
+ useEffect(()=>{const change=()=>setFull(!!document.fullscreenElement);document.addEventListener("fullscreenchange",change);return()=>{window.clearTimeout(timer.current);document.removeEventListener("fullscreenchange",change)}},[]);
+ async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();setError(false)}catch{setError(true)}}
+ return <div ref={ref} className="sc-projection-surface" onPointerMove={wake} onPointerDown={wake} onFocusCapture={wake} data-controls={controls}>
+ {ready&&visible&&dto?.bounds?(manual?<MapViewport bounds={dto.bounds} view={view} onView={setView} controls={camera}>{(v,s)=><MapRenderer items={dto.shapes} view={v} theme="obsidian" gridMm={dto.gridMm} grid width={s.width} height={s.height} projection/>}</MapViewport>:<MapRenderer items={dto.shapes} view={fitView(dto.bounds,size)} theme="obsidian" gridMm={dto.gridMm} grid width={size.width} height={size.height} projection/>):<div className="sc-b-projection-wait"><span className="sc-visually-hidden">Projection blacked out or disconnected</span></div>}
+ {children}
+ <div className="sc-projection-chrome" role="group" aria-label="Projection controls">
+ <button type="button" aria-pressed={!manual} onClick={()=>{setManual(false);setView(null)}}>Auto follow</button><button type="button" aria-pressed={manual} onClick={()=>setManual(true)}>Manual</button>
+ {manual&&<><button type="button" aria-label="Zoom out" onClick={()=>camera.current?.zoom(.8)}><Glyph name="minus"/></button><button type="button" aria-label="Zoom in" onClick={()=>camera.current?.zoom(1.25)}><Glyph name="plus"/></button><button type="button" aria-label="Fit projection" onClick={()=>{setView(null);camera.current?.fit()}}><Glyph name="fit"/></button></>}
+ <button type="button" aria-label={full?"Exit fullscreen":"Enter fullscreen"} title={full?"Exit fullscreen":"Enter fullscreen"} onClick={()=>void fullscreen()}><Glyph name="screen"/></button>{error&&<span role="alert">Fullscreen unavailable</span>}
+ </div></div>;
+}

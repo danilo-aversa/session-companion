@@ -54,7 +54,7 @@ export function MapFrame({scope,title,drawerTitle,mapChoice,toolbar,mapFields,ca
           </div>}
          </section>
          {tabs[0]?.content}
-         <section className="sc-map-option-group sc-v18-projection-footer" aria-label="Projection"><h3>Projection</h3>{quickActions}</section>
+         {quickActions&&<section className="sc-map-option-group sc-v18-projection-footer" aria-label="Projection"><h3>Projection</h3>{quickActions}</section>}
        </div>
        {tabs.slice(1).map(t=>(t.id===tab||t.keepMounted)&&<div key={t.id} hidden={t.id!==tab} className="sc-map-inspector-tab">{t.content}</div>)}
      </div>
