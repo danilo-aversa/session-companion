@@ -1,30 +1,32 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { fitView, normalizeView, panView, zoomView, type PixelSize, type ViewRect } from "./camera";
 
 export function useMeasuredSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
-  const [size, setSize] = useState<PixelSize>({width:1,height:1});
-  useEffect(()=>{
+  const [measured,setMeasured]=useState<PixelSize|null>(null);
+  // Measure before paint. A hidden or not-yet-laid-out viewport is not a
+  // drawable 1px square: it has no valid camera or world-to-pixel scale.
+  useLayoutEffect(()=>{
     const node=ref.current;
     if(!node)return;
-    const measure=()=>{const r=node.getBoundingClientRect();const width=Math.max(1,node.clientWidth||r.width),height=Math.max(1,node.clientHeight||r.height);setSize(old=>old.width===width&&old.height===height?old:{width,height});};
+    const measure=()=>{const width=node.clientWidth,height=node.clientHeight;setMeasured(old=>width>1&&height>1?(old?.width===width&&old?.height===height?old:{width,height}):null);};
     measure();
     const observer=new ResizeObserver(measure);observer.observe(node);
     return()=>observer.disconnect();
   },[]);
-  return {ref,size};
+  return {ref,size:measured??{width:1,height:1},ready:measured!==null};
 }
 interface Contact { x:number;y:number }
 function center(points:Contact[]):Contact {return points.length===2?{x:(points[0]!.x+points[1]!.x)/2,y:(points[0]!.y+points[1]!.y)/2}:points[0]!;}
 function span(points:Contact[]):number {return points.length===2?Math.hypot(points[0]!.x-points[1]!.x,points[0]!.y-points[1]!.y):0;}
 export interface MapViewportHandle {zoom(factor:number):void;fit():void;fitBounds(bounds:ViewRect):void;currentView():ViewRect}
-export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:{bounds:ViewRect;view?:ViewRect|null;onView?:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>;onZoomChange?:(percent:number)=>void}) {
-  const {ref,size}=useMeasuredSize<HTMLDivElement>();
+export function MapViewport({bounds,view,onView,children,controls,onZoomChange,sceneKey}:{sceneKey?:string;bounds:ViewRect;view?:ViewRect|null;onView?:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>;onZoomChange?:(percent:number)=>void}) {
+  const {ref,size,ready}=useMeasuredSize<HTMLDivElement>();
   const [localView,setLocalView]=useState<ViewRect|null>(null);
   const fit=fitView(bounds,size);
   const requested=view===undefined?localView:view;
   const actual=requested?normalizeView(requested,fit):fit;
-  useEffect(()=>{onZoomChange?.(Math.round(fit.width/actual.width*100));},[onZoomChange,fit.width,actual.width]);
+  useEffect(()=>{if(ready)onZoomChange?.(Math.round(fit.width/actual.width*100));},[ready,onZoomChange,fit.width,actual.width]);
   const update=onView??setLocalView;
   const live=useRef({actual,fit,onView:update});live.current={actual,fit,onView:update};
   const points=useRef(new Map<number,Contact>());
@@ -32,6 +34,9 @@ export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:
   const drag=useRef(false);
   const suppressUntil=useRef(0);
   const [dragging,setDragging]=useState(false);
+  // Retain the measured viewport and its ResizeObserver when a floor changes;
+  // terminate any gesture belonging to the departing scene.
+  useLayoutEffect(()=>{const node=ref.current;for(const id of points.current.keys()){if(node?.hasPointerCapture(id))node.releasePointerCapture(id);}points.current.clear();start.current=null;drag.current=false;suppressUntil.current=0;setDragging(false);},[sceneKey]);
   const apply=(value:ViewRect)=>{live.current.actual=value;live.current.onView(value);};
   useImperativeHandle(controls,()=>({zoom(factor){const c=live.current;apply(zoomView(c.actual,c.fit,factor));},fit(){apply(live.current.fit);},fitBounds(target){const node=ref.current,rect=node?.getBoundingClientRect();const measured=node&&rect?{width:Math.max(1,node.clientWidth||rect.width),height:Math.max(1,node.clientHeight||rect.height)}:size;apply(normalizeView(fitView(target,measured),fitView(bounds,measured)));},currentView(){return {...live.current.actual};}}));
   const normalized=(clientX:number,clientY:number)=>{const rect=ref.current?.getBoundingClientRect();return rect?{x:(clientX-rect.left)/rect.width,y:(clientY-rect.top)/rect.height}:{x:.5,y:.5};};
@@ -49,7 +54,7 @@ export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:
   },[ref]);
 
   function pointerDown(event:ReactPointerEvent<HTMLDivElement>){
-    if(event.pointerType==="mouse"&&event.button!==0)return;
+    if(!ready||event.pointerType==="mouse"&&event.button!==0)return;
     if(points.current.size>=2)return;
     if(points.current.size===0){suppressUntil.current=0;start.current={x:event.clientX,y:event.clientY};drag.current=false;event.currentTarget.focus({preventScroll:true});}
     points.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
@@ -82,13 +87,13 @@ export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:
     if(drag.current)suppressUntil.current=performance.now()+350;
     if(points.current.size===0){start.current=null;drag.current=false;setDragging(false);}
   }
-  return <div ref={ref} className="sc-b-viewport" data-dragging={dragging}
+  return <div ref={ref} className="sc-b-viewport" data-dragging={dragging} data-measured={ready} data-scene={sceneKey}
     role="region" aria-label="Interactive map" tabIndex={0}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
     onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))pointerEnd(event);}}
     onClickCapture={event=>{if(performance.now()<suppressUntil.current){event.preventDefault();event.stopPropagation();}}}
     onKeyDown={event=>{
-      if(event.target!==event.currentTarget)return;
+      if(!ready||event.target!==event.currentTarget)return;
       const c=live.current;let next:ViewRect;
       switch(event.key){
         case "+":case "=": next=zoomView(c.actual,c.fit,1.25);break;
@@ -101,5 +106,5 @@ export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:
         default:return;
       }
       event.preventDefault();apply(next);
-    }}>{children(actual,size)}</div>;
+    }}>{ready?children(actual,size):null}</div>;
 }
