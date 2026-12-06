@@ -40,9 +40,9 @@ export async function readStoredLanPending(sid:string,mid:string):Promise<LiveCo
  const key=await credential(sid,mid);if(!key)throw Error("Pending request credential unavailable");
  return decode(raw,sid,mid,key);
 }
-export async function storeLanPending(sid:string,mid:string,envelope:LiveCommand):Promise<void>{
+export async function storeLanPending(sid:string,mid:string,envelope:LiveCommand,requireCredential=false):Promise<void>{
  const key=await credential(sid,mid);
- if(!key){if(currentNativeGuestRoute())throw Error("Device recovery credential unavailable");return;}
+ if(!key){if(requireCredential||currentNativeGuestRoute())throw Error("Device recovery credential unavailable");return;}
  const storage=browserStorage();if(!storage)throw Error("Device recovery storage unavailable");
  const name=slot(sid,mid),existing=storage.getItem(name),command=playerCommand(envelope,sid),bytes=enc.encode(JSON.stringify(command));
  if(bytes.length>MAX)throw Error("Pending request storage limit");

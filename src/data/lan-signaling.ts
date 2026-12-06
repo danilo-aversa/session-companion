@@ -1,6 +1,8 @@
 import type {GuestCapability,PairRequest} from "../domain/live/contracts.ts";
 import type {LanHostService,LanGuest} from "./lan-service.ts";
-import {prepareLanGuest} from "./lan-service.ts";
+import {prepareLanGuest,prepareCloudGuest} from "./lan-service.ts";
+import {CLOUD_ORIGIN,cloudRpc,CloudHttpError} from "./cloud-config.ts";
+import {cloudHash,cloudSecret,type CloudPeer} from "./cloud-channel.ts";
 import {secret} from "./lan-channel.ts";
 import {hasStoredLanPending} from "./lan-pending.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
@@ -10,7 +12,14 @@ import {HOST_ORIGIN,localLanOrigin,isNativeHostOrigin,probeNativeHost,currentNat
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 const MAX=128*1024;
 function origin(raw:string){const u=new URL(raw);if((u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(u.hostname)))||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("Invalid signaling endpoint");return u.origin}
-export function configuredSignaling():string|null{if(isNativeHostOrigin())return HOST_ORIGIN;const local=currentNativeGuestRoute();if(local)return local.endpoint;const v=import.meta.env.VITE_SC_SIGNALING_URL as string|undefined;return v?origin(v):null}
+export function configuredSignaling():string|null{
+ if(isNativeHostOrigin())return HOST_ORIGIN;
+ // The public deployment always uses the authorized HTTPS relay. Only a
+ // non-public local development/QA origin can select an existing test endpoint.
+ const diagnostic=import.meta.env.VITE_SC_SIGNALING_URL as string|undefined;
+ if(typeof location!=="undefined"&&location.origin!=="https://danilo-aversa.github.io"&&diagnostic)return origin(diagnostic);
+ return CLOUD_ORIGIN;
+}
 async function guestAuth(key:string){return digestBytes(enc.encode("sc-signal-guest-v1:"+key))}
 async function aes(key:string){return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("sc-signal-encryption-v1:"+key)),{name:"AES-GCM"},false,["encrypt","decrypt"])}
 function b64(bytes:Uint8Array){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}
@@ -19,7 +28,7 @@ async function seal(key:string,room:string,kind:"offer"|"answer"|"request",value
 async function unseal(key:string,room:string,kind:"offer"|"answer"|"request",raw:unknown){const data=unb64(raw);if(data.length<28)throw Error("Invalid signaling ciphertext");return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12),additionalData:enc.encode(room+":"+kind)},await aes(key),data.slice(12)))}
 class SignalingHttpError extends Error{constructor(readonly status:number){super(status===429?"Signaling rate limit reached":`Signaling unavailable (${status})`)}}
 const retryable=(e:unknown)=>!(e instanceof SignalingHttpError)||[408,502,503,504].includes(e.status);
-async function rpc(endpoint:string,path:string,auth:string|null,method="GET",body?:unknown,signal?:AbortSignal){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000),abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();try{const res=await fetch(endpoint+path,{method,headers:{...(auth?{Authorization:"Bearer "+auth}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",...(typeof location!=="undefined"&&location.protocol==="https:"?(localLanOrigin(endpoint)?{targetAddressSpace:"local" as const}:endpoint===HOST_ORIGIN?{targetAddressSpace:"loopback" as const}:{}):{})});if(!res.ok)throw new SignalingHttpError(res.status);const reader=res.body?.getReader();if(!reader)throw Error("Signaling response unavailable");let length=0;const chunks:Uint8Array[]=[];try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>MAX){await reader.cancel();throw Error("Signaling response limit")}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(length);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length}return JSON.parse(dec.decode(bytes)) as unknown}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}}
+async function rpc(endpoint:string,path:string,auth:string|null,method="GET",body?:unknown,signal?:AbortSignal){if(endpoint===CLOUD_ORIGIN){try{return await cloudRpc(path,auth,method,body,signal)}catch(e){if(e instanceof CloudHttpError)throw new SignalingHttpError(e.status);throw e}}const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000),abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();try{const res=await fetch(endpoint+path,{method,headers:{...(auth?{Authorization:"Bearer "+auth}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",...(typeof location!=="undefined"&&location.protocol==="https:"?(localLanOrigin(endpoint)?{targetAddressSpace:"local" as const}:endpoint===HOST_ORIGIN?{targetAddressSpace:"loopback" as const}:{}):{})});if(!res.ok)throw new SignalingHttpError(res.status);const reader=res.body?.getReader();if(!reader)throw Error("Signaling response unavailable");let length=0;const chunks:Uint8Array[]=[];try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>MAX){await reader.cancel();throw Error("Signaling response limit")}chunks.push(value)}}finally{reader.releaseLock()}const bytes=new Uint8Array(length);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length}return JSON.parse(dec.decode(bytes)) as unknown}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}}
 export async function verifyConfiguredSignaling(protocol:"legacy"|"table"="legacy",signal?:AbortSignal,rawEndpoint?:string){
  const endpoint=rawEndpoint?(currentNativeGuestRoute()?.endpoint===rawEndpoint?rawEndpoint:origin(rawEndpoint)):configuredSignaling();if(!endpoint)throw Error("Online pairing is not configured in this build. Local preparation remains available.");
  // Cold-start is automatic for active Play, bounded, and cancellable. Never
@@ -86,7 +95,7 @@ type ClaimJob={controller:AbortController;offerId?:string};
 export async function openTableLobby(host:LanHostService,sid:string,onStatus:(value:TableLobbyStatus)=>void,onFailure:(error:Error)=>void,signal:AbortSignal,rawEndpoint?:string,credential:TableLobbyCredential=newTableLobbyCredential()):Promise<TableLobby>{
  const local=isNativeHostOrigin()&&rawEndpoint===undefined;
  const expectedCandidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;
- const endpoint=await verifyConfiguredSignaling("table",signal,rawEndpoint);if(signal.aborted)throw Error("Table closed");
+ const endpoint=await verifyConfiguredSignaling("table",signal,rawEndpoint),cloud=endpoint===CLOUD_ORIGIN;if(signal.aborted)throw Error("Table closed");
  const native=local?await probeNativeHost(signal):null;if(local&&(!credential.privateKey||native?.state!=="ready"||!native.host.lanOrigin))throw Error("Local network unavailable; check Host and private network access");
  if(local&&(!expectedCandidate||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expectedCandidate)||native?.state!=="ready"||native.host.candidate!==expectedCandidate))throw Error("Local application and installed Host versions differ; reopen the updated Host");
  const {room,key}=tableParts(credential.token),hostAuth=credential.hostAuth;fromHex(hostAuth,32);const keys=await tableKeys(credential.privateKey),guestHash=await digestBytes(enc.encode(await guestAuth(key)));
@@ -97,16 +106,16 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  function stop():Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
  const abortLobby=()=>{void stop()};
  signal.addEventListener("abort",abortLobby,{once:true});if(signal.aborted){await stop();throw Error("Table closed")}
- async function register(){const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",{table:room,guestHash,publicKey:keys.publicKey,tag},controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable");const renewal=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"table expiry");expires=expiry(renewal.expires)}
+ async function register(){const result=exact(await rpc(endpoint,"/tables",hostAuth,"POST",{table:room,guestHash,publicKey:keys.publicKey,tag,...(cloud?{hostProof:await qrProof(key,"host:"+room+":"+tag,keys.publicKey)}:{})},controller.signal),["ok"],"table");if(result.ok!==true)throw Error("Table unavailable");const renewal=exact(await rpc(endpoint,base,hostAuth,"PUT",undefined,controller.signal),["expires"],"table expiry");expires=expiry(renewal.expires)}
  try{await rpc(endpoint,base,hostAuth,"DELETE",undefined,controller.signal).catch(e=>{if(!(e instanceof SignalingHttpError)||e.status!==404)throw e});await register();if(stopped)throw Error("Table closed");onStatus(info())}catch(e){await stop();throw e}
  async function process(raw:unknown,id:string,job:ClaimJob){
-  const path=base+"/claims/"+id,scope=room+":"+id;let retainedDenial=false;
+  const path=base+"/claims/"+id,scope=room+":"+id;let retainedDenial=false,cloudPeer:CloudPeer|null=null,cloudAccepted=false;
   try{
    const row=exact(raw,["id","publicKey","request","phase"],"table claim"),shared=await claimKey(keys.privateKey,row.publicKey,scope);
    const decoded=JSON.parse(await unseal(shared,scope,"request",row.request));
-   const replacement=local&&decoded!==null&&typeof decoded==="object"&&Object.prototype.hasOwnProperty.call(decoded,"replacement");
-   const request=exact(decoded,["role","name","readerProof","resume","resumeHash",...(local?["qrProof","candidate"]:[]),...(replacement?["replacement"]:[])],"table request");
-   if(local&&(request.candidate!==expectedCandidate||typeof row.publicKey!=="string"||request.qrProof!==await qrProof(key,scope,row.publicKey)))throw Error("Table proof denied");
+   const replacement=(local||cloud)&&decoded!==null&&typeof decoded==="object"&&Object.prototype.hasOwnProperty.call(decoded,"replacement");
+   const request=exact(decoded,["role","name","readerProof","resume","resumeHash",...(local?["qrProof","candidate"]:cloud?["qrProof"]:[]),...(replacement?["replacement"]:[])],"table request");
+   if((local||cloud)&&(local&&request.candidate!==expectedCandidate||typeof row.publicKey!=="string"||request.qrProof!==await qrProof(key,scope,row.publicKey)))throw Error("Table proof denied");
    const role=approvedRole(request.role),name=text(request.name,"device name",80);void name;
    fromHex(request.resumeHash,32);const resumeHash=request.resumeHash as string;let memberId:string|undefined,resumeSecret:string|undefined,newMemberId:string|undefined,replacesMemberId:string|undefined;
    if(replacement){
@@ -118,7 +127,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
     if(typeof resume.pending!=="boolean"||await digestBytes(enc.encode(resumeSecret))!==resumeHash)throw Error("Invalid resume proof");
     const result=await host.checkTableResume(sid,memberId,role,resumeSecret);
     if(result==="missing"&&resume.pending===true){newMemberId=memberId;memberId=undefined;resumeSecret=undefined}
-    else if((result==="retired"||result==="missing")&&local){
+    else if((result==="retired"||result==="missing")&&(local||cloud)){
       if(stopped||job.controller.signal.aborted||await host.tableGeneration(sid)!==generation)throw Error("Table closed");
       // Authenticated, encrypted negative result, never an SDP offer or permission.
       // Keep it readable until guest DELETE or the bounded claim TTL.
@@ -129,16 +138,25 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    }
    if(!memberId&&role==="reader"&&(Date.now()>=readerExpires||!equalProof(request.readerProof,readerProof)))throw Error("Reader proof required");
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
-   const offer=await host.createOffer(sid,role,{resumeHash,generation,...(memberId&&resumeSecret?{memberId,resumeSecret}:{}),...(newMemberId?{newMemberId}:{}),...(replacesMemberId?{replacesMemberId}:{})},job.controller.signal);job.offerId=offer.inviteId;
+   const claim={resumeHash,generation,...(memberId&&resumeSecret?{memberId,resumeSecret}:{}),...(newMemberId?{newMemberId}:{}),...(replacesMemberId?{replacesMemberId}:{})};
+   if(cloud){
+    const ownerAuth=cloudSecret(),guestAuth=cloudSecret(),relayId=cloudSecret().slice(0,32),inviteId=crypto.randomUUID(),actor=memberId??newMemberId??crypto.randomUUID();
+    cloudPeer={ownerAuth,offer:{protocol:"sc-cloud-v1",sessionId:sid,memberId:actor,inviteId,capability:role,expiresAt:new Date(Date.now()+90000).toISOString(),relayId,secret:cloudSecret(),guestAuth}};
+    const created=exact(await rpc(endpoint,path+"/peer",hostAuth,"POST",{id:relayId,ownerHash:await cloudHash(ownerAuth),guestHash:await cloudHash(guestAuth)},job.controller.signal),["ok"],"cloud peer");
+    if(created.ok!==true||stopped||job.controller.signal.aborted)throw Error("Cloud peer unavailable");
+   }
+   const offer=cloudPeer?{offer:JSON.stringify(cloudPeer.offer),inviteId:cloudPeer.offer.inviteId}:await host.createOffer(sid,role,claim,job.controller.signal);if(!cloudPeer)job.offerId=offer.inviteId;
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
    const response=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",offer.offer)},job.controller.signal),["ok"],"table offer");if(response.ok!==true)throw Error("Offer denied");
    const deadline=Date.now()+65000;
    while(!stopped&&!job.controller.signal.aborted&&Date.now()<deadline){
     const value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value;
-    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value),job.controller.signal);delete job.offerId;return}await delay(750,job.controller.signal)
+    if(value!==null){const decodedAnswer=await unseal(shared,scope,"answer",value);
+     if(cloudPeer){const answer=exact(JSON.parse(decodedAnswer),["protocol","inviteId","memberId","relayId","name"],"cloud answer");if(answer.protocol!=="sc-cloud-v1"||answer.inviteId!==cloudPeer.offer.inviteId||answer.memberId!==cloudPeer.offer.memberId||answer.relayId!==cloudPeer.offer.relayId||answer.name!==name)throw Error("Cloud answer identity differs");await host.acceptCloudPeer(cloudPeer,name,claim,job.controller.signal);cloudAccepted=true;}
+     else await host.acceptAnswer(decodedAnswer,job.controller.signal);delete job.offerId;return}await delay(750,job.controller.signal)
    }
   }catch{/* Failed/expired claim never produces an approved member. Guest receives claim removal or timeout. */}
-  finally{if(job.offerId)host.cancelOffer(job.offerId);jobs.delete(id);if(!retainedDenial)await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}
+  finally{if(job.offerId)host.cancelOffer(job.offerId);if(cloudPeer&&!cloudAccepted)void cloudRpc("/relay/"+cloudPeer.offer.relayId,cloudPeer.ownerAuth,"DELETE").catch(()=>undefined);jobs.delete(id);if(!retainedDenial)await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}
  }
  const loop=(async()=>{let failures=0,nextAuthorityCheck=0;while(!stopped){try{
    if(Date.now()>=nextAuthorityCheck){
@@ -210,7 +228,7 @@ export class TableCredentialRecovery extends Error{
 export class GuestBuildMismatch extends Error{constructor(){super("This public app and the installed Host are different versions. Close all Session Companion tabs on this device, reopen the current site and scan the QR again.");this.name="GuestBuildMismatch";}}
 function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
 export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:TableCredentialRecovery):Promise<LanGuest>{
- if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
+ if(!rawEndpoint)throw Error("Online pairing is not configured");const cloud=rawEndpoint===CLOUD_ORIGIN,local=cloud?null:currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
  let guest:LanGuest|null=null,confirmed=false,claimed=false;
  const abort=()=>{controller.abort();guest?.close()};
  signal?.throwIfAborted();
@@ -218,11 +236,12 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
  activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
  try{
-  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
+  controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:cloud?["hostProof"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(cloud&&(typeof table.publicKey!=="string"||table.hostProof!==await qrProof(key,"host:"+room+":"+table.tag,table.publicKey)))throw Error("Cloud table identity proof differs");if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume();
   const matched=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   if(saved?.previous&&!matched)throw Error("A pending device admission must be resolved at its original table and role");
-  if(readmit&&(!local||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
+  if(cloud&&saved&&!matched&&hasStoredLanPending(saved.sessionId,saved.memberId))throw Error("Resolve the outstanding change with the Master before joining another table or role");
+  if(readmit&&(!(local||cloud)||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
   const newDevice=readmit?.mode==="new-device",pendingDevice=readmit?.mode==="pending-device";
   const resume=newDevice?null:matched;
   // A second authoritative retirement is a confirmed terminal outcome for the
@@ -235,30 +254,30 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   controller.signal.throwIfAborted();
   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
-  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&(resume.token===token||pendingDevice===true)}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...(local?{qrProof:await qrProof(key,scope,keys.publicKey),candidate}:{}),...(previous?{replacement:{room:tableParts(previous.token).room,memberId:previous.memberId}}:{})};
+  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&(resume.token===token||pendingDevice===true)}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...((local||cloud)?{qrProof:await qrProof(key,scope,keys.publicKey),...(local?{candidate}:{})}:{}),...(previous?{replacement:{room:tableParts(previous.token).room,memberId:previous.memberId}}:{})};
   claimed=true;const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
   const deadline=Date.now()+65000;let offer:unknown=null;
   while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
   if(offer===null)throw Error("Table connection timed out");
   const decodedOffer=await unseal(shared,scope,"offer",offer);
-  if(local&&resume&&(decodedOffer===RETIRED_RESUME||decodedOffer===MISSING_RESUME)){
+  if((local||cloud)&&resume&&(decodedOffer===RETIRED_RESUME||decodedOffer===MISSING_RESUME)){
    const mode=decodedOffer===RETIRED_RESUME?"new-device":"pending-device";
    const allowed=resume.token!==token&&(mode==="new-device"||resume.pending);
    const unresolved=mode==="new-device"&&(hasStoredLanPending(resume.sessionId,resume.memberId)||!!resume.previous&&hasStoredLanPending(resume.previous.sessionId,resume.previous.memberId));
    throw new TableCredentialRecovery(token,resume.memberId,mode,allowed,unresolved);
   }
-  guest=await prepareLanGuest(decodedOffer,name,controller.signal);
+  guest=cloud?prepareCloudGuest(decodedOffer,name,controller.signal):await prepareLanGuest(decodedOffer,name,controller.signal);
   controller.signal.throwIfAborted();if(guest.capability!==role||await tableTag(guest.sessionId)!==table.tag||resume&&(guest.memberId!==resume.memberId||guest.sessionId!==resume.sessionId))throw Error("Table identity differs");
   if(previous&&(guest.memberId===previous.memberId||guest.sessionId!==previous.sessionId))throw Error("New device identity differs");
   const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true,...(previous?{previous}:{})};
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
-  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record,!!readmit);
+  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record,cloud||!!readmit);
   const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   // Only confirmed admission replaces the old credential. An ambiguous answer
   // retains both identities atomically; retry uses the exact pending member.
-  const {previous:_previous,...confirmedRecord}=record;saveResume({...confirmedRecord,pending:false});
+  const {previous:_previous,...confirmedRecord}=record;saveResume({...confirmedRecord,pending:false},cloud);
   confirmed=true;return guest;
  }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }
