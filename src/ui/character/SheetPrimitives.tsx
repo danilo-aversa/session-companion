@@ -38,10 +38,9 @@ export function IntegerControl({label,value,min=0,max,disabled=false,onChange}:{
   {draft!==null&&<div className="sc-c-number-draft"><Button disabled={disabled||stale||!valid||number===value} variant="primary" onClick={()=>{onChange(number!);}}>Set {label}</Button><IconButton label={"Cancel "+label+" edit"} icon="close" onClick={()=>setDraft(null)}/>{stale?<span role="status" className="sc-meta">Confirmed value changed to {value}. Cancel this edit and review the current value.</span>:!valid&&<span className="sc-meta">Enter {min}–{max}.</span>}</div>}
  </div>;
 }
-export function ResourceControl({label,current,max,disabled,onChange,detail,editMax=max}:{label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string;editMax?:number}){
+export function ResourceControl({label,current,max,disabled,onChange,detail,editMax=max,pips=false}:{pips?:boolean;label:string;current:number;max:number;disabled:boolean;onChange:(value:number)=>void;detail?:string;editMax?:number}){
  return <div className="sc-c-resource"><div className="sc-c-resource-label"><strong>{label}</strong><span className="sc-meta">{current} / {max}{detail?" · "+detail:""}</span></div>
- <div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(current,max)+"%"}}/></div>
- <IntegerControl label={label} value={current} max={editMax} disabled={disabled||editMax===0&&current===0} onChange={onChange}/></div>;
+ {pips&&Number.isInteger(max)&&max>0&&max<=12&&editMax===max?<><div className="sc-v18-pips" aria-label={label+" remaining uses"}>{Array.from({length:max},(_,i)=>i+1).map(n=><button type="button" className="sc-v18-pip" key={n} aria-label={"Set remaining "+label+" uses to "+(n===current?n-1:n)} aria-pressed={n<=current} disabled={disabled} onClick={()=>onChange(n===current?n-1:n)}/>)}</div><details className="sc-v18-hp-edit"><summary>Set value</summary><IntegerControl label={label} value={current} max={editMax} disabled={disabled} onChange={onChange}/></details></>:<><div className="sc-c-resource-bar" aria-hidden="true"><span style={{width:resourcePercent(current,max)+"%"}}/></div><IntegerControl label={label} value={current} max={editMax} disabled={disabled||editMax===0&&current===0} onChange={onChange}/></>}</div>;
 }
 export interface TextDraft{value:string;base:string}
 export function TextEditor({label,value,maxLength,disabled,onSave,draft,setDraft}:{label:string;value:string;maxLength:number;disabled:boolean;onSave:(value:string)=>void;draft:TextDraft|null;setDraft:(value:TextDraft|null)=>void}){
