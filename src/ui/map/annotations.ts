@@ -1,0 +1,31 @@
+import type {Bounds,CompiledShape,Point,ProjectionDTO} from "../../domain/map/contracts";
+export const MARK_COLORS=["#bca8ff","#83e3d2","#eb8ba4","#eacb85","#e5e9f2","#78b9fa"] as const;
+export type MarkKind="pen"|"text"|"symbol"|"pin";
+export type MapMark={id:string;kind:MarkKind;color:string;width:number;points:Point[];text:string;shared:boolean};
+export type MarkPublication={signature:string;marks:MapMark[]};
+export const MAX_MARKS=128,MAX_POINTS=256;
+const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const within=(p:Point,b:Bounds)=>p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height;
+export function validateMarks(value:unknown,bounds?:Bounds,publicOnly=false):MapMark[]{
+ if(!Array.isArray(value)||value.length>MAX_MARKS)throw Error("Invalid annotation count");
+ const ids=new Set<string>();
+ return value.map((m:unknown)=>{
+  if(!record(m)||Object.keys(m).length!==7||typeof m.id!=="string"||!/^[-a-zA-Z0-9]{1,64}$/.test(m.id)||ids.has(m.id)||typeof m.kind!=="string"||!["pen","text","symbol","pin"].includes(m.kind)||typeof m.color!=="string"||!MARK_COLORS.includes(m.color as typeof MARK_COLORS[number])||typeof m.width!=="number"||!Number.isInteger(m.width)||m.width<1||m.width>8||typeof m.text!=="string"||m.text.length>100||typeof m.shared!=="boolean"||(publicOnly&&!m.shared)||!Array.isArray(m.points)||m.points.length<1||m.points.length>MAX_POINTS||(m.kind!=="pen"&&m.points.length!==1))throw Error("Invalid annotation");
+  const points=m.points.map((q:unknown)=>{if(!record(q)||Object.keys(q).length!==2||typeof q.x!=="number"||typeof q.y!=="number"||!Number.isInteger(q.x)||!Number.isInteger(q.y)||Math.abs(q.x)>1000000||Math.abs(q.y)>1000000)throw Error("Invalid annotation coordinate");const pt={x:q.x,y:q.y};if(bounds&&!within(pt,bounds))throw Error("Annotation outside floor");return pt});
+  ids.add(m.id);return {id:m.id,kind:m.kind as MarkKind,color:m.color,width:m.width,text:m.text,shared:m.shared,points};
+ });
+}
+export const sceneSignature=(dto:ProjectionDTO)=>JSON.stringify([dto.blackout,dto.bounds,dto.gridMm,dto.shapes]);
+// Strict interior and edge intersection: never transmit a pen crossing the
+// boundary of a disclosed region or a hole, even if its endpoints are inside.
+const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+const on=(a:Point,b:Point,c:Point)=>cross(a,b,c)===0&&c.x>=Math.min(a.x,b.x)&&c.x<=Math.max(a.x,b.x)&&c.y>=Math.min(a.y,b.y)&&c.y<=Math.max(a.y,b.y);
+function hit(a:Point,b:Point,c:Point,d:Point){const x=cross(a,b,c),y=cross(a,b,d),u=cross(c,d,a),v=cross(c,d,b);return on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)||(x*y<0&&u*v<0)}
+function inside(p:Point,ring:Point[]){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i]!,b=ring[j]!;if(on(a,b,p))return false;if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside}return inside}
+function covered(mark:MapMark,s:CompiledShape){
+ if(!s.closed||!mark.points.every(p=>within(p,s.bounds)&&inside(p,s.outer)&&s.holes.every(h=>!inside(p,h)&&!h.some((a,i)=>on(a,h[(i+1)%h.length]!,p)))))return false;
+ if(mark.points.length<2)return true;
+ for(let i=1;i<mark.points.length;i++){const a=mark.points[i-1]!,b=mark.points[i]!;for(const ring of [s.outer,...s.holes])if(ring.some((c,j)=>hit(a,b,c,ring[(j+1)%ring.length]!)))return false}
+ return true;
+}
+export function disclosedMarks(marks:MapMark[],regions:readonly CompiledShape[]){return marks.filter(m=>m.shared&&regions.some(s=>covered(m,s)))}

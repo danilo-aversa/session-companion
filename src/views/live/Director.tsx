@@ -13,6 +13,7 @@ import {hostDirectory,type LanHostService} from "../../data/lan-service";
 import {configuredSignaling} from "../../data/lan-signaling";
 import {currentPlayMap,currentPlayTools,subscribePlayMap,PlayWorkspaceVisibility} from "../../app/play-navigation";
 import {TableAdmissionPanel} from "./TableAdmissionPanel";
+import type {MarkPublication} from "../../ui/map/annotations";
 import { DirectorProjection } from "./DirectorProjection";
 import {navigateNative} from "../../app/native-router";
 import type {ContextRef} from "../../domain/session-tools/contracts";
@@ -37,7 +38,7 @@ function MemberRow({member,snapshot,disabled,send,confirm,images,legacy}:{member
   </div>}
  </li>;
 }
-export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts,onProjectionTarget,qrProjection=false,onQrProjection}:{qrProjection?:boolean;onQrProjection?:((value:boolean)=>void)|undefined;service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;onProjectionTarget?:((node:HTMLDivElement|null)=>void)|undefined;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
+export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts,onProjectionTarget,qrProjection=false,onQrProjection,onPublicMarks}:{onPublicMarks?:((value:MarkPublication|null)=>void)|undefined;qrProjection?:boolean;onQrProjection?:((value:boolean)=>void)|undefined;service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;onProjectionTarget?:((node:HTMLDivElement|null)=>void)|undefined;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<(Confirmation&{version:number})|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
@@ -103,7 +104,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const leftActive=view==="map"?null:view==="tools"?"tools":"table";
  const drawerLocked=busy||confirming||!!confirmation||toolsStatus==="busy";
  return <ChromeDrawerGroup><div className="sc-d-shell sc-meridian-director">
-  <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} onProjectionTarget={onProjectionTarget} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
+  <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} onProjectionTarget={onProjectionTarget} onPublicMarks={onPublicMarks} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
   <div className="sc-meridian-director-layer">
   <div className="sc-meridian-session-alerts">{sessionAlerts}
   {error&&<Status tone="error">{error}</Status>}{notice&&<span className="sc-visually-hidden" role="status">{notice}</span>}

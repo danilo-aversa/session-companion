@@ -307,3 +307,18 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 @media(prefers-reduced-motion:reduce){.sc-projection-chrome{transition:none}}
 
 .sc-projection-qr{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:#090d17}.sc-projection-qr svg{display:block;width:min(78vw,78vh);height:min(78vw,78vh);max-width:100%;max-height:100%}
+
+/* Draw in map/world coordinates; tool surface owns only annotation gestures. */
+.sc-map-annotations{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;touch-action:none;user-select:none;pointer-events:none}
+.sc-map-annotations[data-mode=pen],.sc-map-annotations[data-mode=text],.sc-map-annotations[data-mode=symbol],.sc-map-annotations[data-mode=pin]{cursor:crosshair}
+.sc-map-annotations-public{pointer-events:none!important}
+.sc-map-drawing-tools{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:5;display:grid;gap:4px;padding:5px;border:1px solid #53617b;border-radius:10px;background:#161b33ed;max-width:calc(100% - 112px);box-shadow:0 6px 20px #0004}
+.sc-map-drawing-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;min-width:0}
+.sc-theme[data-theme] .sc-map-drawing-tools .sc-button.sc-icon-button{display:grid;place-items:center;width:34px;min-width:34px;height:34px;min-height:34px;flex:0 0 34px;padding:0;border-color:transparent;background:transparent;box-shadow:none}
+.sc-theme[data-theme] .sc-map-drawing-tools .sc-button.sc-icon-button[aria-pressed=true]{color:var(--sc-cyan);background:#68d7ff21;border-color:#68d7ff55}
+.sc-theme[data-theme] .sc-map-drawing-tools .sc-button.sc-icon-button:hover:not(:disabled){background:#827bcb24}
+.sc-map-drawing-tools .sc-map-ink{width:19px;height:19px;border-radius:50%;border:2px solid #161b33;cursor:pointer;flex:none}
+.sc-map-drawing-tools .sc-map-ink[aria-pressed=true]{outline:1px solid #fff;outline-offset:1px}
+.sc-map-drawing-tools input,.sc-map-drawing-tools select{height:32px;max-width:170px;min-width:0;padding:4px 6px;background:#252d46;color:#e5e9f2;border:1px solid #53617b;border-radius:5px;font:13px system-ui}
+.sc-map-drawing-tools .sc-status{max-width:340px}
+@media(max-width:600px){.sc-map-drawing-tools{top:8px;max-width:calc(100% - 90px)}.sc-theme[data-theme] .sc-map-drawing-tools .sc-button.sc-icon-button{width:29px;min-width:29px;height:29px;min-height:29px;flex-basis:29px}}
