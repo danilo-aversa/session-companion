@@ -5,7 +5,7 @@ import {playerSheetV2} from "../domain/character/player.ts";
 import {initialCharacterSession,validateCharacterSession} from "../domain/character/session.ts";
 import {openCharacterStore} from "./character-store.ts";
 import {equalStateValue} from "../domain/character/session-transfer.ts";
-import type {AdventureIdentity,CommandResult,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
+import type {AdventureIdentity,CommandResult,LiveCommandReply,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedSheet,validateSnapshot,validateSummary,uuid,version,hash} from "../domain/live/validate.ts";
 import {text,exact,arr,object,num,scopeValue} from "../domain/character/validate.ts";
@@ -120,6 +120,47 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  return checked({id,snapshot:{id,version:1,title:seed.title,status:"active",expiresAt:new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString(),capability:"owner",adventure:seed.adventure,packageReady:false,members:[],characters,projection:blank(0)},receipts:[],pending:{},resumes:{},tableGeneration:1,bindings});
  }
  async function create(seed:LiveSeed,bytes?:Uint8Array,members?:readonly CanonicalSeedMember[]){const row=newRow(seed,members);if(repository){const {snapshot,rows}=await diskRows();if(rows.length>=12)throw Error("LAN session capacity");preimages.set(row,snapshot)}else if((await all()).length>=12)throw Error("LAN session capacity");if(bytes){await verifyLivePackage(bytes,row.snapshot.adventure);row.snapshot.packageReady=true}await save(row,bytes);return structuredClone(row.snapshot)}
+ async function executeCommand(actor:string,raw:LiveCommand,confirmed?:(row:Row)=>void):Promise<CommandResult>{
+ let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
+ const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
+ const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
+ if(!owner&&(!active(s)||!["hp","resource","condition","play","inventory","rest"].includes(a.kind)||view.capability!=="player"))return {kind:"denied"};
+ // An approved Player may recover only their own exact durable receipt even
+ // after the Director reassigns that character. No sheet data is disclosed.
+ const fingerprint=await digestBytes(enc.encode(JSON.stringify(command)));const old=row.receipts.find(r=>r.uid===actor&&r.id===command.requestId);if(old){if(old.digest!==fingerprint)return {kind:"invalid"};confirmed?.(row);return {kind:"duplicate",version:old.version};}
+ if(!owner&&(!target||target.assignedMemberId!==actor))return {kind:"denied"};
+ // A closed/expired session cannot accept a new write. The local owner may
+ // still recover an exact already-durable receipt (including its end command).
+ if(!active(s))return {kind:"denied"};
+ const canonicalPlayer=!owner&&view.capability==="player"&&target?.canonical===true&&row.bindings.some(b=>b.slotId===target.id);
+ if(command.writeScope!==undefined&&!canonicalPlayer)return {kind:"invalid"};
+ const versionMatches=command.writeScope==="assigned-canonical"&&canonicalPlayer&&target
+  ?playerWriteAllowed(row.playerWrites,target.id,command.expectedVersion,s.version)
+  :command.expectedVersion===s.version;
+ if(!versionMatches)return {kind:"conflict",version:s.version,snapshot:view};
+ const now=Date.now(),rate=rates.get(actor);if(rate&&now-rate.time<60000&&rate.count>=120||row.receipts.length>=20000)return {kind:"rate-limited"};if(!rate||now-rate.time>=60000)rates.set(actor,{time:now,count:1});else rate.count++;
+ const next=version(s.version+1);
+ try{
+ const binding=target&&row.bindings.find(b=>b.slotId===target.id);
+ if(binding&&target&&(a.kind==="hp"||a.kind==="resource"||a.kind==="condition"||a.kind==="play"||a.kind==="inventory"||a.kind==="rest")){
+  const record=await canonicalRecord(binding.state.scope,binding.state.digest),mutation=prepareCanonicalMutation(record,binding,target.sheet,a,command.requestId);
+  if(enc.encode(JSON.stringify(mutation.binding.state)).length>CHARACTER_LIMITS.sessionBytes)return {kind:"invalid"};
+  target.sheet=validateSharedSheet(mutation.sheet);row.bindings[row.bindings.indexOf(binding)]=mutation.binding;
+ }else switch(a.kind){
+ case "approve":case "deny":case "revoke":{const m=s.members.find(m=>m.id===a.memberId);if(!m||a.kind==="revoke"&&m.status!=="approved"||a.kind!=="revoke"&&m.status!=="pending"||a.kind==="approve"&&(row.pending[m.id]??0)<=now)return {kind:"invalid"};m.status=a.kind==="approve"?"approved":a.kind==="deny"?"denied":"revoked";delete row.pending[m.id];if(a.kind!=="approve")delete row.resumes[m.id];if(a.kind==="revoke")row.tableGeneration=version(row.tableGeneration+1);if(a.kind!=="approve")for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;break}
+ case "assign":{const m=s.members.find(m=>m.id===a.memberId&&m.capability==="player"&&m.status==="approved");if(!m||a.characterId!==null&&!target)return {kind:"invalid"};for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;if(target)target.assignedMemberId=m.id;break}
+ case "rotate-invites":row.tableGeneration=version(row.tableGeneration+1);for(const m of s.members)if(m.status==="pending")m.status="expired";row.pending={};break;
+ case "end":s.status="ended";for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="revoked";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(next);break;
+ case "package-ready":return {kind:"invalid"};
+ case "publish":s.projection={...a.projection,version:next};break;
+ case "blackout":s.projection=blank(next);break;
+ case "play":case "inventory":case "rest":return {kind:"invalid"};
+ case "hp":if(a.max!==undefined||!target||target.sheet.hp.max===null||a.current>target.sheet.hp.max)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,hp:{...target.sheet.hp,current:a.current,temp:a.temp}});break;
+ case "resource":{const res=target?.sheet.resources.find(r=>r.id===a.resourceId);if(!target||!res||a.current>res.max)return {kind:"invalid"};res.current=a.current;target.sheet=validateSharedSheet(target.sheet);break}
+ case "condition":if(!target)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,conditions:a.active?[...new Set([...target.sheet.conditions,a.name])]:target.sheet.conditions.filter(c=>c!==a.name)});break;
+ }}catch{return {kind:"invalid"}}
+ s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row,undefined,canonicalPlayer?target!.id:undefined);confirmed?.(row);return {kind:"applied",version:next}
+ }
  return {uid:OWNER,
  list:()=>serial(async()=> (await all()).map(raw=>{const {id,title,version,status,expiresAt}=checked(raw).snapshot;return validateSummary({id,title,version,status,expiresAt})})),
  create:(seed:LiveSeed)=>serial(()=>create(seed)),createWithPackage:(seed:LiveSeed,bytes:Uint8Array)=>serial(()=>create(seed,bytes)),
@@ -170,46 +211,15 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  pending:(sid:string,mid:string,name:string,capability:GuestCapability,expiresAt:number)=>serial(async():Promise<PairRequest>=>{const row=await need(sid),s=row.snapshot;uuid(mid);if(!active(s)||expiresAt<=Date.now()||!["reader","projection","player"].includes(capability)||s.members.length>=48||s.members.filter(m=>m.status==="approved"||m.status==="pending").length>=LIVE_LIMITS.members||s.members.some(m=>m.id===mid))throw Error("Pairing unavailable");s.members.push({id:mid,name:text(name,"name",80),capability,status:"pending"});row.pending[mid]=expiresAt;s.version=version(s.version+1);await save(row);return {sessionId:sid,memberId:mid,status:"pending"}}),
  pairing:(sid:string,mid:string)=>serial(async():Promise<PairRequest|null>=>{const row=await read(sid),m=row?.snapshot.members.find(m=>m.id===mid);if(!m||!row)return null;return {sessionId:sid,memberId:mid,status:!active(row.snapshot)||m.status==="pending"&&(row.pending[mid]??0)<=Date.now()?"expired":m.status}}),
  snapshot:(actor:string,sid:string,since?:number)=>serial(async():Promise<SnapshotResult>=>{const row=await read(sid,true),s=row&&projected(row.snapshot,actor);if(!s)return {kind:"denied"};return since===s.version?{kind:"unchanged",version:s.version}:{kind:"snapshot",snapshot:structuredClone(s)}}),
- command:(actor:string,raw:LiveCommand)=>serial(async():Promise<CommandResult>=>{
- let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
- const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
- const owner=actor===OWNER;const target="characterId" in a?s.characters.find(c=>c.id===a.characterId):undefined;
- if(!owner&&(!active(s)||!["hp","resource","condition","play","inventory","rest"].includes(a.kind)||view.capability!=="player"))return {kind:"denied"};
- // An approved Player may recover only their own exact durable receipt even
- // after the Director reassigns that character. No sheet data is disclosed.
- const fingerprint=await digestBytes(enc.encode(JSON.stringify(command)));const old=row.receipts.find(r=>r.uid===actor&&r.id===command.requestId);if(old)return old.digest===fingerprint?{kind:"duplicate",version:old.version}:{kind:"invalid"};
- if(!owner&&(!target||target.assignedMemberId!==actor))return {kind:"denied"};
- // A closed/expired session cannot accept a new write. The local owner may
- // still recover an exact already-durable receipt (including its end command).
- if(!active(s))return {kind:"denied"};
- const canonicalPlayer=!owner&&view.capability==="player"&&target?.canonical===true&&row.bindings.some(b=>b.slotId===target.id);
- if(command.writeScope!==undefined&&!canonicalPlayer)return {kind:"invalid"};
- const versionMatches=command.writeScope==="assigned-canonical"&&canonicalPlayer&&target
-  ?playerWriteAllowed(row.playerWrites,target.id,command.expectedVersion,s.version)
-  :command.expectedVersion===s.version;
- if(!versionMatches)return {kind:"conflict",version:s.version,snapshot:view};
- const now=Date.now(),rate=rates.get(actor);if(rate&&now-rate.time<60000&&rate.count>=120||row.receipts.length>=20000)return {kind:"rate-limited"};if(!rate||now-rate.time>=60000)rates.set(actor,{time:now,count:1});else rate.count++;
- const next=version(s.version+1);
- try{
- const binding=target&&row.bindings.find(b=>b.slotId===target.id);
- if(binding&&target&&(a.kind==="hp"||a.kind==="resource"||a.kind==="condition"||a.kind==="play"||a.kind==="inventory"||a.kind==="rest")){
-  const record=await canonicalRecord(binding.state.scope,binding.state.digest),mutation=prepareCanonicalMutation(record,binding,target.sheet,a,command.requestId);
-  if(enc.encode(JSON.stringify(mutation.binding.state)).length>CHARACTER_LIMITS.sessionBytes)return {kind:"invalid"};
-  target.sheet=validateSharedSheet(mutation.sheet);row.bindings[row.bindings.indexOf(binding)]=mutation.binding;
- }else switch(a.kind){
- case "approve":case "deny":case "revoke":{const m=s.members.find(m=>m.id===a.memberId);if(!m||a.kind==="revoke"&&m.status!=="approved"||a.kind!=="revoke"&&m.status!=="pending"||a.kind==="approve"&&(row.pending[m.id]??0)<=now)return {kind:"invalid"};m.status=a.kind==="approve"?"approved":a.kind==="deny"?"denied":"revoked";delete row.pending[m.id];if(a.kind!=="approve")delete row.resumes[m.id];if(a.kind==="revoke")row.tableGeneration=version(row.tableGeneration+1);if(a.kind!=="approve")for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;break}
- case "assign":{const m=s.members.find(m=>m.id===a.memberId&&m.capability==="player"&&m.status==="approved");if(!m||a.characterId!==null&&!target)return {kind:"invalid"};for(const c of s.characters)if(c.assignedMemberId===m.id)c.assignedMemberId=null;if(target)target.assignedMemberId=m.id;break}
- case "rotate-invites":row.tableGeneration=version(row.tableGeneration+1);for(const m of s.members)if(m.status==="pending")m.status="expired";row.pending={};break;
- case "end":s.status="ended";for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="revoked";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(next);break;
- case "package-ready":return {kind:"invalid"};
- case "publish":s.projection={...a.projection,version:next};break;
- case "blackout":s.projection=blank(next);break;
- case "play":case "inventory":case "rest":return {kind:"invalid"};
- case "hp":if(a.max!==undefined||!target||target.sheet.hp.max===null||a.current>target.sheet.hp.max)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,hp:{...target.sheet.hp,current:a.current,temp:a.temp}});break;
- case "resource":{const res=target?.sheet.resources.find(r=>r.id===a.resourceId);if(!target||!res||a.current>res.max)return {kind:"invalid"};res.current=a.current;target.sheet=validateSharedSheet(target.sheet);break}
- case "condition":if(!target)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,conditions:a.active?[...new Set([...target.sheet.conditions,a.name])]:target.sheet.conditions.filter(c=>c!==a.name)});break;
- }}catch{return {kind:"invalid"}}
- s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row,undefined,canonicalPlayer?target!.id:undefined);return {kind:"applied",version:next}
+ command:(actor:string,raw:LiveCommand)=>serial(()=>executeCommand(actor,raw)),
+ commandWithView:(actor:string,raw:LiveCommand)=>serial(async():Promise<LiveCommandReply>=>{
+  let view:SnapshotResult|null=null;
+  const receipt=await executeCommand(actor,raw,row=>{
+   // Re-project *after* durable commit, while still in the authority queue.
+   // If serialization of the view fails, retain the definitive receipt.
+   try{const current=projected(row.snapshot,actor);view=current?{kind:"snapshot",snapshot:structuredClone(current)}:{kind:"denied"};}catch{view=null}
+  });
+  return {receipt,view};
  }),
  upload:(sid:string,bytes:Uint8Array)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(!active(s))throw Error("Session ended");await verifyLivePackage(bytes,s.adventure);if(s.packageReady)return;s.packageReady=true;s.version=version(s.version+1);await save(row,bytes)}),
  initiativeTotal:(actor:string,sid:string,slotId:string,expectedLiveVersion:number,d20:number)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(actor!==OWNER||!active(s)||s.version!==version(expectedLiveVersion))throw Error("Live initiative review is stale or denied");const target=s.characters.find(c=>c.id===uuid(slotId)),binding=row.bindings.find(b=>b.slotId===slotId);if(!target?.canonical||!binding)throw Error("Canonical live slot unavailable");const record=await canonicalRecord(binding.state.scope,binding.state.digest);return canonicalInitiativeTotal(record,binding,slotId,target.sheet,d20);}),

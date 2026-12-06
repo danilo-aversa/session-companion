@@ -89,13 +89,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "command-with-view":{
   if(capability!=="player"||args.length!==1)throw Error("Arguments");
   const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope&&!scopedNegotiated)throw Error("Scoped command not negotiated");
-  return peerQueue(async()=>{
-   const receipt=await authority.command(actor,cmd);
-   // The receipt is already durable. A failed view read must not turn it into
-   // an unknown outcome. Never disclose a view to a denied actor.
-   const view=receipt.kind==="applied"||receipt.kind==="duplicate"?await authority.snapshot(actor,sid).catch(()=>null):null;
-   return {receipt,view};
-  });
+  return peerQueue(()=>authority.commandWithView(actor,cmd));
  }
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope)throw Error("Scoped command requires negotiated receipt transport");return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
