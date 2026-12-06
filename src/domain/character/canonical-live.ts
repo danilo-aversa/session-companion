@@ -4,7 +4,7 @@ import {makeSessionTransfer,equalStateValue} from "./session-transfer.ts";
 import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
 import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
 import {exact,id,invalid,object,text,num} from "./validate.ts";
-import {readPublicDetailPage} from "./detail-read.ts";
+import {readPublicDetailPage,readAssignedDetailPage} from "./detail-read.ts";
 import {characterViewSource} from "./importer.ts";
 import {validatePlayAction} from "./play-state.ts";
 import {standardConditionName} from "./gameplay-state.ts";
@@ -139,11 +139,11 @@ export function canonicalInitiativeTotal(record:CharacterRecord,raw:unknown,slot
 /** The live caller checks current assignment and role before using this read.
  * Exact canonical state and source digest are verified, without mutating state.
  */
-export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown){
+export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown,assignedPlayer=false){
  // A structurally valid but mismatched persisted binding must never serve
  // another archive's details to the assigned player. Use the same exact
  // projection/source check as mutation and initiative before reading.
- if(sheet.schemaVersion!==2)invalid(p,"Canonical sheet unavailable");verifyCanonicalSnapshot(record,raw,slotId,sheet);return readPublicDetailPage(record,request);
+ if(sheet.schemaVersion!==2)invalid(p,"Canonical sheet unavailable");verifyCanonicalSnapshot(record,raw,slotId,sheet);return assignedPlayer?readAssignedDetailPage(record,request):readPublicDetailPage(record,request);
 }
 
 /** Owner explicitly selects an exact archive record and a reviewed saved state.

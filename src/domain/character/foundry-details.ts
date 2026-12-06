@@ -157,11 +157,13 @@ export function extractFoundryEntry(value:unknown,entryId:string,castingV3=false
 
 /** Recover only known biography sections omitted by the archive metadata budget.
  * Public requests never consult private biography or appearance values. */
-export function extractFoundrySectionDescription(value:unknown,sectionId:string,owner:boolean):string|undefined{
+export function extractFoundrySectionDescription(value:unknown,sectionId:string,owner:boolean,assignedPersonal=false):string|undefined{
  const details=obj(read(value,"system","details"));
  if(sectionId==="public-biography")return descriptionText(read(details,"biography","public"),true);
- if(!owner)return undefined;
- if(sectionId==="biography")return descriptionText(read(details,"biography","value"),false);
- if(["appearance","trait","ideal","bond","flaw"].includes(sectionId))return descriptionText(details[sectionId],false);
+ if(!owner&&!assignedPersonal)return undefined;
+ // Assigned players may read their own authored character narrative, but never
+ // Foundry secret/hidden markup or unrelated private archive content.
+ if(sectionId==="biography")return descriptionText(read(details,"biography","value"),assignedPersonal&&!owner);
+ if(["appearance","trait","ideal","bond","flaw"].includes(sectionId))return descriptionText(details[sectionId],assignedPersonal&&!owner);
  return undefined;
 }

@@ -3,7 +3,7 @@ import {Glyph} from "../../ui/artwork";
 import {MobileIcon,type MobileIconName} from "../../ui/character/MobileSheetPresentation";
 import {adjustHp,type CompleteHp} from "../../domain/character/hp";
 import "./mobile-sheet.css";
-export const mobileTabs=[{id:"abilities",label:"Abilities",icon:"chart-no-axes-column"},{id:"combat",label:"Combat",icon:"swords"},{id:"inventory",label:"Inventory",icon:"bag"},{id:"features",label:"Features",icon:"star"},{id:"spells",label:"Spells",icon:"spark"},{id:"effects",label:"Effects",icon:"activity"}] as const satisfies readonly {id:string;label:string;icon:MobileIconName}[];
+export const mobileTabs=[{id:"abilities",label:"Abilities",icon:"chart-no-axes-column"},{id:"combat",label:"Combat",icon:"swords"},{id:"inventory",label:"Inventory",icon:"bag"},{id:"features",label:"Features",icon:"star"},{id:"spells",label:"Spells",icon:"spark"},{id:"effects",label:"Effects",icon:"activity"},{id:"character",label:"Character",icon:"person"}] as const satisfies readonly {id:string;label:string;icon:MobileIconName}[];
 export type MobileSection=typeof mobileTabs[number]["id"];
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function healthColor(ratio:number,light:boolean){const stops=light?[[0,168,35,55],[.35,164,76,15],[.65,137,111,12],[1,20,115,75]]:[[0,246,93,115],[.35,246,150,86],[.65,222,210,111],[1,131,227,176]];const p=clamp(ratio,0,1);let i=1;while(i<stops.length-1&&p>stops[i]![0]!)i++;const a=stops[i-1]!,b=stops[i]!,t=(p-a[0]!)/(b[0]!-a[0]!);return "rgb("+[1,2,3].map(k=>Math.round(a[k]!+(b[k]!-a[k]!)*t)).join(",")+")";}

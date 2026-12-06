@@ -5,6 +5,7 @@ import {deriveCharacter,abilityModifier,proficiencyBonus} from "../../src/domain
 import {importCharacterBytes,nativeBytes,originalBytes,parseCharacterJson,groupCharacterDiagnostics,resourceReviewDiagnostics} from "../../src/domain/character/importer.ts";
 import {initialCharacterSession,reduceCharacterSession,previewRest,validateCharacterSession} from "../../src/domain/character/session.ts";
 import {playerSheet} from "../../src/domain/character/player.ts";
+import {readAssignedDetailPage,readPublicDetailPage} from "../../src/domain/character/detail-read.ts";
 import {makeCharacterBackup,parseCharacterBackup} from "../../src/data/character-store.ts";
 import type {CharacterSource} from "../../src/domain/character/contracts.ts";
 const bytes=(name:string)=>new Uint8Array(readFileSync("fixtures/iteration-c/"+name+".json"));
@@ -56,4 +57,26 @@ describe("C-01 import, privacy and state",()=>{
  it("session state isolated and player projection allowlisted",async()=>{const r=await importCharacterBytes(bytes("martial")),s=initialCharacterSession(r,scope),n=reduceCharacterSession(r,s,{kind:"hp",max:49,current:20,temp:0});expect(n.hp.current).toBe(20);expect(s.hp.current).toBe(32);expect(r.source.hp.current).toBe(32);expect(initialCharacterSession(r,{...scope,sessionId:"session-b"}).hp.current).toBe(32);expect(JSON.stringify(playerSheet(r,s))).not.toContain("PRIVATE FIXTURE");expect(()=>validateCharacterSession(r,s,{...scope,sessionId:"session-b"})).toThrow();});
  it("confirmed rest and immutable derived capacity",async()=>{const r=await importCharacterBytes(bytes("martial")),s=initialCharacterSession(r,scope);expect(previewRest(r,s,"short").next.resources.find(x=>x.id==="surge")?.current).toBe(1);expect(s.resources.find(x=>x.id==="surge")?.current).toBe(0);expect(reduceCharacterSession(r,s,{kind:"rest",rest:"long",confirmed:true}).hp).toEqual({max:49,current:49,temp:0});expect(()=>reduceCharacterSession(r,s,{kind:"rest",rest:"long",confirmed:false} as never)).toThrow();const c=await importCharacterBytes(bytes("caster")),cs=initialCharacterSession(c,{id:"lyra",revision:"r1",sessionId:"session-a"});expect(()=>reduceCharacterSession(c,cs,{kind:"resource",id:"slot-1",current:1,max:10})).toThrow();});
  it("backup fidelity, digest validation and #45 preflight even without sessions",async()=>{const r=await importCharacterBytes(bytes("martial")),s=initialCharacterSession(r,scope),backup=await makeCharacterBackup([r],[s]);expect(await parseCharacterBackup(backup)).toEqual({records:[r],sessions:[s]});const corrupted=JSON.parse(new TextDecoder().decode(backup));corrupted.records[0].digest="invalid";await expect(parseCharacterBackup(encode(corrupted))).rejects.toThrow();const bad=source("martial");bad.overrides.hpMax={value:1,reason:"Explicit test"};const br=await importCharacterBytes(encode(bad));await expect(parseCharacterBackup(encode({format:"session-companion-character-backup",schemaVersion:1,records:[br],sessions:[]}))).rejects.toThrow();});
+});
+
+describe("Assigned Foundry character profile",()=>{
+ it("exposes only the assigned character’s authored narrative and allowlisted identity fields",async()=>{
+  const x=raw(foundryName);
+  x.system.details.age="24";
+  x.system.details.biography={value:"<p>Personal history.</p><section class=\"secret\"><p>GM_ONLY_CANARY</p></section>",public:"<p>Public history.</p>"};
+  x.system.details.trait="A loyal companion.";
+  const r=await importCharacterBytes(encode(x),options);
+  const catalog={target:"catalog",part:"sections",offset:0};
+  const description={target:"section",id:"biography",part:"description",offset:0};
+  const fields={target:"section",id:"identity",part:"fields",offset:0};
+  expect(readAssignedDetailPage(r,catalog).sections?.some(s=>s.id==="biography")).toBe(true);
+  expect(readPublicDetailPage(r,catalog).sections?.some(s=>s.id==="biography")).toBe(false);
+  expect(readAssignedDetailPage(r,description).description).toBe("Personal history.");
+  expect(()=>readPublicDetailPage(r,description)).toThrow();
+  expect(readAssignedDetailPage(r,fields).fields).toContainEqual({label:"Age",value:"24"});
+  expect(readPublicDetailPage(r,fields).fields?.some(f=>f.label==="Age")).toBe(false);
+  expect(readAssignedDetailPage(r,{...description,id:"trait"}).description).toBe("A loyal companion.");
+  expect(()=>readAssignedDetailPage(r,{...description,id:"effects"})).toThrow();
+  expect(JSON.stringify(playerSheet(r,initialCharacterSession(r,{id:options.id,revision:options.revision,sessionId:"session-a"})))).not.toContain("Personal history.");
+ });
 });

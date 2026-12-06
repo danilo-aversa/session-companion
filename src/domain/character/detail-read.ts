@@ -49,17 +49,25 @@ const rawCache=new WeakMap<CharacterRecord,unknown>();
  const publicFields=(rows:readonly {label:string;value:string;visibility:string}[])=>rows.filter(r=>r.visibility==="player").map(({label,value})=>({label,value}));
 /** Authority resolves record from its private binding, never from a guest-supplied archive id. */
 export function readPublicDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,false);}
+/** Only after authority verifies the active player owns the exact assigned slot.
+ * This scope grants Foundry character-authored narrative, never private items,
+ * effects, notes, original JSON, flags, or native private content. */
+export function readAssignedDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,false,true);}
 /** Local owner view only; never register this function as an RPC. */
 export function readPrivateDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,true);}
-function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean):DetailPage{
+function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigned=false):DetailPage{
  const request=validateDetailRequest(raw),details=characterDetails(record),hidden=privateDetailIds(record);
  if(!details)invalid(p,"Details unavailable");
  const allowed=(r:{visibility:string})=>owner||r.visibility==="player";
+ const personal=assigned&&record.origin==="foundry";
+ const personalSections=new Set(["biography","appearance","trait","ideal","bond","flaw"]);
+ const personalFields=new Set(["Age","Gender","Height","Weight","Eyes","Hair","Skin","Faith"]);
+ const sectionAllowed=(s:{id:string;visibility:string})=>allowed(s)||personal&&personalSections.has(s.id);
  const visibleFields=(rows:readonly {label:string;value:string;visibility:string}[])=>owner?rows.map(({label,value})=>({label,value})):publicFields(rows);
  if(request.target==="catalog"){
   if(owner)invalid(p,"Use local detail identities");
   const priority=new Set(["Level","School","Preparation","Casting class","Casting method","Type","Activation","Duration","Range","Properties","Ritual","Concentration"]);
-  const rows=request.part==="entries"?publicDetailEntries(record).map(({id,name,kind,containerId,fields})=>({id,name,kind,...(containerId?{containerId}:{}),fields:fields.filter(f=>priority.has(f.label)).slice(0,12)})):details.sections.filter(allowed).map(({id,title})=>({id,title}));
+  const rows=request.part==="entries"?publicDetailEntries(record).map(({id,name,kind,containerId,fields})=>({id,name,kind,...(containerId?{containerId}:{}),fields:fields.filter(f=>priority.has(f.label)).slice(0,12)})):details.sections.filter(sectionAllowed).map(({id,title})=>({id,title}));
   if(request.offset>rows.length)invalid(p,"Invalid catalogue cursor");
   let end=Math.min(request.offset+16,rows.length);
   for(;;){const page={version:1,request,name:"Reference catalogue",nextOffset:end<rows.length?end:null,[request.part]:rows.slice(request.offset,end)};if(bytes(page)<=MAX_PAGE)return validateDetailPage(page,request);if(--end<=request.offset)invalid(p,"Catalogue row exceeds page budget");}
@@ -67,8 +75,9 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean):Detail
 
  let name:string,description:string,fields:PublicDetailField[],activities:ActivityHeader[]=[];
  if(request.target==="section"){
-  const s=details.sections.find(s=>s.id===request.id&&allowed(s));if(!s)invalid(p,"Detail unavailable");name=s.title;description=owner?s.description:s.publicDescription;fields=visibleFields(s.fields);
-  if(record.origin==="foundry"&&!description){try{description=extractFoundrySectionDescription(rawSource(record),s.id,owner)??description;}catch{/* bounded archive fallback */}}
+  const s=details.sections.find(s=>s.id===request.id&&sectionAllowed(s));if(!s)invalid(p,"Detail unavailable");name=s.title;description=owner?s.description:s.publicDescription;fields=personal&&s.id==="identity"?s.fields.filter(f=>f.visibility==="player"||personalFields.has(f.label)).map(({label,value})=>({label,value})):visibleFields(s.fields);
+  if(personal&&personalSections.has(s.id)){try{description=extractFoundrySectionDescription(rawSource(record),s.id,false,true)??"";}catch{description="";}}
+  else if(record.origin==="foundry"&&!description){try{description=extractFoundrySectionDescription(rawSource(record),s.id,owner)??description;}catch{/* bounded archive fallback */}}
  }else{
   const key=request.target==="activity"?request.entryId:request.id;
   const stored=details.entries.find(e=>e.id===key&&allowed(e));if(!stored||(!owner&&hidden.has(key)))invalid(p,"Detail unavailable");
