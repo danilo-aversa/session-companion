@@ -200,7 +200,7 @@ function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Pr
 }
 export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSignal):LanGuest{
  signal?.throwIfAborted();const offer=decodeCloudOffer(token),sid=offer.sessionId,uid=offer.memberId,name=text(rawName,"name",80);
- let closed=false,paired=false,wire:ReturnType<typeof cloudWire>|null=null;const closeListeners=new Set<()=>void>();
+ let closed=false,paired=false,wire:ReturnType<typeof cloudWire>|null=null,bulkTail:Promise<unknown>=Promise.resolve(),bulkQueued=0;const closeListeners=new Set<()=>void>();
  const requests=new Map<string,{resolve:(v:unknown)=>void;reject:(e:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
  let resolveReady!:(v:PairRequest)=>void,rejectReady!:(e:unknown)=>void;
  const ready=new Promise<PairRequest>((r,j)=>{resolveReady=r;rejectReady=j});void ready.catch(()=>undefined);
@@ -208,13 +208,21 @@ export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSigna
  function close(){if(closed)return;closed=true;signal?.removeEventListener("abort",abort);clearTimeout(timeout);wire?.close();rejectReady(Error("Cloud peer closed"));for(const p of requests.values()){clearTimeout(p.timer);p.reject(Error("Cloud request outcome unknown"))}requests.clear();for(const listener of closeListeners)try{listener()}catch{/* observer */}closeListeners.clear()}
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted){close();throw Error("Cloud admission cancelled")}
  function receive(id:string,value:unknown){try{
-  if(id===uid&&!paired){const o=exact(value,["ok","value"],"cloud hello");if(o.ok!==true)throw Error("Pairing denied");const p=validatePair(o.value);scope(sid,p.sessionId);scope(uid,p.memberId);if(p.status!=="approved")throw Error("Cloud admission not approved");paired=true;clearTimeout(timeout);signal?.removeEventListener("abort",abort);resolveReady(p);return}
-  const request=requests.get(id);if(!request)throw Error("Unknown cloud response");requests.delete(id);clearTimeout(request.timer);
+  if(id===uid&&!paired){const o=exact(value,["ok","value"],"cloud hello");if(o.ok!==true)throw Error("Pairing denied");const p=validatePair(o.value);scope(sid,p.sessionId);scope(uid,p.memberId);if(p.status!=="approved")throw Error("Cloud admission not approved");paired=true;clearTimeout(timeout);signal?.removeEventListener("abort",abort);wire?.setAwaiting(false);resolveReady(p);return}
+  const request=requests.get(id);if(!request)throw Error("Unknown cloud response");requests.delete(id);clearTimeout(request.timer);wire?.setAwaiting(requests.size>0);
   if(value instanceof Uint8Array){request.resolve(value);return}
   const o=value as {ok?:unknown;value?:unknown};if(o?.ok===true)request.resolve(exact(value,["ok","value"],"response").value);else if(o?.ok===false){exact(value,["ok"],"response");request.reject(Error("Cloud request denied"))}else throw Error("Invalid cloud response")
  }catch{close()}}
  wire=cloudWire(offer,"g",offer.guestAuth,LIVE_LIMITS.packageBytes,receive,close);
- async function call(method:string,args:unknown[],ms=15000){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms===60000?300000:ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
+ async function dispatch(method:string,args:unknown[],ms:number){await ready;if(closed||!wire||requests.size>=8)throw Error("Cloud peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("Cloud request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});wire!.setAwaiting(true);void wire!.send(id,{method,args}).catch(()=>close())})}
+ async function call(method:string,args:unknown[],ms=15000){
+  if(method!=="asset"&&method!=="package")return dispatch(method,args,ms);
+  // Only one large binary response per peer at a time, retaining independent
+  // slots for snapshots, commands and receipts. Start the timeout at dispatch.
+  if(closed||bulkQueued>=8)throw Error("Cloud asset queue unavailable");bulkQueued++;
+  const job=bulkTail.then(()=>dispatch(method,args,300000));bulkTail=job.catch(()=>undefined);
+  try{return await job}finally{bulkQueued--}
+ }
  // Both new endpoints can receive multiplex frames immediately; transmit
  // interleaved frames only once the old/new host's feature response confirms it.
  void ready.then(()=>call("relay-features",[])).then(v=>{if(v&&typeof v==="object"&&"multiplex" in v&&v.multiplex===true)wire?.enableMultiplex()},()=>undefined);

@@ -103,7 +103,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
  const pin=local?await digestBytes(enc.encode(keys.publicKey)):"";let lanOrigin=native?.state==="ready"?native.host.lanOrigin:null;
  if(lanOrigin)retainNativeOwnerRoute(room+key,lanOrigin,pin);
  const info=()=>({token:room+key,expiresAt:new Date(expires).toISOString(),readerProof});
- function stop():Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
+ function stop(preserve=false):Promise<void>{if(cleanup)return cleanup;stopped=true;controller.abort();signal.removeEventListener("abort",abortLobby);for(const j of jobs.values()){j.controller.abort();if(j.offerId)host.cancelOffer(j.offerId)}jobs.clear();cleanup=cloud&&preserve?Promise.resolve():rpc(endpoint,base,hostAuth,"DELETE").then(()=>undefined,()=>undefined);return cleanup}
  const abortLobby=()=>{void stop()};
  signal.addEventListener("abort",abortLobby,{once:true});if(signal.aborted){await stop();throw Error("Table closed")}
  async function renew(){
@@ -140,7 +140,7 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    }
   }
   if(stopped)throw Error("Table closed");onStatus(info())
- }catch(e){await stop();throw e}
+ }catch(e){await stop(cloud&&!signal.aborted&&retryable(e));throw e}
  async function process(raw:unknown,id:string,job:ClaimJob){
   const path=base+"/claims/"+id,scope=room+":"+id;let retainedDenial=false,cloudPeer:CloudPeer|null=null,cloudAccepted=false;
   try{
@@ -209,9 +209,9 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    for(const raw of response.claims){const claim=exact(raw,["id","publicKey","request","phase"],"table claim");fromHex(claim.id,16);const id=claim.id as string;if(claim.phase!=="requested"||jobs.has(id)||jobs.size>=5)continue;const job:ClaimJob={controller:new AbortController()};jobs.set(id,job);void process(raw,id,job)}
    failures=0;await delay(cloud&&jobs.size===0?1800:1000,controller.signal)
   }catch(e){if(stopped)return;if(e instanceof SignalingHttpError&&e.status===404){try{for(const job of jobs.values()){job.controller.abort();if(job.offerId)host.cancelOffer(job.offerId)}jobs.clear();await register();onStatus(info());failures=0;continue}catch{/* bounded retry below */}}
-   if(++failures>=5||Date.now()>=expires){await stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(2500,controller.signal)}catch{return}}
- }})();void loop.catch(async e=>{if(!stopped){await stop();onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
- return {status:info(),stop};
+   if(++failures>=5||Date.now()>=expires){await stop(cloud&&retryable(e));onFailure(e instanceof Error?e:Error("Table pairing unavailable"));return}try{await delay(Math.min(10000,2500*failures),controller.signal)}catch{return}}
+ }})();void loop.catch(async e=>{if(!stopped){await stop(cloud&&retryable(e));onFailure(e instanceof Error?e:Error("Table pairing unavailable"))}});
+ return {status:info(),stop:()=>stop()};
 }
 type ResumeIdentity={token:string;tag:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string;pending:boolean};
 type ResumeRecord=ResumeIdentity&{previous?:ResumeIdentity};
