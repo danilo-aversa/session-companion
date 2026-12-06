@@ -1,4 +1,9 @@
 export type AppTheme = "light" | "dark";
+const GLINT_KEY="session-companion:arcane-glints:v1";
+const glintListeners=new Set<()=>void>();let glintMemory:boolean|undefined;
+export function readArcaneGlints(){if(glintMemory!==undefined)return glintMemory;try{return localStorage.getItem(GLINT_KEY)!=="off"}catch{return true}}
+export function writeArcaneGlints(enabled:boolean){glintMemory=enabled;try{localStorage.setItem(GLINT_KEY,enabled?"on":"off")}catch{/* appearance only */}glintListeners.forEach(fn=>fn())}
+export function subscribeArcaneGlints(fn:()=>void){glintListeners.add(fn);return()=>{glintListeners.delete(fn)}}
 export const THEME_KEY = "session-companion:theme:v1";
 export interface ThemePreference { theme: AppTheme; warning: string | null }
 export function readTheme(getStorage:()=>Pick<Storage,"getItem">):ThemePreference {

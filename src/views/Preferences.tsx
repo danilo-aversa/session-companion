@@ -1,6 +1,6 @@
 import { useCallback,useEffect,useState,type ReactNode } from "react";
 import {Button,IconButton,ChoiceField,Status,requestDownload,type Theme,type GlyphName} from "../ui";
-import {readMapAppearance,writeMapAppearance,type MapAppearanceTheme} from "../app/preferences";
+import {readMapAppearance,writeMapAppearance,readArcaneGlints,writeArcaneGlints,type MapAppearanceTheme} from "../app/preferences";
 import {DirectoryPreferences} from "./DirectoryPreferences";
 import {ArchiveBackups} from "./ArchiveBackups";
 import {configuredSignaling} from "../data/lan-signaling";
@@ -17,7 +17,7 @@ const categories=[
 type Category=typeof categories[number]["id"];
 export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,legacyBackup}:{theme:Theme;onThemeChange:(theme:Theme)=>void;offlineReady:boolean|undefined;busy:boolean;onActivity:(busy:boolean)=>void;legacyBackup:ReactNode}){
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
- const [mapTheme,setMapTheme]=useState(readMapAppearance);
+ const [mapTheme,setMapTheme]=useState(readMapAppearance);const [glints,setGlints]=useState(readArcaneGlints);
  const [kitBusy,setKitBusy]=useState(false),[kitError,setKitError]=useState(false);
  async function downloadKit(){
   if(kitBusy)return;setKitBusy(true);setKitError(false);
@@ -48,10 +48,10 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
    <header className="sc-preferences-title"><h2 id="sc-preference-heading">{active.label}</h2></header>
    {category==="appearance"?<div className="sc-preferences-group">
     <div className="sc-preferences-row"><div><h3>Color theme</h3></div>
-     <div className="sc-preferences-theme">{(["light","dark"] as const).map(value=><Button key={value} className={"sc-theme-choice sc-theme-choice--"+value} aria-pressed={theme===value} variant={theme===value?"primary":"secondary"} onClick={()=>onThemeChange(value)}><span className="sc-pref-preview" data-preview={value} aria-hidden="true"><span/><span/><span/></span>{value==="light"?"Paper · Light":"Slate · Dark"}</Button>)}</div>
+     <div className="sc-preferences-theme">{(["light","dark"] as const).map(value=><Button key={value} className={"sc-theme-choice sc-theme-choice--"+value} aria-pressed={theme===value} variant={theme===value?"primary":"secondary"} onClick={()=>onThemeChange(value)}><span className="sc-pref-preview" data-preview={value} aria-hidden="true"><span/><span/><span/></span>{value==="light"?"Paper · Light":"Meridian Arcane"}</Button>)}</div>
     </div>
     <div className="sc-preferences-row"><div/><ChoiceField label="Map theme" value={mapTheme} options={[{value:"blueprint",label:"Blueprint"},{value:"obsidian",label:"Obsidian"}]} onChange={value=>{const next:MapAppearanceTheme=value==="obsidian"?"obsidian":"blueprint";writeMapAppearance(next);setMapTheme(next)}}/></div>
-    <div className="sc-actions"><IconButton label="Reset appearance" icon="reset" disabled={theme==="light"&&mapTheme==="blueprint"} onClick={()=>{onThemeChange("light");writeMapAppearance("blueprint");setMapTheme("blueprint")}}/></div>
+    <div className="sc-preferences-row"><div><h3>Arcane glints</h3><p className="sc-meta">Occasional soft background glow · experimental</p></div><Button aria-pressed={glints} disabled={locked} onClick={()=>{writeArcaneGlints(!glints);setGlints(!glints)}}>{glints?"Enabled":"Disabled"}</Button></div><div className="sc-actions"><IconButton label="Reset appearance" icon="reset" disabled={theme==="dark"&&mapTheme==="blueprint"&&glints} onClick={()=>{onThemeChange("dark");writeMapAppearance("blueprint");setMapTheme("blueprint");writeArcaneGlints(true);setGlints(true)}}/></div>
    </div>:category==="storage"?<>
     <DirectoryPreferences onActivity={storageActivity}/>
     <ArchiveBackups disabled={locked} onActivity={storageActivity}/><details className="sc-preferences-group"><summary>Legacy browser library</summary><div><Button icon="library" disabled={locked} onClick={()=>{location.hash="#/library";}}>Open legacy manifest library</Button></div>{legacyBackup}</details>

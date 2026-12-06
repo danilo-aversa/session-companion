@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import {useEffect,useId,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from "react";
+import {readArcaneGlints,subscribeArcaneGlints} from "../app/preferences";
 
 /** Software-owned decoration; never participates in an accessible name or interaction. */
 export function Sigil({ className = "" }: { className?: string }) {
@@ -75,48 +76,12 @@ export function Brand({ title, subtitle }: { title: string; subtitle?: string })
 }
 
 /** Static drafting geometry; separate from reading surfaces and input hit targets. */
-export function DraftingField() {
-  return <svg className="sc-drafting-field" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice"
-    fill="none" stroke="currentColor" strokeWidth=".6" aria-hidden="true" focusable="false">
-    <g transform="translate(1320 290)">
-      <circle r="246"/><circle r="316"/><circle r="389"/><circle r="472"/>
-      <path d="M0-389 389 0 0 389-389 0Z M0-246 246 0 0 246-246 0Z"/>
-      <path d="M-472 0H472 M0-472V472 M-334-334 334 334 M334-334-334 334"/>
-      <path d="M-275-275H275V275H-275Z M-174-174H174V174H-174Z" opacity=".58"/>
-      <path d="M-472-96H472 M-472 96H472 M-96-472V472 M96-472V472" opacity=".36"/>
-      <g opacity=".66">
-        <circle r="82"/><circle r="128"/><circle r="194"/><circle r="270"/><circle r="340"/><circle r="428"/>
-        <circle className="sc-arcane-runes" r="457" strokeDasharray="1 8"/><circle r="304" strokeDasharray="2 12"/>
-        <path d="M0-316 274-158 274 158 0 316-274 158-274-158Z M0-316 274 158-274 158Z M0 316-274-158 274-158Z"/>
-        <path d="M-389 0Q0-472 389 0Q0 472-389 0Z M0-389Q472 0 0 389Q-472 0 0-389Z"/>
-        <path d="M-316-158H316 M-316 158H316 M-158-316V316 M158-316V316" opacity=".55"/>
-        <circle cx="0" cy="-246" r="52"/><circle cx="246" cy="0" r="52"/><circle cx="0" cy="246" r="52"/><circle cx="-246" cy="0" r="52"/>
-        <circle cx="0" cy="-246" r="39"/><circle cx="246" cy="0" r="39"/><circle cx="0" cy="246" r="39"/><circle cx="-246" cy="0" r="39"/>
-        <path d="M-128 0H128 M0-128V128 M-91-91 91 91 M91-91-91 91 M0-82 82 0 0 82-82 0Z"/>
-        <path d="M-340-24h32m-16-16v32 M308-24h32m-16-16v32 M-16-340h32m-16-16v32 M-16 340h32m-16-16v32"/>
-      </g>
-    </g>
-    <g transform="translate(170 840)" opacity=".74">
-      <circle r="164"/><circle r="224"/><circle r="292"/>
-      <path d="M0-292 292 0 0 292-292 0Z M0-164 164 0 0 164-164 0Z M-292 0H292 M0-292V292 M-206-206 206 206 M206-206-206 206"/>
-      <g opacity=".62">
-        <circle r="76"/><circle r="118"/><circle r="194"/><circle r="258"/><circle className="sc-arcane-runes sc-arcane-runes-reverse" r="278" strokeDasharray="1 8"/>
-        <path d="M0-224 194-112 194 112 0 224-194 112-194-112Z M0-224 194 112-194 112Z M0 224-194-112 194-112Z"/>
-        <path d="M-224 0Q0-292 224 0Q0 292-224 0Z M0-224Q292 0 0 224Q-292 0 0-224Z"/>
-        <path d="M-118-118H118V118H-118Z M0-118 118 0 0 118-118 0Z"/>
-        <circle cx="-164" cy="0" r="32"/><circle cx="164" cy="0" r="32"/><circle cx="0" cy="-164" r="32"/><circle cx="0" cy="164" r="32"/>
-      </g>
-    </g>
-    <g className="sc-arcane-glints" fill="currentColor" stroke="none">{([[160,140],[400,260],[1100,100],[1460,670],[690,830],[260,610],[950,470]] as const).map(([x,y],i)=><path key={i} style={{animationDelay:`${i*1.7}s`}} d={`M${x} ${y-7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z`}/>)}</g>
-    <path d="M0 530H1600 M480 0V1000 M0 1000 1000 0 M580 1000 1580 0" opacity=".35"/>
-    <g opacity=".35">
-      <path d="M170 840 1320 290 M170 840 1320 550 M170 840 480 530 1320 290 M0 1000 480 530 1000 0"/>
-      <circle cx="480" cy="530" r="38"/><circle cx="480" cy="530" r="58"/><circle cx="480" cy="530" r="82"/>
-      <path d="M420 530h120 M480 470v120 M439 489 521 571 M521 489 439 571"/>
-      <path d="M0 520H1600 M490 0V1000" strokeDasharray="1 12"/>
-    </g>
-  </svg>;
+export function DraftingField(){
+ const ink=useId(),enabled=useSyncExternalStore(subscribeArcaneGlints,readArcaneGlints,()=>true),[glint,setGlint]=useState<{side:string;tone:string;top:number}|null>(null);
+ useEffect(()=>{const mq=window.matchMedia("(prefers-reduced-motion: reduce)");let timer:number|undefined,clear:number|undefined;const allowed=()=>enabled&&!document.hidden&&!mq.matches;function stop(){window.clearTimeout(timer);window.clearTimeout(clear)}function schedule(first:boolean){timer=window.setTimeout(()=>{if(!allowed())return;setGlint({side:Math.random()<.5?"left":"right",tone:Math.random()<.5?"violet":"cyan",top:Math.round(55+Math.random()*33)});clear=window.setTimeout(()=>{setGlint(null);if(allowed())schedule(false)},2600)},(first?12+Math.random()*9:34+Math.random()*31)*1000)}function sync(){stop();setGlint(null);if(allowed())schedule(true)}document.addEventListener("visibilitychange",sync);mq.addEventListener("change",sync);sync();return()=>{stop();document.removeEventListener("visibilitychange",sync);mq.removeEventListener("change",sync)}},[enabled]);
+ return <><div className="sc-drafting-field" aria-hidden="true"><svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" focusable="false"><defs><linearGradient id={ink} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#a18aff"/><stop offset="100%" stopColor="#4ed8ff"/></linearGradient></defs>
+ <g className="sc-v18-sigil-west" transform="translate(100 630)" fill="none" stroke={"url(#"+ink+")"} strokeWidth={1}>{[120,175,190,228,254].map((r,i)=><circle key={r} r={r} strokeDasharray={i===1?"2 8":undefined} opacity={i===4?.4:1}/>)}<path d="M0 -228L197 114H-197ZM0 228L197 -114H-197Z M-254 0H254M0-254V254"/><circle r={190} pathLength={100} className="sc-v18-sigil-trace trace-violet"/><path d="M0 -228L197 114H-197Z" pathLength={100} className="sc-v18-sigil-trace trace-violet trace-geometry"/>{Array.from({length:24},(_,i)=><g key={i} transform={"rotate("+(i*15)+")"}><path d="M0 -190v-14 M-4 -212h8m-4-4v8" opacity=".8"/></g>)}</g>
+ <g className="sc-v18-sigil-east" transform="translate(1270 190)" fill="none" stroke={"url(#"+ink+")"} strokeWidth={1}>{[90,140,165,208,235].map((r,i)=><circle key={r} r={r} strokeDasharray={i===2?"1 6":undefined}/>)}<path d="M0 -208L208 0 0 208 -208 0ZM0 -140L121 70H-121ZM0 140L121 -70H-121Z"/><circle r={165} pathLength={100} className="sc-v18-sigil-trace trace-cyan"/><path d="M0 -208L208 0 0 208 -208 0Z" pathLength={100} className="sc-v18-sigil-trace trace-cyan trace-geometry"/>{Array.from({length:12},(_,i)=><g key={i} transform={"rotate("+(i*30)+")"}><path d="M0 -165v-20m-5 5 5-5 5 5"/></g>)}</g><path d="M0 780L330 450 720 530 1060 230 1440 340 M0 840L350 510 730 590 1080 290 1440 400" fill="none" stroke={"url(#"+ink+")"} opacity=".23" strokeDasharray="3 10"/></svg></div><div className="sc-v18-glints" aria-hidden="true">{glint&&<i className={"sc-v18-glint "+glint.side+" "+glint.tone} style={{"--glint-y":glint.top+"vh"} as CSSProperties}/>}</div></>;
 }
-
 /** Review 18's neutral observatory illustration, used only when an archive has no explicit cover. */
 export function AdventureArtwork(){return <svg viewBox="0 0 600 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="600" height="320" fill="#202641"/><circle cx="310" cy="137" r="101" fill="none" stroke="#a7a5ed" opacity=".45"/><circle cx="310" cy="137" r="92" fill="none" stroke="#a7a5ed" strokeDasharray="1 5" opacity=".6"/><path d="M0 262L85 215 145 252 220 178 270 230 330 202 430 249 510 198 600 246V320H0Z" fill="#343760" stroke="#a7a5ed" opacity=".7"/>{Array.from({length:16},(_,i)=><path key={i} d={"M"+(i*42-80)+" 0l-145 320"} stroke="#a7a5ed" opacity=".08"/>)}<g stroke="#a7a5ed" fill="none" strokeWidth="1.5"><ellipse cx="310" cy="155" rx="124" ry="45" transform="rotate(-35 310 155)"/><ellipse cx="310" cy="155" rx="124" ry="45" transform="rotate(35 310 155)"/><circle cx="310" cy="155" r="61" fill="#202641"/><path d="M310 94v122M249 155h122M263 108l94 94m0-94-94 94M263 274l47-55 47 55M230 274h160"/><circle cx="310" cy="155" r="15" fill="#343760"/></g><g stroke="#a7a5ed" opacity=".4" fill="none"><path d="M30 30h32M30 30v32M570 30h-32M570 30v32M30 290h32M30 290v-32M570 290h-32M570 290v-32"/><path d="M310 15v24M298 27h24M310 291v20M300 301h20"/></g></svg>;}
