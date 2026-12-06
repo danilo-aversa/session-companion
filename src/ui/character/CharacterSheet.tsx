@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { ABILITIES, SKILLS, CHARACTER_LIMITS, type CharacterAction, type CharacterRecord, type CharacterSession, type DerivedCharacter, type Stat, type Skill, type SessionResource } from "../../domain/character/contracts";
 import { Button, IconButton, Field, ChoiceField, Disclosure } from "..";
 import { IntegerControl, ResourceControl, SheetNavigation, SheetPanel, StatValue, TextEditor, type TextDraft, type SheetSection } from "./SheetPrimitives";
+import {ConditionPicker} from "./ConditionPicker";
 import {ActivityStatLine} from "./ActivityStatLine";
 import {activityStatValues} from "../../domain/character/activity-stats";
 import {UseControl} from "./UseControl";
@@ -77,7 +78,7 @@ function Conditions({record,session,disabled,onAction}:Pick<CharacterSheetProps,
  const valid=name.trim().length>0&&name.length<=256&&!/[<>\r\n\t]/.test(name);
  return <SheetPanel title="Conditions">
  {!entries.length?<p className="sc-meta">None</p>:<ul className="sc-c-row-list">{entries.map(condition=><li className="sc-c-row" key={condition.id}><span>{condition.name}{condition.visibility==="private"&&<span className="sc-meta"> · Private</span>}</span>{session&&<IconButton label={"Remove condition: "+condition.name} icon="close" disabled={disabled} onClick={()=>onAction({kind:"condition",condition,active:false})}/>}</li>)}</ul>}
- {session&&<div className="sc-c-condition-add"><Field label="Condition name"><input className="sc-a-input" value={name} maxLength={256} disabled={disabled} onChange={e=>setName(e.currentTarget.value)}/></Field><ChoiceField label="Visibility" value={visibility} disabled={disabled} options={[{value:"player",label:"Player"},{value:"private",label:"Private"}]} onChange={v=>setVisibility(v==="private"?"private":"player")}/><Button icon="plus" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"condition",condition:{id:crypto.randomUUID(),name:name.trim(),visibility},active:true})).then(ok=>{if(ok)setName("");});}}>Add condition</Button></div>}
+ {session&&<div className="sc-c-condition-add"><ConditionPicker name={name} onChange={setName} disabled={disabled}/><Field label="Condition name"><input className="sc-a-input" value={name} maxLength={256} disabled={disabled} onChange={e=>setName(e.currentTarget.value)}/></Field><ChoiceField label="Visibility" value={visibility} disabled={disabled} options={[{value:"player",label:"Player"},{value:"private",label:"Private"}]} onChange={v=>setVisibility(v==="private"?"private":"player")}/><Button icon="plus" disabled={disabled||!valid} onClick={()=>{void Promise.resolve(onAction({kind:"condition",condition:{id:crypto.randomUUID(),name:name.trim(),visibility},active:true})).then(ok=>{if(ok)setName("");});}}>Add condition</Button></div>}
  <p className="sc-meta">Manual status; effects are not automatically adjudicated.</p>
  </SheetPanel>;
 }

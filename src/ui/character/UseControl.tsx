@@ -14,7 +14,7 @@ export function UseControl({entryId,activityId=null,context,send,disabled}:{entr
  const consumable=entry?.kind==="consumable"&&!!item&&!materials.some(i=>i.id===entryId)&&!context.gameplay?.depletion.some(d=>d.itemId===entryId&&linked.some(r=>r.id===d.poolId));
  const requiresSlot=requiresSlotReview(context,entryId,activityId);
  const available=activityId===null||entry?.activities.some(a=>a.id===activityId);
- const base=JSON.stringify({entryId,activityId,linked,materials,profile,method,slots,quantity:item?.quantity,preparation,concentration:context.play.concentration});
+ const base=JSON.stringify({entryId,activityId,linked,materials,profile,method,slots,quantity:item?.quantity,preparation,concentration:context.play.concentration,conditions:context.conditions,chargedItems:context.gameplay?.depletion.filter(d=>linked.some(r=>r.id===d.poolId)).map(d=>context.inventory.find(i=>i.id===d.itemId))});
  const [draft,setDraft]=useState<{base:string;slot:string;costs:Record<string,string>;items:Record<string,string>;waiveSlot:boolean;consume:boolean;concentration:boolean}|null>(null),[pending,setPending]=useState(false),[error,setError]=useState("");
  const stale=draft!==null&&draft.base!==base;
  let action:UseAction|null=null,preview:string[]=[],validation="";
