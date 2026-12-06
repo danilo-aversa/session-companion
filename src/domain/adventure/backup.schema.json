@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "revisions"
+  ],
+  "properties": {
+    "format": {
+      "const": "session-companion-native-backup"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "revisions": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "revision",
+          "digest",
+          "path",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "revision": {
+            "$ref": "#/$defs/id"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^packages/[0-9]{3}\\.scadventure$"
+          },
+          "state": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "position",
+              "bookmarks"
+            ],
+            "properties": {
+              "position": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/position"
+                  }
+                ]
+              },
+              "bookmarks": {
+                "type": "array",
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/position"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+      "maxLength": 128
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chapterId",
+        "sectionId"
+      ],
+      "properties": {
+        "chapterId": {
+          "$ref": "#/$defs/id"
+        },
+        "sectionId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    }
+  }
+}

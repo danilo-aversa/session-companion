@@ -1,0 +1,38 @@
+diff --git a/src/data/directory-character-store.ts b/src/data/directory-character-store.ts
+--- a/src/data/directory-character-store.ts
++++ b/src/data/directory-character-store.ts
+@@ -14,1 +14,2 @@
+-async function decode(bytes:Uint8Array|null):Promise<Data>{if(!bytes)return {clock:0,records:[],sessions:[]};const o=exact(parseCharacterJson(bytes,CHARACTER_LIMITS.backup+1024),["clock","backup"],"directory characters");if(typeof o.clock!=="number"||!Number.isSafeInteger(o.clock)||o.clock<0)invalid("clock","Invalid directory clock");const clock=o.clock,parsed=await parseCharacterBackup(enc.encode(JSON.stringify(o.backup)));if(parsed.sessions.some(s=>s.version>clock))invalid("clock","Session version exceeds directory clock");return {clock,...parsed}}
++async function decode(bytes:Uint8Array|null):Promise<Data>{if(!bytes)return {clock:0,records:[],sessions:[]};const o=exact(parseCharacterJson(bytes,CHARACTER_LIMITS.backup+1024),["clock","backup"],"directory characters");if(typeof o.clock!=="number"||!Number.isSafeInteger(o.clock)||o.clock<0)invalid("clock","Invalid directory clock");const clock=o.clock,parsed=await parseCharacterBackup(enc.encode(JSON.stringify(o.backup)));if(parsed.sessions.some(s=>s.version>clock))invalid("clock","Session version exceeds directory clock");return {clock,...parsed}}
++export {decode as decodeDirectoryCharacters};
+diff --git a/src/data/lan-authority.ts b/src/data/lan-authority.ts
+--- a/src/data/lan-authority.ts
++++ b/src/data/lan-authority.ts
+@@ -51,1 +51,12 @@
+-export async function openLanAuthority(repository?:DirectoryRepository){
++/** Validate the prospective recovered namespaces without opening another authority or acquiring another lock. */
++export async function verifyCanonicalRecoveryPair(liveBytes:Uint8Array|null,characterBytes:Uint8Array|null):Promise<void>{
++ const raw=liveBytes?parseStrictJson(liveBytes,"live authority recovery"):[];if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority recovery");
++ const rows=raw.map(checked);if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");
++ const {decodeDirectoryCharacters}=await import("./directory-character-store.ts"),archive=await decodeDirectoryCharacters(characterBytes);
++ for(const row of rows)for(const binding of row.bindings){
++  const key=characterKey(binding.state.scope),record=archive.records.find(r=>characterKey(r.source)===key&&r.digest===binding.state.digest),slot=row.snapshot.characters.find(c=>c.id===binding.slotId);
++  if(!record||!slot)throw Error("Recovered namespaces do not contain the exact canonical character revision. Restore a compatible complete directory backup.");
++  verifyCanonicalSnapshot(record,binding,slot.id,slot.sheet);
++ }
++}
++export async function openLanAuthority(repository?:DirectoryRepository){
+diff --git a/src/data/directory-repository.ts b/src/data/directory-repository.ts
+--- a/src/data/directory-repository.ts
++++ b/src/data/directory-repository.ts
+@@ -66,1 +66,5 @@
+- return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
++ return lock(async()=>{active();const current=await readInternal(key);if(!sameDiskPreimage(snapshot(current),preimage))throw Error("Directory preimage conflict");if(current.recovered&&!repair)throw Error("Explicit recovery required before writing");if(repair&&!current.recovered)throw Error("No damaged commit to recover");
++ // Check the prospective pair under the same writer lock as generation publication.
++ const related=repair?(key==="characters"?"live-authority":key==="live-authority"?"characters":null):null;
++ const relatedPreimage=related?snapshot(await readInternal(related)):null;
++ if(relatedPreimage){const {verifyCanonicalRecoveryPair}=await import("./lan-authority.ts");await verifyCanonicalRecoveryPair(key==="live-authority"?detached:relatedPreimage.bytes,key==="characters"?detached:relatedPreimage.bytes);}
+@@ -71,1 +75,2 @@
+- const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage))throw Error("Directory changed while saving");
++ const before=await readInternal(key);active();if(!sameDiskPreimage(snapshot(before),preimage))throw Error("Directory changed while saving");
++ if(related&&relatedPreimage&&!sameDiskPreimage(snapshot(await readInternal(related)),relatedPreimage))throw Error("Related directory generation changed during recovery");

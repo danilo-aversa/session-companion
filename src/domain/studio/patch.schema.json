@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "adventureId",
+    "baseRevision",
+    "baseDigest",
+    "targetRevision",
+    "operations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "adventureId": {
+      "$ref": "#/$defs/id"
+    },
+    "baseRevision": {
+      "$ref": "#/$defs/id"
+    },
+    "targetRevision": {
+      "$ref": "#/$defs/id"
+    },
+    "baseDigest": {
+      "$ref": "#/$defs/hash"
+    },
+    "expectedDraftDigest": {
+      "$ref": "#/$defs/hash"
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/add"
+          },
+          {
+            "$ref": "#/$defs/replace"
+          },
+          {
+            "$ref": "#/$defs/remove"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^(manifest\\.json|interactions/session\\.json|chapters/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.md|(?:entities|maps)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json|assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.(?:png|jpe?g|webp))$"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "encoding",
+        "data"
+      ],
+      "properties": {
+        "encoding": {
+          "enum": [
+            "utf8",
+            "base64"
+          ]
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 11184812
+        }
+      }
+    },
+    "add": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "path",
+        "payload"
+      ],
+      "properties": {
+        "op": {
+          "const": "add"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "payload": {
+          "$ref": "#/$defs/payload"
+        }
+      }
+    },
+    "replace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "path",
+        "expectedSha256",
+        "payload"
+      ],
+      "properties": {
+        "op": {
+          "const": "replace"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "expectedSha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "payload": {
+          "$ref": "#/$defs/payload"
+        }
+      }
+    },
+    "remove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "path",
+        "expectedSha256"
+      ],
+      "properties": {
+        "op": {
+          "const": "remove"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "expectedSha256": {
+          "$ref": "#/$defs/hash"
+        }
+      }
+    }
+  }
+}

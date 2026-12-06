@@ -1,0 +1,39 @@
+diff --git a/scripts/offline.mjs b/scripts/offline.mjs
+--- a/scripts/offline.mjs
++++ b/scripts/offline.mjs
+@@ -12,5 +12,5 @@
+ const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));hash.update(candidate);
+ const manifest=[];
+-for(const file of files){const digest=createHash("sha256").update(await readFile(join(dir,file))).digest("hex");manifest.push([file,digest]);hash.update(file);hash.update(digest);}
++for(const file of files){const bytes=await readFile(join(dir,file)),digest=createHash("sha256").update(bytes).digest("hex");manifest.push([file,digest,bytes.length]);hash.update(file);hash.update(digest);}
+ const version=hash.digest("hex");
+ const sw=`
+@@ -21,14 +21,22 @@
+ const scope=new URL(self.registration.scope);
+ const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
++const sizes=new Map(${JSON.stringify(manifest)}.map(([f,_digest,size])=>[new URL(f,scope).href,size]));
+ const index=new URL("index.html",scope).href;
+ const kit=new URL("authoring-kit.zip",scope).href;
+ let populating;
+ async function verified(url,digest){
+-  const response=await fetch(new Request(url,{cache:"reload",credentials:"same-origin"}));
+-  if(!response.ok||response.redirected)throw Error("Shell asset unavailable");
+-  const bytes=await response.clone().arrayBuffer();
+-  const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+-  if(actual!==digest)throw Error("Shell asset version mismatch");
+-  return [url,response];
++  const size=sizes.get(url);if(!Number.isSafeInteger(size)||size<0)throw Error("Shell asset size unavailable");
++  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
++  let accepted=false;
++  try{
++    const response=await fetch(new Request(url,{cache:"reload",credentials:"same-origin",redirect:"error",signal:controller.signal}));
++    if(response.status!==200||response.redirected||!response.body)throw Error("Shell asset unavailable");
++    const reader=response.clone().body.getReader(),bytes=new Uint8Array(size);let offset=0;
++    try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>size)throw Error("Shell asset exceeds exact size");bytes.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
++    if(offset!==size||controller.signal.aborted)throw Error("Shell asset size mismatch");
++    const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
++    if(actual!==digest||controller.signal.aborted)throw Error("Shell asset version mismatch");
++    accepted=true;return [url,response];
++  }finally{clearTimeout(timer);if(!accepted)controller.abort();}
+ }
+ function populate(){

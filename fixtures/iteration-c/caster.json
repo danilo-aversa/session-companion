@@ -1,0 +1,109 @@
+{
+  "format": "session-companion-character",
+  "schemaVersion": 1,
+  "system": "dnd-2024",
+  "id": "lyra",
+  "revision": "r1",
+  "name": "Lyra Fen",
+  "classes": [
+    {
+      "id": "wizard",
+      "name": "Wizard",
+      "level": 5,
+      "progression": "full",
+      "ability": "int"
+    }
+  ],
+  "abilities": {
+    "str": 8,
+    "dex": 14,
+    "con": 12,
+    "int": 18,
+    "wis": 12,
+    "cha": 10
+  },
+  "saves": {
+    "str": 0,
+    "dex": 0,
+    "con": 0,
+    "int": 1,
+    "wis": 1,
+    "cha": 0
+  },
+  "skills": {
+    "acr": 0,
+    "ani": 0,
+    "arc": 0,
+    "ath": 2,
+    "dec": 0,
+    "his": 0,
+    "ins": 0,
+    "itm": 0,
+    "inv": 0,
+    "med": 0,
+    "nat": 0,
+    "prc": 1,
+    "prf": 0,
+    "per": 0,
+    "rel": 0,
+    "slt": 0,
+    "ste": 0,
+    "sur": 0
+  },
+  "armor": {
+    "kind": "alternative",
+    "base": 13,
+    "abilities": [
+      "dex"
+    ],
+    "dexCap": null,
+    "shield": 0,
+    "bonus": 0
+  },
+  "initiativeBonus": 0,
+  "speedFt": 30,
+  "size": "medium",
+  "xp": 6500,
+  "hp": {
+    "max": 27,
+    "current": 18,
+    "temp": 0
+  },
+  "items": [],
+  "attacks": [],
+  "spells": [
+    {
+      "id": "spell-a",
+      "name": "Arcane signal",
+      "level": 1,
+      "classId": "wizard",
+      "visibility": "player"
+    },
+    {
+      "id": "spell-b",
+      "name": "Light shaping",
+      "level": 2,
+      "classId": "wizard",
+      "visibility": "player"
+    }
+  ],
+  "resources": [
+    {
+      "id": "wand",
+      "name": "Wand charges",
+      "kind": "charge",
+      "max": 5,
+      "current": 2,
+      "reset": "none",
+      "visibility": "player"
+    }
+  ],
+  "conditions": [],
+  "slotCurrent": {
+    "slot-1": 2,
+    "slot-2": 1,
+    "slot-3": 0
+  },
+  "overrides": {},
+  "notes": "PRIVATE FIXTURE NOTE"
+}

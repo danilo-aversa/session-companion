@@ -1,0 +1,12 @@
+html,body,#root { min-height:100%; }
+body { margin:0; }
+[data-app-theme] { min-height:100vh; color-scheme:light; }
+[data-app-theme="dark"] { color-scheme:dark; background:#181a1f; color:#eee; }
+
+.sc-retained-live[hidden] {display:none!important}
+
+.sc-host-launch{display:grid;gap:8px;min-width:0}
+.sc-host-launch h2{margin:0;font-size:1rem}
+.sc-host-launch .sc-actions{min-width:0}
+.sc-host-launch .sc-status{flex:1 1 220px;min-width:0}
+.sc-host-launch a{overflow-wrap:anywhere}

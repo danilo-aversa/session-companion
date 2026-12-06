@@ -1,0 +1,3 @@
+import {defineConfig} from "@playwright/test";
+const baseURL=process.env.QA_B_PROD_URL??"http://127.0.0.1:4177/session-companion/";
+export default defineConfig({testDir:".",testMatch:["map.browser.mjs","map-performance.browser.mjs","map-offline.browser.mjs"],timeout:180000,retries:0,workers:1,outputDir:"test-results/qa-b-prod",reporter:[["list"],["html",{open:"never",outputFolder:"playwright-report/qa-b-prod"}]],use:{baseURL,trace:"retain-on-failure",screenshot:"only-on-failure",acceptDownloads:true},webServer:process.env.QA_B_PROD_URL?undefined:{command:"npm run preview -- --host 127.0.0.1 --port 4177 --strictPort",url:baseURL,reuseExistingServer:false},projects:["chromium","firefox","webkit"].map(browserName=>({name:browserName,use:{browserName}}))});

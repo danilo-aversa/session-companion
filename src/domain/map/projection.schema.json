@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "version",
+    "blackout",
+    "bounds",
+    "gridMm",
+    "shapes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740990
+    },
+    "blackout": {
+      "type": "boolean"
+    },
+    "bounds": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "x": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000000
+            }
+          }
+        }
+      ]
+    },
+    "gridMm": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 100000
+    },
+    "shapes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "layer",
+          "shape",
+          "material"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "room",
+              "wall",
+              "door",
+              "window",
+              "column",
+              "table",
+              "crate",
+              "bed",
+              "stairs",
+              "ramp",
+              "bridge",
+              "shaft",
+              "lift",
+              "vertical-opening"
+            ]
+          },
+          "layer": {
+            "enum": [
+              "architecture",
+              "openings",
+              "infrastructure",
+              "furnishing"
+            ]
+          },
+          "shape": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "closed",
+              "outer",
+              "holes",
+              "bounds"
+            ],
+            "properties": {
+              "closed": {
+                "type": "boolean"
+              },
+              "outer": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "maxItems": 4096,
+                "minItems": 2
+              },
+              "holes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      }
+                    }
+                  },
+                  "maxItems": 4096,
+                  "minItems": 3
+                },
+                "maxItems": 16,
+                "minItems": 0
+              },
+              "bounds": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  }
+                }
+              }
+            }
+          },
+          "material": {
+            "enum": [
+              "stone",
+              "wood",
+              "metal",
+              "glass",
+              "neutral"
+            ]
+          }
+        }
+      },
+      "maxItems": 8192,
+      "minItems": 0
+    }
+  }
+}

@@ -1,0 +1,661 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian",
+  "title": "Meridian Observatory",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground level",
+      "elevation": 0,
+      "height": 4000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 22000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Meridian hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 8000,
+              "height": 6000
+            }
+          },
+          "isolated": false,
+          "locationId": "hall"
+        },
+        {
+          "id": "gallery",
+          "label": "Instrument gallery",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 8000,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false,
+          "locationId": "gallery"
+        },
+        {
+          "id": "hidden-room",
+          "label": "PRIVATE ECLIPSE CHAMBER",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 16000,
+              "y": 1000,
+              "width": 3500,
+              "height": 3500
+            }
+          },
+          "isolated": true,
+          "locationId": "hidden-room"
+        }
+      ],
+      "elements": [
+        {
+          "id": "hall-room",
+          "kind": "room",
+          "label": "Meridian hall",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 8000,
+              "height": 6000
+            }
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "gallery-room",
+          "kind": "room",
+          "label": "Instrument gallery",
+          "regionId": "gallery",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 8000,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "secret-room",
+          "kind": "room",
+          "label": "PRIVATE ECLIPSE OUTLINE",
+          "regionId": "hidden-room",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 16000,
+              "y": 1000,
+              "width": 3500,
+              "height": 3500
+            }
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "hall-north",
+          "kind": "wall",
+          "label": "North wall",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 0
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "hall-east",
+          "kind": "wall",
+          "label": "Gallery partition",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 8000,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 6000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "gallery-door",
+          "kind": "door",
+          "label": "Instrument gallery door",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 8000,
+              "y": 2500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 3500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 2200,
+          "material": "wood",
+          "host": {
+            "wallId": "hall-east",
+            "start": 2500,
+            "end": 3500
+          }
+        },
+        {
+          "id": "hall-west",
+          "kind": "wall",
+          "label": "West wall",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 6000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "hall-window",
+          "kind": "window",
+          "label": "High window",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 1000
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 2500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 1800,
+          "height": 1200,
+          "material": "glass",
+          "host": {
+            "wallId": "hall-west",
+            "start": 1000,
+            "end": 2500
+          }
+        },
+        {
+          "id": "hall-south",
+          "kind": "wall",
+          "label": "South wall",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 6000
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 6000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "hall-column",
+          "kind": "column",
+          "label": "Stone pier",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "circle",
+            "center": {
+              "x": 2300,
+              "y": 2600
+            },
+            "radius": 350
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "chart-table",
+          "kind": "table",
+          "label": "Chart table",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 700,
+              "y": 500,
+              "width": 1300,
+              "height": 800
+            }
+          },
+          "z": 0,
+          "height": 900,
+          "material": "wood"
+        },
+        {
+          "id": "instrument-crate",
+          "kind": "crate",
+          "label": "Packed sextant",
+          "regionId": "gallery",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 9500,
+              "y": 1000,
+              "width": 1100,
+              "height": 900
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "wood"
+        },
+        {
+          "id": "guard-bed",
+          "kind": "bed",
+          "label": "Resting cot",
+          "regionId": "gallery",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 11500,
+              "y": 3800,
+              "width": 900,
+              "height": 1700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "wood"
+        },
+        {
+          "id": "main-stair",
+          "kind": "stairs",
+          "label": "Stair to observation platform",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 3500,
+              "width": 2000,
+              "height": 1500
+            }
+          },
+          "z": 0,
+          "height": 4000,
+          "material": "stone"
+        },
+        {
+          "id": "secret-table",
+          "kind": "table",
+          "label": "PRIVATE ECLIPSE TABLE",
+          "regionId": "hidden-room",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 16500,
+              "y": 1500,
+              "width": 1000,
+              "height": 800
+            }
+          },
+          "z": 0,
+          "height": 900,
+          "material": "wood"
+        }
+      ]
+    },
+    {
+      "id": "upper",
+      "label": "Observation platform",
+      "elevation": 4000,
+      "height": 3500,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 11000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "observatory",
+          "label": "Observatory",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 6000,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "arc",
+                "center": {
+                  "x": 6000,
+                  "y": 3000
+                },
+                "to": {
+                  "x": 6000,
+                  "y": 6000
+                },
+                "clockwise": true
+              },
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 6000
+                }
+              },
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ],
+            "closed": true
+          },
+          "isolated": false,
+          "locationId": "observatory"
+        }
+      ],
+      "elements": [
+        {
+          "id": "observatory-room",
+          "kind": "room",
+          "label": "Observatory",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 6000,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "arc",
+                "center": {
+                  "x": 6000,
+                  "y": 3000
+                },
+                "to": {
+                  "x": 6000,
+                  "y": 6000
+                },
+                "clockwise": true
+              },
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 6000
+                }
+              },
+              {
+                "kind": "line",
+                "to": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ],
+            "closed": true
+          },
+          "z": 4000,
+          "height": 3500,
+          "material": "stone"
+        },
+        {
+          "id": "curved-wall",
+          "kind": "wall",
+          "label": "Curved eastern wall",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "arc",
+            "start": {
+              "x": 6000,
+              "y": 0
+            },
+            "center": {
+              "x": 6000,
+              "y": 3000
+            },
+            "end": {
+              "x": 6000,
+              "y": 6000
+            },
+            "clockwise": true
+          },
+          "z": 4000,
+          "height": 3500,
+          "material": "stone"
+        },
+        {
+          "id": "upper-north",
+          "kind": "wall",
+          "label": "North wall",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 0
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 6000,
+                  "y": 0
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 4000,
+          "height": 3500,
+          "material": "stone"
+        },
+        {
+          "id": "stair-aperture",
+          "kind": "vertical-opening",
+          "label": "Stairwell opening",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 3500,
+              "width": 2000,
+              "height": 1500
+            }
+          },
+          "z": 4000,
+          "height": 100,
+          "material": "neutral"
+        },
+        {
+          "id": "telescope-base",
+          "kind": "column",
+          "label": "Telescope pedestal",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "circle",
+            "center": {
+              "x": 6000,
+              "y": 2500
+            },
+            "radius": 500
+          },
+          "z": 4000,
+          "height": 1500,
+          "material": "metal"
+        },
+        {
+          "id": "upper-desk",
+          "kind": "table",
+          "label": "Observation desk",
+          "regionId": "observatory",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 1000,
+              "width": 1600,
+              "height": 900
+            }
+          },
+          "z": 4000,
+          "height": 900,
+          "material": "wood"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "hall-gallery",
+      "kind": "door",
+      "from": {
+        "floorId": "ground",
+        "regionId": "hall",
+        "point": {
+          "x": 8000,
+          "y": 3000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "gallery",
+        "point": {
+          "x": 8000,
+          "y": 3000
+        }
+      },
+      "elementId": "gallery-door"
+    },
+    {
+      "id": "hall-observatory",
+      "kind": "stairs",
+      "from": {
+        "floorId": "ground",
+        "regionId": "hall",
+        "point": {
+          "x": 5000,
+          "y": 4000
+        }
+      },
+      "to": {
+        "floorId": "upper",
+        "regionId": "observatory",
+        "point": {
+          "x": 5000,
+          "y": 4000
+        }
+      },
+      "elementId": "main-stair"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+name: F isolated live tools authority
+on:
+  pull_request:
+    branches: [iteration-f/base]
+    paths:
+      - 'backend/**'
+      - 'src/domain/session-tools/**'
+      - 'src/data/remote-session-tools.ts'
+      - '.github/workflows/f-live-qualification.yml'
+      - 'src/domain/live/**'
+      - 'src/data/live-*.ts'
+      - 'src/app/**'
+      - 'src/views/**'
+      - 'src/ui/**'
+      - 'tests/**'
+      - '.github/workflows/live-qualification.yml'
+      - 'package*.json'
+permissions:
+  contents: read
+concurrency:
+  group: f-live-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    if: github.head_ref == 'iteration-f/development' || github.head_ref == 'iteration-f/integration-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact candidate
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          if [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install exact app dependencies
+        id: app
+        run: npm ci
+      - name: Install exact CLI release with upstream SHA256
+        id: cli
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sc-d-bin"
+          curl --fail --silent --show-error --location --max-time 120 --max-filesize 150000000 https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/sc-d-cli.tar.gz"
+          echo "bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c  $RUNNER_TEMP/sc-d-cli.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/sc-d-cli.tar.gz" -C "$RUNNER_TEMP/sc-d-bin" supabase
+          "$RUNNER_TEMP/sc-d-bin/supabase" --version
+          echo "$RUNNER_TEMP/sc-d-bin" >> "$GITHUB_PATH"
+          docker --version
+          command -v psql || (sudo apt-get update -qq && sudo apt-get install -y postgresql-client)
+      - name: Start fresh isolated real Supabase stack and apply generated migration
+        id: stack
+        if: always() && steps.cli.outcome == 'success'
+        run: bash backend/local/prepare.sh
+      - name: Verify actual isolated public configuration without provisioning or network
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: node scripts/check-live-config.mjs --local
+      - name: Actual local service versions (no credentials)
+        if: always() && steps.stack.outcome == 'success'
+        run: |
+          docker ps --format '{{.Image}}' | sort -u
+          docker ps --format '{{.Image}}' | grep -E 'postgres|gotrue|storage|postgrest'
+      - name: Local database security/performance advisors
+        if: always() && steps.stack.outcome == 'success'
+        run: |
+          set -euo pipefail
+          cd "$SC_D_LOCAL_ROOT"
+          supabase db advisors > advisors.log 2>&1 || { node "$GITHUB_WORKSPACE/backend/local/sanitize-log.mjs" advisors.log; exit 1; }
+          node "$GITHUB_WORKSPACE/backend/local/sanitize-log.mjs" advisors.log
+      - name: Actual Auth/Postgres/Storage Development authority probes
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: node backend/local/with-owner.mjs node --test tests/development/live-local.node.mjs
+      - name: Actual F authority, deterministic replay and privacy
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: node backend/local/with-owner.mjs node --test tests/development/session-tools-live.node.mjs
+      - name: Independent F raw authority on exact cumulative candidate
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: node backend/local/with-owner.mjs node --test tests/qa/iteration-f/remote-authority.local.mjs
+      - name: Build exact cumulative application for shared production flow
+        id: production
+        if: always() && steps.app.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: npm run build
+      - name: Install real browsers for F live transport
+        id: browsers
+        if: always() && steps.stack.outcome == 'success' && steps.app.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Actual six-context F client authority and disclosure lease
+        if: always() && steps.stack.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          set -euo pipefail
+          failed=0
+          for browser in chromium firefox webkit; do
+            node backend/local/with-owner.mjs npx playwright test -c playwright.iteration-f-live.config.ts --project="$browser" || failed=1
+          done
+          exit "$failed"
+      - name: Independent F actual shared production user journey
+        if: always() && steps.stack.outcome == 'success' && steps.browsers.outcome == 'success' && steps.production.outcome == 'success' && github.head_ref == 'iteration-f/integration-candidate'
+        run: |
+          set -euo pipefail
+          failed=0
+          for browser in chromium firefox webkit; do
+            node backend/local/with-owner.mjs npx playwright test -c tests/qa/iteration-f/shared.config.mjs --project="$browser" || failed=1
+          done
+          exit "$failed"
+      - name: Preserve only independent synthetic F evidence
+        if: always() && github.head_ref == 'iteration-f/integration-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: f-live-independent-${{ github.run_id }}
+          path: |
+            test-results/qa-f-live-safe/
+            tests/qa/iteration-f/test-results/qa-f-live-safe/
+          if-no-files-found: warn
+      - name: Stop and destroy disposable local stack
+        if: always() && env.SC_D_LOCAL_ROOT != ''
+        run: |
+          set -euo pipefail
+          cd "$SC_D_LOCAL_ROOT"
+          supabase stop --no-backup > stop.log 2>&1 || { echo "Disposable stack cleanup failed"; exit 1; }
+          rm -f status.env

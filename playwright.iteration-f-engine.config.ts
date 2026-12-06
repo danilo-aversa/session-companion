@@ -1,0 +1,2 @@
+import {defineConfig} from "@playwright/test";
+export default defineConfig({testDir:"tests",testMatch:"**/session-tools.browser.mjs",timeout:120000,workers:1,retries:0,use:{baseURL:"http://127.0.0.1:4178/session-companion/",trace:"off",screenshot:"off"},webServer:{command:"npm run dev -- --host 127.0.0.1 --port 4178 --strictPort",url:"http://127.0.0.1:4178/session-companion/",reuseExistingServer:false},projects:["chromium","firefox","webkit"].map(browserName=>({name:browserName,use:{browserName:browserName as "chromium"|"firefox"|"webkit"}}))});

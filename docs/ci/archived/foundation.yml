@@ -1,0 +1,318 @@
+name: Foundation checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.event_name != 'pull_request' || !contains(fromJSON('["iteration-d/development","iteration-d/ui-ux","iteration-d/qa","iteration-e/development","iteration-e/ui-ux","iteration-e/qa","iteration-f/development","iteration-f/ui-ux","iteration-f/qa"]'), github.head_ref)
+    runs-on: ubuntu-24.04
+    env:
+      QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact commit using repository object format
+        shell: bash
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          if [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then format=sha256
+          elif [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then format=sha1
+          else echo "Invalid expected commit SHA"; exit 1; fi
+          git init --object-format="$format" .
+          git remote add origin "https://github.com/${SOURCE_REPO}.git"
+          git fetch --no-tags --depth=1 origin "$EXPECTED_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse --show-object-format)" = "$format"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Verify tested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then echo "PR head qualification only; not merged composition"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Require committed lockfile
+        run: |
+          git ls-files --error-unmatch package-lock.json
+          git diff --exit-code -- package-lock.json
+      - name: Install exact dependencies
+        id: install
+        run: npm ci
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run lint
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - name: Iteration A actual authoring CLI and deterministic binary fixture
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          node scripts/adventure.mjs validate fixtures/iteration-a/lantern-vault.scadventure
+          temp="$(mktemp -d)"
+          node scripts/adventure.mjs pack fixtures/iteration-a/lantern-vault "$temp/lantern-vault.scadventure"
+          cmp fixtures/iteration-a/lantern-vault.scadventure "$temp/lantern-vault.scadventure"
+          sha256sum fixtures/iteration-a/lantern-vault.scadventure
+      - name: Iteration A independent Node qualification
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-a ]; then node --test tests/qa/iteration-a/*.node.mjs; else echo "::notice::Independent A tests NOT_RUN on standalone Development branch."; fi
+      - name: B exact registry-generated lock and mapped authoring fixture
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          echo "6202d53d3ffde29a98b3d95a8d826e9d0b4a05c451211d7b8f473c7138672eb3  package-lock.json" | sha256sum --check
+          node scripts/adventure.mjs validate fixtures/iteration-b/meridian-observatory.scadventure
+          temp="$(mktemp -d)"
+          node scripts/adventure.mjs pack fixtures/iteration-b/meridian-observatory "$temp/meridian-observatory.scadventure"
+          cmp fixtures/iteration-b/meridian-observatory.scadventure "$temp/meridian-observatory.scadventure"
+          sha256sum fixtures/iteration-b/meridian-observatory.scadventure
+      - name: B independent geometry, registry, package and projection Node
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-b ]; then node --test tests/qa/iteration-b/*.node.mjs; else echo "::notice::Independent B Node NOT_RUN on standalone branch."; fi
+      - name: C actual native and Foundry CLI
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          for name in martial caster multiclass; do
+            node scripts/character.mjs validate "fixtures/iteration-c/$name.json"
+            node scripts/character.mjs normalize "fixtures/iteration-c/$name.json" "$temp/$name.json"
+            node scripts/character.mjs validate "$temp/$name.json"
+          done
+          node scripts/character.mjs normalize fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json "$temp/foundry.json" synthetic-foundry r1
+          node scripts/character.mjs validate "$temp/foundry.json"
+      - name: C independent Node rules/import/backup
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          if [ -d tests/qa/iteration-c ]; then node --test tests/qa/iteration-c/*.node.mjs; else echo "::notice::Independent C Node NOT_RUN on standalone branch."; fi
+      - name: Production build
+        id: build
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - if: always() && steps.build.outcome == 'success'
+        run: node scripts/measure.mjs
+      - name: Preserve C actual reference generation and build
+        if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request' && hashFiles('qa-evidence/character-reference/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-c-reference-${{ github.run_id }}
+          path: |
+            qa-evidence/character-reference
+            dist
+          if-no-files-found: error
+      - name: Install three browsers
+        id: browsers
+        if: always() && steps.build.outcome == 'success'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: npm run test:browser
+      - name: C actual IndexedDB and concurrent sessions
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-c-engine.config.ts --output test-results/iteration-c-engine
+      - name: C independent real browser engine
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-c/dev.config.mjs ]; then npx playwright test -c tests/qa/iteration-c/dev.config.mjs; else echo "::notice::Independent C browser engine NOT_RUN."; fi
+      - name: C independent actual production sheet
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-c/production.config.mjs ] && [ -f src/views/CharacterWorkspace.tsx ]; then
+            npx playwright test -c tests/qa/iteration-c/production.config.mjs
+          else echo "::notice::Independent C production NOT_RUN; suite or UI missing."; fi
+      - name: Preserve C qualification evidence
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-c-evidence-${{ github.run_id }}
+          path: |
+            test-results/iteration-c-engine
+            tests/qa/iteration-c/test-results
+            tests/qa/iteration-c/playwright-report
+            qa-evidence/character-reference
+            dist
+          if-no-files-found: error
+      - name: Iteration A Development real browser engine
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-a-engine.config.ts --output test-results/iteration-a-engine
+      - name: Iteration A Development production Reader
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f src/views/AdventureWorkspace.tsx ]; then
+            npx playwright test -c playwright.iteration-a-ui.config.ts --output test-results/iteration-a-ui
+          else echo "::notice::Native UI qualification NOT_RUN on standalone Development branch; requires composed UI."; fi
+      - name: Iteration A independent actual storage and performance
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-a/dev.config.mjs ]; then
+            npx playwright test -c tests/qa/iteration-a/dev.config.mjs
+          else echo "::notice::Independent A browser service qualification NOT_RUN on standalone Development branch."; fi
+      - name: Iteration A independent production Reader, accessibility, offline and performance
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-a/production.config.mjs ] && [ -f src/views/AdventureWorkspace.tsx ]; then
+            npx playwright test -c tests/qa/iteration-a/production.config.mjs
+          else echo "::notice::Independent A production qualification NOT_RUN on standalone branch."; fi
+      - name: Preserve independent Iteration A evidence immediately
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request' && hashFiles('tests/qa/iteration-a/production.config.mjs') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-a-independent-${{ github.run_id }}
+          path: |
+            tests/qa/iteration-a/test-results
+            tests/qa/iteration-a/playwright-report
+          if-no-files-found: error
+      - name: B actual browser engine, state and local projection
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c playwright.iteration-b-engine.config.ts --output test-results/iteration-b-engine
+      - name: B independent browser engine, performance and channel
+        if: always() && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-b/dev.config.mjs ]; then npx playwright test -c tests/qa/iteration-b/dev.config.mjs; else echo "::notice::Independent B browser engine NOT_RUN."; fi
+      - name: B actual production Map workspace and projection
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f src/views/MapWorkspace.tsx ]; then npx playwright test -c playwright.iteration-b-ui.config.ts --output test-results/iteration-b-ui; else echo "::notice::B production Map NOT_RUN on standalone branch."; fi
+      - name: B independent production Map and projection
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        run: |
+          if [ -f tests/qa/iteration-b/production.config.mjs ] && [ -f src/views/MapWorkspace.tsx ]; then npx playwright test -c tests/qa/iteration-b/production.config.mjs; else echo "::notice::Independent B production NOT_RUN; suite or UI missing."; fi
+      - name: Preserve B qualification evidence
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-b-evidence-${{ github.run_id }}
+          path: |
+            test-results/iteration-b-engine
+            test-results/iteration-b-ui
+            tests/qa/iteration-b/test-results
+            tests/qa/iteration-b/playwright-report
+            playwright-report/iteration-b
+            dist
+          if-no-files-found: error
+      - name: Independent QA domain, schema, offline and UI checks
+        if: always() && steps.install.outcome == 'success'
+        run: node --test tests/qa/*.node.mjs
+      - name: Independent QA dev storage and gallery
+        if: always() && steps.browsers.outcome == 'success'
+        run: npx playwright test -c tests/qa/playwright.config.mjs --output test-results/qa-dev
+      - name: Independent QA production browsers (unreviewed captures)
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_VISUAL_MODE: capture
+        run: npx playwright test -c tests/qa/production.config.mjs --output test-results/qa-prod
+      - name: Independent reviewed visual baseline comparison
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_VISUAL_MODE: compare
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          review=tests/qa/visual-baselines/review.json
+          if [ ! -f "$review" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "::error::Reviewed visual reference manifest is required before main deployment."
+              exit 1
+            fi
+            echo "::notice::Capture-only PR qualification. Reviewed visual comparison NOT_RUN; not release-qualified."
+            exit 0
+          fi
+          # Prefer durable checked-in reference PNGs. For a reviewed artifact-backed
+          # baseline, restore only exact verified bytes; expired/missing artifacts fail.
+          node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReview} from "./tests/qa/visual-provenance.mjs";validateReview(JSON.parse(await readFile(process.argv[1],"utf8")))' "$review"
+          if ! node --input-type=module -e 'import {readFile} from "node:fs/promises";import {validateReferences} from "./tests/qa/visual-provenance.mjs";await validateReferences(JSON.parse(await readFile(process.argv[1],"utf8")), "tests/qa/visual-baselines")' "$review"; then
+            # Do not silently substitute a wrong or partial committed reference set.
+            if find tests/qa/visual-baselines -name '*.png' -print -quit | grep -q .; then
+              echo "::error::Committed references are incomplete or differ from the approved manifest."
+              exit 1
+            fi
+            refdir="$(mktemp -d "$RUNNER_TEMP/sc-reviewed-XXXXXX")"
+            read -r artifact candidate run digest < <(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(r.artifactId,r.candidateSha,r.runId,r.archiveSha256)' "$review")
+            [[ "$artifact" =~ ^[0-9]+$ ]]
+            curl --fail --silent --show-error --location --max-time 120 --max-filesize 134217728 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" -o "$refdir/source.zip"
+            python3 tests/qa/extract-visual-artifact.py "$refdir/source.zip" "$refdir/extracted" "$review"
+            node tests/qa/stage-visual.mjs "$refdir/extracted" "$refdir/reference" "$candidate" "$run" "$artifact" "$digest"
+            export QA_VISUAL_REFERENCE_ROOT="$refdir/reference"
+          fi
+          # The QA suite independently validates review, all reference bytes, hashes,
+          # environment, state, dimensions and approved tolerance.
+          npx playwright test -c tests/qa/production.config.mjs --grep 'F08/F09' --output test-results/qa-visual-compare
+      - name: Build exact prior candidate for worker update
+        id: prior
+        if: always() && steps.build.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          PRIOR_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+        run: |
+          set -euo pipefail
+          prior="$RUNNER_TEMP/sc-prior-candidate"
+          mkdir "$prior"
+          git init --object-format=sha256 "$prior"
+          git -C "$prior" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$prior" fetch --no-tags --depth=1 origin "$PRIOR_SHA"
+          git -C "$prior" checkout --detach FETCH_HEAD
+          test "$(git -C "$prior" rev-parse HEAD)" = "$PRIOR_SHA"
+          cd "$prior"
+          npm ci
+          npm run build
+          sha256sum dist/sw.js
+      - name: Independent QA actual worker update A to B
+        if: always() && steps.prior.outcome == 'success' && steps.browsers.outcome == 'success'
+        env:
+          QA_UPDATE_A_SHA: 65aeafccd7fb651dc6b5114a37b6fc62608e48f1382fd23d18d05324991b38ff
+          QA_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export QA_UPDATE_A="$RUNNER_TEMP/sc-prior-candidate/dist"
+          export QA_UPDATE_B="$GITHUB_WORKSPACE/dist"
+          sha256sum "$QA_UPDATE_A/sw.js" "$QA_UPDATE_B/sw.js"
+          npx playwright test -c tests/qa/update.config.mjs --output test-results/qa-update
+      - name: Verify source unchanged after qualification
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Preserve exact candidate build and QA evidence
+        if: always() && steps.build.outcome == 'success' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iteration-a-candidate-${{ github.run_id }}
+          path: |
+            dist
+            test-results
+            qa-report
+            tests/qa/qa-report
+            playwright-report
+            qa-evidence
+      - name: Audit dependencies (independent of browser outcome)
+        if: always() && steps.install.outcome == 'success'
+        run: npm audit --audit-level=high
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: dist
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
