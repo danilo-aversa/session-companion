@@ -19,8 +19,9 @@ export function useMasterAccess():Control{
   const ticket=++life.current;const epoch=directorySelectionEpoch();seen.current=epoch;
   if(current.current&&current.current.epoch!==epoch){current.current.repo.close();current.current=null;setAccess({mode:"checking",repository:null,status:null,epoch,error:null});}
   void (async()=>{
+   let observed:DirectoryStatus|null=null;
    try{
-    const status=await directoryStatus();if(!mounted.current||ticket!==life.current)return;
+    const status=await directoryStatus();observed=status;if(!mounted.current||ticket!==life.current)return;
     if(epoch!==directorySelectionEpoch()){refresh();return;}
     if(status.state!=="ready"){
      current.current?.repo.close();current.current=null;
@@ -29,7 +30,7 @@ export function useMasterAccess():Control{
     }
     if(!current.current){const repo=await reopenDirectory();if(!mounted.current||ticket!==life.current||epoch!==directorySelectionEpoch()){repo.close();return;}current.current={repo,epoch};}
     const repo=current.current.repo;setAccess(old=>old.mode==="directory"&&old.repository===repo&&old.epoch===epoch&&old.status?.state===status.state&&old.status?.name===status.name&&old.status?.lastSave===status.lastSave?old:{mode:"directory",repository:repo,status,epoch,error:null});
-   }catch(e){if(!mounted.current||ticket!==life.current)return;current.current?.repo.close();current.current=null;setAccess({mode:"required",repository:null,status:null,epoch,error:e instanceof Error?e.message:"Directory access not confirmed."});}
+   }catch(e){if(!mounted.current||ticket!==life.current)return;current.current?.repo.close();current.current=null;setAccess({mode:"required",repository:null,status:observed?{...observed,state:"error"}:null,epoch,error:e instanceof Error?e.message:"Directory access not confirmed."});}
   })();
  },[]);
  useEffect(()=>{mounted.current=true;refresh();const onSelection=()=>{if(seen.current!==directorySelectionEpoch()||!current.current)refresh();};const unsubscribe=subscribeDirectory(onSelection);
@@ -41,10 +42,10 @@ export function useMasterAccess():Control{
 }
 export function DirectoryGate({access,recovery}:{access:Control;recovery?:ReturnType<typeof useNativeTransferRecovery>}){
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);const active=useRef(false);const launch=useHostLaunch();
- const [confirmRecovery,setConfirmRecovery]=useState(false);
- useDMNavigationLock(busy);
- function authorize(forcePicker=false){if(active.current||launch.busy||recovery?.busy)return;active.current=true;setBusy(true);setError(null);
-  void (async()=>{try{const repo=!forcePicker&&access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory({existingOnly:hostLaunchMode()==="owner"&&(requiresHostRegrant(location.hash)||launch.incomingState!=="none"||!!recovery?.review||!!recovery?.error)});repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
+ const [confirmRecovery,setConfirmRecovery]=useState(false),[confirmNew,setConfirmNew]=useState(false);
+ useDMNavigationLock(busy||confirmNew||confirmRecovery);
+ function authorize(forcePicker=false,initialize=false){if(active.current||launch.busy||recovery?.busy)return;active.current=true;setBusy(true);setError(null);
+  void (async()=>{try{const repo=!forcePicker&&access.status?.state==="permission"?await requestDirectoryAccess():await chooseDirectory({existingOnly:hostLaunchMode()==="owner"&&!initialize});repo.close();}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e instanceof Error?e.message:"Directory selection not confirmed.");}finally{active.current=false;setBusy(false);access.refresh();}})();
  }
  const unsupported=access.status?.state==="unsupported",publicEntry=hostLaunchMode()==="entry",requested=hostLaunchMode()==="owner"&&(requiresHostRegrant(location.hash)||launch.incomingState!=="none"||!!recovery?.review||!!recovery?.error);
  return <main className="sc-main" aria-label="Master data directory"><section className="sc-panel sc-preferences-content">
@@ -53,6 +54,7 @@ export function DirectoryGate({access,recovery}:{access:Control;recovery?:Return
   {recovery?.error&&<Status tone="error">{recovery.error}<Button disabled={busy||recovery.busy} icon="reset" onClick={recovery.retry}>Check folder again</Button></Status>}
   {recovery?.review&&<><Status>{recovery.review.expired?"The automatic Play request has expired.":"An interrupted transfer was found."} Your data is already local; open it without replaying the old request.</Status><Button variant="primary" icon="check" disabled={busy||recovery.busy} onClick={()=>setConfirmRecovery(true)}>Recover existing local folder</Button></>}
   {confirmRecovery&&recovery?.review&&<ConfirmDialog title="Recover the existing local folder?" confirmLabel="Recover folder" pending={recovery.busy} onCancel={()=>setConfirmRecovery(false)} onConfirm={()=>void recovery.recover().then(ok=>{if(ok)setConfirmRecovery(false)})}><p><strong>{recovery.review.folder}</strong></p><p>Discard only the old automatic Play request. Campaigns, characters, saved sessions and the local ownership fence remain unchanged. You can then explicitly resume the exact campaign.</p></ConfirmDialog>}
+  {confirmNew&&<ConfirmDialog title="Set up a new data folder?" confirmLabel="Choose new folder" pending={busy} onCancel={()=>setConfirmNew(false)} onConfirm={()=>{setConfirmNew(false);authorize(true,true)}}><p>Only choose this when starting a new library. To reopen a campaign or recover a transfer, cancel and open the existing folder instead.</p></ConfirmDialog>}
   {publicEntry&&<HostEntryPanel disabled={busy}/>}
   {requested&&<Status>{launch.incomingState==="verifying"?"Verifying the transferred folder and one-use Play request…":"Select the same transferred data folder. Do not create a new folder for a saved campaign."}</Status>}
   {launch.incomingError&&<Status tone="error">{launch.incomingError}</Status>}
@@ -62,7 +64,7 @@ export function DirectoryGate({access,recovery}:{access:Control;recovery?:Return
   {access.mode==="checking"?<Status>Opening data folder…</Status>:<details open={!publicEntry||!!access.status?.name||!!error||!!access.error}><summary>{publicEntry?"Existing browser data":"Data folder access"}</summary>
    {unsupported?<Status tone="error">Use Chrome or Edge on desktop to choose a writable folder.</Status>:access.status?.name&&<p>{access.status.name}</p>}
    {(error||access.error)&&<Status tone="error">{error??access.error}</Status>}
-   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy||launch.busy||recovery?.busy} onClick={()=>authorize(!!recovery?.review||launch.incomingState==="failed"&&access.status?.state==="ready")}>{access.status?.state==="permission"?"Grant folder access":requested?"Choose existing data folder":"Choose data folder"}</Button>}{requested&&(access.status?.state==="permission"||access.status?.state==="ready")&&!unsupported&&<Button disabled={busy||launch.busy||recovery?.busy} onClick={()=>authorize(true)}>Choose a different existing folder</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy||launch.busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy||launch.busy} onClick={()=>{location.hash="#/settings";}}/></div>
+   <div className="sc-actions">{!unsupported&&<Button variant="primary" icon="library" disabled={busy||launch.busy||recovery?.busy} onClick={()=>authorize(!!recovery?.review||launch.incomingState==="failed"&&access.status?.state==="ready")}>{access.status?.state==="permission"?"Grant folder access":hostLaunchMode()==="owner"?"Open existing data folder":"Choose data folder"}</Button>}{requested&&access.status?.state==="permission"&&!unsupported&&<Button disabled={busy||launch.busy||recovery?.busy} onClick={()=>authorize(true)}>Choose a different existing folder</Button>}{hostLaunchMode()==="owner"&&!requested&&!unsupported&&access.status?.state==="unselected"&&<Button disabled={busy||launch.busy||recovery?.busy} onClick={()=>setConfirmNew(true)}>Set up new data folder</Button>}<IconButton label="Retry folder access" icon="reset" disabled={busy||launch.busy||recovery?.busy} onClick={access.refresh}/><IconButton label="Preferences" icon="settings" disabled={busy||launch.busy||recovery?.busy} onClick={()=>{location.hash="#/settings";}}/></div>
    {!requested&&!access.status?.name&&(unsupported||access.status?.state==="unselected")&&<details><summary>Browser diagnostics (not durable Master storage)</summary><Button disabled={busy} onClick={access.openDiagnostic}>Open browser diagnostics</Button></details>}
   </details>}
  </section></main>;
