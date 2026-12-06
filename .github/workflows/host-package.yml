@@ -7,7 +7,7 @@ on:
       candidate:
         description: Exact reviewed integration commit
         required: true
-        default: '0e2b8cdd902a1cc93f71788935f594ad5744ed05baac1db6916a3290b3233cdd'
+        default: 'e9a959fd8e6accba7ded181e6305a193ac0ded59a27b659cb2295fef95486671'
         type: string
 permissions:
   contents: read
