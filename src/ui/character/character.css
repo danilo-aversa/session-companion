@@ -222,3 +222,15 @@
 .sc-c-detail-table td:last-child{border-right:0}.sc-c-detail-table tr:last-child td{border-bottom:0}
 @media(max-width:350px){.sc-c-entry-footer .sc-c-preparation-switch{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.sc-c-toggle-rail,.sc-c-favorite-star{transition:none}}
+
+.sc-c-flag-row .sc-c-toggle-track{display:grid;place-items:center;min-height:44px;height:44px;width:54px;padding:0;border:0;background:transparent}
+.sc-c-flag-row .sc-c-toggle-track[aria-checked=true]{background:transparent}
+.sc-c-toggle-track[role=switch]:disabled{opacity:.55;cursor:default}
+.sc-c-toggle-track[role=switch]:focus-visible{outline:2px solid var(--sc-accent);outline-offset:1px}
+.sc-theme[data-theme=light] .sc-c-favorite-star[aria-pressed=true]{color:#875811}
+.sc-c-entry-footer .sc-c-preparation-switch button[aria-pressed=true]:disabled{opacity:1}
+.sc-c-entry-footer .sc-c-preparation-switch button{min-height:44px}
+.sc-c-note-visibility{font-size:12px}
+.sc-c-number-draft .sc-button:not(.sc-icon-button){min-height:44px}
+.sc-c-number-draft .sc-meta{flex-basis:100%}
+.sc-c-entry-actions .sc-c-entry-toggle{min-width:0}
