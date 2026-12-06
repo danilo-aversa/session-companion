@@ -4120,6 +4120,70 @@
           "type": "boolean"
         }
       }
+    },
+    "slotProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "pools"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "pools": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "level",
+              "max",
+              "current",
+              "origin"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "slot",
+                  "pact"
+                ]
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "current": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "origin": {
+                "enum": [
+                  "progression",
+                  "override",
+                  "review"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
