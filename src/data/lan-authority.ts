@@ -4,6 +4,7 @@ import {createCanonicalBinding,verifyCanonicalSnapshot,prepareCanonicalMutation,
 import {playerSheetV2} from "../domain/character/player.ts";
 import {initialCharacterSession,validateCharacterSession} from "../domain/character/session.ts";
 import {openCharacterStore} from "./character-store.ts";
+import {equalStateValue} from "../domain/character/session-transfer.ts";
 import type {AdventureIdentity,CommandResult,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedSheet,validateSnapshot,validateSummary,uuid,version,hash} from "../domain/live/validate.ts";
@@ -47,6 +48,17 @@ function checked(raw:unknown):Row{const source=raw as Record<string,unknown>;con
  return v as CanonicalLiveBinding;
  });if(new Set(bindings.map(b=>b.slotId)).size!==bindings.length||s.characters.some(c=>!!c.canonical!==bindings.some(b=>b.slotId===c.id)))throw Error("Canonical binding/slot mismatch");
  return {id:s.id,snapshot:s,receipts,pending,resumes,tableGeneration:version(row.tableGeneration),bindings};
+}
+/** Validate prospective recovered namespaces without another authority or another Web Lock. */
+export async function verifyCanonicalRecoveryPair(liveBytes:Uint8Array|null,characterBytes:Uint8Array|null):Promise<void>{
+ const raw=liveBytes?parseStrictJson(liveBytes,"live authority recovery"):[];if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority recovery");
+ const rows=raw.map(checked);if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");
+ const {decodeDirectoryCharacters}=await import("./directory-character-store.ts"),archive=await decodeDirectoryCharacters(characterBytes);
+ for(const row of rows)for(const binding of row.bindings){
+  const key=characterKey(binding.state.scope),record=archive.records.find(r=>characterKey(r.source)===key&&r.digest===binding.state.digest),slot=row.snapshot.characters.find(c=>c.id===binding.slotId);
+  if(!record||!slot)throw Error("Recovered namespaces do not contain the exact canonical character revision. Restore a compatible complete directory backup.");
+  verifyCanonicalSnapshot(record,binding,slot.id,slot.sheet);
+ }
 }
 export async function openLanAuthority(repository?:DirectoryRepository){
  if(!navigator.locks)throw Error("Exclusive browser host lock unavailable");
@@ -95,7 +107,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  create:(seed:LiveSeed)=>serial(()=>create(seed)),createWithPackage:(seed:LiveSeed,bytes:Uint8Array)=>serial(()=>create(seed,bytes)),
  createCanonicalWithPackage:(header:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array)=>serial(async()=>{
   if(members.length>LIVE_LIMITS.characters||new Set(members.map(m=>characterKey(m.state.scope))).size!==members.length)throw Error("Invalid canonical party");
-  const confirmed:CanonicalSeedMember[]=[];for(const m of members){const record=await canonicalRecord(m.state.scope,m.state.digest),store=await archive();if(record.digest!==m.record.digest)throw Error("Character revision changed");if(m.sourceSession&&!(await store.listSessions(m.state.scope)).some(s=>s.sessionId===m.state.scope.sessionId))throw Error("Character session removed");const state=m.sourceSession?await store.getSession(m.state.scope):initialCharacterSession(record,m.state.scope);if(JSON.stringify(state)!==JSON.stringify(validateCharacterSession(record,m.state,m.state.scope)))throw Error("Character session changed; review party");confirmed.push({record,state,sourceSession:m.sourceSession});}
+  const confirmed:CanonicalSeedMember[]=[];for(const m of members){const record=await canonicalRecord(m.state.scope,m.state.digest),store=await archive();if(record.digest!==m.record.digest||record.origin!==m.record.origin||record.original!==m.record.original||!equalStateValue(record.source,m.record.source))throw Error("Character revision changed");if(m.sourceSession&&!(await store.listSessions(m.state.scope)).some(s=>s.sessionId===m.state.scope.sessionId))throw Error("Character session removed");const state=m.sourceSession?await store.getSession(m.state.scope):initialCharacterSession(record,m.state.scope);if(JSON.stringify(state)!==JSON.stringify(validateCharacterSession(record,m.state,m.state.scope)))throw Error("Character session changed; review party");confirmed.push({record,state,sourceSession:m.sourceSession});}
   return create({...header,characters:confirmed.map(m=>playerSheetV2(m.record,m.state))},bytes,confirmed);
  }),
  resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");await verifyBindings(row);if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
