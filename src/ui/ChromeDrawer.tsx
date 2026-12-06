@@ -9,6 +9,7 @@ export function ChromeDrawerGroup({children}:{children:ReactNode}){
  const group=useMemo<Group>(()=>{const entries=new Map<Side,Entry>();return {register(side,entry){entries.set(side,entry);return()=>{if(entries.get(side)===entry)entries.delete(side)}},request(side){if(window.innerWidth>=900)return true;const other=entries.get(side==="left"?"right":"left");if(!other?.open())return true;if(other.locked())return false;other.close();return true}}},[]);
  return <DrawerGroup.Provider value={group}>{children}</DrawerGroup.Provider>;
 }
+export function useChromeDrawerGroup(){return useContext(DrawerGroup);}
 export interface ChromeDrawerTab {id:string;label:string;icon:GlyphName;disabled?:boolean}
 export const drawerMin=220,drawerMax=1600;
 export const clampDrawer=(n:number)=>Math.round(Math.max(drawerMin,Math.min(drawerMax,n)));

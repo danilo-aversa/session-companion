@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode,type PointerEvent,type KeyboardEvent,type CSSProperties} from "react";
 import {IconButton,type GlyphName} from "../index";
-import {ChromeDrawer} from "../ChromeDrawer";
+import {ChromeDrawer,useChromeDrawerGroup} from "../ChromeDrawer";
 import {useMasterDiagnostic} from "../../app/master-storage";
 type Tab={id:string;label:string;icon:GlyphName;content:ReactNode;keepMounted?:boolean};
 type Preference={width:number;open:boolean;tab:string};
@@ -12,11 +12,12 @@ function read(key:string,first:string,defaultOpen:boolean):Preference{
 }
 /** The canvas and inspector are siblings. Inspector resizing never changes the
  * measured viewport or remounts its camera. Stored values are UI only. */
-export function MapFrame({scope,title,mapChoice,toolbar,cameraToolbar,quickActions,tabs,children,status,locked=false,extraCameraControls}:{scope:"local"|"director";title:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;cameraToolbar?:ReactNode;quickActions?:ReactNode;extraCameraControls?:ReactNode;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
+export function MapFrame({scope,title,mapChoice,toolbar,cameraToolbar,quickActions,tabs,children,status,locked=false,extraCameraControls,openRequest}:{scope:"local"|"director";title:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;cameraToolbar?:ReactNode;quickActions?:ReactNode;extraCameraControls?:ReactNode;openRequest?:number;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
  const key="session-companion:map-inspector:v1:"+scope;
- const diagnostic=useMasterDiagnostic();
+ const diagnostic=useMasterDiagnostic(),group=useChromeDrawerGroup();
  const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??"",scope==="local"));
  const [immersive,setImmersive]=useState(false);
+ useEffect(()=>{if(scope==="director"&&openRequest&&(!group||group.request("right")))setPrefs(p=>({...p,open:true}));},[openRequest,scope,group]);
  const drag=useRef<{id:number;x:number;width:number}|null>(null),panel=useRef<HTMLElement>(null),toggle=useRef<HTMLDivElement>(null),tooltip=useRef<HTMLDivElement>(null);
  const tab=tabs.some(t=>t.id===prefs.tab)?prefs.tab:tabs[0]?.id;
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{/* no claim of persistence when browser refuses */}},[key,prefs]);
