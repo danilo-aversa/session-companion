@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '11d7b2adbfb42cc343831107dec590598d555fe3e6fe5624e6681e9a9da8907b'
+      CANDIDATE_SHA: 'a506457b25ea7b9306af6dcdd20f2c4e1443643a3f8d0cc6abb2050103931d98'
     steps:
       - name: Checkout exact main
         env:
@@ -37,42 +37,52 @@ jobs:
           npx playwright install --with-deps chromium
           cat > meridian-visual-once.mjs <<'PROBE'
           import {chromium,expect} from "@playwright/test";
-          import {mkdir,writeFile} from "node:fs/promises";
+          import {mkdir} from "node:fs/promises";
           import {packageBytes,title} from "./tests/qa/iteration-f/playable-fixture.mjs";
-          import {nativeCharacter} from "./tests/qa/iteration-c/character-fixtures.mjs";
-          const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1666,height:820},reducedMotion:"reduce",serviceWorkers:"block"});
+          const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:"no-preference",serviceWorkers:"block"});
           const root="http://127.0.0.1:4189/session-companion/",page=await context.newPage(),errors=[];
           await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:4189/")?route.continue():route.abort());
           await page.addInitScript(()=>{Object.defineProperty(window,"showDirectoryPicker",{configurable:true,value:()=>navigator.storage.getDirectory()});Object.defineProperty(FileSystemDirectoryHandle.prototype,"queryPermission",{configurable:true,value:async()=>"granted"});Object.defineProperty(FileSystemDirectoryHandle.prototype,"requestPermission",{configurable:true,value:async()=>"granted"});localStorage.setItem("session-companion:theme:v1","dark");});
           page.on("pageerror",e=>errors.push(String(e)));
           await mkdir("visual-evidence",{recursive:true});
-          const shot=async n=>{await page.screenshot({path:"visual-evidence/"+n+".png",animations:"disabled"});console.log("CAPTURE "+n)};
+          const shot=async n=>{await page.screenshot({path:"visual-evidence/"+n+".png",animations:"allow"});console.log("CAPTURE "+n)};
           const nav=n=>page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:n,exact:true});
           try{
            await page.goto(root+"#/adventures");
-           const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true});
-           const choose=page.getByRole("button",{name:"Choose data folder",exact:true});
+           const pkg=page.getByLabel("Adventure package (.scadventure)",{exact:true}),choose=page.getByRole("button",{name:"Choose data folder",exact:true});
            await expect(choose.or(pkg)).toBeAttached({timeout:30000});if(await choose.isVisible())await choose.click();
            await expect(pkg).toBeEnabled({timeout:30000});await pkg.setInputFiles({name:"synthetic.scadventure",mimeType:"application/zip",buffer:packageBytes()});
            const card=page.locator(".sc-meridian-library-detail");await expect(card.getByRole("heading",{name:title,exact:true})).toBeVisible({timeout:30000});
-           const play=card.getByRole("button",{name:"Play",exact:true}),reader=card.getByRole("button",{name:"Open reader",exact:true});
-           const button=await play.evaluate(e=>{const s=getComputedStyle(e);return{color:s.color,weight:s.fontWeight,shadow:s.boxShadow}});console.log("PRIMARY "+JSON.stringify(button));expect(button.color).toBe("rgb(23, 16, 46)");expect(button.weight).toBe("700");expect(button.shadow).not.toContain("inset");
-           const secondary=await reader.evaluate(e=>{const s=getComputedStyle(e);return{weight:s.fontWeight,shadow:s.boxShadow}});console.log("SECONDARY "+JSON.stringify(secondary));expect(secondary.weight).toBe("550");expect(secondary.shadow).not.toContain("inset");
-           const width=(await card.boundingBox()).width;console.log("LIBRARY_CARD_WIDTH "+width);expect(width).toBeGreaterThan(540);expect(await page.locator(".sc-a-package-list").evaluate(e=>getComputedStyle(e).borderTopWidth)).toBe("0px");await shot("library");
-           await reader.click();await expect(page.locator(".sc-v18-reader")).toBeVisible({timeout:30000});
-           const tb=await page.locator(".sc-v18-reader-toolbar").evaluate(e=>({background:getComputedStyle(e).backgroundColor,shadow:getComputedStyle(e).boxShadow}));console.log("READER_TOOLBAR "+JSON.stringify(tb));expect(tb.background).toBe("rgba(0, 0, 0, 0)");const rail=page.locator(".sc-v18-reader-layout .sc-a-toc");await expect(rail).toBeVisible();const rw=(await rail.boundingBox()).width;console.log("READER_RAIL_WIDTH "+rw);expect(rw).toBeLessThanOrEqual(212);await shot("reader");
-           await nav("Characters").click();const input=page.getByLabel("Character JSON",{exact:true});await expect(input).toBeEnabled({timeout:30000});
-           for(const type of ["caster","martial"]){const actor={...nativeCharacter(type),id:"qa-visual-"+type};await expect(input).toBeEnabled({timeout:30000});await input.setInputFiles({name:type+".json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(actor))});await expect(page.locator(".sc-meridian-character-tile").filter({hasText:actor.name})).toBeVisible({timeout:30000});}
-           const tiles=page.locator(".sc-meridian-character-tile");expect(await tiles.count()).toBe(2);const boxes=await tiles.evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width}}));console.log("CHARACTER_TILES "+JSON.stringify(boxes));expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(3);await shot("characters");
-           await nav("Library").click();await expect(play).toBeEnabled({timeout:30000});await card.getByRole("button",{name:"Choose party",exact:true}).click();const party=page.getByRole("region",{name:"Live character selection"});await expect(party.getByRole("button",{name:/^QA caster/})).toBeEnabled({timeout:30000});await party.getByRole("button",{name:/^QA caster/}).click();await party.getByRole("button",{name:/^QA martial/}).click();await party.getByRole("button",{name:"Save party",exact:true}).click();await expect(play).toBeEnabled({timeout:30000});await play.click();await expect(page.locator(".sc-meridian-map")).toBeVisible({timeout:45000});
-           const map=page.locator(".sc-meridian-map"),mapTab=page.getByRole("button",{name:"Map tools",exact:true}),table=page.getByRole("button",{name:"Table",exact:true});
-           await expect(map.locator(".sc-map-renderer svg")).toBeVisible();await expect(map.locator("svg>rect[fill*='grid']")).toBeVisible();await shot("map");
+           const state=await page.evaluate(()=>{const e=document.querySelector(".sc-persistent-arcane .sc-arcane-west");window.__arcane=e;window.__arcaneAnimation=e.getAnimations()[0];const root=document.querySelector(".sc-dm-route-content"),original=root.animate;window.__routeAnimations=0;root.animate=function(...args){window.__routeAnimations++;return original.apply(this,args)};return{fields:document.querySelectorAll(".sc-drafting-field").length,animation:e.getAnimations()[0]?.currentTime,visible:getComputedStyle(e.closest(".sc-persistent-arcane")).visibility}});
+           expect(state.fields).toBe(1);expect(state.visible).toBe("visible");expect(state.animation).not.toBeNull();console.log("ARCANE "+JSON.stringify(state));await shot("library");
+           await nav("Characters").click();await expect(page.locator(".sc-v18-characters")).toBeVisible({timeout:30000});
+           const continuity=await page.evaluate(()=>({same:window.__arcane===document.querySelector(".sc-persistent-arcane .sc-arcane-west"),sameAnimation:window.__arcaneAnimation===window.__arcane.getAnimations()[0],time:window.__arcaneAnimation.currentTime,routeAnimations:window.__routeAnimations}));console.log("ROUTE "+JSON.stringify(continuity));expect(continuity.same).toBe(true);expect(continuity.sameAnimation).toBe(true);expect(continuity.time).toBeGreaterThan(state.animation);expect(continuity.routeAnimations).toBeGreaterThan(0);
+           await nav("Library").click();const play=card.getByRole("button",{name:"Play",exact:true});await expect(play).toBeEnabled({timeout:30000});await play.click();await expect(page.locator(".sc-meridian-map")).toBeVisible({timeout:45000});
+           const map=page.locator(".sc-meridian-map"),mapTab=page.getByRole("button",{name:"Map tools",exact:true}),regionTab=page.getByRole("button",{name:"Selected region",exact:true});
+           await expect(map.locator(".sc-map-renderer svg")).toBeVisible();
+           const hit=map.locator(".sc-map-region-hit").first();await expect(hit).toBeVisible();await expect(regionTab).toBeVisible();
+           await expect(page.locator(".sc-persistent-arcane")).toHaveCSS("visibility","hidden");
            if(await mapTab.getAttribute("aria-expanded")!=="true")await mapTab.click();
-           const list=map.locator(".sc-meridian-disclosure-list");await expect(list).toBeVisible();const rows=await list.locator("li").evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(),a=e.querySelector(".sc-meridian-region-name").getBoundingClientRect(),b=e.querySelector(".sc-meridian-region-eye").getBoundingClientRect();return{row:r.width,name:a.width,eye:b.width,height:r.height}}));console.log("REGION_ROWS "+JSON.stringify(rows));expect(rows.length).toBeGreaterThan(0);for(const row of rows){expect(row.name).toBeGreaterThan(130);expect(row.eye).toBeLessThanOrEqual(40);expect(row.height).toBeLessThan(100)}await shot("right-drawer");
-           await mapTab.click();await table.click();await expect(page.locator(".sc-v18-table")).toBeVisible();await expect(page.locator(".sc-v18-member-head")).toHaveCount(2);await shot("left-drawer");
-           await page.setViewportSize({width:390,height:844});await expect(page.locator(".sc-v18-table")).toBeVisible();await table.click();await mapTab.click();await expect(list).toBeVisible();await shot("mobile-drawer");
-           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("MERIDIAN_TARGETED_VISUAL_CHECKS_PASS");
-          } catch(e){console.log("DIAGNOSTIC_BODY "+(await page.locator("body").innerText()).slice(0,2500));await shot("failure");throw e} finally{await browser.close()}
+           await expect(page.getByRole("region",{name:"Grid appearance"})).toBeVisible();await expect(page.getByRole("region",{name:"Draft disclosed regions"})).toBeVisible();
+           const color=page.getByLabel("Grid color",{exact:true});await color.fill("#ff6677");
+           const opacity=page.getByRole("slider",{name:/Opacity/});await opacity.fill("37");
+           await expect(map.locator("svg>rect[fill*='grid']")).toHaveAttribute("opacity","0.37");
+           await expect(map.locator("pattern[id$='grid']>path")).toHaveAttribute("stroke","#ff6677");
+           const toolbar=map.getByRole("group",{name:"Map controls toolbar"});await expect(toolbar.locator(".sc-blackout-control")).toBeVisible();await shot("map-options");
+           await mapTab.click();await expect(mapTab).toHaveAttribute("aria-expanded","false");
+           // Find an interior screen point from the actual SVG hit geometry, not a bounding-box assumption.
+           const pt=await hit.evaluate(e=>{const b=e.getBBox(),matrix=e.getScreenCTM();for(let iy=1;iy<10;iy++)for(let ix=1;ix<10;ix++){const p=new DOMPoint(b.x+b.width*ix/10,b.y+b.height*iy/10);if(e.isPointInFill(p)){const q=p.matrixTransform(matrix);if(q.x>80&&q.x<innerWidth-80&&q.y>80&&q.y<innerHeight-80&&document.elementFromPoint(q.x,q.y)===e)return{x:q.x,y:q.y}}}throw Error("No unobscured region interior")});
+           await page.mouse.move(pt.x,pt.y);await expect(hit).toHaveCSS("stroke","rgb(168, 225, 255)");await page.mouse.click(pt.x,pt.y,{button:"right"});const menu=page.getByRole("menu");await expect(menu).toBeVisible();await shot("context-menu");
+           await menu.getByRole("menuitem",{name:"Reveal region (draft)"}).click();await expect(menu).toHaveCount(0);
+           await page.mouse.click(pt.x,pt.y,{button:"right"});await expect(menu.getByRole("menuitem",{name:"Hide region (draft)"})).toBeEnabled({timeout:30000});await menu.getByRole("menuitem",{name:"Inspect region"}).click();
+           await expect(regionTab).toHaveAttribute("aria-expanded","true");await expect(page.getByRole("region",{name:"Selected region"})).toBeVisible();await expect(page.getByRole("region",{name:"Draft disclosed regions"})).toBeHidden();await shot("region");
+           await expect(page.getByRole("button",{name:"Hide region",exact:true})).toBeEnabled();await page.getByRole("button",{name:"Hide region",exact:true}).click();await expect(page.getByRole("button",{name:"Reveal region",exact:true})).toBeEnabled({timeout:30000});
+           await mapTab.click();await expect(color).toHaveValue("#ff6677");await expect(opacity).toHaveValue("37");await expect(page.getByRole("button",{name:"Send to projection",exact:true})).toBeDisabled();
+           await nav("Library").click();await expect(card).toBeVisible();const same=await page.evaluate(()=>window.__arcane===document.querySelector(".sc-persistent-arcane .sc-arcane-west")&&window.__arcaneAnimation===window.__arcane.getAnimations()[0]);expect(same).toBe(true);console.log("CONTINUITY_AFTER_LIVE "+same);
+           await nav("Live session").click();await expect(map).toBeVisible({timeout:30000});await expect(map.locator("svg>rect[fill*='grid']")).toHaveAttribute("opacity","0.37");
+           await page.setViewportSize({width:390,height:844});await expect(mapTab).toBeVisible();if(await mapTab.getAttribute("aria-expanded")!=="true")await mapTab.click();await expect(color).toBeVisible();await shot("mobile");
+           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("MERIDIAN_INTERACTIVE_PASS");
+          }catch(e){console.log("DIAGNOSTIC_BODY "+(await page.locator("body").innerText()).slice(0,2500));await shot("failure");throw e}finally{await browser.close()}
           PROBE
           npm run preview -- --host 127.0.0.1 --port 4189 --strictPort > /tmp/meridian-preview.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
@@ -81,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meridian-visual-11d7b2ad
+          name: meridian-interactive-a506457b
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
