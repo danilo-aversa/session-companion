@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '9a79c233fafa5c8d0eaee91071c3d187c781f6263c17554cadcc610a516d7225'
+      CANDIDATE_SHA: '11d7b2adbfb42cc343831107dec590598d555fe3e6fe5624e6681e9a9da8907b'
     steps:
       - name: Checkout exact main
         env:
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meridian-visual-9a79c233
+          name: meridian-visual-11d7b2ad
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
