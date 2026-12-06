@@ -91,7 +91,7 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
   applySharedSheetAction(sheet,action);
   if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
   else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
-  else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed});
+  else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{})});
   break;
  }
  default:invalid(p,"Unsupported character operation");
