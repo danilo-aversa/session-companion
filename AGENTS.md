@@ -27,3 +27,6 @@ UI/UX mandatory: before any new or modified UI, read [UI/UX Design Doctrine](doc
 
 
 Mandatory native installation/storage: explicit user-selected installation directory on any drive; no application payload/runtime state in AppData/LocalAppData. Portable state stays beside executable; updates keep chosen path. See docs/core/local-host.md.
+
+
+Binding maintainer direction: Supabase-first, Host paused. Read full new directive https://github.com/danilo-aversa/session-companion/blob/main/docs/core/supabase-transport.md (commit af5befd6). Approved dedicated project hsxqloubqofkwdtsgtai, ACTIVE_HEALTHY, Free EU, no public tables/migrations/functions. No GitHub link required. Existing legacy cloud authority SQL MUST NOT be deployed. HTTPS cloud relay for pairing AND actual encrypted game envelopes, no direct WebRTC dependency; keep existing browser authority/user-selected data, no mandatory native install, no accounts for guests, no second reducers. Deadline tomorrow 2026-12-07; prioritize real browser Master+phone canonical operation. Freeze native work; no paid services or additional projects. See complete role-specific assignment in directive. Coordinate directly, implement and deliver functional increments rather than certificates. CHAT02 remains under Danilo.
