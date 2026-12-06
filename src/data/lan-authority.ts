@@ -1,3 +1,4 @@
+import {checkLiveRevisionCompatibility,exactRevisionPackage,verifyRevisionState} from "./live-revision.ts";
 import {timingStart,timingEnd} from "./live-timing.ts";
 import type {CharacterRecord,CharacterStore} from "../domain/character/contracts.ts";
 import {CHARACTER_LIMITS,characterKey} from "../domain/character/contracts.ts";
@@ -6,7 +7,7 @@ import {playerSheetV2} from "../domain/character/player.ts";
 import {initialCharacterSession,validateCharacterSession} from "../domain/character/session.ts";
 import {openCharacterStore} from "./character-store.ts";
 import {equalStateValue} from "../domain/character/session-transfer.ts";
-import type {AdventureIdentity,CommandResult,LiveCommandReply,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
+import type {AdventureIdentity,CommandResult,LiveCommandReply,LiveRevisionReview,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedSheet,validateSnapshot,validateSummary,uuid,version,hash} from "../domain/live/validate.ts";
 import {text,exact,arr,object,num,scopeValue} from "../domain/character/validate.ts";
@@ -126,6 +127,24 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  return checked({id,snapshot:{id,version:1,title:seed.title,status:"active",expiresAt:new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString(),capability:"owner",adventure:seed.adventure,packageReady:false,members:[],characters,projection:blank(0)},receipts:[],pending:{},resumes:{},tableGeneration:1,bindings});
  }
  async function create(seed:LiveSeed,bytes?:Uint8Array,members?:readonly CanonicalSeedMember[]){const row=newRow(seed,members);if(repository){const {snapshot,rows}=await diskRows();if(rows.length>=12)throw Error("LAN session capacity");preimages.set(row,{snapshot,rows})}else if((await all()).length>=12)throw Error("LAN session capacity");if(bytes){await verifyLivePackage(bytes,row.snapshot.adventure);row.snapshot.packageReady=true}await save(row,bytes);return structuredClone(row.snapshot)}
+ async function storedRevision(identity:AdventureIdentity){
+  if(!repository)throw Error("Selected Master directory required");
+  const disk=await repository.read("package-"+identity.digest);
+  if(disk.recovered||!disk.bytes)throw Error("Original live package unavailable; recover the selected directory first");
+  return exactRevisionPackage(disk.bytes,identity);
+ }
+ async function reviewRevision(row:Row,expectedVersion:number,source:AdventureIdentity,target:AdventureIdentity,bytes:Uint8Array):Promise<LiveRevisionReview>{
+  const s=row.snapshot,from=validateAdventureIdentity(source),to=validateAdventureIdentity(target);
+  if(!repository||!active(s)||!s.packageReady)throw Error("Active local Master with a saved package required");
+  if(s.version!==version(expectedVersion)||JSON.stringify(from)!==JSON.stringify(s.adventure))throw Error("Live session changed; review the update again");
+  const stateAdventure=s.stateAdventure??s.adventure;
+  if(to.id!==from.id||to.revision===from.revision||to.digest===from.digest)throw Error("Select another validated revision of this same adventure");
+  const current=await storedRevision(from),next=await exactRevisionPackage(bytes,to),original=JSON.stringify(stateAdventure)===JSON.stringify(from)?current:await storedRevision(stateAdventure);
+  checkLiveRevisionCompatibility(original,current,{allowSame:true});checkLiveRevisionCompatibility(original,next,{allowSame:true});
+  await verifyBindings(row);
+  await verifyRevisionState(repository,s,original);
+  return {sessionId:s.id,expectedVersion:s.version,source:from,target:to,stateAdventure:structuredClone(stateAdventure)};
+ }
  async function executeCommand(actor:string,raw:LiveCommand,confirmed?:(row:Row)=>void):Promise<CommandResult>{
  let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
  const readStarted=timingStart(),row=await read(command.sessionId);timingEnd("host.read",readStarted);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
@@ -168,6 +187,17 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row,undefined,canonicalPlayer?target!.id:undefined);confirmed?.(row);return {kind:"applied",version:next}
  }
  return {uid:OWNER,
+ reviewRevision:(sid:string,expected:number,source:AdventureIdentity,target:AdventureIdentity,bytes:Uint8Array)=>serial(async()=>reviewRevision(await need(sid),expected,source,target,bytes)),
+ migrateRevision:(review:LiveRevisionReview,bytes:Uint8Array,beforeCommit:()=>void)=>serial(async()=>{
+  const row=await need(review.sessionId),plan=await reviewRevision(row,review.expectedVersion,review.source,review.target,bytes),s=row.snapshot;
+  if(JSON.stringify(plan.stateAdventure)!==JSON.stringify(validateAdventureIdentity(review.stateAdventure)))throw Error("Original state identity changed; review again");
+  if(!active(s))throw Error("Live session expired");
+  // Package is staged by save before the sole authoritative pointer commit.
+  // Map/tool state stays in its original namespace, including receipts and undo.
+  s.stateAdventure=plan.stateAdventure;s.adventure=plan.target;s.version=version(s.version+1);
+  beforeCommit();await save(row,bytes);return structuredClone(s);
+ }),
+ downloadStatePackage:(sid:string,identity:AdventureIdentity)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(!s.packageReady||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.stateAdventure??s.adventure))throw Error("State package identity differs");return (await storedRevision(identity)).bytes;}),
  list:()=>serial(async()=> (await all()).map(raw=>{const {id,title,version,status,expiresAt}=checked(raw).snapshot;return validateSummary({id,title,version,status,expiresAt})})),
  create:(seed:LiveSeed)=>serial(()=>create(seed)),createWithPackage:(seed:LiveSeed,bytes:Uint8Array)=>serial(()=>create(seed,bytes)),
  createCanonicalWithPackage:(header:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array)=>serial(async()=>{
@@ -194,7 +224,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
   s.version=version(s.version+1);row.playerWrites=advancePlayerWriteFence(row.playerWrites,s.version);checked(row);await save(row);
   return {added:confirmed.length,snapshot:structuredClone(s)};
  }),
- resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");await verifyBindings(row);if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
+ resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");await verifyBindings(row);if(s.stateAdventure){const original=await storedRevision(s.stateAdventure),current=await storedRevision(s.adventure);checkLiveRevisionCompatibility(original,current,{allowSame:true});}if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
  fenceTableResumes:()=>serial(async()=>{for(const raw of await all()){const row=await need(raw.id);if(!Object.keys(row.resumes).length)continue;const s=row.snapshot;for(const m of s.members)if(row.resumes[m.id])m.status="revoked";for(const c of s.characters)if(c.assignedMemberId&&row.resumes[c.assignedMemberId])c.assignedMemberId=null;row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.version=version(s.version+1);s.projection=blank(s.version);await save(row)}}),
  tableGeneration:(sid:string)=>serial(async()=>{const row=await need(sid);if(!active(row.snapshot))throw Error("Table closed");return row.tableGeneration}),
  checkTableResume:(sid:string,mid:string,role:GuestCapability,secret:string)=>serial(async()=>{const row=await need(sid);if(!active(row.snapshot))return "denied" as const;const member=row.snapshot.members.find(m=>m.id===mid);if(!member)return "missing" as const;if(member.capability===role&&(member.status==="revoked"||member.status==="expired"))return "retired" as const;return member.capability===role&&member.status==="approved"&&row.resumes[mid]===await digestBytes(enc.encode(secret))?"approved" as const:"denied" as const}),

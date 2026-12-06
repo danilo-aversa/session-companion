@@ -29,7 +29,8 @@ const gridKey="session-companion:director-grid:v1";
 function readGrid():GridAppearance{try{const x=JSON.parse(localStorage.getItem(gridKey)??"null");if(x&&typeof x.color==="string"&&/^#[a-f0-9]{6}$/i.test(x.color)&&typeof x.opacity==="number"&&Number.isFinite(x.opacity))return {color:x.color,opacity:Math.max(0,Math.min(1,x.opacity))};}catch{/* display-only preference */}return {...defaultGrid};}
 
 function DraftMap({adventure,map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,active,intent,onReader,onTools,repository,onProjectionTarget,gridAppearance,onGridAppearance,blackout,onBlackout,onPublicMarks}:{onPublicMarks?:((value:MarkPublication|null)=>void)|undefined;blackout:boolean;onBlackout:(value:boolean)=>void;gridAppearance:GridAppearance;onGridAppearance:(value:GridAppearance)=>void;repository?:DirectoryRepository;onProjectionTarget?:((node:HTMLDivElement|null)=>void)|undefined;adventure:Adventure|null;map:MapDocument;active:boolean;intent:PlayMapIntent|null;maps:readonly MapDocument[];onMap:(id:string)=>void;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;onBack:()=>void;backDisabled:boolean;onReader?:()=>void;onTools:(context:ContextRef|undefined)=>void}){
- const scope=useMemo(()=>({id:snapshot.adventure.id,revision:snapshot.adventure.revision,mapId:map.id,sessionId:snapshot.id}),[snapshot.adventure.id,snapshot.adventure.revision,map.id,snapshot.id]);
+ const stateIdentity=snapshot.stateAdventure??snapshot.adventure;
+ const scope=useMemo(()=>({id:stateIdentity.id,revision:stateIdentity.revision,mapId:map.id,sessionId:snapshot.id}),[stateIdentity.id,stateIdentity.revision,map.id,snapshot.id]);
  const [draft,setDraft]=useState<MapSessionState>(()=>initialMapState(scope,map));
  const [error,setError]=useState<string|null>(null);
  const currentDraft=useRef(draft),draftStore=useRef<MapStateStore|null>(null),draftLife=useRef(0),draftWriting=useRef(false);
