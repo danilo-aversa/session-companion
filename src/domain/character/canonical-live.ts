@@ -76,7 +76,7 @@ export function verifyCanonicalSnapshot(record:CharacterRecord,raw:unknown,slotI
  */
 export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,sheet:CanonicalSharedSheet,action:CanonicalSheetAction,requestId:string){
  const binding=verifyCanonicalSnapshot(record,raw,action.characterId,sheet),ids=resourceMapping(sheet);uuid(requestId);
- let state=binding.state;
+ let state=binding.state,expectedUse:CanonicalSharedSheet|undefined;
  const apply=(a:CharacterAction)=>{state=reduceCharacterSession(record,state,a,state.scope);};
  switch(action.kind){
  case "hp":if(state.hp.max===null)invalid(p,"Maximum HP unavailable");apply({kind:"hp",current:action.current,max:state.hp.max,temp:action.temp});break;
@@ -89,16 +89,20 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  }
  case "play":case "inventory":case "rest":{
   // This checks the public allowlist/known IDs before any canonical mutation.
-  applySharedSheetAction(sheet,action);
+  const preview=applySharedSheetAction(sheet,action);
+  if(action.kind==="play"&&action.action.kind==="use"||action.kind==="inventory"||action.kind==="rest")expectedUse=preview;
   if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
   else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
-  else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{})});
+  else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed,...(action.selection?{selection:action.selection}:{}),...(action.restoreMaximum?{restoreMaximum:action.restoreMaximum}:{})});
   break;
  }
  default:invalid(p,"Unsupported character operation");
  }
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
- return {binding:{...binding,state},sheet:project(record,state,ids)};
+ const projected=project(record,state,ids);
+ // No invisible cost side effects or quantity differences beyond the reviewed public preview.
+ if(expectedUse&&(!equal(expectedUse.resources.map(r=>[r.id,r.current]),projected.resources.map(r=>[r.id,r.current]))||!equal(expectedUse.inventory.map(i=>[i.id,i.quantity]),projected.inventory.map(i=>[i.id,i.quantity]))||!equal(expectedUse.hp,projected.hp)||expectedUse.play?.concentration!==projected.play?.concentration))invalid(p,"Operation requires owner review: projected costs differ from preview");
+ return {binding:{...binding,state},sheet:projected};
 }
 
 /** Owner-side read of a live slot for initiative. The caller must enforce

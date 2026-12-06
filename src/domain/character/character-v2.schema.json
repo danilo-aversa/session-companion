@@ -4673,6 +4673,290 @@
           "type": "boolean"
         }
       }
+    },
+    "gameplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "attunementMax",
+        "methods",
+        "activities",
+        "depletion",
+        "statistics",
+        "hpBaseMax"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "attunementMax": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "methods": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "method"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "method": {
+                "enum": [
+                  "spell",
+                  "pact",
+                  "atwill",
+                  "innate",
+                  "ritual",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        },
+        "activities": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entryId",
+              "activityId",
+              "unresolved",
+              "costs",
+              "slot"
+            ],
+            "properties": {
+              "entryId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "activityId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "unresolved": {
+                "type": "boolean"
+              },
+              "costs": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "id",
+                    "amount"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "pool",
+                        "item"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                      "not": {
+                        "enum": [
+                          "__proto__",
+                          "constructor",
+                          "prototype"
+                        ]
+                      }
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "slot": {
+                "enum": [
+                  "required",
+                  "none",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        },
+        "depletion": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "itemId",
+              "poolId"
+            ],
+            "properties": {
+              "itemId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "poolId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "statistics": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entryId",
+              "activityId",
+              "kind",
+              "mode",
+              "ability",
+              "classId",
+              "bonus"
+            ],
+            "properties": {
+              "entryId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "activityId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "kind": {
+                "enum": [
+                  "attack",
+                  "dc"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "weapon",
+                  "class",
+                  "ability",
+                  "flat",
+                  "unknown"
+                ]
+              },
+              "ability": {
+                "enum": [
+                  null,
+                  "str",
+                  "dex",
+                  "con",
+                  "int",
+                  "wis",
+                  "cha"
+                ]
+              },
+              "classId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                    "not": {
+                      "enum": [
+                        "__proto__",
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bonus": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -10000,
+                "maximum": 10000
+              }
+            }
+          }
+        },
+        "hpBaseMax": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
     }
   }
 }

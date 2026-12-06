@@ -35,11 +35,11 @@ export interface OnlineLanInvite{token:string;inviteId:string;capability:GuestCa
 /** Host app polls ephemeral encrypted answer, not game state. Token belongs in URL fragment only. */
 export async function createOnlineLanInvite(host:LanHostService,sid:string,capability:GuestCapability,rawEndpoint=configuredSignaling()):Promise<OnlineLanInvite>{
  if(!rawEndpoint)throw Error("Online signaling is not configured in this build");const endpoint=origin(rawEndpoint),room=secret().slice(0,32),key=secret().slice(0,32),hostAuth=secret(),controller=new AbortController();
- const invite=await host.createOffer(sid,capability),expires=Date.parse(invite.expiresAt),auth=await guestAuth(key);
+ const invite=await host.createOffer(sid,capability,undefined,controller.signal),expires=Date.parse(invite.expiresAt),auth=await guestAuth(key);
  try{const response=exact(await rpc(endpoint,"/rooms",hostAuth,"POST",{room,guestHash:await digestBytes(enc.encode(auth)),offer:await seal(key,room,"offer",invite.offer),expires}),["ok"],"signal");if(response.ok!==true)throw Error("Invitation unavailable")}catch(e){host.cancelOffer(invite.inviteId);throw e}
  const cleanup=()=>rpc(endpoint,"/rooms/"+room,hostAuth,"DELETE").catch(()=>undefined);
  let unregister:()=>void;try{unregister=host.onOfferCancelled(invite.inviteId,()=>{controller.abort();void cleanup()})}catch(e){host.cancelOffer(invite.inviteId);await cleanup();throw e}
- const ready=(async()=>{try{while(Date.now()<expires&&!controller.signal.aborted){let answer:unknown;try{answer=exact(await rpc(endpoint,"/rooms/"+room+"/answer",hostAuth,"GET",undefined,controller.signal),["value"],"signal").value}catch(e){if(controller.signal.aborted||!retryable(e))throw e;await delay(1500,controller.signal);continue}if(answer!==null)return await host.acceptAnswer(await unseal(key,room,"answer",answer));await delay(750,controller.signal)}throw Error("Invitation expired")}finally{unregister();host.cancelOffer(invite.inviteId);await cleanup()}})();void ready.catch(()=>undefined);
+ const ready=(async()=>{try{while(Date.now()<expires&&!controller.signal.aborted){let answer:unknown;try{answer=exact(await rpc(endpoint,"/rooms/"+room+"/answer",hostAuth,"GET",undefined,controller.signal),["value"],"signal").value}catch(e){if(controller.signal.aborted||!retryable(e))throw e;await delay(1500,controller.signal);continue}if(answer!==null)return await host.acceptAnswer(await unseal(key,room,"answer",answer),controller.signal);await delay(750,controller.signal)}throw Error("Invitation expired")}finally{unregister();host.cancelOffer(invite.inviteId);await cleanup()}})();void ready.catch(()=>undefined);
  return {token:room+key,inviteId:invite.inviteId,capability,expiresAt:invite.expiresAt,ready,cancel(){controller.abort();host.cancelOffer(invite.inviteId);void cleanup()}};
 }
 export async function joinOnlineLanInvitation(token:string,name:string,rawEndpoint=configuredSignaling(),expectedRole?:GuestCapability):Promise<LanGuest>{
@@ -113,13 +113,13 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
    }
    if(!memberId&&role==="reader"&&(Date.now()>=readerExpires||!equalProof(request.readerProof,readerProof)))throw Error("Reader proof required");
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
-   const offer=await host.createOffer(sid,role,{resumeHash,generation,...(memberId&&resumeSecret?{memberId,resumeSecret}:{}),...(newMemberId?{newMemberId}:{})});job.offerId=offer.inviteId;
+   const offer=await host.createOffer(sid,role,{resumeHash,generation,...(memberId&&resumeSecret?{memberId,resumeSecret}:{}),...(newMemberId?{newMemberId}:{})},job.controller.signal);job.offerId=offer.inviteId;
    if(stopped||job.controller.signal.aborted)throw Error("Table closed");
    const response=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",offer.offer)},job.controller.signal),["ok"],"table offer");if(response.ok!==true)throw Error("Offer denied");
    const deadline=Date.now()+65000;
    while(!stopped&&!job.controller.signal.aborted&&Date.now()<deadline){
     const value=exact(await rpc(endpoint,path+"/answer",hostAuth,"GET",undefined,job.controller.signal),["value"],"table answer").value;
-    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value));delete job.offerId;return}await delay(750,job.controller.signal)
+    if(value!==null){await host.acceptAnswer(await unseal(shared,scope,"answer",value),job.controller.signal);delete job.offerId;return}await delay(750,job.controller.signal)
    }
   }catch{/* Failed/expired claim never produces an approved member. Guest receives claim removal or timeout. */}
   finally{if(job.offerId)host.cancelOffer(job.offerId);jobs.delete(id);await rpc(endpoint,path,hostAuth,"DELETE").catch(()=>undefined)}

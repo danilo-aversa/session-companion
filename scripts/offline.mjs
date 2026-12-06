@@ -21,6 +21,7 @@ const CACHE=PREFIX+VERSION;
 const scope=new URL(self.registration.scope);
 const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
 const index=new URL("index.html",scope).href;
+const kit=new URL("authoring-kit.zip",scope).href;
 let populating;
 async function verified(url,digest){
   const response=await fetch(new Request(url,{cache:"reload",credentials:"same-origin"}));
@@ -69,8 +70,16 @@ async function navigateShell(){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
   try{
     const response=await fetch(new Request(index,{cache:"no-store",credentials:"same-origin",redirect:"error",signal:controller.signal}));
-    if(response.ok&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html"))return response;
+    if(response.status===200&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html")){
+      // Fetch resolves at headers. Do not commit navigation to a truncated or
+      // indefinitely stalled body. The other tee branch stays bounded by this read.
+      const reader=response.clone().body?.getReader();let total=0;
+      if(reader){try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>256*1024){controller.abort();throw Error("Shell HTML exceeds limit");}}}finally{reader.releaseLock();}
+        if(total>0&&!controller.signal.aborted)return response;
+      }
+    }
   }catch{/* Offline or unavailable: use only the last verified shell. */}finally{clearTimeout(timer);}
+  controller.abort();
   const cache=await caches.open(CACHE),saved=await cache.match(index);
   if(saved&&saved.ok)return saved;
   throw Error("No verified offline shell available");
@@ -80,7 +89,7 @@ self.addEventListener("fetch",event=>{
   if(req.method!=="GET")return;
   const url=new URL(req.url);
   const navigation=req.mode==="navigate"&&(url.pathname===scope.pathname||url.pathname===new URL(index).pathname)&&url.origin===scope.origin;
-  const key=navigation?index:req.url;
+  const key=navigation?index:assets.has(kit)&&req.url===kit+"?sha256="+assets.get(kit)?kit:req.url;
   if(!assets.has(key))return;
   if(navigation){event.respondWith(navigateShell());return;}
   event.respondWith((async()=>{const cache=await caches.open(CACHE),saved=await cache.match(key);if(saved&&saved.ok)return saved;const [,response]=await verified(key,assets.get(key));await cache.put(key,response.clone());return response;})());

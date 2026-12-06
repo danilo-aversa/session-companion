@@ -1,4 +1,6 @@
 import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,type SessionResource,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {activityStatValues} from "./activity-stats.ts";
+import {projectGameplay} from "./gameplay-profile.ts";
 import {publicSummary} from "./public-summary.ts";
 import {activityResourceId} from "./foundry-details.ts";
 import {characterViewSource} from "./importer.ts";
@@ -47,11 +49,24 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession):Pla
   })
  };
  const size=new TextEncoder().encode(JSON.stringify(head)).length;
- const budget=64*1024-size-128;
+ const initialBudget=64*1024-size-128;
+ const budget=initialBudget-(c.gameplay?Math.min(Math.max(0,initialBudget-512),12000,new TextEncoder().encode(JSON.stringify(c.gameplay)).length+64):0);
  const details=publicSheetDetails(record,budget)??(record.origin==="native"&&c.details===undefined&&budget>256?{version:1 as const,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0}:undefined);
  if(!details)return base;
  const visible=new Set([...head.inventory,...head.spells,...head.attacks,...details.entries].map(e=>e.id));
  if(play)head.play={...play,favorites:play.favorites.filter(id=>visible.has(id))};
  head.resources=head.resources.map(r=>{if(r.itemId===undefined)return r;const entry=details.entries.find(e=>e.id===r.itemId);if(visible.has(r.itemId)&&(r.activityId===undefined||entry?.activities.some(a=>a.id===r.activityId)))return r;const {itemId:_id,activityId:_activity,...rest}=r;return rest;});
- return {...head,details};
+ const result={...head,details};
+ if(c.gameplay&&result.summary){
+  const gameplay=projectGameplay(c.gameplay,result),available=64*1024-new TextEncoder().encode(JSON.stringify(result)).length-64;
+  // Keep the projection bounded even for very large imports; never disclose an omitted target.
+  const projected={...gameplay,activities:[] as typeof gameplay.activities};
+  const fits=()=>new TextEncoder().encode(JSON.stringify(projected)).length<=available;
+  if(fits()){for(const a of gameplay.activities){projected.activities.push(a);if(!fits()){projected.activities.pop();break;}}result.summary={...result.summary,gameplay:projected};}
+  const stats=activityStatValues(c,s,deriveCharacter(c,s)).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
+  const included:typeof stats=[];
+  for(const a of stats){included.push(a);if(new TextEncoder().encode(JSON.stringify({...result,summary:{...result.summary,activityStats:included}})).length>64*1024-128){included.pop();break;}}
+  if(included.length)result.summary={...result.summary,activityStats:included};
+ }
+ return result;
 }

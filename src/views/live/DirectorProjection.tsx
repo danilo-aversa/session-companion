@@ -6,7 +6,7 @@ import { regionKey,type MapDocument,type MapSessionState,type MapAction,type Map
 import { compileFloor } from "../../domain/map/geometry";
 import { initialMapState,reduceMapState } from "../../domain/map/state";
 import { projectMap } from "../../domain/map/projection";
-import {openMapStateStore} from "../../data/map-state";
+import {openMapStateStore,withMapDraftFence} from "../../data/map-state";
 import type {DirectoryRepository} from "../../data/directory-repository";
 import type { OwnerSnapshot } from "../../domain/live/contracts";
 import { IconButton,ChoiceField,ConfirmDialog,SearchField,Status } from "../../ui";
@@ -27,7 +27,7 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  const currentDraft=useRef(draft),draftStore=useRef<MapStateStore|null>(null),draftLife=useRef(0),draftWriting=useRef(false);
  const [draftReady,setDraftReady]=useState(!repository),[draftBusy,setDraftBusy]=useState(false),[draftRetry,setDraftRetry]=useState(0);
  function acceptDraft(next:MapSessionState){currentDraft.current=next;setDraft(next);}
- const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number;draftVersion:number}|null>(null),[publishing,setPublishing]=useState(false);
+ const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number;draftVersion:number;base:MapSessionState}|null>(null),[publishing,setPublishing]=useState(false);
  const viewport=useRef<MapViewportHandle>(null),appliedIntent=useRef<number|null>(null),focusIntent=useRef<{floorId:string;regionId:string}|null>(null);
  useDMNavigationLock(active&&(!!confirm||publishing||draftBusy));
  const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
@@ -68,7 +68,7 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
    const candidate=reduceMapState(reduceMapState(draft,map,{kind:"send",floorId:floor.id,camera}),map,{kind:"blackout",value:false});
    const projection=projectMap(map,candidate);
    if(projection.blackout)throw Error("The selected view has no disclosed map.");
-   setConfirm({candidate,projection,version:snapshot.version,draftVersion:draft.version});
+   setConfirm({candidate,projection,version:snapshot.version,draftVersion:draft.version,base:structuredClone(draft)});
   }catch(e){setError(e instanceof Error?e.message:"Projection rejected.");}
  }
  async function publish(){
@@ -76,7 +76,12 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
   const reviewed=confirm,life=draftLife.current,store=draftStore.current;if(repository&&!store)return;
   if(reviewed.version!==snapshot.version||reviewed.draftVersion!==currentDraft.current.version){setConfirm(null);setError("Shared session changed. Review the projection before confirming again.");return;}
   draftWriting.current=true;setPublishing(true);setError(null);
-  try{if(await send({kind:"publish",projection:reviewed.projection})){if(life!==draftLife.current)return;if(store){try{const saved=await store.apply(scope,map,reviewed.draftVersion,{kind:"send",floorId:reviewed.candidate.projectedFloorId,camera:reviewed.candidate.camera});if(life===draftLife.current)acceptDraft(saved);}catch{if(life===draftLife.current){setDraftReady(false);setError("Projection confirmed; private draft camera save not confirmed. Reload the map draft.");}}}else acceptDraft(reviewed.candidate);}else if(life===draftLife.current)setError("Projection not confirmed. Review the shared session status and send the retained draft again only after confirmation.");}
+  async function sendReviewed(){
+   if(life!==draftLife.current)return false;
+   if(store){try{const saved=await store.get(scope,map);if(life!==draftLife.current)return false;if(JSON.stringify(saved)!==JSON.stringify(reviewed.base))throw Error("Saved map draft changed. Reload and review before publishing.");}catch(e){if(life===draftLife.current)setDraftReady(false);throw e;}}
+   return send({kind:"publish",projection:reviewed.projection});
+  }
+  try{if(await (store?withMapDraftFence(scope,sendReviewed):sendReviewed())){if(life!==draftLife.current)return;if(store){try{const saved=await store.apply(scope,map,reviewed.draftVersion,{kind:"send",floorId:reviewed.candidate.projectedFloorId,camera:reviewed.candidate.camera});if(life===draftLife.current)acceptDraft(saved);}catch{if(life===draftLife.current){setDraftReady(false);setError("Projection confirmed; private draft camera save not confirmed. Reload the map draft.");}}}else acceptDraft(reviewed.candidate);}else if(life===draftLife.current)setError("Projection not confirmed. Review the shared session status and send the retained draft again only after confirmation.");}
   catch(e){if(life===draftLife.current)setError(e instanceof Error?e.message:"Projection rejected.");}
   finally{if(life===draftLife.current){draftWriting.current=false;setPublishing(false);setConfirm(null);}}
  }
@@ -92,7 +97,7 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
    <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>
    {map.floors.length>1&&<ChoiceField label="Floor" value={floor.id} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>change({kind:"select-floor",floorId})}/>}
    <IconButton label="Send to projection" icon="upload" variant="primary" disabled={locked||!compiled.regions.some(r=>revealed.has(regionKey(floor.id,r.id)))} onClick={reviewPublication}/>
-   <IconButton label="Blackout" icon="eye-off" disabled={locked||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}/>
+   <IconButton label="Blackout" icon="eye-off" disabled={disabled||publishing||!!confirm||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}/>
   </>} status={!draftReady?<Status tone={error?"error":"info"}>{error??"Opening saved map draft…"}{!draftBusy&&<IconButton label="Reload saved map draft" icon="reset" onClick={()=>setDraftRetry(n=>n+1)}/>}</Status>:draftBusy?<Status>Saving map draft…</Status>:error?<Status tone="error">{error}</Status>:publishing?<Status>Confirming projection…</Status>:disabled?<Status>Read only · return to Director to recover the session before publishing</Status>:null} tabs={[
    {id:"regions",label:"Regions",icon:"map",content:<section aria-label="Draft disclosed regions"><div className="sc-map-region-actions"><span>{selectedRegion?.label??"Select a region"} · {compiled.regions.filter(r=>revealed.has(regionKey(floor.id,r.id))).length}/{floor.regions.length} revealed in draft</span><IconButton label="Fit selected region" icon="fit" disabled={!selectedRegion} onClick={focusSelected}/></div>{(floor.regions.length>8||query)&&<SearchField label="Search regions" value={query} onChange={setQuery}/>}<ul className="sc-b-regions">{floor.regions.filter(r=>r.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(region=>{const shown=revealed.has(regionKey(floor.id,region.id));return <li key={region.id}><button type="button" className="sc-play-room-select" aria-current={selected===region.id?"true":undefined} onClick={()=>setSelected(region.id)}>{region.label}<span className="sc-visually-hidden">{shown?" · Revealed":" · Hidden"}</span></button><IconButton label={(shown?"Hide ":"Reveal ")+region.label} icon={shown?"eye":"eye-off"} aria-pressed={shown} disabled={locked} onClick={()=>{setSelected(region.id);change({kind:shown?"hide":"reveal",floorId:floor.id,regionId:region.id});}}/></li>;})}</ul></section>},
    {id:"layers",label:"Layers",icon:"layers",content:<MapLayerControls visible={layers} onToggle={layer=>setLayers(old=>{const next=new Set(old);if(next.has(layer))next.delete(layer);else next.add(layer);return next;})}/>},

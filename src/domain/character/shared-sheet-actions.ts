@@ -1,3 +1,4 @@
+import {emptyDepletionPool,recoveredPoolCurrent,validatePreparationChange,validateGearChange,clearEmptyGear,validateConcentrationStart} from "./gameplay-state.ts";
 import {applyShortRestSelection,validateShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
 import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
@@ -8,7 +9,7 @@ import {validatePlayState,validatePlayAction,applyPlayAction,playRest} from "./p
 import {arr,exact,id,invalid,object,bounded,choice} from "./validate.ts";
 
 const p="sheet/v2";
-export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true;selection?:ShortRestSelection};
+export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true;selection?:ShortRestSelection;restoreMaximum?:true};
 const budget=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v)).length;
 const RESET=["none","short","long","short-one-long"] as const;
 const ids=(rows:{id?:string}[],path:string)=>{const values=rows.map(r=>id(r.id,path));if(new Set(values).size!==values.length)invalid(path,"Duplicate identity");return new Set(values);};
@@ -33,6 +34,8 @@ export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>Play
  const legacy=validateV1({...base,schemaVersion:1,inventory:itemRows.map(({id:_id,...r})=>r),spells:spellRows.map(({id:_id,...r})=>r),attacks:attackRows.map(({id:_id,...r})=>r),resources:resourceRows.map(r=>r.legacy)});
  const visibleIds=new Set([...itemIds,...spellIds,...attackRows.map(r=>r.id),...details.entries.map(r=>r.id)]);
  const play=Object.hasOwn(x,"play")?validatePlayState(x.play):undefined;
+ if(summary?.activityStats?.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))))invalid(p,"Activity statistic outside visible sheet");
+ if(summary?.gameplay){const g=summary.gameplay;if(g.statistics.length)invalid(p,"Private statistic rules are not a public field");if(g.depletion.some(d=>!itemIds.has(d.itemId)||!resourceRows.some(r=>r.sourceId===d.poolId))||g.methods.some(m=>!spellIds.has(m.id))||g.activities.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))||a.costs.some(c=>c.kind==="item"?!itemIds.has(c.id):!resourceRows.some(r=>r.sourceId===c.id))))invalid(p,"Gameplay reference outside visible sheet");}
  if(play&&(play.gear.some(g=>!itemIds.has(g.id))||play.spells.some(s=>!spellIds.has(s.id))||play.favorites.some(f=>!visibleIds.has(f))))invalid(p,"Play entry outside visible sheet");
  for(const [i,r] of resourceRows.entries()){
   const source=legacy.resources[i]!;if(source.kind==="slot"&&r.reset!=="long"||source.kind==="pact"&&r.reset!=="short")invalid(p,"Slot recovery mismatch");
@@ -48,17 +51,18 @@ export function validateSheetLiveAction(v:unknown,characterId:(v:unknown)=>strin
  switch(a.kind){
   case "play":exact(a,["kind","characterId","action"],"action");return {kind:a.kind,characterId:characterId(a.characterId),action:validatePlayAction(a.action)};
   case "inventory":exact(a,["kind","characterId","itemId","quantity"],"action");return {kind:a.kind,characterId:characterId(a.characterId),itemId:id(a.itemId,"action/itemId"),quantity:bounded(a.quantity,"action/quantity")};
-  case "rest":{exact(a,["kind","characterId","rest","confirmed"],"action",["selection"]);if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");const rest=choice(a.rest,["short","long"] as const,"action/rest");if(Object.hasOwn(a,"selection")&&rest!=="short")invalid("action/rest","Selection only available for short rest");return {kind:a.kind,characterId:characterId(a.characterId),rest,confirmed:true,...(Object.hasOwn(a,"selection")?{selection:validateShortRestSelection(a.selection)}:{})};}
+  case "rest":{exact(a,["kind","characterId","rest","confirmed"],"action",["selection","restoreMaximum"]);if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");const rest=choice(a.rest,["short","long"] as const,"action/rest");if(Object.hasOwn(a,"selection")&&rest!=="short")invalid("action/rest","Selection only available for short rest");if(Object.hasOwn(a,"restoreMaximum")&&(rest!=="long"||a.restoreMaximum!==true))invalid("action/rest","Explicit maximum restoration requires long rest");return {kind:a.kind,characterId:characterId(a.characterId),rest,confirmed:true,...(a.restoreMaximum===true?{restoreMaximum:true as const}:{}),...(Object.hasOwn(a,"selection")?{selection:validateShortRestSelection(a.selection)}:{})};}
   default:invalid("action","Unknown sheet action");
  }
 }
 /** Works on an already validated, authorized sheet. No persistence or authorization side effects.
  * Existing owner authority must check assignment and commit its CAS/receipt before ACK.
  */
-export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long",selection?:ShortRestSelection):{next:T;changes:string[]}{
+export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long",selection?:ShortRestSelection,restoreMaximum?:true):{next:T;changes:string[]}{
  if(sheet.schemaVersion!==2)invalid(p,"Rest not available on legacy sheet");
  const next=structuredClone(sheet),changes:string[]=[];
  if(selection!==undefined){if(rest!=="short")invalid("rest","Hit-die spending is available only during short rest");const selected=applyShortRestSelection(next.hp,next.play,selection);next.hp=selected.hp;if(selected.play)next.play=selected.play;changes.push(...selected.changes);}
+ if(restoreMaximum!==undefined){const baseMax=next.summary?.gameplay?.hpBaseMax;if(rest!=="long"||restoreMaximum!==true||baseMax==null||baseMax<1||next.hp.current===null||next.hp.current<1)invalid("rest/hp","Reviewed base maximum unavailable");if(next.hp.max!==baseMax)changes.push("Maximum HP "+(next.hp.max??"unknown")+" → "+baseMax);next.hp.max=baseMax;}
  if(rest==="long"){
   if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");
   if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);
@@ -68,7 +72,7 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
  for(const r of next.resources){
   const reset:RecoveryPolicy|undefined=r.reset;
   if(reset===undefined)invalid(p,"Recovery metadata missing");
-  const restored=reset==="short"||rest==="long"&&(reset==="long"||reset==="short-one-long")?r.max:reset==="short-one-long"&&rest==="short"?Math.min(r.max,r.current+1):r.current;
+  const restored=recoveredPoolCurrent({...r,reset},rest,!!r.sourceId&&emptyDepletionPool(r.sourceId,next.summary?.gameplay?.depletion??[],id=>next.inventory.find(i=>i.id===id)?.quantity));
   if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}
  }
  if(next.play){const result=playRest(next.play,rest);next.play=result.state;changes.push(...result.changes);}
@@ -76,16 +80,19 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
 }
 export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:SheetLiveAction):T{
  if(sheet.schemaVersion!==2)invalid(p,"Extended sheet action unavailable");
- if(action.kind==="rest")return previewSharedRest(sheet,action.rest,action.selection).next;
+ if(action.kind==="rest")return previewSharedRest(sheet,action.rest,action.selection,action.restoreMaximum).next;
  const next=structuredClone(sheet);
  if(action.kind==="inventory"){
   const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
-  item.quantity=bounded(action.quantity,"action/quantity");return next;
+  item.quantity=bounded(action.quantity,"action/quantity");if(next.play)clearEmptyGear(next.play,item.id!,item.quantity);if(item.quantity===0)for(const d of next.summary?.gameplay?.depletion??[])if(d.itemId===item.id){const pool=next.resources.find(r=>r.sourceId===d.poolId);if(pool)pool.current=0;}return next;
  }
  if(!next.play)invalid(p,"Mutable play state unavailable");
- if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;if(plan.inventory)next.inventory.find(i=>i.id===plan.inventory!.id)!.quantity=plan.inventory.quantity;if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
+ if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;for(const cost of plan.inventory){next.inventory.find(i=>i.id===cost.id)!.quantity=cost.quantity;clearEmptyGear(next.play,cost.id,cost.quantity);}if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
  const visible=new Set<string>();
  for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
+ if(action.action.kind==="concentration"&&action.action.value)validateConcentrationStart(next.conditions);
+ if(action.action.kind==="preparation"&&next.summary?.gameplay)validatePreparationChange(next.spells,next.summary.gameplay.methods,action.action);
+ if(action.action.kind==="gear")validateGearChange(next.play,Object.fromEntries(next.inventory.flatMap(i=>i.id?[[i.id,i.quantity]]:[])),next.summary?.gameplay?.attunementMax??null,action.action);
  next.play=applyPlayAction(next.play,action.action,visible);
  return next;
 }

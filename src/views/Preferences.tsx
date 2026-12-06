@@ -5,6 +5,8 @@ import {DirectoryPreferences} from "./DirectoryPreferences";
 import {ArchiveBackups} from "./ArchiveBackups";
 import {configuredSignaling} from "../data/lan-signaling";
 import {HostEntryPanel,hostLaunchMode,useHostLaunch} from "../app/host-launch";
+import {digestBytes} from "../domain/adventure/zip";
+import {useShellUpdate} from "../app/offline";
 function signalingConfigured(){try{return !!configuredSignaling()}catch{return false}}
 const categories=[
  {id:"appearance",label:"Appearance",icon:"sun",description:"Choose the visual palette for Session Companion."},
@@ -17,9 +19,9 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
  const [mapTheme,setMapTheme]=useState(readMapAppearance);
  const [kitBusy,setKitBusy]=useState(false),[kitError,setKitError]=useState(false);
- async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip",{credentials:"same-origin"});if(!response.ok)throw Error("Kit unavailable");const blob=await response.blob();const magic=new Uint8Array(await blob.slice(0,4).arrayBuffer());if(blob.size<22||magic[0]!==80||magic[1]!==75||magic[2]!==3||magic[3]!==4)throw Error("Invalid kit");requestDownload(blob,"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
+ async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const expected:unknown=import.meta.env.VITE_SC_KIT_SHA256,pinned=typeof expected==="string"&&/^[a-f0-9]{64}$/.test(expected);if(import.meta.env.PROD&&!pinned)throw Error("Kit identity unavailable");const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip"+(pinned?"?sha256="+expected:""),{credentials:"same-origin",cache:"no-store",redirect:"error"});if(!response.ok||!response.body)throw Error("Kit unavailable");const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>32*1024*1024){await reader.cancel();throw Error("Kit exceeds limit");}chunks.push(value);}}finally{reader.releaseLock();}const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}if(total<22||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4||pinned&&await digestBytes(bytes)!==expected)throw Error("Kit differs from this build");requestDownload(new Blob([bytes],{type:"application/zip"}),"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
  const active=categories.find(c=>c.id===category)!;
- const launch=useHostLaunch();const locked=busy||storageBusy||launch.busy;
+ const launch=useHostLaunch(),shellUpdate=useShellUpdate();const locked=busy||storageBusy||launch.busy;
  const storageActivity=useCallback((value:boolean)=>{setStorageBusy(value);onActivity(value);},[onActivity]);
  useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener("online",update);window.addEventListener("offline",update);return()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);}},[]);
  return <div className="sc-preferences">
@@ -41,8 +43,8 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
     
     <div className="sc-actions"><Button variant="primary" icon="project" onClick={()=>{location.hash="#/live";}}>Open live sessions</Button><Button icon="person" onClick={()=>{location.hash="#/live/join";}}>Join a session</Button></div>
     
-   </div>:<div className="sc-preferences-group"><div className="sc-preferences-row"><h3>AI Authoring Kit</h3><IconButton label="Download AI Authoring Kit" icon="download" disabled={kitBusy} onClick={()=>void downloadKit()}/></div>{kitError&&<Status tone="error">Authoring kit unavailable</Status>}<h3>Application readiness</h3>
-    <dl className="sc-pref-facts"><div><dt>Application</dt><dd>Session Companion</dd></div><div><dt>Secure context</dt><dd>{window.isSecureContext?"Available":"Unavailable"}</dd></div><div><dt>Offline app assets</dt><dd>{hostLaunchMode()==="owner"?(launch.state.state==="ready"?"Served by installed Host":"Host not confirmed"):offlineReady===true?"Ready":"Not confirmed"}</dd></div><div><dt>Folder picker</dt><dd>{window.isSecureContext&&typeof (window as Window&{showDirectoryPicker?:unknown}).showDirectoryPicker==="function"&&!!navigator.locks?"Supported":"Unavailable"}</dd></div><div><dt>Browser connection</dt><dd>{online?"Online":"Offline"}</dd></div></dl>
+   </div>:<div className="sc-preferences-group"><div className="sc-preferences-row"><h3>AI Authoring Kit</h3><IconButton label="Download AI Authoring Kit" icon="download" disabled={kitBusy} onClick={()=>void downloadKit()}/></div>{kitError&&<Status tone="error">Authoring kit unavailable for this version. Reopen the current app and retry.</Status>}<h3>Application readiness</h3>
+    <dl className="sc-pref-facts"><div><dt>Application</dt><dd>Session Companion</dd></div><div><dt>Secure context</dt><dd>{window.isSecureContext?"Available":"Unavailable"}</dd></div><div><dt>Offline app assets</dt><dd>{hostLaunchMode()==="owner"?(launch.state.state==="ready"?"Served by installed Host":"Host not confirmed"):shellUpdate!=="none"?"Update pending · close all site tabs and reopen when not playing":offlineReady===true?"Ready":"Not confirmed"}</dd></div><div><dt>Folder picker</dt><dd>{window.isSecureContext&&typeof (window as Window&{showDirectoryPicker?:unknown}).showDirectoryPicker==="function"&&!!navigator.locks?"Supported":"Unavailable"}</dd></div><div><dt>Browser connection</dt><dd>{online?"Online":"Offline"}</dd></div></dl>
     
    </div>}
   </section>
