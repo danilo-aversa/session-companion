@@ -3,7 +3,7 @@ import {buildActivityRules,validateActivityRules,type ActivityStatRule} from "./
 import type {CharacterSource,PlayerSheetDTO} from "./contracts.ts";
 import {activityResourceId} from "./foundry-details.ts";
 import {numericFormula} from "./numeric-formula.ts";
-import {sourceNumericReferences} from "./formula-pools.ts";
+import {sourceNumericReferences,refsFor} from "./formula-pools.ts";
 import {arr,exact,id,invalid,nullable,num,bool,choice,unique} from "./validate.ts";
 export const SPELL_METHODS=["spell","pact","atwill","innate","ritual","unknown"] as const;
 export type SpellMethod=typeof SPELL_METHODS[number];
@@ -35,7 +35,7 @@ export function validateSourceGameplay(raw:unknown,source:CharacterSource):Gamep
 }
 /** Import exact actor-local references only. Unsupported/scaled/ambiguous targets
  * remain explicitly unresolved, never executed or resolved through external UUIDs. */
-export function buildGameplayProfile(raw:unknown,source:CharacterSource):GameplayProfile{
+export function buildGameplayProfile(raw:unknown,source:CharacterSource,extendedReferences=false):GameplayProfile{
  const items=rows(read(raw,"items")).map(obj),index=new Map(items.map(i=>[i._id,i])),refs=sourceNumericReferences(source);
  const max=read(raw,"system","attributes","attunement","max"),effects=[...rows(read(raw,"effects")),...items.flatMap(i=>rows(i.effects).filter(e=>read(e,"transfer")===true))],uncertain=effects.some(e=>read(e,"disabled")!==true&&rows(read(e,"system","changes")).some(c=>String(read(c,"key")).startsWith("system.attributes.attunement"))),attunementMax=!uncertain&&typeof max==="number"&&Number.isSafeInteger(max)&&max>=0&&max<=100?max:null;
  const methods=source.spells.map(s=>{const v=read(index.get(s.id),"system","method");return {id:s.id,method:SPELL_METHODS.includes(v as SpellMethod)?v as SpellMethod:"unknown" as const};});
@@ -50,9 +50,9 @@ export function buildGameplayProfile(raw:unknown,source:CharacterSource):Gamepla
    for(const v of targets){
     const t=obj(v),target=t.target,kind=t.type,scale=obj(t.scaling);
     if(scale.mode!=null&&scale.mode!==""||scale.formula!=null&&scale.formula!==""){unresolved=true;continue;}
-    const amount=numericFormula(t.value,refs);if(amount===null||amount<1){unresolved=true;continue;}
+    const amount=numericFormula(t.value,extendedReferences?refsFor(t.value,refs,items):refs);if(amount===null||amount<1){unresolved=true;continue;}
     let c:GameplayCost|undefined;
-    if(kind==="activityUses"){const key=activityResourceId(entry.id,activity.id);if(key&&source.resources.some(r=>r.id===key))c={kind:"pool",id:key,amount};}
+    if(kind==="activityUses"){const key=extendedReferences&&target!=null&&target!==""&&target!==activity.id?null:activityResourceId(entry.id,activity.id);if(key&&source.resources.some(r=>r.id===key))c={kind:"pool",id:key,amount};}
     else if(kind==="itemUses"){const key=target==null||target===""?entry.id:target;if(typeof key==="string"&&index.has(key)&&source.resources.some(r=>r.id==="uses-"+key))c={kind:"pool",id:"uses-"+key,amount};}
     else if(kind==="material"&&typeof target==="string"&&source.items.some(i=>i.id===target))c={kind:"item",id:target,amount};
     else if(kind==="attribute"&&typeof target==="string"){const m=/^resources\.(primary|secondary|tertiary)\.value$/.exec(target);if(m&&source.resources.some(r=>r.id==="resource-"+m[1]))c={kind:"pool",id:"resource-"+m[1],amount};}

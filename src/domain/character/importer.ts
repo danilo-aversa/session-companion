@@ -150,7 +150,8 @@ function completeFoundryStats(raw:unknown,source:CharacterSource):CharacterSourc
  return {...source,initiativeBonus:source.initiativeBonus??initiative,speedFt:walking?.units==="ft"?walking.value:source.speedFt};
 }
 
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay"):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-gameplay-v2"|"complete-gameplay"|"complete-effects"|"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-gameplay-v2"):Promise<CharacterRecord>{
+ const currentGameplay=normalization==="complete-gameplay-v2";if(currentGameplay)normalization="complete-gameplay";
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
@@ -158,7 +159,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  let source=base;
  const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay");
  if(normalization==="extended"||normalization==="play"||complete){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics,currentGameplay),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
@@ -183,7 +184,10 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
     const effects=obj(value).effects,play=source.play;
     // Foundry records concentration on actor ActiveEffects, not in the derived attribute.
     const concentration=Array.isArray(effects)?effects.some(e=>read(e,"disabled")!==true&&read(e,"isSuppressed")!==true&&read(e,"duration","expired")!==true&&Array.isArray(read(e,"statuses"))&&(read(e,"statuses") as unknown[]).includes("concentrating")):null;
-    source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source)});
+    source=validateCharacter({...source,...(play&&play.concentration===null&&concentration!==null?{play:{...play,concentration}}:{}),gameplay:buildGameplayProfile(value,source,currentGameplay)});
+    if(currentGameplay&&source.hp.max!==null){
+     for(let i=diagnostics.length-1;i>=0;i--)if(["foundry/system/attributes/hp/max","foundry/system/attributes/hp/tempmax"].includes(diagnostics[i]!.path))diagnostics.splice(i,1);
+    }
    }
    if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
   }

@@ -72,12 +72,12 @@ export function recordedSpellClass(raw:unknown,items:unknown[]):string|null{
  return cls._id;
 }
 /** Extend v2 only; v1 normalization and its diagnostic order remain byte-compatible. */
-export function extendRecordedBaselines(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[]):CharacterSource{
+export function extendRecordedBaselines(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[],preserveHp=false):CharacterSource{
  const root=obj(value),items=array(root.items),warn=(path:string,message:string)=>{if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_REVIEW_BASELINE",path,message});};
  const removeWarnings=(...paths:string[])=>{for(let i=diagnostics.length-1;i>=0;i--)if(paths.includes(diagnostics[i]!.path))diagnostics.splice(i,1);};
  const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Source metadata retained; supported numeric baselines normalized. Runtime effects and arbitrary formulas are not executed. Review unresolved derived values.";
  let hp=source.hp;const maximum=recordedHpMaximum(root);
- if(hp.max===null&&maximum!==null&&(hp.current===null||hp.current<=maximum)){
+ if(!preserveHp&&hp.max===null&&maximum!==null&&(hp.current===null||hp.current<=maximum)){
   hp={...hp,max:maximum};
   removeWarnings("foundry/system/attributes/hp/max");
   warn("foundry/system/attributes/hp","Maximum HP normalized from stored class HitPoints advancement choices, Constitution and literal bonuses. Review runtime/module effects.");

@@ -24,10 +24,14 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"gameplay")?"complete-gameplay":Object.hasOwn(source,"reviewedModifiers")?"complete-effects":Object.hasOwn(source,"movementProfile")?"complete-movement":Object.hasOwn(source,"slotProfile")?"complete-slots":Object.hasOwn(source,"checks")?"complete-checks":Object.hasOwn(source,"combat")?"complete":Object.hasOwn(source,"play")?"play":"extended"):"current");
+  const original=encoder.encode(o.original);const historicalMode=source.schemaVersion===2?(Object.hasOwn(source,"gameplay")?"complete-gameplay":Object.hasOwn(source,"reviewedModifiers")?"complete-effects":Object.hasOwn(source,"movementProfile")?"complete-movement":Object.hasOwn(source,"slotProfile")?"complete-slots":Object.hasOwn(source,"checks")?"complete-checks":Object.hasOwn(source,"combat")?"complete":Object.hasOwn(source,"play")?"play":"extended"):"current";
   const matches=(candidate:CharacterRecord)=>candidate.origin===o.origin&&candidate.digest===o.digest&&equal(candidate.source,o.source)&&equal(candidate.diagnostics,o.diagnostics);
-  if(!matches(r)&&o.origin==="foundry")r=await importCharacterBytes(original,opts,"legacy");
-  if(!matches(r))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
+  // Reconstruct from the exact original using known normalization modes only.
+  // Earlier gameplay archives must remain byte/field-identical, never silently upgraded.
+  let r:CharacterRecord|undefined;
+  const modes=historicalMode==="complete-gameplay"?(["complete-gameplay","complete-gameplay-v2","legacy"] as const):([historicalMode,...(o.origin==="foundry"?["legacy" as const]:[])] as const);
+  for(const mode of modes){try{const candidate=await importCharacterBytes(original,opts,mode);if(matches(candidate)){r=candidate;break;}}catch{/* try only the other known historical normalizations */}}
+  if(!r)invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
  }
  const sessions:CharacterSession[]=[],seen=new Set<string>();for(const v of arr(raw.sessions,"backup/sessions",CHARACTER_LIMITS.sessions)){const o=object(v,"backup/session"),scope=scopeValue(o.scope),k=characterScopeKey(scope),r=byKey.get(characterKey(scope));if(!r||seen.has(k))invalid("backup/session","Orphan or duplicate session");seen.add(k);sessions.push(validateCharacterSession(r,v,scope));}
  bounds(records,sessions);return {records,sessions};

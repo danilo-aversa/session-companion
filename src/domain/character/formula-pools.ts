@@ -12,7 +12,7 @@ export function sourceNumericReferences(c:CharacterSource):Record<string,number|
  for(const [ability,score] of Object.entries(c.abilities)){references["@abilities."+ability+".value"]=score;references["@abilities."+ability+".mod"]=score===null?null:Math.floor((score-10)/2);}
  return references;
 }
-function refsFor(expression:unknown,base:NumericReferences,items:unknown[]):NumericReferences{
+export function refsFor(expression:unknown,base:NumericReferences,items:unknown[]):NumericReferences{
  const result={...base};if(typeof expression!=="string")return result;
  for(const key of numericFormulaReferences(expression)??[]){if(/^@classes\.[a-z0-9-]+\.levels$/.test(key)||/^@scale\.[a-z0-9-]+\.[a-z0-9-]+$/.test(key))result[key]=recordedUsesMaximum(key,items);}
  return result;
