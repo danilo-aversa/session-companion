@@ -33,9 +33,9 @@ async function decode(raw:string,sid:string,mid:string,key:CryptoKey):Promise<Li
  if(command.requestId!==record.requestId)throw Error("Pending request identity differs");
  return command;
 }
-export async function readStoredLanPending(sid:string,mid:string):Promise<LiveCommand|null>{
+export async function readStoredLanPending(sid:string,mid:string,requireStorage=false):Promise<LiveCommand|null>{
  const storage=browserStorage();
- if(!storage){if(currentNativeGuestRoute())throw Error("Device recovery storage unavailable");return null;}
+ if(!storage){if(requireStorage||currentNativeGuestRoute())throw Error("Device recovery storage unavailable");return null;}
  const raw=storage.getItem(slot(sid,mid));if(raw===null)return null;
  const key=await credential(sid,mid);if(!key)throw Error("Pending request credential unavailable");
  return decode(raw,sid,mid,key);
