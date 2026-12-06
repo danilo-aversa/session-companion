@@ -14,7 +14,8 @@ import {makeLiveBackup,parseLiveBackup,verifyLivePackage} from "./live-service.t
 import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage,type DiskSnapshot} from "./directory-repository.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 type Receipt={uid:string;id:string;digest:string;version:number};
-type Row={id:string;snapshot:OwnerSnapshot;receipts:Receipt[];pending:Record<string,number>;resumes:Record<string,string>;tableGeneration:number;bindings:CanonicalLiveBinding[]};
+import {checkPlayerWriteFence,advancePlayerWriteFence,playerWriteAllowed,type PlayerWriteFence} from "../domain/live/player-write-fence.ts";
+type Row={id:string;snapshot:OwnerSnapshot;receipts:Receipt[];pending:Record<string,number>;resumes:Record<string,string>;tableGeneration:number;bindings:CanonicalLiveBinding[];playerWrites:PlayerWriteFence};
 export type TableAdmissionClaim={memberId?:string;resumeSecret?:string;resumeHash:string;generation:number;newMemberId?:string;replacesMemberId?:string};
 const OWNER="00000000-0000-4000-8000-000000000001";
 const blank=(v:number)=>({schemaVersion:1 as const,version:v,blackout:true,bounds:null,gridMm:1000,shapes:[]});
@@ -37,7 +38,7 @@ function put(db:IDBDatabase,row:Row,bytes?:Uint8Array):Promise<void>{
  return new Promise((resolve,reject)=>{const tx=db.transaction(bytes?["sessions","packages"]:["sessions"],"readwrite");tx.objectStore("sessions").put(row);if(bytes)tx.objectStore("packages").put(bytes,row.id);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error("LAN commit aborted"));tx.onerror=()=>reject(tx.error??Error("LAN commit failed"));});
 }
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const req=indexedDB.open("session-companion-lan",1);req.onupgradeneeded=()=>{req.result.createObjectStore("sessions",{keyPath:"id"});req.result.createObjectStore("packages")};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("LAN database blocked"));});}
-function checked(raw:unknown):Row{const source=raw as Record<string,unknown>;const row=exact(source&&typeof source==="object"&&!Array.isArray(source)?{resumes:{},tableGeneration:1,bindings:[],...source}:raw,["id","snapshot","receipts","pending","resumes","tableGeneration","bindings"],"LAN record");const s=validateSnapshot(row.snapshot);if(s.capability!=="owner"||s.id!==row.id||!Array.isArray(row.receipts)||row.receipts.length>20000||!row.pending||typeof row.pending!=="object"||Array.isArray(row.pending))throw Error("Invalid LAN authority");
+function checked(raw:unknown):Row{const source=raw as Record<string,unknown>;const row=exact(source&&typeof source==="object"&&!Array.isArray(source)?{resumes:{},tableGeneration:1,bindings:[],...source}:raw,["id","snapshot","receipts","pending","resumes","tableGeneration","bindings"],"LAN record",["playerWrites"]);const s=validateSnapshot(row.snapshot);if(s.capability!=="owner"||s.id!==row.id||!Array.isArray(row.receipts)||row.receipts.length>20000||!row.pending||typeof row.pending!=="object"||Array.isArray(row.pending))throw Error("Invalid LAN authority");
  const receipts=row.receipts.map(value=>{const r=exact(value,["uid","id","digest","version"],"receipt"),v=version(r.version);if(v>s.version)throw Error("Receipt version");return {uid:uuid(r.uid),id:uuid(r.id),digest:hash(r.digest),version:v}});if(new Set(receipts.map(r=>r.uid+":"+r.id)).size!==receipts.length)throw Error("Duplicate receipt");
  const pending:Record<string,number>={};for(const [mid,expiry] of Object.entries(row.pending)){if(!s.members.some(m=>m.id===uuid(mid)&&m.status==="pending")||typeof expiry!=="number"||!Number.isSafeInteger(expiry))throw Error("Invalid pending invitation");pending[mid]=expiry}
  for(const c of s.characters)if(c.assignedMemberId!==null&&!s.members.some(m=>m.id===c.assignedMemberId&&m.capability==="player"&&m.status==="approved"))throw Error("Invalid assignment");const assigned=s.characters.flatMap(c=>c.assignedMemberId?[c.assignedMemberId]:[]);if(new Set(assigned).size!==assigned.length)throw Error("Duplicate assignment");const resumes:Record<string,string>={};if(!row.resumes||typeof row.resumes!=="object"||Array.isArray(row.resumes))throw Error("Invalid resume credentials");for(const [mid,value] of Object.entries(row.resumes)){if(!s.members.some(m=>m.id===uuid(mid)&&m.status==="approved"))throw Error("Invalid resume member");resumes[mid]=hash(value)}const bindings=arr(row.bindings,"LAN bindings",LIVE_LIMITS.characters).map(v=>{
@@ -47,7 +48,7 @@ function checked(raw:unknown):Row{const source=raw as Record<string,unknown>;con
  num(state.version,"binding/state/version",initial,Number.MAX_SAFE_INTEGER-1);
  return v as CanonicalLiveBinding;
  });if(new Set(bindings.map(b=>b.slotId)).size!==bindings.length||s.characters.some(c=>!!c.canonical!==bindings.some(b=>b.slotId===c.id)))throw Error("Canonical binding/slot mismatch");
- return {id:s.id,snapshot:s,receipts,pending,resumes,tableGeneration:version(row.tableGeneration),bindings};
+ return {id:s.id,snapshot:s,receipts,pending,resumes,tableGeneration:version(row.tableGeneration),bindings,playerWrites:checkPlayerWriteFence(row.playerWrites,s)};
 }
 /** Validate prospective recovered namespaces without another authority or another Web Lock. */
 export async function verifyCanonicalRecoveryPair(liveBytes:Uint8Array|null,characterBytes:Uint8Array|null):Promise<void>{
@@ -82,7 +83,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
   decoded={disk:snapshot,rows};return {snapshot,rows:[...rows]};
  }
  async function all(){return repository?(await diskRows()).rows:await request<Row[]>(db!,"sessions",s=>s.getAll())}
- async function save(row:Row,bytes?:Uint8Array){if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const {snapshot,rows}=await diskRows(),expected=preimages.get(row);if(!expected||!sameDiskPreimage(snapshot,expected))throw Error("Live authority preimage changed on disk");const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}await repository.commit(diskKey,snapshot,enc.encode(JSON.stringify(rows)))}
+ async function save(row:Row,bytes?:Uint8Array,playerSlot?:string){row.playerWrites=advancePlayerWriteFence(row.playerWrites,row.snapshot.version,playerSlot);if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const {snapshot,rows}=await diskRows(),expected=preimages.get(row);if(!expected||!sameDiskPreimage(snapshot,expected))throw Error("Live authority preimage changed on disk");const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}await repository.commit(diskKey,snapshot,enc.encode(JSON.stringify(rows)))}
  try{if(!repository)db=await openDb();const rows=await all();for(const raw of rows){const row=repository?await read(raw.id):checked(raw);if(!row)throw Error("Live session disappeared on disk");const s=row.snapshot;if(s.members.some(m=>m.status==="approved"&&!row.resumes[m.id]||m.status==="pending")||!s.projection.blackout||!active(s)&&Object.keys(row.resumes).length){s.version=version(s.version+1);for(const m of s.members){if(m.status==="approved"&&(!active(s)||!row.resumes[m.id])){m.status="revoked";delete row.resumes[m.id]}if(m.status==="pending")m.status="expired"}for(const c of s.characters)if(c.assignedMemberId&&!s.members.some(m=>m.id===c.assignedMemberId&&m.status==="approved"))c.assignedMemberId=null;s.projection=blank(s.version);row.pending={};if(!active(s))row.tableGeneration=version(row.tableGeneration+1);await save(row)}}}catch(e){db?.close();release();throw e}
  let closed=false,tail:Promise<unknown>=Promise.resolve();const rates=new Map<string,{time:number;count:number}>();
  function serial<T>(fn:()=>Promise<T>):Promise<T>{if(closed)return Promise.reject(Error("LAN host closed"));const p=tail.then(fn);tail=p.catch(()=>undefined);return p}
@@ -181,7 +182,12 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  // A closed/expired session cannot accept a new write. The local owner may
  // still recover an exact already-durable receipt (including its end command).
  if(!active(s))return {kind:"denied"};
- if(command.expectedVersion!==s.version)return {kind:"conflict",version:s.version,snapshot:view};
+ const canonicalPlayer=!owner&&view.capability==="player"&&target?.canonical===true&&row.bindings.some(b=>b.slotId===target.id);
+ if(command.writeScope!==undefined&&!canonicalPlayer)return {kind:"invalid"};
+ const versionMatches=command.writeScope==="assigned-canonical"&&canonicalPlayer&&target
+  ?playerWriteAllowed(row.playerWrites,target.id,command.expectedVersion,s.version)
+  :command.expectedVersion===s.version;
+ if(!versionMatches)return {kind:"conflict",version:s.version,snapshot:view};
  const now=Date.now(),rate=rates.get(actor);if(rate&&now-rate.time<60000&&rate.count>=120||row.receipts.length>=20000)return {kind:"rate-limited"};if(!rate||now-rate.time>=60000)rates.set(actor,{time:now,count:1});else rate.count++;
  const next=version(s.version+1);
  try{
@@ -203,7 +209,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  case "resource":{const res=target?.sheet.resources.find(r=>r.id===a.resourceId);if(!target||!res||a.current>res.max)return {kind:"invalid"};res.current=a.current;target.sheet=validateSharedSheet(target.sheet);break}
  case "condition":if(!target)return {kind:"invalid"};target.sheet=validateSharedSheet({...target.sheet,conditions:a.active?[...new Set([...target.sheet.conditions,a.name])]:target.sheet.conditions.filter(c=>c!==a.name)});break;
  }}catch{return {kind:"invalid"}}
- s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row);return {kind:"applied",version:next}
+ s.version=next;row.receipts.push({uid:actor,id:command.requestId,digest:fingerprint,version:next});await save(row,undefined,canonicalPlayer?target!.id:undefined);return {kind:"applied",version:next}
  }),
  upload:(sid:string,bytes:Uint8Array)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(!active(s))throw Error("Session ended");await verifyLivePackage(bytes,s.adventure);if(s.packageReady)return;s.packageReady=true;s.version=version(s.version+1);await save(row,bytes)}),
  initiativeTotal:(actor:string,sid:string,slotId:string,expectedLiveVersion:number,d20:number)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(actor!==OWNER||!active(s)||s.version!==version(expectedLiveVersion))throw Error("Live initiative review is stale or denied");const target=s.characters.find(c=>c.id===uuid(slotId)),binding=row.bindings.find(b=>b.slotId===slotId);if(!target?.canonical||!binding)throw Error("Canonical live slot unavailable");const record=await canonicalRecord(binding.state.scope,binding.state.digest);return canonicalInitiativeTotal(record,binding,slotId,target.sheet,d20);}),

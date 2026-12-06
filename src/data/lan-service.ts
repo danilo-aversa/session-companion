@@ -76,7 +76,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
    return result;
   }finally{preparingReaders.delete(key);}
  }
- const dispatchPeer=async(sid:string,actor:string,capability:GuestCapability,peerQueue:<T>(fn:()=>Promise<T>)=>Promise<T>,value:unknown)=>{
+ const dispatchPeer=async(sid:string,actor:string,capability:GuestCapability,peerQueue:<T>(fn:()=>Promise<T>)=>Promise<T>,value:unknown,scopedNegotiated=false)=>{
  const req=exact(value,["method","args"],"request");const args=req.args;if(!Array.isArray(args))throw Error("Invalid arguments");
  switch(req.method){
  case "pairing":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>authority.pairing(sid,actor));
@@ -88,7 +88,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "character-detail":{if(args.length!==2||capability!=="player")throw Error("Reference denied");const slot=uuid(args[0]),request=validateDetailRequest(args[1]);return peerQueue(()=>authority.detail(actor,sid,slot,request))}
  case "command-with-view":{
   if(capability!=="player"||args.length!==1)throw Error("Arguments");
-  const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);
+  const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope&&!scopedNegotiated)throw Error("Scoped command not negotiated");
   return peerQueue(async()=>{
    const receipt=await authority.command(actor,cmd);
    // The receipt is already durable. A failed view read must not turn it into
@@ -97,7 +97,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
    return {receipt,view};
   });
  }
- case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
+ case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);if(cmd.writeScope)throw Error("Scoped command requires negotiated receipt transport");return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
  case "reader-compat-view":{if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");const request=compatRequest(args[0]);return prepareReader(sid,actor,request.identity,peerQueue,()=>rawTools.readerCompat(sid,actor,request));}
@@ -170,7 +170,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
   const confirm=()=>{requireHost();signal.throwIfAborted();if(epoch(sid)!==started||Date.now()>=expires)throw Error("Cloud admission closed")};
   const admitted=await queue(()=>{confirm();if(cloudPeers.size+peers.size>=LIVE_LIMITS.members&&!cloudPeers.has(actor)&&!peers.has(actor))throw Error("Peer capacity");return authority.admit(sid,actor,text(name,"name",80),offer.capability,expires,claim)});
   confirm();peers.get(actor)?.close();cloudPeers.get(actor)?.wire.close();
-  let outstanding=0;let entry:{sid:string;wire:ReturnType<typeof cloudWire>;terminal?:ReturnType<typeof setTimeout>};
+  let outstanding=0,scopedNegotiated=false;let entry:{sid:string;wire:ReturnType<typeof cloudWire>;terminal?:ReturnType<typeof setTimeout>};
   const peerQueue=<T>(fn:()=>Promise<T>)=>queue(()=>{if(cloudPeers.get(actor)!==entry)throw Error("Cloud peer replaced");return fn()});
   const wire:ReturnType<typeof cloudWire>=cloudWire(offer,"o",peer.ownerAuth,1024*1024,(id,value)=>{
    if(closed||++outstanding>8){wire.close();return;}
@@ -179,9 +179,9 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
     // Old guests never request it; old hosts deny it without ending the wire.
     const request=exact(value,["method","args"],"cloud request");
     if(request.method==="relay-features"&&Array.isArray(request.args)&&request.args.length===0){
-     return peerQueue(async()=>{wire.enableMultiplex();return {multiplex:true,receiptView:true}});
+     return peerQueue(async()=>{wire.enableMultiplex();scopedNegotiated=true;return {multiplex:true,receiptView:true,scopedPlayerWrites:true}});
     }
-    return dispatchPeer(sid,actor,offer.capability,peerQueue,value);
+    return dispatchPeer(sid,actor,offer.capability,peerQueue,value,scopedNegotiated);
    };
    void dispatch().then(v=>wire.send(id,v instanceof Uint8Array?v:{ok:true,value:v}),()=>wire.send(id,{ok:false})).catch(()=>wire.close()).finally(()=>outstanding--);
   },()=>{if(cloudPeers.get(actor)===entry){if(entry.terminal)clearTimeout(entry.terminal);cloudPeers.delete(actor)}});
@@ -216,17 +216,18 @@ export async function prepareLanGuest(token:string,rawName:string,signal?:AbortS
  return guestView(offer,sid,uid,ready,call,close,()=>closed,closeListeners,answer,()=>selectedIcePath(pc));
  }catch(e){close();throw e}finally{signal?.removeEventListener("abort",abort)}
 }
-function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Promise<PairRequest>,call:(method:string,args:unknown[],ms?:number)=>Promise<unknown>,close:()=>void,isClosed:()=>boolean,closeListeners:Set<()=>void>,answer:string,icePath:()=>Promise<Path>,cloud=false,supportsReceiptView:()=>boolean=()=>false):LanGuest{
- const service:LiveService={transport:"lan",...(cloud?{cloudRelay:true as const}:{}),tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},
+function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Promise<PairRequest>,call:(method:string,args:unknown[],ms?:number)=>Promise<unknown>,close:()=>void,isClosed:()=>boolean,closeListeners:Set<()=>void>,answer:string,icePath:()=>Promise<Path>,cloud=false,supportsReceiptView:()=>boolean=()=>false,supportsScopedPlayerWrites:()=>boolean=()=>false):LanGuest{
+ const service:LiveService={transport:"lan",...(cloud?{cloudRelay:true as const}:{}),supportsScopedPlayerWrites:()=>offer.capability==="player"&&supportsReceiptView()&&supportsScopedPlayerWrites(),tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},
  async identity(){await ready;return isClosed()?null:{uid,anonymous:true}},
  signIn:unsupported,async signInGuest(){await ready;if(isClosed())throw Error("LAN peer closed");return {uid,anonymous:true}},async signOut(){close()},
  list:unsupported,create:unsupported,invite:unsupported,pair:unsupported,
  async pairing(mid){scope(uid,mid);const p=await call("pairing",[]);if(p===null)return null;const result=validatePair(p);scope(uid,result.memberId);scope(sid,result.sessionId);return result},
  async snapshot(sessionId,since,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);return snapshotFor(validateSnapshotResult(await call("snapshot",[since??null])),sid,offer.capability)},
  async readCharacterDetail(sessionId,slot,request,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);if(offer.capability!=="player")throw Error("Reference denied");const checked=validateDetailRequest(request);return validateDetailPage(await call("character-detail",[uuid(slot),checked]),checked)},
- async command(raw,expected){if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);return receiptFor(validateCommandResult(await call("command",[cmd])),sid,offer.capability)},
+ async command(raw,expected){if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);if(cmd.writeScope)throw Error("Scoped command requires negotiated receipt transport");return receiptFor(validateCommandResult(await call("command",[cmd])),sid,offer.capability)},
  async commandWithView(raw,expected){
   if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);
+  if(cmd.writeScope&&!service.supportsScopedPlayerWrites?.())throw Error("Scoped receipt recovery requires compatible Master");
   if(!supportsReceiptView()||offer.capability!=="player")return {receipt:await service.command(cmd,expected),view:null};
   // Negotiate before first dispatch. Never fall back after an ambiguous send.
   const reply=exact(await call("command-with-view",[cmd]),["receipt","view"],"command reply");
@@ -242,7 +243,7 @@ function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Pr
 }
 export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSignal):LanGuest{
  const g=openCloudGuest(token,rawName,signal);
- return guestView(g.offer,g.sid,g.uid,g.ready,g.call,g.close,g.isClosed,g.closeListeners,g.answer,async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true,g.supportsReceiptView);
+ return guestView(g.offer,g.sid,g.uid,g.ready,g.call,g.close,g.isClosed,g.closeListeners,g.answer,async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true,g.supportsReceiptView,g.supportsScopedPlayerWrites);
 }
 
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}

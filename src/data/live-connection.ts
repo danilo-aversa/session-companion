@@ -106,6 +106,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
    }
    if(closed||g!==generation||!canRead()||state.status!=="confirmed"||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Authorization changed before dispatch; retry only the retained exact request");
   }
+  if(envelope.writeScope&&(!service.commandWithView||service.supportsScopedPlayerWrites?.()!==true))throw Error("Scoped receipt recovery requires compatible Master");
   const reply=service.commandWithView?await service.commandWithView(envelope,pendingUid??undefined):{receipt:await service.command(envelope,pendingUid??undefined),view:null};
  const {receipt,view}=reply;
  // An explicit response resolves the original envelope, except an ambiguous
@@ -139,10 +140,11 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  // character preimage still matches. Otherwise obtain the latest full snapshot.
  // The authority still checks assignment, expected version, receipt and CAS;
  // explicit conflicts are not silently retried or rebased after dispatch.
+ const scoped=service.cloudRelay===true&&service.supportsScopedPlayerWrites?.()===true&&before.capability==="player"&&before.character?.canonical===true&&"characterId" in validated&&validated.characterId===before.character.id&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind);
  const freshCloud=service.cloudRelay===true&&!refreshing&&Date.now()-lastConfirmed<=1200&&sameCommandPreimage(before,state.snapshot,validated);
- if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind)&&!freshCloud)await refresh(true);
+ if(before.capability==="player"&&before.character&&["hp","resource","condition","play","inventory","rest"].includes(validated.kind)&&!freshCloud&&!scoped)await refresh(true);
  if(closed||busy||state.status!=="confirmed"||state.pending||!state.snapshot||!sameCommandPreimage(before,state.snapshot,validated)||uid!==expectedUid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw new LiveCommandNotSent("Session changed; review current state");
- const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:state.snapshot.version,action:validated};
+ const envelope:LiveCommand={schemaVersion:1,sessionId,requestId:crypto.randomUUID(),expectedVersion:scoped?before.version:state.snapshot.version,action:validated,...(scoped?{writeScope:"assigned-canonical" as const}:{})};
  pendingUid=expectedUid;return issue(envelope);
  },
  async retry(){const pending=state.pending;if(!pending||busy||closed)throw Error("No pending command");const identity=await service.identity();if(!identity&&pendingScope){stale();throw Error("Device connection closed; retained request needs the same device to reconnect");}if(!identity||identity.uid!==pendingUid){denied();throw Error("Identity changed; verify the retained request with the Master");}await refresh(true);if(state.status!=="confirmed"||state.pending!==pending||pendingUid!==identity.uid||uid!==identity.uid||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Reauthorization required");return issue(pending);},

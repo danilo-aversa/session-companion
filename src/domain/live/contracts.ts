@@ -31,7 +31,7 @@ export type LiveAction=SheetLiveAction|
  {kind:"hp";characterId:string;current:number;temp:number;max?:number}|
  {kind:"resource";characterId:string;resourceId:string;current:number}|
  {kind:"condition";characterId:string;name:string;active:boolean};
-export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction}
+export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;expectedVersion:number;action:LiveAction;writeScope?:"assigned-canonical"}
 export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number;snapshot?:LiveSnapshot}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null;recoveryBlocked?:boolean};
@@ -54,6 +54,8 @@ export interface LiveService {
  pairing(memberId:string):Promise<PairRequest|null>;
  snapshot(sessionId:string,since?:number,expectedUid?:string):Promise<SnapshotResult>;command(command:LiveCommand,expectedUid?:string):Promise<CommandResult>;
  commandWithView?(command:LiveCommand,expectedUid?:string):Promise<LiveCommandReply>;
+ /** True only after encrypted negotiation with this exact live peer. */
+ supportsScopedPlayerWrites?():boolean;
  uploadPackage(sessionId:string,bytes:Uint8Array):Promise<void>;downloadPackage(sessionId:string,identity:AdventureIdentity):Promise<Uint8Array>;
  exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
  close():void;
