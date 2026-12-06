@@ -168,3 +168,21 @@ test("polish: rest confirmation has a modal fallback and can be cancelled",async
  await expect(confirmation.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
  await page.keyboard.press("Escape");await expect(confirmation).toHaveCount(0);await expect(page.locator(".sc-dialog-portal")).toHaveCount(0);
 });
+
+test("three canonical players: concurrent writes, durable restart and exact receipt recovery",async({page},info)=>{
+ test.skip(info.project.name!=="chromium","Durable OPFS write/lock regression; physical Safari directory support is separate");
+ test.setTimeout(180000);await page.goto("./");
+ const report=await page.evaluate(async raw=>{const {exerciseCanonicalTable}=await import(/* @vite-ignore */new URL("tests/development/canonical-table-harness.ts",location.href).href) as typeof import("./canonical-table-harness");return exerciseCanonicalTable(raw);},fixture());
+ expect(report).toMatchObject({changes:31,players:3,readers:1,projections:1,durableRestart:true});expect(report.checks).toBeGreaterThan(50);
+ console.log("CANONICAL_TABLE_QA "+JSON.stringify(report));
+});
+
+test("long rest confirmation dispatches once and updates the local sheet",async({page})=>{
+ await mount(page);await page.evaluate(()=>{(window as unknown as {qaApplyDelay:number}).qaApplyDelay=600;});
+ await page.getByRole("button",{name:/Hit dice/i}).click();await page.getByRole("button",{name:"Long rest",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"Confirm long rest"}),confirm=dialog.getByRole("button",{name:"Apply rest",exact:true});
+ await expect(confirm).toBeEnabled();await confirm.evaluate(el=>{(el as HTMLButtonElement).click();(el as HTMLButtonElement).click();});
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+ await expect(dialog).toHaveCount(0);await expect(hp(page)).toHaveAccessibleName(/27 plus 0 temporary/);
+ expect(await page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+});
