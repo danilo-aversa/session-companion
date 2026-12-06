@@ -245,3 +245,7 @@ Integration note #68/7456674348. No new owner mandates or ref changes; await mai
 
 
 Direction readback found QA-reported TS2379 still present in latest Dev 2fab3335 and composed 6ede5480: saveResume({...record,pending:false,previous:undefined}) violates exactOptionalPropertyTypes. Corrected exact integrated source by destructuring previous out before confirmed save, candidate e5f19be3a4049c6658ef8b7dd012f27330162c17fb773ae92688ba8f73318868. Source readback confirmed, full compile still NOT_RUN. Preserve equivalent fix in next Dev contribution; no owner ref overwritten.
+
+
+### 2026-12-06 — Authorized Windows package
+Maintainer explicitly authorized one dedicated Windows build on e5f19be3a4049c6658ef8b7dd012f27330162c17fb773ae92688ba8f73318868. Installed .github/workflows/host-package.yml on main (524d5e70), exact recipe plus prefilled candidate, workflow_dispatch only, Windows 2025, no tests/Pages/release. Readback exact. Connector exposes no workflow_dispatch action (GET and reruns only); no existing Host run observed, so maintainer must click Run workflow on main or execute gh workflow run host-package.yml --repo danilo-aversa/session-companion --ref main -f candidate=e5f19be3a4049c6658ef8b7dd012f27330162c17fb773ae92688ba8f73318868. No automatic push trigger introduced. Package is not yet built; expected artifact host-windows-x64-e5f19be3a4049c6658ef8b7dd012f27330162c17fb773ae92688ba8f73318868 (7-day retention).
