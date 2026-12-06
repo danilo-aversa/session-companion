@@ -1,0 +1,50 @@
+# Maintainer-authorized manual packaging only.
+# Build and delivery only: no tests, Pages publication, or automatic trigger.
+name: Host package on demand
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Exact reviewed integration commit
+        required: true
+        default: 'e5f19be3a4049c6658ef8b7dd012f27330162c17fb773ae92688ba8f73318868'
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      CANDIDATE_SHA: ${{ inputs.candidate }}
+    steps:
+      - name: Checkout exact candidate
+        shell: bash
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" candidate
+          git -C candidate remote add origin "https://github.com/$SOURCE_REPO.git"
+          git -C candidate fetch --no-tags --depth=1 origin "$CANDIDATE_SHA"
+          git -C candidate checkout --detach FETCH_HEAD
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: candidate/.nvmrc
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.2'
+          cache: false
+      - name: Compile and package exact Windows candidate
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          ./native-host/build-windows.ps1 -Candidate $env:CANDIDATE_SHA -OutputDir (Join-Path $env:RUNNER_TEMP 'sc-host-delivery')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-windows-x64-${{ inputs.candidate }}
+          path: ${{ runner.temp }}/sc-host-delivery/
+          if-no-files-found: error
+          retention-days: 7
