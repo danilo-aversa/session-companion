@@ -144,3 +144,8 @@ body:has(.sc-map-frame:not(.sc-retained-live[hidden] *)){overflow:hidden}
 .sc-meridian-map .sc-map-inspector-tab[hidden]{display:none}
 .sc-meridian-map .sc-map-scale{background:transparent!important}
 @media(max-width:600px){.sc-meridian-camera{bottom:8px;max-width:calc(100% - 24px)}.sc-meridian-right-drawer{bottom:62px}.sc-meridian-map-status{width:calc(100% - 28px)}}
+
+.sc-dm-shell:has(.sc-meridian-session-alerts:not(:empty)) .sc-meridian-map-status{top:calc(var(--sc-map-top) + 100px)}
+.sc-meridian-map .sc-edge-drawer[data-kind=map]{--sc-edge-material:color-mix(in srgb,var(--sc-surface) 82%,var(--sc-cyan))}
+.sc-theme[data-theme=dark] .sc-meridian-map [data-map-theme=blueprint]{--sc-map-stone:#3f4b76;--sc-map-wood:#59506c;--sc-map-metal:#4d5674;--sc-map-glass:#31506c;--sc-map-neutral:#3b4166;--sc-map-void:#18223a}
+.sc-theme[data-theme=light] .sc-meridian-map [data-map-theme=obsidian]{--sc-map-stone:#a4b4d2;--sc-map-wood:#c0acb1;--sc-map-metal:#98a8c0;--sc-map-glass:#9bd2d9;--sc-map-neutral:#b6bfd5;--sc-map-void:#e4e9f4}

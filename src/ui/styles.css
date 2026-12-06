@@ -503,3 +503,8 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 @media(hover:none){.sc-edge-handle{opacity:.65}}
 @media(prefers-reduced-motion:reduce){.sc-edge-drawer,.sc-edge-panel,.sc-edge-tab,.sc-edge-handle{transition:none!important}}
 @media(forced-colors:active){.sc-edge-panel,.sc-theme .sc-edge-tab{background:Canvas;color:CanvasText;border:1px solid ButtonText}.sc-theme .sc-edge-tab[aria-expanded=true]{outline:2px solid Highlight}.sc-edge-tab::before,.sc-edge-tab::after{display:none}}
+
+/* Quiet toolbar buttons and arcane materials without replacing semantic actions. */
+.sc-theme[data-theme=dark] .sc-edge-panel .sc-button:not(.sc-button--primary):not(.sc-button--danger),.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button:not(.sc-button--primary):not(.sc-button--danger){background:transparent;box-shadow:none;border-color:transparent;border-radius:7px;filter:none}
+.sc-theme[data-theme=dark] .sc-edge-panel .sc-button:not(.sc-button--primary):not(.sc-button--danger):hover:not(:disabled),.sc-theme[data-theme=dark] .sc-meridian-camera .sc-button:not(.sc-button--primary):not(.sc-button--danger):hover:not(:disabled){background:var(--sc-surface-hover);border-color:var(--sc-line)}
+.sc-theme[data-theme=dark] :is(.sc-edge-panel,.sc-meridian-camera) .sc-button:is([aria-pressed=true],[aria-current=page]){background:var(--sc-selected);color:var(--sc-cyan)}

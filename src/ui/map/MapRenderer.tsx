@@ -113,7 +113,7 @@ export type MapRendererProps=SharedMapRendererProps & (
   {projection?:false;items:readonly RenderItem[];regions?:readonly RegionItem[]}
 );
 export function MapRenderer({items,view,theme,gridMm,grid,width,height,projection=false,regions,labels=false,ambient=false}:MapRendererProps) {
-  const p=ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)"}:palettes[theme];
+  const p=ambient&&!projection?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme];
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
   const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);

@@ -110,7 +110,7 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  if(!active)return null;
  return <div>
   <MapFrame scope="director" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:onMap}} locked={disabled||publishing||!!confirm||draftBusy} cameraToolbar={<MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>} quickActions={<><IconButton label="Send to projection" icon="upload" variant="primary" disabled={locked||!compiled.regions.some(r=>revealed.has(regionKey(floor.id,r.id)))} onClick={reviewPublication}/><IconButton label="Blackout" icon="eye-off" disabled={disabled||publishing||!!confirm||snapshot.projection.blackout} onClick={()=>void send({kind:"blackout"})}/></>} toolbar={<>
-   <IconButton label="Back to Director" icon="back" disabled={backDisabled||publishing||!!confirm} onClick={onBack}/>
+   <IconButton label="Open table" icon="person" disabled={backDisabled||publishing||!!confirm} onClick={onBack}/>
    {onReader&&<IconButton label="Open adventure Reader" icon="book" disabled={disabled||publishing||!!confirm||draftBusy} onClick={onReader}/>}
    <IconButton label="Open session tools" icon="reference" disabled={locked} onClick={()=>onTools(selectedRegion?{kind:"region",ref:{mapId:map.id,floorId:floor.id,regionId:selectedRegion.id}}:undefined)}/>
    {map.floors.length>1&&<ChoiceField label="Floor" value={floor.id} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>change({kind:"select-floor",floorId})}/>}

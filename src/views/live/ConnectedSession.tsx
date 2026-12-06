@@ -95,17 +95,20 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} recovery={!online&&state.status==="stale"?<button type="button" className="sc-projection-retry" onClick={()=>void refresh()}>Reconnect projection</button>:undefined} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
  const status=online?connectionLabel(state,conflict):state.status==="denied"?"revoked":state.status==="connecting"?"connecting":"offline";
- return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
-  <div className="sc-d-shell">
+ const sessionAlerts=<>
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {exitError&&<Status tone="error">{exitError}</Status>}{notice&&<p role="status" className="sc-visually-hidden">{notice}</p>}
    {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
    {state.recoveryBlocked&&<Status tone="error">Device request recovery blocked. Keep this tab and ask the Master to verify the last change before retrying.</Status>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
+ </>;
+ return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
+  <div className="sc-d-shell">
+   {!dm&&sessionAlerts}
    {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"}/>}
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
-   :snapshot.capability==="owner"?<Director service={service} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
+   :snapshot.capability==="owner"?<Director service={service} sessionAlerts={sessionAlerts} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
    :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={snapshot.character.id} characterId={snapshot.character.id} sheet={snapshot.character.sheet} disabled={locked} send={command} {...(snapshot.character.canonical===true&&service.transport==="lan"?{sendSheetAction:command,loadDetail:(request:DetailRequest)=>loadCharacterDetail(snapshot.character!.id,request)}:{})}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
