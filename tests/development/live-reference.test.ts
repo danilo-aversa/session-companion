@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {damageExpression} from "../../src/domain/character/live-reference.ts";
 import {embeddedArtwork,findArtwork} from "../../src/domain/character/embedded-artwork.ts";
-import {matchArtworkFile} from "../../src/domain/character/import-artwork.ts";
+import {matchArtworkFile,rasterDimensions} from "../../src/domain/character/import-artwork.ts";
 import {importCharacterBytes} from "../../src/domain/character/importer.ts";
 import {readAssignedDetailPage,readPublicDetailPage,validateDetailRequest,validateDetailPage} from "../../src/domain/character/detail-read.ts";
 import {initialCharacterSession} from "../../src/domain/character/session.ts";
@@ -18,6 +18,8 @@ describe("Live reference damage and bounded artwork",()=>{
   expect(damageExpression({number:1,denomination:8,bonus:"@missing",types:["slashing"]},{})).toBeNull();
   expect(damageExpression({number:1,denomination:8,modifiers:["kh"],types:["slashing"]},{})).toBeNull();
   expect(damageExpression({custom:{enabled:true,formula:"2d6 + 1d4"},types:["radiant"]},{})).toBeNull();
+  expect(damageExpression({number:1,denomination:6,types:"slashing"},{})).toBeNull();
+  expect(damageExpression({number:1,denomination:6,modifiers:"kh"},{})).toBeNull();
  });
  it("accepts bounded raster bytes only and never follows Foundry paths or remote URLs",()=>{
   expect(embeddedArtwork(png)).toBe(png);
@@ -31,6 +33,10 @@ describe("Live reference damage and bounded artwork",()=>{
   expect(matchArtworkFile("characters/portrait.png",[a])).toBe(a);
   expect(matchArtworkFile("characters/portrait.png",[a,b])).toBeUndefined();
   expect(matchArtworkFile("https://example.test/portrait.png",[a])).toBeUndefined();
+  expect(matchArtworkFile("characters/portrait.png",[a],false)).toBeUndefined();
+  const image=Uint8Array.from(atob(png.split(",")[1]!),c=>c.charCodeAt(0));
+  expect(rasterDimensions(image)).toMatchObject({width:1,height:1,type:"image/png"});
+  new DataView(image.buffer).setUint32(16,50000);expect(rasterDimensions(image)).toBeNull();
  });
  it("scopes artwork to the assigned player and visible item identities",async()=>{
   const x=fixture();x.img=png;x.items[1].img=png;x.items[2].img=png;x.items[2].system.identified=false;
