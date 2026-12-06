@@ -16,7 +16,7 @@ import { RemoteProjection } from "./RemoteProjection";
 import { RemoteGuestDisclosure } from "../session-tools/RemoteTools";
 import { LiveCommandNotSent, sameCommandPreimage,liveNetworkAvailable } from "../../data/live-connection";
 import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-state";
-import {VITAL_QUEUE_LIMIT,planVitalEdit,matchesVitalEdit,optimisticVitals,type VitalEdit} from "./optimistic-vitals";
+import {VITAL_QUEUE_LIMIT,canPreviewSheetAction,planVitalEdit,matchesVitalEdit,optimisticVitals,replayVitalEdits,type VitalEdit} from "./optimistic-vitals";
 
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
@@ -64,8 +64,11 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  const bound=binding.current?.service===service&&binding.current.sessionId===sessionId;
  const roleMatches=!guest||!state.snapshot||state.snapshot.capability===guest.capability;
  const online=bound&&roleMatches&&confirmedOnline(state,liveNetworkAvailable(service),fresh);
- const locked=!online||busy||!!state.pending||conflict||vitalEdits.length>0;
- const vitalsLocked=!online||conflict||vitalEdits.length>=VITAL_QUEUE_LIMIT||(!drainingVitals.current&&(busy||!!state.pending));
+ const locked=!online||busy||!!state.pending||!!state.recoveryBlocked||conflict||vitalEdits.length>0;
+ const vitalsLocked=!online||conflict||!!state.recoveryBlocked||vitalEdits.length>=VITAL_QUEUE_LIMIT||(!drainingVitals.current&&(busy||!!state.pending));
+ // Only the in-flight exact request is durably retained by the connection.
+ // Warn before a normal desktop reload/navigation could discard unsent edits.
+ useEffect(()=>{if(!vitalEdits.length)return;const warn=(e:BeforeUnloadEvent)=>{if(vitalQueue.current.length>0){e.preventDefault();e.returnValue="";}};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[vitalEdits.length]);
  async function refresh(){const c=connection.current,token=life.current;if(!c)return;setNotice(null);try{await c.refresh();if(life.current!==token)return;if(c.getState().status==="confirmed"){setConflict(false);setError(c.getState().pending?"An outstanding request still needs its exact receipt. Retry the same request.":null);}else setError("Unable to refresh the confirmed session.");}catch{if(life.current===token)setError("Unable to refresh the confirmed session.");}}
  async function command(action?:LiveAction,rendered?:LiveSnapshot):Promise<boolean>{
   const c=connection.current;
@@ -93,7 +96,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  }
  async function drainVitals(c:LiveConnection,token:number){
   if(drainingVitals.current)return;drainingVitals.current=true;
-  const cancel=(reason:string)=>{const count=vitalQueue.current.length;publishVitals([]);setError(previous=>(previous?previous+" ":"")+reason+" "+count+" local preview"+(count===1?"":"s")+" discarded. Check the confirmed sheet.");};
+  const cancel=(reason:string)=>{const count=vitalQueue.current.length,retained=!!c.getState().pending;publishVitals([]);setError(previous=>(previous?previous+" ":"")+reason+" "+count+" local preview"+(count===1?"":"s")+" cleared. "+(retained?"The exact in-flight request is still retained; resolve its receipt before editing. Unsent changes were discarded.":"Check the confirmed sheet before repeating any action."));};
   try{
    while(life.current===token&&connection.current===c&&vitalQueue.current.length){
     const edit=vitalQueue.current[0]!,before=c.getState();
@@ -112,19 +115,25 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  }
  async function enqueueVital(action:LiveAction):Promise<boolean>{
   const c=connection.current;
-  if(!c||!online||conflict||!foreground.current||!liveNetworkAvailable(service)||vitalQueue.current.length>=VITAL_QUEUE_LIMIT||!drainingVitals.current&&(active.current||c.getState().pending))return false;
+  if(!c||!online||conflict||!foreground.current||!liveNetworkAvailable(service)||c.getState().recoveryBlocked||vitalQueue.current.length>=VITAL_QUEUE_LIMIT||!drainingVitals.current&&(active.current||c.getState().pending)){setError("Change not queued. Resolve synchronization or reconnect and review the current sheet.");return false;}
   const confirmed=c.getState();
   if(confirmed.status!=="confirmed")return false;
-  const rendered=optimisticVitals(state.snapshot,vitalEdits),actual=optimisticVitals(confirmed.snapshot,vitalQueue.current);
-  const edit=planVitalEdit(rendered,action);
-  if(!edit||!matchesVitalEdit(actual,edit)){
-   setError("The value changed before this edit could be queued. Review the current sheet.");return false;
+  const rendered=replayVitalEdits(state.snapshot,vitalEdits),actual=replayVitalEdits(confirmed.snapshot,vitalQueue.current);
+  const edit=planVitalEdit(rendered.snapshot,action);
+  if(!rendered.complete||!actual.complete||!edit||!matchesVitalEdit(actual.snapshot,edit)){
+   setError("Change not queued: the value changed or the operation requires review. Check the current sheet.");return false;
   }
   publishVitals([...vitalQueue.current,edit]);
   if(!drainingVitals.current)void drainVitals(c,life.current);
   // Accepted locally, not a command receipt. Only the background drain may
   // report authoritative success or release the next queued write.
   return true;
+ }
+ // Player commands use the same presentation queue for deterministic edits;
+ // unsupported legacy or non-sheet actions keep the confirmed-only path.
+ function sendPlayerAction(action:LiveAction):Promise<boolean>{
+  const current=state.snapshot;
+  return current?.capability==="player"&&current.character&&canPreviewSheetAction(action,!!current.character.canonical)?enqueueVital(action):command(action);
  }
  const snapshot=bound&&roleMatches?visibleSnapshot(state):null;
  const playerDisplay=online?optimisticVitals(snapshot,vitalEdits):snapshot;
@@ -158,9 +167,9 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    {!snapshot?<PairingStatus state={state.status==="denied"?"revoked":liveNetworkAvailable(service)&&state.status==="connecting"?"connecting":"offline"} onRetry={()=>void refresh()} onExit={leave}/>
    :snapshot.capability==="owner"?<Director service={service} sessionAlerts={sessionAlerts} onProjectionTarget={localAuthority?setProjectionTarget:undefined} onPublicMarks={localAuthority?setPublicMarks:undefined} onProjectHandout={localAuthority?setHandout:undefined} qrProjection={qrProjection} onQrProjection={localAuthority?setQrProjection:undefined} internetAvailable={network} snapshot={snapshot} disabled={locked} send={command} inviteLink={inviteLink} {...(qrMatrix?{qrMatrix}:{})} refresh={refresh} loadCharacterDetail={loadCharacterDetail} onToolsOperationState={setToolsOperation}/>
    :snapshot.capability==="reader"?<RemoteReader key={snapshot.adventure.digest} service={service} snapshot={snapshot} online={online}/>
-   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={sessionId+"/"+snapshot.character.id} characterId={snapshot.character.id} sheet={playerDisplay?.capability==="player"&&playerDisplay.character?.id===snapshot.character.id?playerDisplay.character.sheet:snapshot.character.sheet} disabled={locked} vitalsDisabled={vitalsLocked} pendingVitals={vitalEdits.length} sendVitals={enqueueVital} send={command} {...(snapshot.character.canonical===true&&service.transport==="lan"?{sendSheetAction:command,loadDetail:(request:DetailRequest)=>loadCharacterDetail(snapshot.character!.id,request)}:{})}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
+   :snapshot.capability==="player"?snapshot.character?<SharedCharacterSheet key={sessionId+"/"+snapshot.character.id} characterId={snapshot.character.id} sheet={playerDisplay?.capability==="player"&&playerDisplay.character?.id===snapshot.character.id?playerDisplay.character.sheet:snapshot.character.sheet} disabled={locked} vitalsDisabled={vitalsLocked} pendingVitals={vitalEdits.length} sendVitals={sendPlayerAction} send={sendPlayerAction} {...(snapshot.character.canonical===true&&service.transport==="lan"?{sendSheetAction:sendPlayerAction,loadDetail:(request:DetailRequest)=>loadCharacterDetail(snapshot.character!.id,request)}:{})}/>:guest?<ChooseTableCharacter guest={guest} disabled={locked} version={snapshot.version} refresh={refresh}/>:<Status>Waiting for character assignment.</Status>:null}
    {online&&(snapshot?.capability==="reader"||snapshot?.capability==="player")&&<RemoteGuestDisclosure key={sessionId+":"+snapshot.capability} service={service} sessionId={sessionId}/>}
-   {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>The exact request is retained only while this connection is open. If you leave, reopen the session and inspect the server-confirmed state before making another change.</p></ConfirmDialog>}
+   {confirmExit&&<ConfirmDialog title="Leave with an unconfirmed request?" confirmLabel="Leave session" confirmDisabled={exitBusy} onCancel={()=>setConfirmExit(false)} onConfirm={onExit}><p>An unconfirmed request may already have reached the Master. Reopen the session and resolve the retained request or inspect the confirmed state before making another change. Unsent previews are not saved.</p></ConfirmDialog>}
   </div>
  </LiveShell>;
 }

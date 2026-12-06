@@ -1,3 +1,6 @@
+import {createCanonicalBinding,prepareCanonicalMutation,type CanonicalSheetAction} from "../../src/domain/character/canonical-live.ts";
+import type {PlayerSnapshot} from "../../src/domain/live/contracts.ts";
+import {planVitalEdit,optimisticVitals,replayVitalEdits,matchesVitalEdit,type VitalEdit} from "../../src/views/live/optimistic-vitals.ts";
 import {readFileSync} from "node:fs";
 import {describe,it,expect} from "vitest";
 import {validateCharacter} from "../../src/domain/character/validate.ts";
@@ -79,5 +82,38 @@ describe("Assigned Foundry character profile",()=>{
   expect(readAssignedDetailPage(r,{...description,id:"trait"}).description).toBe("A loyal companion.");
   expect(()=>readAssignedDetailPage(r,{...description,id:"effects"})).toThrow();
   expect(JSON.stringify(playerSheet(r,initialCharacterSession(r,{id:options.id,revision:options.revision,sessionId:"session-a"})))).not.toContain("Personal history.");
+ });
+});
+
+
+describe("Optimistic live character edits",()=>{
+ it("queues HP and charge changes, follows canonical receipts and stops on a conflicting preimage",async()=>{
+  const record=await importCharacterBytes(bytes(foundryName),options);
+  const state=initialCharacterSession(record,{id:options.id,revision:options.revision,sessionId:"session-a"});
+  const characterId=crypto.randomUUID(),sessionId=crypto.randomUUID();
+  let canonical=createCanonicalBinding(record,state,characterId);
+  let confirmed:PlayerSnapshot={id:sessionId,version:1,status:"active",capability:"player",character:{id:characterId,canonical:true,sheet:canonical.sheet}};
+  const base=confirmed,charge=canonical.sheet.resources.find(r=>r.kind!=="slot"&&r.kind!=="pact"&&r.current>0);
+  expect(charge).toBeDefined();
+  const actions:CanonicalSheetAction[]=[{kind:"hp",characterId,current:15,temp:2},{kind:"hp",characterId,current:12,temp:2},{kind:"resource",characterId,resourceId:charge!.id,current:charge!.current-1},{kind:"condition",characterId,name:"Prone",active:true}];
+  const edits:VitalEdit[]=[];
+  for(const action of actions){const edit=planVitalEdit(optimisticVitals(base,edits),action);expect(edit).not.toBeNull();edits.push(edit!);}
+  const preview=optimisticVitals(base,edits) as PlayerSnapshot;
+  expect(preview.character!.sheet.hp.current).toBe(12);
+  expect(preview.character!.sheet.resources.find(r=>r.id===charge!.id)?.current).toBe(charge!.current-1);
+  expect(preview.version).toBe(1);expect(base.character!.sheet.hp.current).toBe(18);
+  for(let i=0;i<actions.length;i++){
+   const edit=edits[i]!;
+   expect(matchesVitalEdit(confirmed,edit)).toBe(true);
+   canonical=prepareCanonicalMutation(record,canonical.binding,canonical.sheet,actions[i]!,crypto.randomUUID());
+   confirmed={...confirmed,version:confirmed.version+1,character:{id:characterId,canonical:true,sheet:canonical.sheet}};
+   expect(matchesVitalEdit(confirmed,edit,"after")).toBe(true);
+   expect(replayVitalEdits(confirmed,edits.slice(i)).complete).toBe(true);
+  }
+  expect(confirmed.character!.sheet.hp.current).toBe(12);
+  expect(confirmed.character!.sheet.conditions).toContain("Prone");
+  const conflict:PlayerSnapshot={...base,version:2,character:{...base.character!,sheet:{...base.character!.sheet,hp:{...base.character!.sheet.hp,current:17}}}};
+  expect(replayVitalEdits(conflict,edits)).toEqual({snapshot:conflict,complete:false});
+  expect(replayVitalEdits({...base,character:null},edits).complete).toBe(false);
  });
 });
