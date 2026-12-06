@@ -1,3 +1,4 @@
+import {foundryHealth} from "./foundry-health.ts";
 import {buildActivityRules,validateActivityRules,type ActivityStatRule} from "./activity-stats.ts";
 import type {CharacterSource,PlayerSheetDTO} from "./contracts.ts";
 import {activityResourceId} from "./foundry-details.ts";
@@ -8,20 +9,20 @@ export const SPELL_METHODS=["spell","pact","atwill","innate","ritual","unknown"]
 export type SpellMethod=typeof SPELL_METHODS[number];
 export interface GameplayCost {kind:"pool"|"item";id:string;amount:number}
 export interface ActivityCost {entryId:string;activityId:string;costs:GameplayCost[];unresolved:boolean;slot:"required"|"none"|"unknown"}
-export interface GameplayProfile {version:1;attunementMax:number|null;methods:{id:string;method:SpellMethod}[];activities:ActivityCost[];depletion:{itemId:string;poolId:string}[];statistics:ActivityStatRule[]}
+export interface GameplayProfile {version:1;attunementMax:number|null;hpBaseMax:number|null;methods:{id:string;method:SpellMethod}[];activities:ActivityCost[];depletion:{itemId:string;poolId:string}[];statistics:ActivityStatRule[]}
 const p="character/gameplay";
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const read=(v:unknown,...keys:string[])=>keys.reduce<unknown>((a,k)=>obj(a)[k],v);
 const rows=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
 export function validateGameplayProfile(raw:unknown):GameplayProfile{
- const x=exact(raw,["version","attunementMax","methods","activities","depletion","statistics"],p);if(x.version!==1)invalid(p,"Unsupported gameplay profile");
+ const x=exact(raw,["version","attunementMax","hpBaseMax","methods","activities","depletion","statistics"],p);if(x.version!==1)invalid(p,"Unsupported gameplay profile");
  const methods=unique(arr(x.methods,p,512).map(v=>{const r=exact(v,["id","method"],p);return {id:id(r.id,p),method:choice(r.method,SPELL_METHODS,p)};}),p);
  const activities=arr(x.activities,p,256).map((v):ActivityCost=>{const r=exact(v,["entryId","activityId","costs","unresolved","slot"],p),costs=arr(r.costs,p,16).map((v):GameplayCost=>{const c=exact(v,["kind","id","amount"],p);return {kind:choice(c.kind,["pool","item"] as const,p),id:id(c.id,p),amount:num(c.amount,p,1,1000000)};});
   if(new Set(costs.map(c=>c.kind+":"+c.id)).size!==costs.length)invalid(p,"Duplicate linked cost");return {entryId:id(r.entryId,p),activityId:id(r.activityId,p),costs,unresolved:bool(r.unresolved,p),slot:choice(r.slot,["required","none","unknown"] as const,p)};});
  if(new Set(activities.map(a=>a.entryId+":"+a.activityId)).size!==activities.length)invalid(p,"Duplicate activity costs");
  const depletion=arr(x.depletion,p,512).map(v=>{const r=exact(v,["itemId","poolId"],p),itemId=id(r.itemId,p),poolId=id(r.poolId,p);if(poolId!=="uses-"+itemId)invalid(p,"Depletion pool must belong to item");return {itemId,poolId};});
  if(new Set(depletion.map(d=>d.itemId)).size!==depletion.length)invalid(p,"Duplicate depletion item");
- return {version:1,attunementMax:nullable(x.attunementMax,v=>num(v,p,0,100)),methods,activities,depletion,statistics:validateActivityRules(x.statistics)};
+ return {version:1,attunementMax:nullable(x.attunementMax,v=>num(v,p,0,100)),hpBaseMax:nullable(x.hpBaseMax,v=>num(v,p,0,1000000)),methods,activities,depletion,statistics:validateActivityRules(x.statistics)};
 }
 export function validateSourceGameplay(raw:unknown,source:CharacterSource):GameplayProfile{
  const profile=validateGameplayProfile(raw);
@@ -64,7 +65,7 @@ export function buildGameplayProfile(raw:unknown,source:CharacterSource):Gamepla
   }
  }
  const depletion=source.items.flatMap(i=>read(index.get(i.id),"system","uses","autoDestroy")===true&&source.resources.some(r=>r.id==="uses-"+i.id&&r.max>0)?[{itemId:i.id,poolId:"uses-"+i.id}]:[]);
- return validateSourceGameplay({version:1,attunementMax,methods,activities,depletion,statistics:buildActivityRules(raw,source)},source);
+ return validateSourceGameplay({version:1,attunementMax,hpBaseMax:foundryHealth(raw).base,methods,activities,depletion,statistics:buildActivityRules(raw,source)},source);
 }
 /** Public subset only after bounded details and base rows are selected. No omitted
  * or private source target IDs/names; the owner still adjudicates missing costs. */
@@ -75,5 +76,5 @@ export function projectGameplay(profile:GameplayProfile,sheet:PlayerSheetDTO):Ga
   const costs=a.costs.filter(c=>c.kind==="item"?items.has(c.id):pools.has(c.id));
   return [{...a,costs,unresolved:a.unresolved||costs.length!==a.costs.length}];
  });
- return {version:1,attunementMax:profile.attunementMax,methods,activities,depletion:profile.depletion.filter(d=>items.has(d.itemId)&&pools.has(d.poolId)),statistics:[]};
+ return {version:1,attunementMax:profile.attunementMax,hpBaseMax:profile.hpBaseMax,methods,activities,depletion:profile.depletion.filter(d=>items.has(d.itemId)&&pools.has(d.poolId)),statistics:[]};
 }

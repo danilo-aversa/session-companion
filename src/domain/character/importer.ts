@@ -1,3 +1,4 @@
+import {foundryHealth} from "./foundry-health.ts";
 import {buildGameplayProfile} from "./gameplay-profile.ts";
 import {buildInitiativeProfile} from "./initiative-profile.ts";
 import {sourceNumericReferences,extendNumericFormulaPools} from "./formula-pools.ts";
@@ -33,7 +34,7 @@ const read=(v:unknown,...keys:string[]):unknown=>keys.reduce((a,k)=>obj(a)[k],v)
 const abilities=(v:unknown):Ability|null=>ABILITIES.includes(v as Ability)?v as Ability:null;
 const sizes:Record<string,Size>={tiny:"tiny",sm:"small",med:"medium",lg:"large",huge:"huge",grg:"gargantuan"};
 const physical=new Set(["weapon","equipment","consumable","tool","loot","container","backpack"]);
-function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:CharacterSource;diagnostics:CharacterDiagnostic[]}{
+function foundry(value:unknown,options:FoundryOptions,legacy=false,gameplay=false):{source:CharacterSource;diagnostics:CharacterDiagnostic[]}{
  const o=object(value,"foundry"),opt=exact(options,["id","revision","rules"],"foundry/options");if(opt.rules!=="2024")invalid("foundry/options/rules","Explicit D&D 2024 normalization required");
  const stats=object(o._stats,"foundry/_stats");if(o.type!=="character"||stats.coreVersion!=="14.371"||stats.systemId!=="dnd5e"||stats.systemVersion!=="6.1.2")invalid("foundry/_stats","Supported target is character actor, core 14.371 / dnd5e 6.1.2 only");
  const system=object(o.system,"foundry/system");const diagnostics:CharacterDiagnostic[]=[];
@@ -119,7 +120,9 @@ function foundry(value:unknown,options:FoundryOptions,legacy=false):{source:Char
  }
  if(Array.isArray(o.effects)&&o.effects.length)warn("foundry/effects","Active effects retained privately; not interpreted. Base derived values may differ from Foundry.");
  warn("foundry","Partial source-field import only: no active effects, formulas, applied rules, conditional bonuses, advancement, images, HTML, external links, or runtime-prepared values. Review all derived values; unknown original data remains private.");
- const native:CharacterSource={format:"session-companion-character",schemaVersion:1,system:"dnd-2024",id:id(opt.id,"foundry/options/id"),revision:id(opt.revision,"foundry/options/revision"),name:plain(o.name,"foundry/name"),classes,abilities:scores,saves,skills,armor,initiativeBonus:null,speedFt,size:sizes[String(read(system,"traits","size"))]??null,xp:numeric(read(system,"details","xp","value"),"foundry/system/details/xp/value"),hp:{max:numeric(hp.max,"foundry/system/attributes/hp/max"),current:numeric(hp.value,"foundry/system/attributes/hp/value"),temp:numeric(hp.temp,"foundry/system/attributes/hp/temp")??0},items,attacks,spells,resources,conditions:[],slotCurrent:{},overrides,notes:""};
+ const reviewedHp=gameplay?foundryHealth(value):null;
+ if(gameplay&&reviewedHp?.effective===null)warn("foundry/system/attributes/hp","Effective maximum HP unavailable or current exceeds known baseline; review maximum before play.");
+ const native:CharacterSource={format:"session-companion-character",schemaVersion:1,system:"dnd-2024",id:id(opt.id,"foundry/options/id"),revision:id(opt.revision,"foundry/options/revision"),name:plain(o.name,"foundry/name"),classes,abilities:scores,saves,skills,armor,initiativeBonus:null,speedFt,size:sizes[String(read(system,"traits","size"))]??null,xp:numeric(read(system,"details","xp","value"),"foundry/system/details/xp/value"),hp:{max:reviewedHp?reviewedHp.effective:numeric(hp.max,"foundry/system/attributes/hp/max"),current:numeric(hp.value,"foundry/system/attributes/hp/value"),temp:numeric(hp.temp,"foundry/system/attributes/hp/temp")??0},items,attacks,spells,resources,conditions:[],slotCurrent:{},overrides,notes:""};
  const base=validateCharacter(native),derived=deriveCharacter(base);const recognizedPools=new Set<string>();for(const pool of derived.slots){const path=pool.kind==="pact"?"pact":"spell"+pool.level;recognizedPools.add(path);const v=read(system,"spells",path,"value"),override=read(system,"spells",path,"override");if(override!==null&&override!==undefined&&override!==pool.max)warn("foundry/system/spells/"+path+"/override","Custom slot maximum differs from supported rule; original retained.");if(v===undefined||v===null)warn("foundry/system/spells/"+path,"Current slot count absent; native initial capacity used, review before play.");else if(typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=pool.max)native.slotCurrent[pool.id]=v;else warn("foundry/system/spells/"+path,"Slot count outside derived capacity; original retained, review before play.");}
  for(const [key,value] of Object.entries(obj(system.spells)))if(!recognizedPools.has(key)&&(read(value,"value")!==undefined&&read(value,"value")!==null&&read(value,"value")!==0||read(value,"override")!==undefined&&read(value,"override")!==null))warn("foundry/system/spells/"+key,"Stored pool not supported by derived progression; original retained.");
  return {source:validateCharacter(native),diagnostics};
@@ -151,7 +154,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
- const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
+ const {source:base,diagnostics}=foundry(value,options,normalization==="legacy",normalization==="complete-gameplay");
  let source=base;
  const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement"||(normalization==="complete-effects"||normalization==="complete-gameplay");
  if(normalization==="extended"||normalization==="play"||complete){

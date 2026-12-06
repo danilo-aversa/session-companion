@@ -4683,7 +4683,8 @@
         "methods",
         "activities",
         "depletion",
-        "statistics"
+        "statistics",
+        "hpBaseMax"
       ],
       "properties": {
         "version": {
@@ -4946,6 +4947,14 @@
               }
             }
           }
+        },
+        "hpBaseMax": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000
         }
       }
     }

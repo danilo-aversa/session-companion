@@ -9,7 +9,7 @@ import {validatePlayState,validatePlayAction,applyPlayAction,playRest} from "./p
 import {arr,exact,id,invalid,object,bounded,choice} from "./validate.ts";
 
 const p="sheet/v2";
-export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true;selection?:ShortRestSelection};
+export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true;selection?:ShortRestSelection;restoreMaximum?:true};
 const budget=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v)).length;
 const RESET=["none","short","long","short-one-long"] as const;
 const ids=(rows:{id?:string}[],path:string)=>{const values=rows.map(r=>id(r.id,path));if(new Set(values).size!==values.length)invalid(path,"Duplicate identity");return new Set(values);};
@@ -51,17 +51,18 @@ export function validateSheetLiveAction(v:unknown,characterId:(v:unknown)=>strin
  switch(a.kind){
   case "play":exact(a,["kind","characterId","action"],"action");return {kind:a.kind,characterId:characterId(a.characterId),action:validatePlayAction(a.action)};
   case "inventory":exact(a,["kind","characterId","itemId","quantity"],"action");return {kind:a.kind,characterId:characterId(a.characterId),itemId:id(a.itemId,"action/itemId"),quantity:bounded(a.quantity,"action/quantity")};
-  case "rest":{exact(a,["kind","characterId","rest","confirmed"],"action",["selection"]);if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");const rest=choice(a.rest,["short","long"] as const,"action/rest");if(Object.hasOwn(a,"selection")&&rest!=="short")invalid("action/rest","Selection only available for short rest");return {kind:a.kind,characterId:characterId(a.characterId),rest,confirmed:true,...(Object.hasOwn(a,"selection")?{selection:validateShortRestSelection(a.selection)}:{})};}
+  case "rest":{exact(a,["kind","characterId","rest","confirmed"],"action",["selection","restoreMaximum"]);if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");const rest=choice(a.rest,["short","long"] as const,"action/rest");if(Object.hasOwn(a,"selection")&&rest!=="short")invalid("action/rest","Selection only available for short rest");if(Object.hasOwn(a,"restoreMaximum")&&(rest!=="long"||a.restoreMaximum!==true))invalid("action/rest","Explicit maximum restoration requires long rest");return {kind:a.kind,characterId:characterId(a.characterId),rest,confirmed:true,...(a.restoreMaximum===true?{restoreMaximum:true as const}:{}),...(Object.hasOwn(a,"selection")?{selection:validateShortRestSelection(a.selection)}:{})};}
   default:invalid("action","Unknown sheet action");
  }
 }
 /** Works on an already validated, authorized sheet. No persistence or authorization side effects.
  * Existing owner authority must check assignment and commit its CAS/receipt before ACK.
  */
-export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long",selection?:ShortRestSelection):{next:T;changes:string[]}{
+export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long",selection?:ShortRestSelection,restoreMaximum?:true):{next:T;changes:string[]}{
  if(sheet.schemaVersion!==2)invalid(p,"Rest not available on legacy sheet");
  const next=structuredClone(sheet),changes:string[]=[];
  if(selection!==undefined){if(rest!=="short")invalid("rest","Hit-die spending is available only during short rest");const selected=applyShortRestSelection(next.hp,next.play,selection);next.hp=selected.hp;if(selected.play)next.play=selected.play;changes.push(...selected.changes);}
+ if(restoreMaximum!==undefined){const baseMax=next.summary?.gameplay?.hpBaseMax;if(rest!=="long"||restoreMaximum!==true||baseMax==null||baseMax<1||next.hp.current===null||next.hp.current<1)invalid("rest/hp","Reviewed base maximum unavailable");if(next.hp.max!==baseMax)changes.push("Maximum HP "+(next.hp.max??"unknown")+" → "+baseMax);next.hp.max=baseMax;}
  if(rest==="long"){
   if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");
   if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);
@@ -79,7 +80,7 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
 }
 export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:SheetLiveAction):T{
  if(sheet.schemaVersion!==2)invalid(p,"Extended sheet action unavailable");
- if(action.kind==="rest")return previewSharedRest(sheet,action.rest,action.selection).next;
+ if(action.kind==="rest")return previewSharedRest(sheet,action.rest,action.selection,action.restoreMaximum).next;
  const next=structuredClone(sheet);
  if(action.kind==="inventory"){
   const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
