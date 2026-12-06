@@ -113,3 +113,7 @@ Maintainer requests better QR entry composition and motion. Modern TableJoin rec
 
 ## 2026-12-06 — character detail presentation cleanup
 Maintainer requests description-first item/spell folds, hidden import/internal fields, source rules at end, icon favorite and gear switches at bottom, spell use action at end, responsive empty Area and wider Character values. Moved senses to Abilities and movement into Speed dialog; Speed uses actual walking value with explicit stored unit instead of only accepting metres, unknown values remain unknown. Compact movement omits baseline internals. Removed duplicated species/background fold and ancillary data from Character. Four preparation positions rendered; canonical 0/1 edits remain functional, Always Prepared and At Will source-backed and not newly mutable until CHAT05 extends validated state and slot semantics (#69/7465239075). No fabricated game state or changed reducer. Build and physical verification pending.
+
+
+## 2026-12-06 — character UI polishing
+Follow-up polish after published detail cleanup: actual description request prioritized, early copy visible without replacing snapshot fields, cached static references retained on stat changes; resources before use action, single Senses fold, improved 44px gear targets, preparation labels, full-width mobile use action, rounded description tables and clearer text. No preparation contract changes or invented values. Existing CHAT05 coordination retained. Production compile and device validation separate.

@@ -35,7 +35,7 @@ export function Currency({state,disabled,send}:Props){
  return <SheetPanel title="Currency">{COINS.map(coin=><Count key={coin} label={coinNames[coin]+" ("+coin.toUpperCase()+")"} value={state.currency[coin]} max={1000000} disabled={disabled} onChange={send?value=>void send({kind:"coin",coin,value}):undefined}/>)}</SheetPanel>;
 }
 function GearSwitch({label,value,disabled,onChange}:{label:string;value:boolean;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){
- return <div className="sc-c-entry-toggle"><span>{label}</span>{onChange?<button className="sc-c-toggle-track" type="button" role="switch" aria-label={label} aria-checked={value} disabled={disabled} onClick={()=>onChange(!value)}><i/></button>:<strong>{value?"Yes":"No"}</strong>}</div>;
+ return <div className="sc-c-entry-toggle"><span>{label}</span>{onChange?<button className="sc-c-toggle-track" type="button" role="switch" aria-label={label} aria-checked={value} disabled={disabled} onClick={()=>onChange(!value)}><span className="sc-c-toggle-rail" aria-hidden="true"><i/></span></button>:<strong>{value?"Yes":"No"}</strong>}</div>;
 }
 export function EntryPlayControls({entryId,state,disabled,send,canPrepare=true,castingMethod}:Props&{entryId:string;canPrepare?:boolean;castingMethod?:string|undefined}){
  const gear=state.gear.find(g=>g.id===entryId),spell=state.spells.find(s=>s.id===entryId),favorite=state.favorites.includes(entryId);

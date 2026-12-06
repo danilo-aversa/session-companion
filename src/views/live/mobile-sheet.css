@@ -125,3 +125,14 @@
 .sc-mobile-v5 .sc-c-entry-footer .sc-c-toggle-track{min-height:28px}
 .sc-mobile-v5 .sc-c-entry-footer .sc-c-favorite-star{min-height:44px}
 .sc-mobile-v5 .sc-m-reference-fact[data-fact=Targets]:last-child{grid-column:1/-1}
+
+/* Reading-first detail layout, without shrinking touch targets on small phones. */
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy{color:var(--sc-text);font-size:14px;line-height:1.65}
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy p{font-size:inherit;line-height:inherit}
+.sc-mobile-v5 .sc-m-reference-facts{margin:4px 0 6px;gap:8px}
+.sc-mobile-v5 .sc-m-reference-fact{padding:9px 7px;border-radius:10px}
+.sc-mobile-v5 .sc-m-reference-fact small{letter-spacing:.035em}
+.sc-mobile-v5 .sc-c-use-action>.sc-button{width:100%;justify-content:center;min-height:44px}
+.sc-mobile-v5 [data-mobile-page=character] .sc-c-detail-fields>div{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:10px;align-items:start}
+.sc-mobile-v5 [data-mobile-page=character] .sc-c-detail-fields dd{line-height:1.5}
+.sc-mobile-v5 .sc-c-entry-footer .sc-c-toggle-track{min-height:44px}
