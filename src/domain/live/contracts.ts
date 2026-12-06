@@ -1,3 +1,5 @@
+import type {SheetLiveAction} from "../character/shared-sheet-actions.ts";
+import type {DetailRequest,DetailPage} from "../character/detail-read.ts";
 import type {PlayerSheetDTO} from "../character/contracts.ts";
 import type {ProjectionDTO} from "../map/contracts.ts";
 export type Capability="owner"|"reader"|"projection"|"player";
@@ -8,7 +10,7 @@ export interface Identity {uid:string;anonymous:boolean}
 export interface AdventureIdentity {id:string;revision:string;digest:string;bytes:number}
 export type LiveResource=PlayerSheetDTO["resources"][number]&{id:string}; 
 export type SharedSheet=Omit<PlayerSheetDTO,"resources"> & {resources:(PlayerSheetDTO["resources"][number]&{id:string})[]};
-export interface CharacterSlot {id:string;sheet:SharedSheet;assignedMemberId:string|null}
+export interface CharacterSlot {id:string;sheet:SharedSheet;assignedMemberId:string|null;canonical?:true}
 export interface Member {id:string;name:string;capability:GuestCapability;status:MemberStatus}
 export interface SessionSummary {id:string;title:string;version:number;status:"active"|"ended";expiresAt:string}
 export interface LiveSeed {title:string;adventure:AdventureIdentity;characters:PlayerSheetDTO[]}
@@ -18,10 +20,10 @@ export interface PairRequest {memberId:string;sessionId:string;status:MemberStat
 export interface OwnerSnapshot extends SessionSummary {capability:"owner";adventure:AdventureIdentity;packageReady:boolean;members:Member[];characters:CharacterSlot[];projection:ProjectionDTO}
 export interface ReaderSnapshot extends SessionSummary {capability:"reader";adventure:AdventureIdentity;packageReady:boolean}
 export interface ProjectionSnapshot {id:string;version:number;status:"active";capability:"projection";projection:ProjectionDTO}
-export interface PlayerSnapshot {id:string;version:number;status:"active";capability:"player";character:{id:string;sheet:SharedSheet}|null}
+export interface PlayerSnapshot {id:string;version:number;status:"active";capability:"player";character:{id:string;sheet:SharedSheet;canonical?:true}|null}
 export type LiveSnapshot=OwnerSnapshot|ReaderSnapshot|ProjectionSnapshot|PlayerSnapshot;
 export type SnapshotResult={kind:"snapshot";snapshot:LiveSnapshot}|{kind:"unchanged";version:number}|{kind:"denied"};
-export type LiveAction=
+export type LiveAction=SheetLiveAction|
  {kind:"approve"|"deny"|"revoke";memberId:string}|
  {kind:"assign";memberId:string;characterId:string|null}|
  {kind:"rotate-invites"}|{kind:"end"}|{kind:"package-ready"}|
@@ -40,6 +42,8 @@ export interface LiveService {
  tools?:import("../session-tools/contracts.ts").RemoteToolTransport;
  identity():Promise<Identity|null>;signIn(email:string,password:string):Promise<Identity>;signInGuest(captchaToken?:string):Promise<Identity>;signOut():Promise<void>;
  list():Promise<SessionSummary[]>;create(seed:LiveSeed):Promise<OwnerSnapshot>;
+ /** Scoped reference read; only implemented by the canonical LAN authority. */
+ readCharacterDetail?(sessionId:string,characterId:string,request:DetailRequest,expectedUid?:string):Promise<DetailPage>;
  invite(sessionId:string,capability:GuestCapability):Promise<Invite>;
  /** Optional native transport lifecycle, no invitation token or peer identity in status callbacks. */
  watchInvitation?(id:string,listener:(status:InvitationStatus)=>void):()=>void;

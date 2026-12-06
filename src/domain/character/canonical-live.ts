@@ -10,6 +10,7 @@ import {validatePlayAction} from "./play-state.ts";
  * the public snapshot and command receipt. Never put this in a Player/Reader DTO
  * or in a portable public-only live backup. No source original is stored here.
  */
+export interface CanonicalSeedMember {record:CharacterRecord;state:CharacterSession;sourceSession:boolean}
 export interface CanonicalLiveBinding {
  schemaVersion:1;slotId:string;archiveVersion:number;state:CharacterSession;
 }
@@ -102,5 +103,5 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  * Exact canonical state and source digest are verified, without mutating state.
  */
 export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown){
- verifyCanonicalSnapshot(record,raw,slotId,sheet);return readPublicDetailPage(record,request);
+ if(sheet.schemaVersion!==2)invalid(p,"Canonical sheet unavailable");validateCanonicalBinding(record,raw,slotId);return readPublicDetailPage(record,request);
 }

@@ -1,3 +1,4 @@
+import {validatePlayerSheetV2,validateSheetLiveAction} from "../character/shared-sheet-actions.ts";
 import {ABILITIES,SKILLS,type PlayerSheetDTO,type Ability,type Skill} from "../character/contracts.ts";
 import {exact,object,arr,num,text,choice,nullable,bool,invalid,record,id} from "../character/validate.ts";
 import {validateProjectionDTO} from "../map/projection-dto.ts";
@@ -15,14 +16,17 @@ const when=(v:unknown,p:string)=>{if(typeof v!=="string"||v.length>64||!Number.i
 const label=(v:unknown,p:string)=>text(v,p);
 export function validateAdventureIdentity(v:unknown):AdventureIdentity{const o=exact(v,["id","revision","digest","bytes"],"adventure");return {id:id(o.id,"adventure/id"),revision:id(o.revision,"adventure/revision"),digest:hash(o.digest),bytes:num(o.bytes,"adventure/bytes",1,LIVE_LIMITS.packageBytes)};}
 export function validatePlayerSheet(v:unknown):PlayerSheetDTO{
+ return object(v,"sheet").schemaVersion===1?validatePlayerSheetV1(v):validatePlayerSheetV2(v,x=>validatePlayerSheetV1(x,522));
+}
+function validatePlayerSheetV1(v:unknown,maxResources=512):PlayerSheetDTO{
  limitBytes(v,LIVE_LIMITS.sheetBytes,"sheet");const o=exact(v,["schemaVersion","name","level","hp","ac","initiative","speed","abilities","saves","skills","resources","conditions","inventory","attacks","spells"],"sheet");
  if(o.schemaVersion!==1)invalid("sheet","Unsupported schema");const hp=exact(o.hp,["max","current","temp"],"sheet/hp"),max=nullable(hp.max,v=>number(v,"hp/max")),current=nullable(hp.current,v=>number(v,"hp/current"));if(max!==null&&current!==null&&current>max)invalid("sheet/hp","Current above max");
- const resources=arr(o.resources,"sheet/resources",512).map(v=>{const r=exact(v,["name","kind","current","max"],"sheet/resource",["level"]),kind=choice(r.kind,["slot","pact","charge","custom","consumable"] as const,"resource/kind"),max=number(r.max,"resource/max"),current=num(r.current,"resource/current",0,max);const base={name:label(r.name,"resource/name"),kind,max,current};if(kind==="slot"||kind==="pact")return {...base,level:num(r.level,"resource/level",1,9)};if(Object.hasOwn(r,"level"))invalid("resource/level","Unexpected level");return base;});
+ const resources=arr(o.resources,"sheet/resources",maxResources).map(v=>{const r=exact(v,["name","kind","current","max"],"sheet/resource",["level"]),kind=choice(r.kind,["slot","pact","charge","custom","consumable"] as const,"resource/kind"),max=number(r.max,"resource/max"),current=num(r.current,"resource/current",0,max);const base={name:label(r.name,"resource/name"),kind,max,current};if(kind==="slot"||kind==="pact")return {...base,level:num(r.level,"resource/level",1,9)};if(Object.hasOwn(r,"level"))invalid("resource/level","Unexpected level");return base;});
  return {schemaVersion:1,name:label(o.name,"sheet/name"),level:nullable(o.level,v=>num(v,"sheet/level",1,20)),hp:{max,current,temp:number(hp.temp,"hp/temp")},ac:nullable(o.ac,v=>number(v,"sheet/ac")),initiative:stat(o.initiative,"sheet/initiative"),speed:nullable(o.speed,v=>number(v,"sheet/speed")),abilities:record(o.abilities,ABILITIES,"sheet/abilities",(v,p)=>nullable(v,v=>num(v,p,1,30))) as Record<Ability,number|null>,saves:record(o.saves,ABILITIES,"sheet/saves",stat),skills:record(o.skills,Object.keys(SKILLS) as Skill[],"sheet/skills",stat),resources,conditions:arr(o.conditions,"sheet/conditions",512).map(v=>label(v,"condition")),inventory:arr(o.inventory,"sheet/inventory",512).map(v=>{const x=exact(v,["name","quantity"],"inventory");return {name:label(x.name,"inventory/name"),quantity:number(x.quantity,"inventory/quantity")};}),attacks:arr(o.attacks,"sheet/attacks",512).map(v=>{const x=exact(v,["name","bonus"],"attack");return {name:label(x.name,"attack/name"),bonus:stat(x.bonus,"attack/bonus")};}),spells:arr(o.spells,"sheet/spells",512).map(v=>{const x=exact(v,["name","level"],"spell");return {name:label(x.name,"spell/name"),level:num(x.level,"spell/level",0,9)};})};
 }
 export function validateSharedSheet(v:unknown):SharedSheet{
  limitBytes(v,98304,"shared-sheet");const o=object(v,"shared-sheet"),ids:string[]=[];
- const resources=arr(o.resources,"shared-sheet/resources",512).map(v=>{const x=object(v,"resource"),{id:resourceId,...rest}=x;ids.push(uuid(resourceId,"resource/id"));return rest;});
+ const resources=arr(o.resources,"shared-sheet/resources",o.schemaVersion===2?522:512).map(v=>{const x=object(v,"resource"),{id:resourceId,...rest}=x;ids.push(uuid(resourceId,"resource/id"));return rest;});
  if(new Set(ids).size!==ids.length)invalid("resources","Duplicate resource identity");
  const sheet=validatePlayerSheet({...o,resources});return {...sheet,resources:sheet.resources.map((r,i)=>({...r,id:ids[i]!}))};
 }
@@ -39,13 +43,13 @@ export function validateSnapshot(v:unknown):LiveSnapshot{
  const base={...common,title:label(o.title,"snapshot/title"),status:choice(o.status,["active","ended"] as const,"snapshot/status"),expiresAt:when(o.expiresAt,"snapshot/expiresAt"),adventure:validateAdventureIdentity(o.adventure),packageReady:bool(o.packageReady,"packageReady")};
  if(role==="reader"){if(base.status!=="active")invalid("snapshot","Reader cannot access ended session");return {...base,capability:"reader"};}
  const members=arr(o.members,"snapshot/members",48).map(member);
- const characters=arr(o.characters,"snapshot/characters",LIVE_LIMITS.characters).map(v=>{const c=exact(v,["id","sheet","assignedMemberId"],"character");return {id:uuid(c.id),sheet:validateSharedSheet(c.sheet),assignedMemberId:nullable(c.assignedMemberId,v=>uuid(v))};});
+ const characters=arr(o.characters,"snapshot/characters",LIVE_LIMITS.characters).map(v=>{const c=exact(v,["id","sheet","assignedMemberId"],"character",["canonical"]),sheet=validateSharedSheet(c.sheet);if(Object.hasOwn(c,"canonical")&&(c.canonical!==true||sheet.schemaVersion!==2))invalid("character","Invalid canonical capability");return {id:uuid(c.id),sheet,assignedMemberId:nullable(c.assignedMemberId,v=>uuid(v)),...(c.canonical===true?{canonical:true as const}:{})};});
  if(new Set(members.map(m=>m.id)).size!==members.length||new Set(characters.map(c=>c.id)).size!==characters.length)invalid("snapshot","Duplicate identities");
  return {...base,capability:"owner",members,characters,projection:validateProjectionDTO(o.projection)};
  }
  if(o.status!=="active")invalid("snapshot/status","Guest cannot access ended session");
  if(role==="projection"){exact(o,["id","version","status","capability","projection"],"snapshot");return {...common,status:"active",capability:"projection",projection:validateProjectionDTO(o.projection)};}
- exact(o,["id","version","status","capability","character"],"snapshot");const c=nullable(o.character,v=>{const x=exact(v,["id","sheet"],"character");return {id:uuid(x.id),sheet:validateSharedSheet(x.sheet)};});return {...common,status:"active",capability:"player",character:c};
+ exact(o,["id","version","status","capability","character"],"snapshot");const c=nullable(o.character,v=>{const x=exact(v,["id","sheet"],"character",["canonical"]),sheet=validateSharedSheet(x.sheet);if(Object.hasOwn(x,"canonical")&&(x.canonical!==true||sheet.schemaVersion!==2))invalid("character","Invalid canonical capability");return {id:uuid(x.id),sheet,...(x.canonical===true?{canonical:true as const}:{})};});return {...common,status:"active",capability:"player",character:c};
 }
 export function validateSnapshotResult(v:unknown):SnapshotResult{const o=object(v,"result");switch(o.kind){case "denied":exact(o,["kind"],"result");return {kind:"denied"};case "unchanged":exact(o,["kind","version"],"result");return {kind:"unchanged",version:version(o.version)};case "snapshot":exact(o,["kind","snapshot"],"result");return {kind:"snapshot",snapshot:validateSnapshot(o.snapshot)};default:return invalid("result","Unknown result");}}
 export function validateCommandResult(v:unknown):CommandResult{const o=object(v,"receipt");switch(o.kind){case "applied":case "duplicate":exact(o,["kind","version"],"receipt");return {kind:o.kind,version:version(o.version)};case "conflict":exact(o,["kind","version"],"receipt",["snapshot"]);return {kind:o.kind,version:version(o.version),...(o.snapshot===undefined?{}:{snapshot:validateSnapshot(o.snapshot)})};case "denied":case "invalid":case "rate-limited":exact(o,["kind"],"receipt");return {kind:o.kind};default:return invalid("receipt","Unknown result");}}
@@ -54,6 +58,7 @@ export function validateAction(v:unknown):LiveAction{const o=object(v,"action");
  case "assign":exact(o,["kind","memberId","characterId"],"action");return {kind:o.kind,memberId:uuid(o.memberId),characterId:nullable(o.characterId,v=>uuid(v))};
  case "rotate-invites":case "end":case "package-ready":case "blackout":exact(o,["kind"],"action");return {kind:o.kind};
  case "publish":exact(o,["kind","projection"],"action");limitBytes(o.projection,LIVE_LIMITS.projectionBytes,"projection");return {kind:o.kind,projection:validateProjectionDTO(o.projection)};
+ case "play":case "inventory":case "rest":return validateSheetLiveAction(v,uuid);
  case "hp":exact(o,["kind","characterId","current","temp"],"action");return {kind:o.kind,characterId:uuid(o.characterId),current:number(o.current,"current"),temp:number(o.temp,"temp")};
  case "resource":exact(o,["kind","characterId","resourceId","current"],"action");return {kind:o.kind,characterId:uuid(o.characterId),resourceId:uuid(o.resourceId),current:number(o.current,"current")};
  case "condition":exact(o,["kind","characterId","name","active"],"action");return {kind:o.kind,characterId:uuid(o.characterId),name:label(o.name,"condition"),active:bool(o.active,"active")};
