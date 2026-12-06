@@ -58,6 +58,7 @@
 .sc-play-table-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sc-play-table-code {font-family:monospace;font-size:.85rem;word-break:break-all;user-select:all}
 .sc-play-role-buttons {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sc-play-role-buttons[data-private=true]{grid-template-columns:1fr}
 .sc-play-role-buttons .sc-button {min-width:0;justify-content:center;flex-direction:column;min-height:64px}
 .sc-play-room-select {border:0;background:transparent;color:inherit;text-align:start;padding:6px;font:inherit;min-height:44px;width:100%;cursor:pointer}
 .sc-play-room-select[aria-current=true] {background:var(--sc-selected);color:var(--sc-accent)}

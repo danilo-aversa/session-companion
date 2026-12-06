@@ -1,5 +1,5 @@
 import {useDMNavigationLock} from "../app/dm-navigation";
-import {hostLaunchMode} from "../app/host-launch";
+import {hostLaunchMode,HostEntryPanel} from "../app/host-launch";
 import { useEffect,useRef,useState } from "react";
 import type { LiveConfig,LiveService,Identity } from "../domain/live/contracts";
 import { validateLiveConfig } from "../domain/live/validate";
@@ -31,7 +31,12 @@ function ConfigForm({initial,onSave,onBack}:{initial:LiveConfig|null;onSave:(con
   <div className="sc-d-form"><Field label="Service URL"><TextInput type="url" autoComplete="off" spellCheck={false} value={url} maxLength={2048} onChange={e=>setUrl(e.currentTarget.value)}/></Field><Field label="Publishable key"><TextInput type="password" autoComplete="off" spellCheck={false} value={key} maxLength={4096} onChange={e=>setKey(e.currentTarget.value)}/></Field><Button variant="primary" disabled={!url.trim()||!key.trim()} onClick={save}>Connect service</Button><Button onClick={onBack}>Return to local preparation</Button></div>
  </LivePanel></div>;
 }
-export function LiveWorkspace(props:LiveWorkspaceProps){return hostLaunchMode()!=="guest"&&new URLSearchParams(location.search).get("transport")==="supabase-diagnostic"?<LegacyLiveWorkspace {...props}/>:<BrowserHostWorkspace {...props}/>}
+export function LiveWorkspace(props:LiveWorkspaceProps){
+ const mode=hostLaunchMode(),legacy=mode!=="guest"&&new URLSearchParams(location.search).get("transport")==="supabase-diagnostic";
+ if(legacy)return <LegacyLiveWorkspace {...props}/>;
+ if(mode==="entry"&&props.route.page!=="live-join"&&!(props.route.page==="live-session"&&props.route.audience==="guest"))return <LiveShell theme={props.theme} role="Live sessions" state="local-required" dm={props.route.page==="live-entry"} onExit={props.onBack}><HostEntryPanel/></LiveShell>;
+ return <BrowserHostWorkspace {...props}/>;
+}
 function LegacyLiveWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
  const [config,setConfig]=useState<LiveConfig|null>(loadLiveConfig);
  const [configured,setConfigured]=useState(()=>!!loadLiveConfig());
