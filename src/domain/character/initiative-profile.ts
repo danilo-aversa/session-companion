@@ -17,7 +17,7 @@ export function buildInitiativeProfile(raw:unknown,source:CharacterSource):Initi
  const bonus=terms.some(v=>v===null)?null:(terms as number[]).reduce((a,b)=>a+b,0);
  const configured=read(init,"roll","mode");
  const mode=configured==null?0:configured===-1||configured===0||configured===1?configured:null;
- let unresolved=ability===null||bonus===null||mode===null||flags.originalActor!=null;
+ let unresolved=ability===null||bonus===null||Math.abs(bonus??0)>10000||mode===null||flags.originalActor!=null||flags.remarkableAthlete===true&&mode===-1;
  const effects=[...rows(root.effects),...rows(root.items).flatMap(i=>rows(read(i,"effects")).filter(e=>read(e,"transfer")===true&&read(e,"type")!=="enchantment"))];
  for(const e of effects){if(read(e,"disabled")===true||read(e,"duration","expired")===true)continue;for(const c of rows(read(e,"system","changes"))){const key=read(c,"key");if(typeof key!=="string"||/^system\.(attributes\.init|attributes\.quality|rolls\.ability\.check|bonuses\.abilities\.check)|^flags\.dnd5e/.test(key)||ability!==null&&key.startsWith("system.abilities."+ability+"."))unresolved=true;}}
  const training=flags.originalActor!=null?null:flags.initiativeAlert===true?1:0;

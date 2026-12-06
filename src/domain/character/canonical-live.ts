@@ -5,6 +5,7 @@ import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
 import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
 import {exact,id,invalid,object,text,num} from "./validate.ts";
 import {readPublicDetailPage} from "./detail-read.ts";
+import {characterViewSource} from "./importer.ts";
 import {validatePlayAction} from "./play-state.ts";
 
 /** PRIVATE owner-side state only. Persist in the same authority record/transaction as
@@ -98,6 +99,21 @@ export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,shee
  }
  if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
  return {binding:{...binding,state},sheet:project(record,state,ids)};
+}
+
+/** Owner-side read of a live slot for initiative. The caller must enforce
+ * owner/slot authorization, expected live and initiative-tool versions, and
+ * persist initiative through its existing authority. No archive scope opening,
+ * name-based matching, random roll or second initiative engine. */
+export function canonicalInitiativeReference(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet){
+ const binding=verifyCanonicalSnapshot(record,raw,slotId,sheet);
+ return {slotId:binding.slotId,name:sheet.name,modifier:sheet.initiative,mode:sheet.summary?.initiative?.mode??null,unresolved:!characterViewSource(record).overrides.initiative&&(sheet.summary?.initiative?.unresolved??false),stateVersion:binding.state.version};
+}
+export function canonicalInitiativeTotal(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,reviewedD20:unknown){
+ const ref=canonicalInitiativeReference(record,raw,slotId,sheet);
+ if(ref.modifier===null||ref.unresolved)invalid(p,"Initiative requires a reviewed modifier or manual total");
+ const die=num(reviewedD20,p+"/initiative/d20",1,20),total=num(ref.modifier+die,p+"/initiative/total",-1000000,1000000);
+ return {...ref,die,total};
 }
 
 /** The live caller checks current assignment and role before using this read.
