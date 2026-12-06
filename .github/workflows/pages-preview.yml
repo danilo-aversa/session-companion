@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: c87dd8dc26cbbf1a5dc5914bf4fd24845d695ca6803e99a4b1a97cf82cf0ec89
+  CANDIDATE_SHA: e49cd6d612da803ca51465db158e6d6a2440471999d6e21d8ff020c0ac19c252
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -37,6 +37,7 @@ jobs:
         working-directory: candidate
         run: |
           npm ci
+          if [[ "$CANDIDATE_SHA" == "e49cd6d612da803ca51465db158e6d6a2440471999d6e21d8ff020c0ac19c252" ]]; then npx vitest run tests/development/live-reference.test.ts; fi
           npm run build
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
       - name: Stage allowlisted verified static app only
