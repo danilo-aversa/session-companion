@@ -233,6 +233,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume();
   const matched=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   if(saved?.previous&&!matched)throw Error("A pending device admission must be resolved at its original table and role");
+  if(cloud&&saved&&!matched&&hasStoredLanPending(saved.sessionId,saved.memberId))throw Error("Resolve the outstanding change with the Master before joining another table or role");
   if(readmit&&(!(local||cloud)||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
   const newDevice=readmit?.mode==="new-device",pendingDevice=readmit?.mode==="pending-device";
   const resume=newDevice?null:matched;

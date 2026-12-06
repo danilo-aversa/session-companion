@@ -40,15 +40,15 @@ const validCandidate=(x:unknown):x is string=>typeof x==="string"&&/^(?:[a-f0-9]
 const validHash=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 function checkedHandoffPlay(value:unknown):HostHandoffPlay|null{if(value===null)return null;const p=exact(value,["id","revision","digest"],"Host Play selection");if(!validId(p.id)||!validId(p.revision)||!validHash(p.digest))throw Error("Invalid Host Play selection");return {id:p.id,revision:p.revision,digest:p.digest}}
 function sameHandoffPlay(a:HostHandoffPlay|null,b:HostHandoffPlay|null){return a===null||b===null?a===b:a.id===b.id&&a.revision===b.revision&&a.digest===b.digest}
-async function readRoot(root:FileSystemDirectoryHandle):Promise<RootMarker>{
+async function readRoot(root:FileSystemDirectoryHandle,expectedScope=scope()):Promise<RootMarker>{
  const bytes=await file(root,"repository.json",4096);if(!bytes)throw Error("Repository marker missing");
  const raw=parseStrictJson(bytes,"repository");
  if(raw&&typeof raw==="object"&&"schemaVersion" in raw&&raw.schemaVersion===2){
   const o=exact(raw,["schemaVersion","scope","handoff"],"repository"),t=exact(o.handoff,["nonceHash","candidate","play","expiresAt"],"Host handoff");
-  if(o.scope!==HOST_APP||scope()!==HOST_APP||!validHash(t.nonceHash)||!validCandidate(t.candidate)||typeof t.expiresAt!=="number"||!Number.isSafeInteger(t.expiresAt)||t.expiresAt<=0)throw Error("Repository belongs to a different application origin or invalid Host handoff");
+  if(o.scope!==HOST_APP||expectedScope!==HOST_APP||!validHash(t.nonceHash)||!validCandidate(t.candidate)||typeof t.expiresAt!=="number"||!Number.isSafeInteger(t.expiresAt)||t.expiresAt<=0)throw Error("Repository belongs to a different application origin or invalid Host handoff");
   return {schemaVersion:2,scope:HOST_APP,handoff:{nonceHash:t.nonceHash,candidate:t.candidate,play:checkedHandoffPlay(t.play),expiresAt:t.expiresAt}};
  }
- const o=exact(raw,["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==scope())throw Error("Repository belongs to a different application origin or channel");return {schemaVersion:1,scope:scope()};
+ const o=exact(raw,["schemaVersion","scope"],"repository");if(o.schemaVersion!==1||o.scope!==expectedScope)throw Error("Repository belongs to a different application origin or channel");return {schemaVersion:1,scope:expectedScope};
 }
 async function openRoot(handle:FileSystemDirectoryHandle,initialize:boolean){let root:FileSystemDirectoryHandle;try{root=await handle.getDirectoryHandle(ROOT)}catch(e){if(!missing(e)||!initialize)throw e;root=await handle.getDirectoryHandle(ROOT,{create:true});await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:scope()})))}await readRoot(root);return root}
 export async function openDirectoryRepository(handle:FileSystemDirectoryHandle,initialize=false,selectionGuard?:()=>Promise<void>):Promise<DirectoryRepository>{
@@ -184,15 +184,57 @@ async function replaceSelection(handle:PermissionHandle|null,intent:number){
   const saved=await handleCache(handle);invalidateOpened();selected=handle;selectedRevision=saved.revision;selectionLoaded=true;selectionEpoch++;lastSave=null;selectionChannel?.postMessage(saved.revision);notify()
  });
 }
-export async function chooseDirectory(options:{existingOnly?:boolean}={}):Promise<DirectoryRepository>{
+export async function chooseDirectory(options:{existingOnly?:boolean;recoverFromStoppedHost?:true}={}):Promise<DirectoryRepository>{
  const picker=(window as Picker).showDirectoryPicker;
  if(!supportsDirectory()||!picker)throw Error("Directory picker unavailable");
  const intent=++selectionIntent,handle=await picker.call(window,{mode:"readwrite",id:"session-companion-data"});
  if(intent!==selectionIntent)throw Error("Directory selection superseded");
+ if(options.recoverFromStoppedHost)await recoverStoppedHostDirectory(handle,intent);
  let probe:DirectoryRepository;try{probe=await openDirectoryRepository(handle,!options.existingOnly)}catch(e){if(options.existingOnly&&missing(e))throw Error("This folder does not contain an existing Session Companion repository. Select the transferred folder.");throw e}probe.close();
  await replaceSelection(handle,intent);
  if(intent!==selectionIntent||!selected||!await handle.isSameEntry(selected))throw Error("Directory selection superseded");
  return openSelected(handle,selectionEpoch,selectedRevision)
+}
+/** Explicit reverse origin handoff. User must close ALL old loopback Master
+ * tabs and stop the native process first: Web Locks do not cross origins.
+ * Verify committed generations before changing only the ownership marker.
+ * No pending Host Play intent is replayed and no namespace is initialized. */
+async function recoverStoppedHostDirectory(handle:PermissionHandle,intent:number){
+ if(scope()!==PUBLIC_APP||isNativeHostOrigin())throw Error("Open the public application to recover the existing Host folder");
+ await navigator.locks.request("session-companion-lan-host-v1",{mode:"exclusive",ifAvailable:true},async hostLock=>{
+  if(!hostLock)throw Error("Close other public Master tabs before recovering the folder");
+  await navigator.locks.request("session-companion-directory-v1",{mode:"exclusive"},async()=>{
+   if(intent!==selectionIntent||await handle.queryPermission(permission)!=="granted")throw Error("Folder selection changed");
+   const root=await handle.getDirectoryHandle(ROOT),original=await file(root,"repository.json",4096);
+   if(!original)throw Error("Select the original existing Host data folder");
+   await readRoot(root,HOST_APP);
+   const reviewed=new Map<string,string>();let total=0;
+   const entries=root as FileSystemDirectoryHandle&{entries():AsyncIterableIterator<[string,FileSystemHandle]>};
+   for await(const [name,entry] of entries.entries()){
+    if(name==="repository.json"&&entry.kind==="file")continue;
+    if(entry.kind!=="directory"||!canonicalNamespace(name))throw Error("Unknown repository entry; no ownership change made");
+    if(reviewed.size>4096)throw Error("Repository recovery inventory limit");
+    const dir=await root.getDirectoryHandle(name),generations=new Set<number>();
+    for(const slot of ["a","b"] as const){
+     const key=name+"/"+slot,raw=await file(dir,"commit-"+slot+".json",4096);
+     if(!raw){reviewed.set(key,"");continue;}
+     const m=marker(raw),bytes=await file(dir,"generation-"+m.token+".bin",MAX);
+     if(!bytes||bytes.length!==m.bytes||await digestBytes(bytes)!==m.digest||generations.has(m.generation))throw Error("Existing data generation needs recovery: "+name);
+     generations.add(m.generation);total+=bytes.length;
+     if(total>1024*1024*1024)throw Error("Existing data exceeds recovery review limit");
+     reviewed.set(key,await digestBytes(raw));
+    }
+   }
+   for(const [key,digest] of reviewed){
+    const [name,slot]=key.split("/") as [string,string],dir=await root.getDirectoryHandle(name),raw=await file(dir,"commit-"+slot+".json",4096);
+    if((raw?await digestBytes(raw):"")!==digest)throw Error("The old folder changed during review. Close all Host tabs and retry.");
+   }
+   const before=await file(root,"repository.json",4096);
+   if(!before||await digestBytes(before)!==await digestBytes(original)||intent!==selectionIntent||await handle.queryPermission(permission)!=="granted")throw Error("Folder ownership changed during review");
+   await write(root,"repository.json",encoder.encode(JSON.stringify({schemaVersion:1,scope:PUBLIC_APP} satisfies RootMarker)));
+   await readRoot(root);
+  });
+ });
 }
 async function openSelected(handle:PermissionHandle,epoch:number,revision:string){
  // Check the persisted selection under the same-origin directory writer lock.
