@@ -19,18 +19,19 @@ export function verifyLiveInitiative(state:ToolSession,owner:OwnerSnapshot){
 type ReaderCompatTools={readerCompat(sid:string,uid:string,raw:unknown):Promise<unknown>;readerCompatAsset(sid:string,uid:string,identity:AdventureIdentity,assetId:string):Promise<Uint8Array>};
 export function lanTools(authority:LanAuthority,repository?:DirectoryRepository):RemoteToolTransport&ReaderCompatTools{
  // Package is validated once per exact session identity, never from untrusted guest input.
- const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>();
+ const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>(),loading=new Set<string>();
  async function access(sid:string,uid:string,owner=false){
  const result=await authority.snapshot(uid,sid);if(result.kind!=="snapshot"||result.snapshot.status!=="active"||owner&&result.snapshot.capability!=="owner")throw Error("Tools denied");
  const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady||host.snapshot.status!=="active"||Date.parse(host.snapshot.expiresAt)<=Date.now())throw Error("Package unavailable or session expired");
  const identity=host.snapshot.adventure;
  const key=JSON.stringify([sid,identity.digest]);let pending=contexts.get(key);
  if(!pending){
+  if(contexts.size>=2){const oldest=[...contexts.keys()].find(k=>!loading.has(k));if(oldest===undefined)throw Error("Package preparation busy");contexts.delete(oldest);}
+  loading.add(key);
   pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest||pkg.bytes.length!==identity.bytes||pkg.adventure.manifest.id!==identity.id||pkg.adventure.manifest.revision!==identity.revision)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();
   // Retain at most two exact validated packages. Never reuse a cached
   // context after the authoritative package identity changes.
-  if(contexts.size>=2){const oldest=contexts.keys().next().value;if(oldest!==undefined)contexts.delete(oldest);}
-  contexts.set(key,pending);const task=pending;void task.catch(()=>{if(contexts.get(key)===task)contexts.delete(key)});
+  contexts.set(key,pending);const task=pending;void task.then(()=>{loading.delete(key)},()=>{loading.delete(key);if(contexts.get(key)===task)contexts.delete(key)});
  }else{contexts.delete(key);contexts.set(key,pending)}
  return {...await pending,ownerSnapshot:host.snapshot};
  }

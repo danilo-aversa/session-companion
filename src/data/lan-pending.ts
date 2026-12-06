@@ -36,9 +36,12 @@ async function decode(raw:string,sid:string,mid:string,key:CryptoKey):Promise<Li
 export async function readStoredLanPending(sid:string,mid:string,requireStorage=false):Promise<LiveCommand|null>{
  const storage=browserStorage();
  if(!storage){if(requireStorage||currentNativeGuestRoute())throw Error("Device recovery storage unavailable");return null;}
- const raw=storage.getItem(slot(sid,mid));if(raw===null)return null;
+ const name=slot(sid,mid),raw=storage.getItem(name);if(raw===null)return null;
  const key=await credential(sid,mid);if(!key)throw Error("Pending request credential unavailable");
- return decode(raw,sid,mid,key);
+ const result=await decode(raw,sid,mid,key),current=storage.getItem(name);
+ // An asynchronously decrypted old envelope cannot resurrect a request
+ // whose durable receipt has already cleared the recovery record.
+ if(current===null)return null;if(current!==raw)throw Error("Pending request changed during recovery");return result;
 }
 export async function storeLanPending(sid:string,mid:string,envelope:LiveCommand,requireCredential=false):Promise<void>{
  const key=await credential(sid,mid);
@@ -63,9 +66,9 @@ export function hasStoredLanPending(sid:string,mid:string):boolean{
 }
 /** A late receipt cannot retire a different request. An explicit, confirmed
  * device leave may retire the entire member-scoped record. */
-export function clearStoredLanPending(sid:string,mid:string,requestId?:string):boolean{
+export function clearStoredLanPending(sid:string,mid:string,requestId?:string,requireStorage=false):boolean{
  try{
-  const storage=browserStorage();if(!storage)return !currentNativeGuestRoute();
+  const storage=browserStorage();if(!storage)return !requireStorage&&!currentNativeGuestRoute();
   const name=slot(sid,mid),raw=storage.getItem(name);if(raw===null)return true;
   if(requestId&&checked(raw).requestId!==requestId)return true;
   storage.removeItem(name);return storage.getItem(name)===null;

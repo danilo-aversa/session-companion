@@ -35,6 +35,8 @@ export interface LiveCommand {schemaVersion:1;sessionId:string;requestId:string;
 export type CommandResult={kind:"applied"|"duplicate";version:number}|{kind:"conflict";version:number;snapshot?:LiveSnapshot}|{kind:"denied"}|{kind:"invalid"}|{kind:"rate-limited"};
 export interface LiveBackup {format:"session-companion-live";schemaVersion:1;seed:LiveSeed;packageDigest:string;digest:string}
 export type ConnectionState={status:"connecting"|"confirmed"|"stale"|"denied";snapshot:LiveSnapshot|null;pending:LiveCommand|null;recoveryBlocked?:boolean};
+/** Optional negotiated receipt+authorized view; old hosts use the original command RPC. */
+export interface LiveCommandReply {receipt:CommandResult;view:SnapshotResult|null}
 export interface LiveService {
  transport?:"lan";
  cloudRelay?:true;
@@ -51,6 +53,7 @@ export interface LiveService {
  pair(secret:string,capability:GuestCapability,name:string):Promise<PairRequest>;
  pairing(memberId:string):Promise<PairRequest|null>;
  snapshot(sessionId:string,since?:number,expectedUid?:string):Promise<SnapshotResult>;command(command:LiveCommand,expectedUid?:string):Promise<CommandResult>;
+ commandWithView?(command:LiveCommand,expectedUid?:string):Promise<LiveCommandReply>;
  uploadPackage(sessionId:string,bytes:Uint8Array):Promise<void>;downloadPackage(sessionId:string,identity:AdventureIdentity):Promise<Uint8Array>;
  exportBackup(sessionId:string):Promise<Uint8Array>;restoreBackup(bytes:Uint8Array,packageBytes:Uint8Array):Promise<OwnerSnapshot>;
  close():void;

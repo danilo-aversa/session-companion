@@ -7,6 +7,7 @@ import {exact,text} from "../domain/character/validate.ts";
 import {verifyLivePackage} from "./live-service.ts";
 import {openLanAuthority,type TableAdmissionClaim} from "./lan-authority.ts";
 import {lanTools} from "./lan-tools.ts";
+import {compatRequest,sameCompatIdentity} from "../domain/adventure/reader-compat-contract.ts";
 import {reopenDirectory,type DirectoryRepository} from "./directory-repository.ts";
 import {cloudWire,type CloudPeer} from "./cloud-channel.ts";
 import {openCloudGuest} from "./cloud-guest.ts";
@@ -16,6 +17,7 @@ export interface LanHostService extends LiveService{
  readonly repository?:DirectoryRepository;
  createWithPackage(seed:LiveSeed,bytes:Uint8Array):Promise<OwnerSnapshot>;
  createCanonicalWithPackage(seed:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array):Promise<OwnerSnapshot>;
+ addCanonicalMembers(sid:string,expectedVersion:number,identity:OwnerSnapshot["adventure"],members:readonly CanonicalSeedMember[]):Promise<{added:number;snapshot:OwnerSnapshot}>;
  resume(sessionId:string):Promise<OwnerSnapshot>;
  checkTableResume(sessionId:string,memberId:string,role:GuestCapability,secret:string):Promise<"approved"|"missing"|"denied"|"retired">;
  suspendTableAdmission(sessionId:string):void;
@@ -58,6 +60,22 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  const requireHost=(expected?:string)=>{if(closed||expected!==undefined&&expected!==uid)throw Error("LAN host unavailable")};
  const cancelOffer=(id:string)=>{const entry=invitations.get(id);if(entry){invitations.delete(id);entry.pc.close()}gathering.get(id)?.abort();negotiating.get(id)?.abort();const fn=cancellation.get(id);cancellation.delete(id);fn?.()};
  const clearInvites=(sid?:string)=>{for(const [id,p] of invitations)if(!sid||p.offer.sessionId===sid)cancelOffer(id);for(const [id,p] of gathering)if(!sid||p.sid===sid)cancelOffer(id);for(const [id,p] of negotiating)if(!sid||p.sid===sid)cancelOffer(id)};
+ // Expensive immutable Reader preparation must not hold the global live
+ // mutation queue. Bound the total work and one operation per exact member.
+ // Both checks run through the current peer fence; no detached work can send
+ // private bytes to a replaced, revoked or expired peer.
+ const preparingReaders=new Set<string>();
+ async function prepareReader<T>(sid:string,actor:string,identity:OwnerSnapshot["adventure"],peerQueue:<V>(fn:()=>Promise<V>)=>Promise<V>,prepare:()=>Promise<T>):Promise<T>{
+  const key=JSON.stringify([sid,actor]);if(preparingReaders.has(key)||preparingReaders.size>=3)throw Error("Reader preparation busy");
+  preparingReaders.add(key);
+  async function check(){const result=await authority.snapshot(actor,sid);if(result.kind!=="snapshot"||result.snapshot.capability!=="reader"||result.snapshot.status!=="active"||Date.parse(result.snapshot.expiresAt)<=Date.now()||!result.snapshot.packageReady||!sameCompatIdentity(result.snapshot.adventure,identity))throw Error("Reader access denied");}
+  try{
+   await peerQueue(check);
+   const result=await prepare();
+   await peerQueue(check);
+   return result;
+  }finally{preparingReaders.delete(key);}
+ }
  const dispatchPeer=async(sid:string,actor:string,capability:GuestCapability,peerQueue:<T>(fn:()=>Promise<T>)=>Promise<T>,value:unknown)=>{
  const req=exact(value,["method","args"],"request");const args=req.args;if(!Array.isArray(args))throw Error("Invalid arguments");
  switch(req.method){
@@ -68,18 +86,29 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "available-characters":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>authority.available(sid,actor));
  case "claim-character":if(args.length!==1||typeof args[0]!=="string")throw Error("Arguments");return peerQueue(async()=>{await authority.claimCharacter(sid,actor,args[0] as string);return true});
  case "character-detail":{if(args.length!==2||capability!=="player")throw Error("Reference denied");const slot=uuid(args[0]),request=validateDetailRequest(args[1]);return peerQueue(()=>authority.detail(actor,sid,slot,request))}
+ case "command-with-view":{
+  if(capability!=="player"||args.length!==1)throw Error("Arguments");
+  const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);
+  return peerQueue(async()=>{
+   const receipt=await authority.command(actor,cmd);
+   // The receipt is already durable. A failed view read must not turn it into
+   // an unknown outcome. Never disclose a view to a denied actor.
+   const view=receipt.kind==="applied"||receipt.kind==="duplicate"?await authority.snapshot(actor,sid).catch(()=>null):null;
+   return {receipt,view};
+  });
+ }
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
- case "reader-compat-view":if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");return peerQueue(()=>rawTools.readerCompat(sid,actor,args[0]));
- case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return peerQueue(()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
+ case "reader-compat-view":{if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");const request=compatRequest(args[0]);return prepareReader(sid,actor,request.identity,peerQueue,()=>rawTools.readerCompat(sid,actor,request));}
+ case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return prepareReader(sid,actor,identity,peerQueue,()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
  case "package":if(args.length!==1)throw Error("Arguments");const identity=validateAdventureIdentity(args[0]);return peerQueue(()=>authority.download(actor,sid,identity));
  default:throw Error("Forbidden method")
  }};
  const service:LanHostService={transport:"lan",localAuthority:true,tools,...(repository?{repository}:{}),
  async identity(){return closed?null:{uid,anonymous:false}},
  signIn:unsupported,signInGuest:unsupported,signOut:async()=>{await service.shutdown()},
- list:()=>queue(()=>authority.list()),resume:sid=>queue(()=>authority.resume(sid)),fenceTableResumes:()=>queue(()=>authority.fenceTableResumes()),tableGeneration:sid=>queue(()=>authority.tableGeneration(sid)),suspendTableAdmission(sid){admissionEpoch.set(sid,epoch(sid)+1);tableTokens.delete(sid);clearInvites(sid)},setTableToken(sid,token){if(token===null)tableTokens.delete(sid);else{requireHost();if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table token");tableTokens.set(sid,token)}},checkTableResume:(sid,mid,role,secret)=>queue(()=>authority.checkTableResume(sid,mid,role,secret)),subscribeAdmissionClosed(fn){admissionListeners.add(fn);return()=>{admissionListeners.delete(fn)}},create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),createCanonicalWithPackage:(seed,members,bytes)=>queue(()=>authority.createCanonicalWithPackage(seed,members,Uint8Array.from(bytes))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();pruneInvites();if(inviteStatus.size>=24)throw Error("Invitation status capacity");const invite=await createOnlineLanInvite(service,sid,role,endpoint);inviteStatus.set(invite.inviteId,{status:"waiting",expires:Date.parse(invite.expiresAt),listeners:new Set()});void invite.ready.then(()=>publishInvite(invite.inviteId,"paired"),()=>publishInvite(invite.inviteId,"failed"));return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},
+ list:()=>queue(()=>authority.list()),resume:sid=>queue(()=>authority.resume(sid)),fenceTableResumes:()=>queue(()=>authority.fenceTableResumes()),tableGeneration:sid=>queue(()=>authority.tableGeneration(sid)),suspendTableAdmission(sid){admissionEpoch.set(sid,epoch(sid)+1);tableTokens.delete(sid);clearInvites(sid)},setTableToken(sid,token){if(token===null)tableTokens.delete(sid);else{requireHost();if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table token");tableTokens.set(sid,token)}},checkTableResume:(sid,mid,role,secret)=>queue(()=>authority.checkTableResume(sid,mid,role,secret)),subscribeAdmissionClosed(fn){admissionListeners.add(fn);return()=>{admissionListeners.delete(fn)}},create:seed=>queue(()=>authority.create(seed)),createWithPackage:(seed,bytes)=>queue(()=>authority.createWithPackage(seed,Uint8Array.from(bytes))),createCanonicalWithPackage:(seed,members,bytes)=>queue(()=>authority.createCanonicalWithPackage(seed,members,Uint8Array.from(bytes))),addCanonicalMembers:(sid,expected,identity,members)=>queue(()=>authority.addCanonicalMembers(sid,expected,structuredClone(identity),structuredClone(members))),async invite(sid,role){requireHost();const {createOnlineLanInvite,verifyConfiguredSignaling}=await import("./lan-signaling.ts");const endpoint=await verifyConfiguredSignaling();pruneInvites();if(inviteStatus.size>=24)throw Error("Invitation status capacity");const invite=await createOnlineLanInvite(service,sid,role,endpoint);inviteStatus.set(invite.inviteId,{status:"waiting",expires:Date.parse(invite.expiresAt),listeners:new Set()});void invite.ready.then(()=>publishInvite(invite.inviteId,"paired"),()=>publishInvite(invite.inviteId,"failed"));return {id:invite.inviteId,nonce:invite.token,code:invite.token,capability:invite.capability,expiresAt:invite.expiresAt}},
  watchInvitation(id,listener){const row=inviteStatus.get(id);if(!row){listener("failed");return ()=>{}}row.listeners.add(listener);listener(row.status);return ()=>{row.listeners.delete(listener);pruneInvites()}},pair:unsupported,
  async pairing(mid){requireHost();for(const s of await authority.list()){const p=await authority.pairing(s.id,mid);if(p)return p}return null},
  async readCharacterDetail(sid,slot,request,expected){requireHost(expected);const validated=validateDetailRequest(request);return queue(()=>authority.detail(uid,sid,uuid(slot),validated))},
@@ -150,7 +179,7 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
     // Old guests never request it; old hosts deny it without ending the wire.
     const request=exact(value,["method","args"],"cloud request");
     if(request.method==="relay-features"&&Array.isArray(request.args)&&request.args.length===0){
-     return peerQueue(async()=>{wire.enableMultiplex();return {multiplex:true}});
+     return peerQueue(async()=>{wire.enableMultiplex();return {multiplex:true,receiptView:true}});
     }
     return dispatchPeer(sid,actor,offer.capability,peerQueue,value);
    };
@@ -187,7 +216,7 @@ export async function prepareLanGuest(token:string,rawName:string,signal?:AbortS
  return guestView(offer,sid,uid,ready,call,close,()=>closed,closeListeners,answer,()=>selectedIcePath(pc));
  }catch(e){close();throw e}finally{signal?.removeEventListener("abort",abort)}
 }
-function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Promise<PairRequest>,call:(method:string,args:unknown[],ms?:number)=>Promise<unknown>,close:()=>void,isClosed:()=>boolean,closeListeners:Set<()=>void>,answer:string,icePath:()=>Promise<Path>,cloud=false):LanGuest{
+function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Promise<PairRequest>,call:(method:string,args:unknown[],ms?:number)=>Promise<unknown>,close:()=>void,isClosed:()=>boolean,closeListeners:Set<()=>void>,answer:string,icePath:()=>Promise<Path>,cloud=false,supportsReceiptView:()=>boolean=()=>false):LanGuest{
  const service:LiveService={transport:"lan",...(cloud?{cloudRelay:true as const}:{}),tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},
  async identity(){await ready;return isClosed()?null:{uid,anonymous:true}},
  signIn:unsupported,async signInGuest(){await ready;if(isClosed())throw Error("LAN peer closed");return {uid,anonymous:true}},async signOut(){close()},
@@ -196,14 +225,24 @@ function guestView(offer:Pick<Offer,"capability">,sid:string,uid:string,ready:Pr
  async snapshot(sessionId,since,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);return snapshotFor(validateSnapshotResult(await call("snapshot",[since??null])),sid,offer.capability)},
  async readCharacterDetail(sessionId,slot,request,expected){scope(sid,sessionId);if(expected!==undefined)scope(uid,expected);if(offer.capability!=="player")throw Error("Reference denied");const checked=validateDetailRequest(request);return validateDetailPage(await call("character-detail",[uuid(slot),checked]),checked)},
  async command(raw,expected){if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);return receiptFor(validateCommandResult(await call("command",[cmd])),sid,offer.capability)},
+ async commandWithView(raw,expected){
+  if(expected!==undefined)scope(uid,expected);const cmd=validateCommand(raw);scope(sid,cmd.sessionId);
+  if(!supportsReceiptView()||offer.capability!=="player")return {receipt:await service.command(cmd,expected),view:null};
+  // Negotiate before first dispatch. Never fall back after an ambiguous send.
+  const reply=exact(await call("command-with-view",[cmd]),["receipt","view"],"command reply");
+  const receipt=receiptFor(validateCommandResult(reply.receipt),sid,offer.capability);
+  const view=reply.view===null?null:snapshotFor(validateSnapshotResult(reply.view),sid,offer.capability);
+  if(view&&(receipt.kind!=="applied"&&receipt.kind!=="duplicate"||view.kind==="unchanged"||view.kind==="snapshot"&&view.snapshot.version<receipt.version))throw Error("Invalid receipt view");
+  return {receipt,view};
+ },
  uploadPackage:unsupported,async downloadPackage(sessionId,identity){scope(sid,sessionId);const bytes=await call("package",[validateAdventureIdentity(identity)],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid package");await verifyLivePackage(bytes,identity);return bytes},
  exportBackup:unsupported,restoreBackup:unsupported,close
  };
- return {answer,sessionId:sid,memberId:uid,capability:offer.capability,service,ready,icePath,isClosed,subscribeClosed(listener){if(isClosed()){listener();return()=>{}}closeListeners.add(listener);return()=>{closeListeners.delete(listener)}},async currentTableToken(){const result=await call("table-token",[]);if(result!==null&&(typeof result!=="string"||! /^[a-f0-9]{64}$/.test(result)))throw Error("Invalid table token");return result as string|null},async listAvailableCharacters(){const rows=await call("available-characters",[]);if(!Array.isArray(rows)||rows.length>LIVE_LIMITS.characters)throw Error("Invalid roster");return rows.map(raw=>{const x=exact(raw,["id","name"],"character choice");if(typeof x.id!=="string"||! /^[0-9a-f-]{36}$/.test(x.id))throw Error("Invalid character");return {id:x.id,name:text(x.name,"name",80)}})},async claimCharacter(id){if(await call("claim-character",[id])!==true)throw Error("Character claim not confirmed")},async leave(){if(await call("leave",[])!==true)throw Error("Leave not confirmed")},close}
+ return {answer,sessionId:sid,memberId:uid,capability:offer.capability,service,ready,icePath,isClosed,subscribeClosed(listener){if(isClosed()){listener();return()=>{}}closeListeners.add(listener);return()=>{closeListeners.delete(listener)}},async currentTableToken(){const result=await call("table-token",[]);if(result!==null&&(typeof result!=="string"||! /^[a-f0-9]{64}$/.test(result)))throw Error("Invalid table token");return result as string|null},async listAvailableCharacters(){const rows=await call("available-characters",[]);if(!Array.isArray(rows)||rows.length>LIVE_LIMITS.characters)throw Error("Invalid roster");return rows.map(raw=>{const x=exact(raw,["id","name"],"character choice");return {id:uuid(x.id),name:text(x.name,"name",256)}})},async claimCharacter(id){if(await call("claim-character",[id])!==true)throw Error("Character claim not confirmed")},async leave(){if(await call("leave",[])!==true)throw Error("Leave not confirmed")},close}
 }
 export function prepareCloudGuest(token:string,rawName:string,signal?:AbortSignal):LanGuest{
  const g=openCloudGuest(token,rawName,signal);
- return guestView(g.offer,g.sid,g.uid,g.ready,g.call,g.close,g.isClosed,g.closeListeners,g.answer,async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true);
+ return guestView(g.offer,g.sid,g.uid,g.ready,g.call,g.close,g.isClosed,g.closeListeners,g.answer,async()=>({local:"cloud",remote:"cloud",protocol:"https"}),true,g.supportsReceiptView);
 }
 
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}

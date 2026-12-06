@@ -30,7 +30,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  function stale(){if(closed||state.status==="denied")return;update({...state,status:"stale",snapshot:state.snapshot?.capability==="projection"?null:state.snapshot});}
  function clearRetained(envelope:LiveCommand|null):boolean{
   if(!pendingScope||!uid||!envelope||pendingLanCommands.get(pendingScope)?.requestId!==envelope.requestId)return true;
-  if(!clearStoredLanPending(sessionId,uid,envelope.requestId))return false;
+  if(!clearStoredLanPending(sessionId,uid,envelope.requestId,service.cloudRelay===true))return false;
   pendingLanCommands.delete(pendingScope);return true;
  }
  function denied(){
@@ -63,13 +63,14 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
   try{
    const retained=pendingLanCommands.get(pendingScope)??await readStoredLanPending(sessionId,expectedUid,service.cloudRelay===true);
    if(closed||g!==generation||!canRead())return;
-   if(retained&&!state.pending){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
+   if(retained&&!state.pending&&(pendingLanCommands.has(pendingScope)||hasStoredLanPending(sessionId,expectedUid))){if(!pendingLanCommands.has(pendingScope)&&pendingLanCommands.size>=128)throw Error("Too many unresolved device requests");pendingLanCommands.set(pendingScope,retained);pendingUid=expectedUid;update({...state,pending:retained});}
   }catch{
    if(!closed&&g===generation){const snapshot=result.kind==="snapshot"?result.snapshot:state.snapshot;update({...state,status:"stale",snapshot:snapshot?.capability==="projection"?null:snapshot,recoveryBlocked:true});}
    return;
   }
  }
- if(result.kind==="unchanged"){if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed",recoveryBlocked:false});return;}
+ if(result.kind==="unchanged"){if(state.status==="confirmed"&&state.snapshot&&result.version<state.snapshot.version&&state.snapshot.version>=minimumVersion)return;if(!state.snapshot||result.version!==state.snapshot.version||result.version<minimumVersion){stale();return;}lastConfirmed=Date.now();update({...state,status:"confirmed",recoveryBlocked:false});return;}
+ if(state.status==="confirmed"&&state.snapshot&&result.snapshot.version<state.snapshot.version&&state.snapshot.version>=minimumVersion)return;
  if(result.snapshot.version<minimumVersion){stale();return;}accept(result.snapshot);
  }catch{if(g===generation)stale();}})();
  refreshing=task;try{await task;}finally{if(refreshing===task)refreshing=null;}
@@ -105,13 +106,20 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
    }
    if(closed||g!==generation||!canRead()||state.status!=="confirmed"||Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)throw Error("Authorization changed before dispatch; retry only the retained exact request");
   }
-  const receipt=await service.command(envelope,pendingUid??undefined);
+  const reply=service.commandWithView?await service.commandWithView(envelope,pendingUid??undefined):{receipt:await service.command(envelope,pendingUid??undefined),view:null};
+ const {receipt,view}=reply;
  // An explicit response resolves the original envelope, except an ambiguous
  // retry rate limit. A late response cannot clear a different request.
  const ambiguous=retrying&&(receipt.kind==="rate-limited"||service.cloudRelay===true&&receipt.kind==="denied");
  const resolved=ambiguous?false:clearRetained(envelope);
  if(closed)return receipt;if(retrying&&receipt.kind==="rate-limited"){stale();throw Error("Exact receipt still unresolved; retry the same request after the rate limit");}if(receipt.kind==="denied"){denied();return receipt;}if(!resolved){update({...state,status:"stale",recoveryBlocked:true});return receipt;}if(g!==generation){if(state.pending===envelope){pendingUid=null;update({...state,pending:null});await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);}return receipt;}
- pendingUid=null;update({...state,pending:null});if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
+ pendingUid=null;update({...state,pending:null});
+ if(!canRead()){invalidate();return receipt;}
+ if(receipt.kind==="applied"||receipt.kind==="duplicate"){
+  if(view?.kind==="denied"){denied();return receipt;}
+  if(view?.kind==="snapshot"&&view.snapshot.version>=receipt.version){accept(view.snapshot);if(state.status==="confirmed"&&state.snapshot&&state.snapshot.version>=receipt.version)return receipt;}
+ }else if(receipt.kind==="conflict"&&receipt.snapshot)accept(receipt.snapshot);
+ await refresh(true,receipt.kind==="applied"||receipt.kind==="duplicate"?receipt.version:0);return receipt;
  }catch(e){stale();throw e;}finally{busy=false;}
  }
  return {

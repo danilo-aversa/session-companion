@@ -11,7 +11,7 @@ import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedShe
 import {text,exact,arr,object,num,scopeValue} from "../domain/character/validate.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {makeLiveBackup,parseLiveBackup,verifyLivePackage} from "./live-service.ts";
-import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage} from "./directory-repository.ts";
+import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage,type DiskSnapshot} from "./directory-repository.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
 type Receipt={uid:string;id:string;digest:string;version:number};
 type Row={id:string;snapshot:OwnerSnapshot;receipts:Receipt[];pending:Record<string,number>;resumes:Record<string,string>;tableGeneration:number;bindings:CanonicalLiveBinding[]};
@@ -67,13 +67,26 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  const lock=navigator.locks.request("session-companion-lan-host-v1",{ifAvailable:true,mode:"exclusive"},async l=>{if(!l){failed(Error("Another host is active"));return;}acquired();await hold;});void lock.catch(failed);
  await ready;let db:IDBDatabase|undefined;
  const diskKey="live-authority",preimages=new WeakMap<Row,DiskPreimage>();
- async function diskRows(){if(!repository)throw Error("Directory unavailable");const snapshot=await repository.read(diskKey);if(snapshot.recovered)throw Error("Explicit live authority recovery required");const raw=snapshot.bytes?parseStrictJson(snapshot.bytes,"live authority"):[];if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority index");const rows=raw.map(checked);if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");return {snapshot,rows}}
+ // Cache only parsed/validated bytes. Every authorization and write still
+ // performs the selected directory's verified read, including recovery checks.
+ let decoded:{disk:DiskSnapshot;rows:Row[]}|null=null;
+ function equalBytes(a:Uint8Array|null,b:Uint8Array|null){return a===b||!!a&&!!b&&a.length===b.length&&a.every((v,i)=>v===b[i]);}
+ async function diskRows(){
+  if(!repository)throw Error("Directory unavailable");
+  const snapshot=await repository.read(diskKey);
+  if(snapshot.recovered){decoded=null;throw Error("Explicit live authority recovery required");}
+  if(decoded&&sameDiskPreimage(decoded.disk,snapshot)&&equalBytes(decoded.disk.bytes,snapshot.bytes))return {snapshot,rows:[...decoded.rows]};
+  decoded=null;const raw=snapshot.bytes?parseStrictJson(snapshot.bytes,"live authority"):[];
+  if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority index");
+  const rows=raw.map(checked);if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");
+  decoded={disk:snapshot,rows};return {snapshot,rows:[...rows]};
+ }
  async function all(){return repository?(await diskRows()).rows:await request<Row[]>(db!,"sessions",s=>s.getAll())}
  async function save(row:Row,bytes?:Uint8Array){if(!repository)return put(db!,row,bytes);if(bytes){const key="package-"+row.snapshot.adventure.digest,old=await repository.read(key);if(old.recovered)throw Error("Package recovery required");if(old.bytes){if(await digestBytes(old.bytes)!==row.snapshot.adventure.digest)throw Error("Disk package mismatch")}else await repository.commit(key,old,bytes)}const {snapshot,rows}=await diskRows(),expected=preimages.get(row);if(!expected||!sameDiskPreimage(snapshot,expected))throw Error("Live authority preimage changed on disk");const i=rows.findIndex(r=>r.id===row.id);if(i<0){if(rows.length>=12)throw Error("LAN session capacity");rows.push(row)}else{if(rows[i]!.snapshot.version+1!==row.snapshot.version)throw Error("Live authority changed on disk");rows[i]=row}await repository.commit(diskKey,snapshot,enc.encode(JSON.stringify(rows)))}
  try{if(!repository)db=await openDb();const rows=await all();for(const raw of rows){const row=repository?await read(raw.id):checked(raw);if(!row)throw Error("Live session disappeared on disk");const s=row.snapshot;if(s.members.some(m=>m.status==="approved"&&!row.resumes[m.id]||m.status==="pending")||!s.projection.blackout||!active(s)&&Object.keys(row.resumes).length){s.version=version(s.version+1);for(const m of s.members){if(m.status==="approved"&&(!active(s)||!row.resumes[m.id])){m.status="revoked";delete row.resumes[m.id]}if(m.status==="pending")m.status="expired"}for(const c of s.characters)if(c.assignedMemberId&&!s.members.some(m=>m.id===c.assignedMemberId&&m.status==="approved"))c.assignedMemberId=null;s.projection=blank(s.version);row.pending={};if(!active(s))row.tableGeneration=version(row.tableGeneration+1);await save(row)}}}catch(e){db?.close();release();throw e}
  let closed=false,tail:Promise<unknown>=Promise.resolve();const rates=new Map<string,{time:number;count:number}>();
  function serial<T>(fn:()=>Promise<T>):Promise<T>{if(closed)return Promise.reject(Error("LAN host closed"));const p=tail.then(fn);tail=p.catch(()=>undefined);return p}
- async function read(id:string){if(repository){const {snapshot,rows}=await diskRows(),row=rows.find(r=>r.id===uuid(id));if(row)preimages.set(row,snapshot);return row??null}const row=await request<Row|undefined>(db!,"sessions",s=>s.get(uuid(id)));return row?checked(row):null}
+ async function read(id:string,readOnly=false){if(repository){const {snapshot,rows}=await diskRows(),found=rows.find(r=>r.id===uuid(id)),row=found?(readOnly?found:structuredClone(found)):null;if(row&&!readOnly)preimages.set(row,snapshot);return row}const row=await request<Row|undefined>(db!,"sessions",s=>s.get(uuid(id)));return row?checked(row):null}
  async function need(id:string){const r=await read(id);if(!r)throw Error("Session not found");return r}
  // Keep the selected archive open, but confirm immutable identity on each operation.
  // Only canonical records are cached; never cache a guest authorization decision.
@@ -92,6 +105,10 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  const detailRates=new Map<string,{time:number;count:number}>();
  function detailBudget(actor:string){const now=Date.now();for(const [k,v] of detailRates)if(now-v.time>=60000)detailRates.delete(k);const old=detailRates.get(actor);if(old&&old.count>=180)throw Error("Reference read rate exceeded");if(old)old.count++;else{if(detailRates.size>=128)throw Error("Reference read capacity");detailRates.set(actor,{time:now,count:1});}}
 
+ async function confirmMembers(members:readonly CanonicalSeedMember[]):Promise<CanonicalSeedMember[]>{
+  const confirmed:CanonicalSeedMember[]=[];for(const m of members){const record=await canonicalRecord(m.state.scope,m.state.digest),store=await archive();if(record.digest!==m.record.digest||record.origin!==m.record.origin||record.original!==m.record.original||!equalStateValue(record.source,m.record.source))throw Error("Character revision changed");if(m.sourceSession&&!(await store.listSessions(m.state.scope)).some(s=>s.sessionId===m.state.scope.sessionId))throw Error("Character session removed");const state=m.sourceSession?await store.getSession(m.state.scope):initialCharacterSession(record,m.state.scope);if(JSON.stringify(state)!==JSON.stringify(validateCharacterSession(record,m.state,m.state.scope)))throw Error("Character session changed; review party");confirmed.push({record,state,sourceSession:m.sourceSession});}
+  return confirmed;
+ }
  function newRow(raw:LiveSeed,members?:readonly CanonicalSeedMember[]):Row{
  const seed=validateSeed(raw),id=crypto.randomUUID(),bindings:CanonicalLiveBinding[]=[];
  if(members&&members.length!==seed.characters.length)throw Error("Canonical party mismatch");
@@ -107,8 +124,27 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  create:(seed:LiveSeed)=>serial(()=>create(seed)),createWithPackage:(seed:LiveSeed,bytes:Uint8Array)=>serial(()=>create(seed,bytes)),
  createCanonicalWithPackage:(header:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array)=>serial(async()=>{
   if(members.length>LIVE_LIMITS.characters||new Set(members.map(m=>characterKey(m.state.scope))).size!==members.length)throw Error("Invalid canonical party");
-  const confirmed:CanonicalSeedMember[]=[];for(const m of members){const record=await canonicalRecord(m.state.scope,m.state.digest),store=await archive();if(record.digest!==m.record.digest||record.origin!==m.record.origin||record.original!==m.record.original||!equalStateValue(record.source,m.record.source))throw Error("Character revision changed");if(m.sourceSession&&!(await store.listSessions(m.state.scope)).some(s=>s.sessionId===m.state.scope.sessionId))throw Error("Character session removed");const state=m.sourceSession?await store.getSession(m.state.scope):initialCharacterSession(record,m.state.scope);if(JSON.stringify(state)!==JSON.stringify(validateCharacterSession(record,m.state,m.state.scope)))throw Error("Character session changed; review party");confirmed.push({record,state,sourceSession:m.sourceSession});}
+  const confirmed=await confirmMembers(members);
   return create({...header,characters:confirmed.map(m=>playerSheetV2(m.record,m.state))},bytes,confirmed);
+ }),
+ /** Local owner operation only. Existing bindings, assignments, projection
+  * and receipts survive; saved archive states never replace a live slot. */
+ addCanonicalMembers:(sid:string,expectedVersion:number,identity:AdventureIdentity,members:readonly CanonicalSeedMember[])=>serial(async()=>{
+  const row=await need(sid),s=row.snapshot;
+  if(!repository||!active(s)||!s.packageReady||s.version!==version(expectedVersion)||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.adventure))throw Error("Live session changed; refresh and review the party");
+  if(members.length>LIVE_LIMITS.characters||new Set(members.map(m=>characterKey(m.state.scope))).size!==members.length)throw Error("Invalid canonical party");
+  const existing=new Set(row.bindings.map(b=>characterKey(b.state.scope)));
+  const additions=members.filter(m=>!existing.has(characterKey(m.state.scope)));
+  if(s.characters.length+additions.length>LIVE_LIMITS.characters)throw Error("Live party capacity exceeded");
+  if(!additions.length)return {added:0,snapshot:structuredClone(s)};
+  const confirmed=await confirmMembers(additions);
+  if(!active(s))throw Error("Live session expired");
+  for(const m of confirmed){
+   const slotId=crypto.randomUUID(),created=createCanonicalBinding(m.record,m.state,slotId);
+   row.bindings.push(created.binding);s.characters.push({id:slotId,assignedMemberId:null,sheet:validateSharedSheet(created.sheet),canonical:true});
+  }
+  s.version=version(s.version+1);checked(row);await save(row);
+  return {added:confirmed.length,snapshot:structuredClone(s)};
  }),
  resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");await verifyBindings(row);if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
  fenceTableResumes:()=>serial(async()=>{for(const raw of await all()){const row=await need(raw.id);if(!Object.keys(row.resumes).length)continue;const s=row.snapshot;for(const m of s.members)if(row.resumes[m.id])m.status="revoked";for(const c of s.characters)if(c.assignedMemberId&&row.resumes[c.assignedMemberId])c.assignedMemberId=null;row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.version=version(s.version+1);s.projection=blank(s.version);await save(row)}}),
@@ -132,7 +168,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  claimCharacter:(sid:string,actor:string,id:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot,view=projected(s,actor);if(view?.capability!=="player")throw Error("Character selection denied");const slot=s.characters.find(c=>c.id===uuid(id));if(!slot||slot.assignedMemberId!==null&&slot.assignedMemberId!==actor)throw Error("Character already claimed");if(slot.assignedMemberId===actor)return;for(const c of s.characters)if(c.assignedMemberId===actor)c.assignedMemberId=null;slot.assignedMemberId=actor;s.version=version(s.version+1);await save(row)}),
  pending:(sid:string,mid:string,name:string,capability:GuestCapability,expiresAt:number)=>serial(async():Promise<PairRequest>=>{const row=await need(sid),s=row.snapshot;uuid(mid);if(!active(s)||expiresAt<=Date.now()||!["reader","projection","player"].includes(capability)||s.members.length>=48||s.members.filter(m=>m.status==="approved"||m.status==="pending").length>=LIVE_LIMITS.members||s.members.some(m=>m.id===mid))throw Error("Pairing unavailable");s.members.push({id:mid,name:text(name,"name",80),capability,status:"pending"});row.pending[mid]=expiresAt;s.version=version(s.version+1);await save(row);return {sessionId:sid,memberId:mid,status:"pending"}}),
  pairing:(sid:string,mid:string)=>serial(async():Promise<PairRequest|null>=>{const row=await read(sid),m=row?.snapshot.members.find(m=>m.id===mid);if(!m||!row)return null;return {sessionId:sid,memberId:mid,status:!active(row.snapshot)||m.status==="pending"&&(row.pending[mid]??0)<=Date.now()?"expired":m.status}}),
- snapshot:(actor:string,sid:string,since?:number)=>serial(async():Promise<SnapshotResult>=>{const row=await read(sid),s=row&&projected(row.snapshot,actor);if(!s)return {kind:"denied"};return since===s.version?{kind:"unchanged",version:s.version}:{kind:"snapshot",snapshot:s}}),
+ snapshot:(actor:string,sid:string,since?:number)=>serial(async():Promise<SnapshotResult>=>{const row=await read(sid,true),s=row&&projected(row.snapshot,actor);if(!s)return {kind:"denied"};return since===s.version?{kind:"unchanged",version:s.version}:{kind:"snapshot",snapshot:structuredClone(s)}}),
  command:(actor:string,raw:LiveCommand)=>serial(async():Promise<CommandResult>=>{
  let command:LiveCommand;try{command=validateCommand(raw)}catch{return {kind:"invalid"}}
  const row=await read(command.sessionId);if(!row)return {kind:"denied"};const s=row.snapshot,view=projected(s,actor),a=command.action;if(!view)return {kind:"denied"};
@@ -175,7 +211,7 @@ export async function openLanAuthority(repository?:DirectoryRepository){
  download:(actor:string,sid:string,identity:AdventureIdentity)=>serial(async()=>{const row=await need(sid),s=projected(row.snapshot,actor);if(!s||!(s.capability==="reader"||s.capability==="owner")||!s.packageReady||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.adventure))throw Error("Package denied");const disk=repository?await repository.read("package-"+s.adventure.digest):null;if(disk?.recovered)throw Error("Package recovery required");const bytes=repository?disk?.bytes:await request<Uint8Array|undefined>(db!,"packages",os=>os.get(sid));if(!bytes||bytes.length!==s.adventure.bytes||await digestBytes(bytes)!==s.adventure.digest)throw Error("Package unavailable or altered");return bytes}),
  export:(sid:string)=>serial(async()=>{const row=await need(sid);if(row.bindings.length)throw Error("Canonical character sessions require a complete data-directory backup; portable session export would discard character state.");return makeLiveBackup(row.snapshot)}),
  restore:(bytes:Uint8Array,pkg:Uint8Array)=>serial(async()=>{const b=await parseLiveBackup(bytes);return create(b.seed,pkg)}),
- async shutdown(){if(closed)return;closed=true;await tail;characterStore?.close();recordCache.clear();detailRates.clear();db?.close();release();await lock}
+ async shutdown(){if(closed)return;closed=true;await tail;characterStore?.close();decoded=null;recordCache.clear();detailRates.clear();db?.close();release();await lock}
  };
 }
 export type LanAuthority=Awaited<ReturnType<typeof openLanAuthority>>;
