@@ -37,7 +37,12 @@ export function publicDetailEntries(record:CharacterRecord):PublicDetailEntry[]{
  return visible.map(e=>({id:e.id,...(links.has(e.id)?{containerId:links.get(e.id)!}:{}),name:e.name,kind:e.kind,fields:publicFields(e.fields),description:e.publicDescription,activities:e.activities.filter(a=>a.visibility==="player").map(a=>({id:a.id,name:a.name,kind:a.kind,fields:publicFields(a.fields),description:a.publicDescription}))}));
 }
 /** Compact snapshot projection. Explicit omission counters, no silent clipping or private fallback. */
+const projectionCache=new WeakMap<CharacterRecord,Map<number,PublicSheetDetails|undefined>>();
 export function publicSheetDetails(record:CharacterRecord,byteBudget:number=PUBLIC_DETAIL_BYTES):PublicSheetDetails|undefined{
+ const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget));let cache=projectionCache.get(record);if(!cache){cache=new Map();projectionCache.set(record,cache);}
+ if(cache.has(budget))return structuredClone(cache.get(budget));const result=buildPublicSheetDetails(record,budget);if(cache.size>=4)cache.delete(cache.keys().next().value!);cache.set(budget,result);return structuredClone(result);
+}
+function buildPublicSheetDetails(record:CharacterRecord,byteBudget:number):PublicSheetDetails|undefined{
  const details=characterDetails(record);if(!details)return undefined;
  const budget=Math.min(PUBLIC_DETAIL_BYTES,Math.max(0,byteBudget));
  const out:PublicSheetDetails={version:1,sections:[],entries:[],omittedEntries:0,omittedSections:0,omittedDescriptions:0,omittedMetadata:0};
