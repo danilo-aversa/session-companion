@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '4858f52d2d85fd3b7acb91d0d0b9ead234b8cce5e125590086839b49f570803b'
+      CANDIDATE_SHA: '4c07d9155ec9c556e0342cd6baf29c64ec1bfdfdf5c1f69c9760dedfc10bb941'
     steps:
       - name: Checkout exact main
         env:
@@ -78,30 +78,14 @@ jobs:
            const point=async(overlay,x,y)=>overlay.evaluate((e,p)=>{const a=new DOMPoint(p.x,p.y).matrixTransform(e.getScreenCTM());return{x:a.x,y:a.y}}, {x,y});
            const clickWorld=async(p,layer,x,y)=>{const at=await point(layer,x,y);await p.mouse.click(at.x,at.y)};
            await expect(publicOverlay).toBeAttached({timeout:30000});
-           // Projection creates a shared symbol; Director receives the same mark.
-           await popup.locator(".sc-projection-surface").hover();await popup.getByRole("button",{name:"Add symbol",exact:true}).click();
-           await clickWorld(popup,publicOverlay,4000,3000);await expect(ownerMarks).toHaveCount(1,{timeout:10000});await expect(publicMarks).toHaveCount(1);expect(await ownerMarks.first().getAttribute("data-mark-id")).toBe(await publicMarks.first().getAttribute("data-mark-id"));
-           console.log("PROJECTION_TO_DIRECTOR");
-           await popup.getByRole("button",{name:"Undo annotation",exact:true}).click();await expect(ownerMarks).toHaveCount(0);await expect(publicMarks).toHaveCount(0);await popup.getByRole("button",{name:"Redo annotation",exact:true}).click();await expect(ownerMarks).toHaveCount(1);await expect(publicMarks).toHaveCount(1);
-           console.log("REMOTE_UNDO_REDO");
-           // Private Director pin never leaves the owner. Shared pin does.
-           await page.bringToFront();await map.getByRole("button",{name:"Place party pin",exact:true}).click();await clickWorld(page,overlay,2000,2000);await expect(ownerMarks).toHaveCount(2);await expect(publicMarks).toHaveCount(1);
-           await map.getByRole("button",{name:"New annotations private",exact:true}).click();await clickWorld(page,overlay,6000,4000);await expect(ownerMarks).toHaveCount(3);await expect(publicMarks).toHaveCount(2);
-           console.log("DIRECTOR_TO_PROJECTION_AND_PRIVATE");
-           // Move the shared pin in Projection, then erase it. Private pin survives.
-           await popup.bringToFront();await popup.locator(".sc-projection-surface").hover();await popup.getByRole("button",{name:"Select and move annotation",exact:true}).click();const marker=publicOverlay.locator("[data-mark-id] circle");await expect(marker).toHaveCount(1);
-           const pos=await marker.boundingBox();await popup.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);await popup.mouse.down();await popup.mouse.move(pos.x+pos.width/2-35,pos.y+pos.height/2-20,{steps:6});await popup.mouse.up();
-           await expect.poll(async()=>Number(await marker.getAttribute("cx"))).not.toBe(6000);await expect(overlay.locator("[data-mark-id] circle").last()).toHaveAttribute("cx",await marker.getAttribute("cx"));console.log("REMOTE_PIN_DRAG");
-           await popup.getByRole("button",{name:"Erase annotation",exact:true}).click();const pos2=await marker.boundingBox();await popup.mouse.click(pos2.x+pos2.width/2,pos2.y+pos2.height/2);await expect(ownerMarks).toHaveCount(2);await expect(publicMarks).toHaveCount(1);
-           console.log("REMOTE_ERASE_PRESERVES_PRIVATE");
-           await popup.getByRole("button",{name:"Draw freehand",exact:true}).click();const p1=await point(publicOverlay,2800,1600),p2=await point(publicOverlay,4200,1600);await popup.mouse.move(p1.x,p1.y);await popup.mouse.down();await popup.mouse.move(p2.x,p2.y,{steps:12});await popup.mouse.up();await expect(ownerMarks).toHaveCount(3);await expect(publicMarks).toHaveCount(2);
-           await popup.getByRole("button",{name:"Add text",exact:true}).click();await popup.getByLabel("Annotation text",{exact:true}).fill("QA shared");await clickWorld(popup,publicOverlay,4700,4500);await expect(ownerMarks).toHaveCount(4);await expect(publicMarks).toHaveCount(3);
-           await page.bringToFront();await shot("director");await popup.screenshot({path:"visual-evidence/projection.png"});
-           // Disclosure revocation removes both geometry and editing capability.
-           await map.getByRole("button",{name:"Pan map",exact:true}).click();await tab.click();await row.getByRole("button",{name:"Hide Upper QA region",exact:true}).click();await expect(published).toHaveCount(0,{timeout:30000});await expect(popup.getByRole("button",{name:"Draw freehand",exact:true})).toHaveCount(0);
-           await floor.selectOption("ground");await expect(floor).toHaveValue("ground");await expect(ownerMarks).toHaveCount(0);await floor.selectOption("upper");await expect(floor).toHaveValue("upper");await expect(ownerMarks).toHaveCount(4);
-           await row.getByRole("button",{name:"Reveal Upper QA region",exact:true}).click();await expect(published).toBeVisible({timeout:30000});await expect(publicMarks).toHaveCount(3);console.log("REVOKE_AND_FLOOR_PERSISTENCE");
-           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("BIDIRECTIONAL_PROJECTION_PASS");
+           // Real map tools on two windows, using only the actual imported adventure.
+           await page.bringToFront();await page.keyboard.press("q");await expect(map.getByRole("button",{name:"Ping map",exact:true})).toHaveAttribute("aria-pressed","true");await clickWorld(page,overlay,4000,3000);await expect(overlay.locator(".sc-map-ping")).toHaveCount(1);await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1500});console.log("PING_DIRECTOR_TO_PROJECTION");
+           await popup.bringToFront();await popup.keyboard.press("q");await clickWorld(popup,publicOverlay,4500,3300);await expect(overlay.locator(".sc-map-ping")).toHaveCount(1);await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1);console.log("PING_PROJECTION_TO_DIRECTOR");
+           await page.bringToFront();await page.keyboard.press("r");await expect(map.getByRole("button",{name:"Measure distance",exact:true})).toHaveAttribute("aria-pressed","true");await map.getByLabel("Distance units",{exact:true}).selectOption("m");const a=await point(overlay,2000,3000),b=await point(overlay,6000,3000);await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();await expect(overlay.locator(".sc-map-measure text")).toHaveText("4.0 m");await expect(ownerMarks).toHaveCount(0);console.log("RULER_WORLD_UNITS");
+           await page.keyboard.press("Escape");await map.getByRole("button",{name:"Place party pin",exact:true}).click();await map.getByLabel("Party pin",{exact:true}).selectOption("custom");await map.getByLabel("Pin name",{exact:true}).fill("Guard");await clickWorld(page,overlay,4000,3000);await expect(ownerMarks).toHaveCount(1);await map.getByRole("button",{name:"Manage pins",exact:true}).click();await map.locator(".sc-map-pin-name").filter({hasText:"Guard"}).click();await map.getByLabel("Rename selected pin",{exact:true}).fill("Sentinel");await map.getByRole("button",{name:"Rename",exact:true}).click();await expect(map.locator(".sc-map-pin-name")).toHaveText("Sentinel");await map.getByRole("button",{name:"Share Sentinel",exact:true}).click();await expect(publicMarks).toHaveCount(1);await expect(publicOverlay).toContainText("Sentinel");await map.getByRole("button",{name:"Manage pins",exact:true}).click();await shot("map-tools");console.log("PIN_MANAGEMENT");
+           await page.getByRole("button",{name:"Session tools",exact:true}).click();await expect(page.getByRole("button",{name:"Manual rescue order · Initiative",exact:true})).toBeVisible({timeout:30000});await page.getByRole("button",{name:"Manual rescue order · Initiative",exact:true}).click();await page.getByRole("button",{name:"Add initiative entry",exact:true}).click();await page.getByLabel("Combatant name",{exact:true}).fill("Sentinel");await page.getByLabel("Manual initiative",{exact:true}).fill("15");await page.getByRole("button",{name:"Save initiative entry",exact:true}).click();const initiative=page.getByRole("region",{name:"Floating initiative tracker"});await expect(initiative).toContainText("Sentinel");await page.getByRole("button",{name:"Session tools",exact:true}).click();await expect(initiative).toBeVisible();await initiative.getByRole("button",{name:"Next initiative turn",exact:true}).click();await expect(initiative).toContainText("Round 2");console.log("FLOATING_INITIATIVE");
+           await page.getByRole("button",{name:"Session tools",exact:true}).click();await page.getByRole("button",{name:"Public notices · Handouts",exact:true}).click();await page.getByLabel("Public handout",{exact:true}).selectOption("evacuation");await page.getByRole("button",{name:"Publish handout",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Publish handout",exact:true}).click();await expect(page.getByLabel("Published handout",{exact:true}).locator("option[value=evacuation]")).toHaveCount(1,{timeout:30000});await page.getByLabel("Published handout",{exact:true}).selectOption("evacuation");await expect(popup.locator(".sc-projection-handout")).toContainText("La chiusa è aperta. Evacuare il pontile.");await expect(popup.locator(".sc-projection-handout")).not.toContainText("QA_F_PRIVATE");await popup.screenshot({path:"visual-evidence/handout.png"});await page.getByRole("button",{name:"Return to map",exact:true}).click();await expect(popup.locator(".sc-projection-handout")).toHaveCount(0);console.log("PUBLIC_HANDOUT_RETURN");
+           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("LIVE_SESSION_TOOLS_PASS");
           }catch(e){console.log("DIAGNOSTIC_BODY "+(await page.locator("body").innerText()).slice(0,3500));await shot("failure");if(popup)await popup.screenshot({path:"visual-evidence/popup-failure.png"}).catch(()=>{});throw e}finally{await browser.close()}
           PROBE
           npm run preview -- --host 127.0.0.1 --port 4189 --strictPort > /tmp/meridian-preview.log 2>&1 &
@@ -111,7 +95,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bidirectional-projection-4858f52d
+          name: live-session-tools-4c07d915
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
