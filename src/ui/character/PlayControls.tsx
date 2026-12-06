@@ -41,6 +41,7 @@ export function EntryPlayControls({entryId,state,disabled,send,canPrepare=true,c
  const gear=state.gear.find(g=>g.id===entryId),spell=state.spells.find(s=>s.id===entryId),favorite=state.favorites.includes(entryId);
  const selected=castingMethod==="atwill"?3:spell?.prepared;
  const options=["Unprepared","Prepared","Always Prepared","At Will"] as const;
+ if(!spell&&gear?.equipped==null&&gear?.attuned==null&&!send)return null;
  return <div className="sc-c-entry-actions sc-c-entry-footer">
   {spell&&<div className="sc-c-preparation-switch" role="group" aria-label="Spell preparation">{options.map((label,i)=><button key={label} type="button" aria-pressed={selected===i} disabled={disabled||!send||!canPrepare||spell.prepared===2||i>1||selected===i} title={i>1&&selected!==i?"Defined by the spell source":undefined} onClick={()=>{if(send&&(i===0||i===1))void send({kind:"preparation",id:entryId,value:i})}}>{label}</button>)}</div>}
   {gear?.equipped!==null&&gear?.equipped!==undefined&&<GearSwitch label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
