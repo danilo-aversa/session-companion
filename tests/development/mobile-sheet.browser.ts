@@ -1,8 +1,8 @@
 import {test,expect,type Page} from "@playwright/test";
 import {readFileSync} from "node:fs";
 const fixture=()=>JSON.parse(readFileSync("fixtures/iteration-c/foundry-14.371-dnd5e-6.1.2.synthetic.json","utf8"));
-async function mount(page:Page,fallback=false){
- const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";
+async function mount(page:Page,fallback=false,longBio=false){
+ const raw=fixture();raw.system.details={...(raw.system.details??{}),biography:{value:longBio?"<p>Personal history.</p><p>"+"a".repeat(5000)+"</p><p>End of biography.</p>":"<p>Personal history.</p>"},age:"24",trait:"Loyal companion."};raw.items[1].system.school="abj";
  await page.goto("./");
  await page.evaluate(async({raw,fallback})=>{
   if(fallback){Object.defineProperty(window,"ResizeObserver",{value:undefined,configurable:true});Object.defineProperty(Element.prototype,"animate",{value:undefined,configurable:true});Object.defineProperty(HTMLDialogElement.prototype,"showModal",{value:undefined,configurable:true});}
@@ -42,19 +42,30 @@ test("catalogue failure is recoverable from Effects and private profile loads af
  const reads=await page.evaluate(()=> (window as unknown as {qaReads:Record<string,number>}).qaReads);
  expect(reads[JSON.stringify({target:"catalog",part:"sections",offset:0})]).toBe(2);
 });
-test("single-finger swipe changes tab; multi-touch cancellation does not navigate",async({page})=>{
+test("single-finger swipe changes tab; multi-touch and vertical gestures do not navigate",async({page})=>{
  await mount(page);const viewport=page.locator(".sc-m-viewport");
- async function gesture(multiple:boolean){await viewport.evaluate((el,multiple)=>{
+ async function gesture(mode:"single"|"multiple"|"vertical"|"cancel"){await viewport.evaluate((el,mode)=>{
   const rect=el.getBoundingClientRect(),x=rect.left+rect.width*.8,y=rect.top+Math.min(80,rect.height/3);
-  const touch=(id:number,dx:number)=>new Touch({identifier:id,target:el,clientX:x+dx,clientY:y+id*8});
-  const fire=(type:string,touches:Touch[],changedTouches:Touch[])=>el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches,targetTouches:touches,changedTouches}));
+  const touch=(id:number,dx:number,dy=0)=>({identifier:id,target:el,clientX:x+dx,clientY:y+dy+id*8});
+  // Dispatch DOM events with touch-list properties, not browser-specific Touch
+  // constructors (WebKit may expose them but forbid construction).
+  const fire=(type:string,touches:ReturnType<typeof touch>[],changedTouches:ReturnType<typeof touch>[])=>{
+   const event=new Event(type,{bubbles:true,cancelable:true});
+   Object.defineProperties(event,{touches:{value:touches},targetTouches:{value:touches},changedTouches:{value:changedTouches}});
+   el.dispatchEvent(event);
+  };
   fire("touchstart",[touch(1,0)],[touch(1,0)]);
-  fire("touchmove",[touch(1,-50)],[touch(1,-50)]);
-  if(multiple){fire("touchstart",[touch(1,-50),touch(2,0)],[touch(2,0)]);fire("touchend",[touch(2,0)],[touch(1,-140)]);fire("touchend",[],[touch(2,0)]);}
+  const moved=mode==="vertical"?touch(1,-2,50):touch(1,-50);
+  fire("touchmove",[moved],[moved]);
+  if(mode==="multiple"){fire("touchstart",[touch(1,-50),touch(2,0)],[touch(2,0)]);fire("touchend",[touch(2,0)],[touch(1,-140)]);fire("touchend",[],[touch(2,0)]);}
+  else if(mode==="cancel")fire("touchcancel",[],[touch(1,-140)]);
   else fire("touchend",[],[touch(1,-140)]);
- },multiple);}
- await gesture(true);await expect(tab(page,"Abilities")).toHaveAttribute("aria-current","page");
- await gesture(false);await expect(tab(page,"Combat")).toHaveAttribute("aria-current","page");
+ },mode);}
+ for(const mode of ["multiple","vertical","cancel"] as const){await gesture(mode);await expect(tab(page,"Abilities")).toHaveAttribute("aria-current","page");}
+ await gesture("single");await expect(tab(page,"Combat")).toHaveAttribute("aria-current","page");
+ await page.waitForTimeout(350);
+ await tab(page,"Combat").focus();await page.keyboard.press("End");await expect(tab(page,"Character")).toHaveAttribute("aria-current","page");await expect(tab(page,"Character")).toBeFocused();
+ await page.keyboard.press("Home");await expect(tab(page,"Abilities")).toHaveAttribute("aria-current","page");
 });
 test("stat refresh retains opened reference and does not request static pages again",async({page})=>{
  await mount(page);await tab(page,"Spells").click();
@@ -67,4 +78,21 @@ test("stat refresh retains opened reference and does not request static pages ag
  await expect.poll(()=>count("fields")).toBe(2);
  await expect(page.getByText("Loading details…",{exact:true})).toHaveCount(0);
  expect(await count("description")).toBe(1);expect(await count("activities")).toBe(1);
+});
+
+test("biography continuation can be interrupted and resumed without duplicate text",async({page})=>{
+ await mount(page,false,true);await page.evaluate(()=>{(window as unknown as {qaContinuationDelay:number}).qaContinuationDelay=800;});
+ await tab(page,"Character").click();await page.getByRole("button",{name:"Biography",exact:true}).click();
+ await expect(page.getByText("Personal history.",{exact:true})).toBeVisible();
+ const more=page.getByRole("button",{name:"Continue reading",exact:true});await expect(more).toBeVisible();await more.click();
+ await expect.poll(()=>page.evaluate(()=>Object.entries((window as unknown as {qaReads:Record<string,number>}).qaReads).filter(([k])=>{const x=JSON.parse(k);return x.target==="section"&&x.id==="biography"&&x.part==="description"&&x.offset>0;}).reduce((n,[,v])=>n+v,0))).toBe(1);
+ await tab(page,"Abilities").click();await page.waitForTimeout(900);await tab(page,"Character").click();
+ await expect(more).toBeEnabled();await expect(page.getByText("End of biography.",{exact:true})).toHaveCount(0);
+ await more.click();await expect(page.getByText("End of biography.",{exact:true})).toBeVisible();
+ await expect(page.getByText("End of biography.",{exact:true})).toHaveCount(1);await expect(more).toHaveCount(0);
+});
+test("real touch taps apply a single HP step per tap",async({page})=>{
+ await mount(page);await hp(page).tap();const dialog=page.getByRole("dialog",{name:"Hit points"});await expect(dialog).toBeVisible();
+ const minus=dialog.getByRole("button",{name:"Decrease amount"});await minus.tap();await expect(dialog.locator("output")).toHaveText("-1");await minus.tap();await expect(dialog.locator("output")).toHaveText("-2");
+ await dialog.getByRole("button",{name:"Confirm HP adjustment"}).tap();await expect(dialog).toHaveCount(0);await expect(hp(page)).toHaveAccessibleName(/18 plus 0 temporary/);
 });

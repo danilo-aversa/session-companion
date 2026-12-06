@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import type {PublicDetailActivity,PublicDetailField} from "../../domain/character/detail-contracts";
 import {validateDetailPage,type DetailRequest,type DetailPage} from "../../domain/character/detail-read";
 import {Button} from "../primitives";
@@ -22,10 +22,12 @@ export async function readAll(target:ReferenceTarget,part:"description"|"fields"
  return {description:description.join(""),fields,activities};
 }
 export function LoadReference({target,load,onLoaded,disabled}:{target:ReferenceTarget;load:LoadDetail;onLoaded:(v:FullReference)=>void;disabled:boolean}){
- const [pending,setPending]=useState(false),[error,setError]=useState("");
- async function open(){if(pending||disabled)return;setPending(true);setError("");try{
-  const copy=await readAll(target,"description",load),meta=await readAll(target,"fields",load),acts=target.target==="entry"?await readAll(target,"activities",load):null;
-  onLoaded({description:copy.description,fields:meta.fields,activities:acts?.activities??[]});
- }catch(e){setError(e instanceof Error?e.message:"Reference unavailable");}finally{setPending(false);}}
+ const [pending,setPending]=useState(false),[error,setError]=useState(""),operation=useRef<object|null>(null);
+ const identity=JSON.stringify(target);
+ useEffect(()=>{setPending(false);setError("");return()=>{operation.current=null;};},[identity,disabled]);
+ async function open(){if(operation.current||disabled)return;const token={};operation.current=token;const active=()=>operation.current===token;setPending(true);setError("");try{
+  const meta=await readAll(target,"fields",load,active),copy=await readAll(target,"description",load,active),acts=target.target==="entry"?await readAll(target,"activities",load,active):null;
+  if(active())onLoaded({description:copy.description,fields:meta.fields,activities:acts?.activities??[]});
+ }catch(e){if(active())setError(e instanceof Error?e.message:"Reference unavailable");}finally{if(active()){operation.current=null;setPending(false);}}}
  return <><Button disabled={pending||disabled} onClick={()=>void open()}>{pending?"Loading reference…":"Load complete reference"}</Button>{error&&<p role="alert" className="sc-meta">{error}</p>}</>;
 }
