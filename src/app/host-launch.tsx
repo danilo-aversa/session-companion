@@ -136,7 +136,7 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
 }
 export function HostLaunchPanel({launch,compact=false,disabled=false}:{launch:Launch;compact?:boolean;disabled?:boolean}){
  if(launch.mode!=="entry"&&launch.mode!=="owner")return null;
- const {state}=launch.state;
+ const state=launch.state;
  if(launch.mode==="owner"){
   if(state.state==="ready"&&state.host.lanOrigin)return null;
   return <section className="sc-panel sc-host-launch" aria-label="Local Host readiness"><div className="sc-actions">{state.state==="ready"?<Status>Local play ready. No local network interface confirmed; device pairing may be unavailable.</Status>:state.state==="checking"?<Status>Checking installed Host…</Status>:state.state==="launching"?<><Status>Starting installed Host…</Status><IconButton label="Cancel Host launch" icon="close" onClick={launch.cancel}/></>:state.state==="incompatible"?<Status tone="error">This local app and the installed Host are different versions. Reopen the updated Host before starting Play.</Status>:<><Status tone="error">Local Host not reachable. Start it again before opening a new session.</Status><Button icon="play" disabled={disabled||launch.busy} onClick={()=>launch.begin()}>Start local server</Button></>}{state.state!=="launching"&&<IconButton label="Check Host again" icon="reset" disabled={disabled||launch.busy||state.state==="checking"} onClick={launch.retry}/>}</div></section>;
