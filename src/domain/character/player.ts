@@ -23,6 +23,9 @@ function visibleResource(r:SessionResource,c:ReturnType<typeof characterViewSour
 /** Public allowlist; no source, notes, provenance, diagnostics, private identifiers or reasons. */
 export function playerSheet(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
  const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record);
+ return baseSheet(c,s,d,hidden);
+}
+function baseSheet(c:ReturnType<typeof characterViewSource>,s:CharacterSession,d:ReturnType<typeof deriveCharacter>,hidden:ReadonlySet<string>):PlayerSheetDTO{
  return {schemaVersion:1,name:c.name,level:d.level.value,hp:{...s.hp},ac:d.ac.value,initiative:d.initiative.value,speed:d.speed.value,
  abilities:Object.fromEntries(ABILITIES.map(k=>[k,c.abilities[k]])) as Record<Ability,number|null>,
  saves:Object.fromEntries(ABILITIES.map(k=>[k,d.saves[k].value])) as Record<Ability,number|null>,
@@ -35,11 +38,11 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 
 /** Transport must opt into v2 only after its strict validator and authority support it. */
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession,policy:"legacy"|"gameplay-first"="legacy"):PlayerSheetDTO{
- const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),hidden=privateDetailIds(record);
+ const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record),base=baseSheet(c,s,d,hidden);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
  const resources=s.resources.filter(r=>visibleResource(r,c,hidden));
  const play=s.play?publicPlayState(record,s.play):undefined;
- const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,deriveCharacter(c,s),hidden),...(play?{play}:{}),
+ const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,d,hidden),...(play?{play}:{}),
   inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),
   spells:base.spells.map((r,i)=>({...r,id:spells[i]!.id})),
   attacks:base.attacks.map((r,i)=>({...r,id:attacks[i]!.id})),
@@ -74,7 +77,7 @@ export function playerSheetV2(record:CharacterRecord,state:CharacterSession,poli
    if(new TextEncoder().encode(JSON.stringify(gameplay)).length>available)return base;
    result.summary={...result.summary,gameplay};
   }else if(fits()){for(const a of gameplay.activities){projected.activities.push(a);if(!fits()){projected.activities.pop();break;}}result.summary={...result.summary,gameplay:projected};}
-  const stats=activityStatValues(c,s,deriveCharacter(c,s)).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
+  const stats=activityStatValues(c,s,d).filter(a=>details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId)));
   const included:typeof stats=[];
   for(const a of stats){included.push(a);if(new TextEncoder().encode(JSON.stringify({...result,summary:{...result.summary,activityStats:included}})).length>64*1024-128){included.pop();break;}}
   if(included.length)result.summary={...result.summary,activityStats:included};
