@@ -1,4 +1,6 @@
-import type {CharacterRecord} from "./contracts.ts";
+import type {CharacterRecord,CharacterSession} from "./contracts.ts";
+import {liveDamageFields,liveEffectFields} from "./live-reference.ts";
+import {ARTWORK_CHARS,ARTWORK_PAGE,findArtwork} from "./embedded-artwork.ts";
 import {DETAIL_KINDS,type PublicDetailEntry,type PublicDetailSection,type PublicDetailField,type PublicDetailActivity} from "./detail-contracts.ts";
 import {characterDetails,parseCharacterJson} from "./importer.ts";
 import {extractFoundryEntry,extractFoundrySectionDescription} from "./foundry-details.ts";
@@ -8,7 +10,7 @@ import {arr,exact,id,invalid,choice,num,text,object} from "./validate.ts";
 /** Each read is separately scoped by the live authority to the assigned character.
  * No document, original, effect provenance, URL or unbounded item is returned.
  */
-export type DetailRequest={target:"catalog";part:"entries"|"sections";offset:number}|{target:"entry"|"section";id:string;part:"description"|"fields"|"activities";offset:number}|{target:"activity";id:string;entryId:string;part:"description"|"fields";offset:number};
+export type DetailRequest={target:"artwork";scope:"actor"|"entry";id:string;part:"description";offset:number}|{target:"catalog";part:"entries"|"sections";offset:number}|{target:"entry"|"section";id:string;part:"description"|"fields"|"activities";offset:number}|{target:"activity";id:string;entryId:string;part:"description"|"fields";offset:number};
 type EntryHeader=Omit<PublicDetailEntry,"description"|"activities">;
 type SectionHeader=Pick<PublicDetailSection,"id"|"title">;
 type ActivityHeader=Pick<PublicDetailActivity,"id"|"name"|"kind">;
@@ -16,7 +18,8 @@ export interface DetailPage {version:1;request:DetailRequest;name:string;nextOff
 const p="sheet/detail-read",MAX_PAGE=24*1024,MAX_CHARS=4096,enc=new TextEncoder();
 const bytes=(v:unknown)=>enc.encode(JSON.stringify(v)).length;
 export function validateDetailRequest(value:unknown):DetailRequest{
- const a=object(value,p),target=choice(a.target,["entry","section","activity","catalog"] as const,p),offset=num(a.offset,p,0,65536);
+ const a=object(value,p),target=choice(a.target,["entry","section","activity","catalog","artwork"] as const,p),offset=num(a.offset,p,0,target==="artwork"?ARTWORK_CHARS:65536);
+ if(target==="artwork"){exact(a,["target","scope","id","part","offset"],p);const scope=choice(a.scope,["actor","entry"] as const,p),key=id(a.id,p+"/id");if(a.part!=="description"||scope==="actor"&&key!=="actor")invalid(p,"Invalid artwork request");return {target,scope,id:key,part:"description",offset};}
  if(target==="catalog"){exact(a,["target","part","offset"],p);return {target,part:choice(a.part,["entries","sections"] as const,p),offset};}
  const key=id(a.id,p+"/id");
  if(target==="activity"){exact(a,["target","id","entryId","part","offset"],p);return {target,id:key,entryId:id(a.entryId,p+"/entryId"),part:choice(a.part,["description","fields"] as const,p),offset};}
@@ -30,10 +33,10 @@ export function validateDetailPage(value:unknown,expected:DetailRequest):DetailP
  if(bytes(value)>MAX_PAGE)invalid(p,"Detail response exceeds budget");
  const request=validateDetailRequest(expected),o=exact(value,["version","request","name","nextOffset",request.part],p);
  if(o.version!==1||JSON.stringify(validateDetailRequest(o.request))!==JSON.stringify(request))invalid(p,"Detail response identity mismatch");
- const name=text(o.name,p),nextOffset=o.nextOffset===null?null:num(o.nextOffset,p,request.offset+1,65536);
+ const name=text(o.name,p),nextOffset=o.nextOffset===null?null:num(o.nextOffset,p,request.offset+1,request.target==="artwork"?ARTWORK_CHARS:65536);
  const base={version:1 as const,request,name,nextOffset};
  if(request.part==="description"){
-  const description=text(o.description,p,MAX_CHARS,true);if(nextOffset!==null&&nextOffset!==request.offset+description.length)invalid(p,"Description page offset mismatch");
+  const description=text(o.description,p,request.target==="artwork"?ARTWORK_PAGE:MAX_CHARS,true);if(request.target==="artwork"&&!/^[A-Za-z0-9+/:;,=.-]*$/.test(description))invalid(p,"Invalid artwork fragment");if(nextOffset!==null&&nextOffset!==request.offset+description.length)invalid(p,"Description page offset mismatch");
   return {...base,description};
  }
  if(request.part==="fields"){const fields=arr(o.fields,p,16).map(field);if(nextOffset!==null&&nextOffset!==request.offset+fields.length)invalid(p,"Field page offset mismatch");return {...base,fields};}
@@ -48,16 +51,21 @@ const rawCache=new WeakMap<CharacterRecord,unknown>();
  function rawSource(record:CharacterRecord){if(rawCache.has(record))return rawCache.get(record);const raw=parseCharacterJson(enc.encode(record.original));rawCache.set(record,raw);return raw;}
  const publicFields=(rows:readonly {label:string;value:string;visibility:string}[])=>rows.filter(r=>r.visibility==="player").map(({label,value})=>({label,value}));
 /** Authority resolves record from its private binding, never from a guest-supplied archive id. */
-export function readPublicDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,false);}
+export function readPublicDetailPage(record:CharacterRecord,raw:unknown,state?:CharacterSession):DetailPage{return readDetailPage(record,raw,false,false,state);}
 /** Only after authority verifies the active player owns the exact assigned slot.
  * This scope grants Foundry character-authored narrative, never private items,
  * effects, notes, original JSON, flags, or native private content. */
-export function readAssignedDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,false,true);}
+export function readAssignedDetailPage(record:CharacterRecord,raw:unknown,state?:CharacterSession):DetailPage{return readDetailPage(record,raw,false,true,state);}
 /** Local owner view only; never register this function as an RPC. */
 export function readPrivateDetailPage(record:CharacterRecord,raw:unknown):DetailPage{return readDetailPage(record,raw,true);}
-function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigned=false):DetailPage{
+function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigned=false,state?:CharacterSession):DetailPage{
  const request=validateDetailRequest(raw),details=characterDetails(record),hidden=privateDetailIds(record);
  if(!details)invalid(p,"Details unavailable");
+ if(request.target==="artwork"){
+  if(record.origin!=="foundry"||request.scope==="actor"&&!assigned&&!owner||request.scope==="entry"&&(!details.entries.some(e=>e.id===request.id&&e.visibility==="player")||hidden.has(request.id)))invalid(p,"Artwork unavailable");
+  const data=findArtwork(rawSource(record),request.scope,request.id);if(request.offset>data.length)invalid(p,"Invalid artwork cursor");const end=Math.min(data.length,request.offset+ARTWORK_PAGE);
+  return validateDetailPage({version:1,request,name:"Artwork",description:data.slice(request.offset,end),nextOffset:end<data.length?end:null},request);
+ }
  const allowed=(r:{visibility:string})=>owner||r.visibility==="player";
  const personal=assigned&&record.origin==="foundry";
  const personalSections=new Set(["biography","appearance","trait","ideal","bond","flaw"]);
@@ -75,6 +83,11 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigne
 
  let name:string,description:string,fields:PublicDetailField[],activities:ActivityHeader[]=[];
  if(request.target==="section"){
+  if(request.id==="live-effects"&&state&&record.origin==="foundry"&&(assigned||owner)){
+   if(request.part==="description")return validateDetailPage({version:1,request,name:"Current effect review",nextOffset:null,description:""},request);
+   const rows=liveEffectFields(record,state,rawSource(record));if(request.offset>rows.length)invalid(p,"Invalid effect cursor");const end=Math.min(rows.length,request.offset+8);
+   return validateDetailPage({version:1,request,name:"Current effect review",nextOffset:end<rows.length?end:null,fields:rows.slice(request.offset,end)},request);
+  }
   const s=details.sections.find(s=>s.id===request.id&&sectionAllowed(s));if(!s)invalid(p,"Detail unavailable");name=s.title;description=owner?s.description:s.publicDescription;fields=personal&&s.id==="identity"?s.fields.filter(f=>f.visibility==="player"||personalFields.has(f.label)).map(({label,value})=>({label,value})):visibleFields(s.fields);
   if(personal&&personalSections.has(s.id)){try{description=extractFoundrySectionDescription(rawSource(record),s.id,false,true)??"";}catch{description="";}}
   else if(record.origin==="foundry"&&!description){try{description=extractFoundrySectionDescription(rawSource(record),s.id,owner)??description;}catch{/* bounded archive fallback */}}
@@ -88,8 +101,10 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean,assigne
   if(request.target==="activity"){
    const prior=stored.activities.find(a=>a.id===request.id&&allowed(a)),a=entry.activities.find(a=>a.id===request.id&&allowed(a));
    if(!prior||!a)invalid(p,"Detail unavailable");name=a.name;description=owner?a.description:a.publicDescription;fields=visibleFields(a.fields);
+   if(state&&record.origin==="foundry"&&stored.visibility==="player"&&prior.visibility==="player"&&!hidden.has(key))fields=[...liveDamageFields(record,state,rawSource(record),key,a.id),...fields].slice(0,64);
   }else{
    name=entry.name;description=owner?entry.description:entry.publicDescription;fields=visibleFields(entry.fields);
+   if(state&&record.origin==="foundry"&&stored.visibility==="player"&&!hidden.has(key)&&entry.kind==="weapon")fields=[...liveDamageFields(record,state,rawSource(record),key),...fields].slice(0,64);
    const permitted=new Set(stored.activities.filter(allowed).map(a=>a.id));
    activities=entry.activities.filter(a=>allowed(a)&&permitted.has(a.id)).map(({id,name,kind})=>({id,name,kind}));
   }

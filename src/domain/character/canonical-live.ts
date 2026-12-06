@@ -143,7 +143,7 @@ export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:st
  // A structurally valid but mismatched persisted binding must never serve
  // another archive's details to the assigned player. Use the same exact
  // projection/source check as mutation and initiative before reading.
- if(sheet.schemaVersion!==2)invalid(p,"Canonical sheet unavailable");verifyCanonicalSnapshot(record,raw,slotId,sheet);return assignedPlayer?readAssignedDetailPage(record,request):readPublicDetailPage(record,request);
+ if(sheet.schemaVersion!==2)invalid(p,"Canonical sheet unavailable");const binding=verifyCanonicalSnapshot(record,raw,slotId,sheet);return assignedPlayer?readAssignedDetailPage(record,request,binding.state):readPublicDetailPage(record,request,binding.state);
 }
 
 /** Owner explicitly selects an exact archive record and a reviewed saved state.

@@ -52,6 +52,8 @@ export function MobileIcon({name}:{name:MobileIconName}){
  return <Glyph name={name as GlyphName}/>;
 }
 export const MobileSheetPresentation=createContext(false);
+export const MobileReferenceView=createContext({revision:"",active:true});
+export const useMobileReferenceView=()=>useContext(MobileReferenceView);
 export const useMobileSheet=()=>useContext(MobileSheetPresentation);
 type Entry=DetailEntry|PublicDetailEntry;
 export function entryIcon(kind:Entry["kind"]):MobileIconName{

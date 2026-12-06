@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
 import {referenceValue,referenceLabel,activityLabel} from "../../domain/character/reference-vocabulary";
-import {useMobileSheet,MobileIcon,MobileSearchFilters,entryIcon,entryTone} from "./MobileSheetPresentation";
+import {useMobileSheet,useMobileReferenceView,MobileIcon,MobileSearchFilters,entryIcon,entryTone} from "./MobileSheetPresentation";
 import type {DetailEntry,DetailSection,DetailActivity,DetailField,PublicDetailEntry,PublicDetailSection,PublicDetailActivity,PublicDetailField} from "../../domain/character/detail-contracts";
 import type {PlayState} from "../../domain/character/play-contracts";
 import {LoadReference,readAll,type LoadDetail,type FullReference} from "./LoadReference";
@@ -8,6 +8,7 @@ import {preparationEditable} from "../../domain/character/gameplay-state";
 import {EntryPlayControls,type PlaySend} from "./PlayControls";
 import {Button,Field} from "../primitives";
 import {SheetPanel} from "./SheetPrimitives";
+import {EmbeddedArtwork} from "./LiveReferenceMedia";
 export type Entry=DetailEntry|PublicDetailEntry;
 type Section=DetailSection|PublicDetailSection;
 type Activity=DetailActivity|PublicDetailActivity;
@@ -38,7 +39,7 @@ const economyLabels={action:"Action",bonus:"Bonus action",reaction:"Reaction",fr
  const restricted=(entry:Entry|Section|Activity)=>"visibility" in entry&&entry.visibility==="private";
 /** Compact reference facts. Stored formulas are not presented as calculated damage. */
 const factLabels:Partial<Record<Entry["kind"],readonly (readonly [string,string])[]>>={
- weapon:[["Weapon damage (reference)","Base damage"],["Versatile damage (reference)","Versatile damage"],["Weapon reach / range","Reach / range"],["Weapon mastery","Mastery"]],
+ weapon:[["Base damage formula","Base damage"],["Versatile damage formula","Versatile damage"],["Weapon damage (reference)","Stored base"],["Versatile damage (reference)","Stored versatile"],["Weapon reach / range","Reach / range"],["Weapon mastery","Mastery"]],
  spell:[["Activation","Casting time"],["Range","Range"],["Duration","Duration"],["Components","Components"],["Targets","Targets"],["Area","Area"]],
  equipment:[["Rarity","Rarity"],["Weight per item","Weight"],["Price","Price"],["Attunement","Attunement"]],
  consumable:[["Rarity","Rarity"],["Weight per item","Weight"],["Price","Price"]],
@@ -47,33 +48,34 @@ const factLabels:Partial<Record<Entry["kind"],readonly (readonly [string,string]
 function quickFacts(fields:FieldRow[],kind:Entry["kind"]){return (factLabels[kind]??[]).flatMap(([label,title])=>{const f=fields.find(x=>x.label===label);return f?[{field:f,title}]:[]});}
 function QuickFacts({facts,kind}:{facts:ReturnType<typeof quickFacts>;kind:Entry["kind"]}){return facts.length?<div className="sc-m-reference-facts">{facts.map(f=><div key={f.field.label} className="sc-m-reference-fact"><small>{f.title}</small><strong>{referenceValue(f.field.label,f.field.value,kind)}</strong></div>)}</div>:null;}
 function useOpenedReference(target:Parameters<typeof readAll>[0],open:boolean,loadDetail:LoadDetail|undefined,disabled:boolean,mobile:boolean){
- const [loaded,setLoaded]=useState<FullReference|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState("");
+ const {revision,active}=useMobileReferenceView(),[stored,setStored]=useState<{revision:string;value:FullReference}|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState("");
  const loader=useRef(loadDetail);loader.current=loadDetail;
- const identity=JSON.stringify(target);
- useEffect(()=>{if(!mobile||!open||disabled||!loader.current||loaded)return;let alive=true;const load=loader.current;setLoading(true);setError("");
-  void (async()=>{const fields=await readAll(target,"fields",load),activities=target.target==="entry"?await readAll(target,"activities",load):null,description=await readAll(target,"description",load);if(alive)setLoaded({fields:fields.fields,activities:activities?.activities??[],description:description.description});})().catch(e=>{if(alive)setError(e instanceof Error?e.message:"Reference unavailable");}).finally(()=>{if(alive)setLoading(false);});
+ const identity=JSON.stringify(target),loaded=stored?.revision===revision?stored.value:null;
+ function setLoaded(value:FullReference){setStored({revision,value});}
+ useEffect(()=>{if(!mobile||!active||!open||disabled||!loader.current||loaded)return;let alive=true;const load=loader.current;setLoading(true);setError("");
+  void (async()=>{const fields=await readAll(target,"fields",load),activities=target.target==="entry"?await readAll(target,"activities",load):null,description=await readAll(target,"description",load);if(alive)setStored({revision,value:{fields:fields.fields,activities:activities?.activities??[],description:description.description}});})().catch(e=>{if(alive)setError(e instanceof Error?e.message:"Reference unavailable");}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;setLoading(false);};
- },[identity,open,!!loadDetail,disabled,mobile,loaded]);
+ },[identity,open,!!loadDetail,disabled,mobile,loaded,revision,active]);
  return {loaded,setLoaded,loading,error};
 }
 export function EntryDetails({entry,state,prefix="entry",label,play,send,disabled=false,extra,activityExtra,loadDetail,summaryEnd,summarySubtitle}:{entry:Entry;state:DisclosureState;prefix?:string;label?:string;play?:PlayState|undefined;send?:PlaySend|undefined;disabled?:boolean;extra?:ReactNode;activityExtra?:(activity:Activity)=>ReactNode;loadDetail?:LoadDetail|undefined;summaryEnd?:ReactNode;summarySubtitle?:string|undefined}){
  const mobile=useMobileSheet(),key=prefix+"/"+entry.id;
  const {loaded:full,setLoaded:setFull,loading,error}=useOpenedReference({target:"entry",id:entry.id},state.values.get(key)??false,loadDetail,disabled,mobile);
  const currentFields=(full?.fields??entry.fields).map(f=>f.label==="Preparation"&&play?.spells.some(s=>s.id===entry.id)?{...f,value:fieldValue(entry,"Preparation",play)??f.value}:f);
- const facts=mobile?quickFacts(currentFields,entry.kind):[];
+ const facts=mobile?quickFacts(currentFields,entry.kind).filter(f=>!((f.field.label==="Weapon damage (reference)"&&currentFields.some(x=>x.label==="Base damage formula"))||(f.field.label==="Versatile damage (reference)"&&currentFields.some(x=>x.label==="Versatile damage formula")))):[];
  const subtitle=entry.kind==="spell"?[levelLabel(entry),displayFieldValue(entry,"School"),fieldValue(entry,"Preparation",play)].filter(Boolean).join(" · "):displayFieldValue(entry,"Type")??"";
  const rawTiming=fieldValue(entry,"Activation")??entry.activities[0]?.fields.find(f=>f.label==="Activation")?.value;
  const timing=rawTiming?referenceValue("Activation",rawTiming,entry.kind):undefined;
  const mobileSubtitle=summarySubtitle??(entry.kind==="spell"?[displayFieldValue(entry,"School"),timing,fieldValue(entry,"Concentration")==="Yes"||fieldValue(entry,"Properties")?.includes("concentration")?"C":null,fieldValue(entry,"Ritual")==="Yes"||fieldValue(entry,"Properties")?.includes("ritual")?"R":null].filter(Boolean).join(" · "):[displayFieldValue(entry,"Type")??labelFor(entry.kind),displayFieldValue(entry,"Subtype"),timing].filter(Boolean).join(" · "));
  const end=summaryEnd??(entry.kind==="spell"?(fieldValue(entry,"Level")==="0"?"Cantrip":fieldValue(entry,"Preparation",play)):undefined);
- return <Fold id={key} state={state} variant="entry" label={mobile?<><span className="sc-m-entry-icon" data-tone={entryTone(entry.kind)}><MobileIcon name={entryIcon(entry.kind)}/></span><span className="sc-m-entry-name"><strong>{play?.favorites.includes(entry.id)&&<MobileIcon name="star"/>}{label??entry.name}</strong>{mobileSubtitle&&<small>{mobileSubtitle}</small>}{restricted(entry)&&<small>Private</small>}</span><span className="sc-m-entry-end" data-preparation={entry.kind==="spell"?fieldValue(entry,"Preparation",play):undefined}>{end}</span></>:<span className="sc-c-detail-summary"><strong>{play?.favorites.includes(entry.id)?"★ ":""}{label??entry.name}</strong>{subtitle&&<span className="sc-meta">{subtitle}</span>}{restricted(entry)&&<span className="sc-meta">Private</span>}</span>}>
+ return <Fold id={key} state={state} variant="entry" label={mobile?<><span className="sc-m-entry-icon" data-tone={entryTone(entry.kind)}>{full?<EmbeddedArtwork scope="entry" id={entry.id} load={loadDetail} disabled={disabled}><MobileIcon name={entryIcon(entry.kind)}/></EmbeddedArtwork>:<MobileIcon name={entryIcon(entry.kind)}/>}</span><span className="sc-m-entry-name"><strong>{play?.favorites.includes(entry.id)&&<MobileIcon name="star"/>}{label??entry.name}</strong>{mobileSubtitle&&<small>{mobileSubtitle}</small>}{restricted(entry)&&<small>Private</small>}</span><span className="sc-m-entry-end" data-preparation={entry.kind==="spell"?fieldValue(entry,"Preparation",play):undefined}>{end}</span></>:<span className="sc-c-detail-summary"><strong>{play?.favorites.includes(entry.id)?"★ ":""}{label??entry.name}</strong>{subtitle&&<span className="sc-meta">{subtitle}</span>}{restricted(entry)&&<span className="sc-meta">Private</span>}</span>}>
   {play&&<EntryPlayControls entryId={entry.id} canPrepare={preparationEditable(fieldValue(entry,"Casting method"),fieldValue(entry,"Level")==="0"?0:undefined)} state={play} send={send} disabled={disabled}/>} {extra}{mobile&&<QuickFacts facts={facts} kind={entry.kind}/>}<Fields fields={currentFields.filter(f=>!facts.some(x=>x.field===f))} kind={entry.kind}/><Copy text={full?.description??entry.description}/>
   {loading&&<p role="status" className="sc-meta">Loading details…</p>}{error&&<p role="alert" className="sc-meta">{error}</p>}{!loading&&!(full?.description??entry.description)&&<p className="sc-meta">Description unavailable in this view.</p>}
   {loadDetail&&!full&&(!mobile||!!error)&&<LoadReference target={{target:"entry",id:entry.id}} load={loadDetail} disabled={disabled} onLoaded={setFull}/>}
   {(full?full.activities.map(a=>entry.activities.find(x=>x.id===a.id)??{...a,fields:[],description:""}):entry.activities).map(a=><ActivityReference key={a.id} entryId={entry.id} activity={a} foldId={key+"/activity/"+a.id} state={state} disabled={disabled} loadDetail={loadDetail} extra={activityExtra?.(a)}/>)} 
  </Fold>;
 }
-function ActivityReference({entryId,activity:a,foldId,state,disabled,loadDetail,extra}:{entryId:string;activity:Activity;foldId:string;state:DisclosureState;disabled:boolean;loadDetail?:LoadDetail|undefined;extra?:ReactNode}){const mobile=useMobileSheet(),{loaded:full,setLoaded:setFull,loading,error}=useOpenedReference({target:"activity",id:a.id,entryId},state.values.get(foldId)??false,loadDetail,disabled,mobile);return <Fold id={foldId} state={state} label={<span className="sc-c-detail-summary"><strong>{a.name===a.kind?activityLabel(a.name):a.name}</strong><span className="sc-meta">{activityLabel(a.kind)}{restricted(a)?" · Private":""}</span></span>}>{extra}<Fields fields={full?.fields??a.fields}/><Copy text={full?.description??a.description}/>{loading&&<p role="status" className="sc-meta">Loading details…</p>}{error&&<p role="alert" className="sc-meta">{error}</p>}{loadDetail&&!full&&(!mobile||!!error)&&<LoadReference target={{target:"activity",entryId,id:a.id}} load={loadDetail} disabled={disabled} onLoaded={setFull}/>}</Fold>;}
+function ActivityReference({entryId,activity:a,foldId,state,disabled,loadDetail,extra}:{entryId:string;activity:Activity;foldId:string;state:DisclosureState;disabled:boolean;loadDetail?:LoadDetail|undefined;extra?:ReactNode}){const mobile=useMobileSheet(),{loaded:full,setLoaded:setFull,loading,error}=useOpenedReference({target:"activity",id:a.id,entryId},state.values.get(foldId)??false,loadDetail,disabled,mobile);return <Fold id={foldId} state={state} label={<span className="sc-c-detail-summary"><strong>{a.name===a.kind?activityLabel(a.name):a.name}</strong><span className="sc-meta">{activityLabel(a.kind)}{restricted(a)?" · Private":""}</span></span>}>{extra}{mobile&&<QuickFacts facts={(full?.fields??a.fields).filter(f=>/^(Base damage formula|Versatile damage formula|Damage formula \d+)$/.test(f.label)).map(field=>({field,title:field.label}))} kind="weapon"/>}<Fields fields={(full?.fields??a.fields).filter(f=>!mobile||!/^(Base damage formula|Versatile damage formula|Damage formula \d+)$/.test(f.label))}/><Copy text={full?.description??a.description}/>{loading&&<p role="status" className="sc-meta">Loading details…</p>}{error&&<p role="alert" className="sc-meta">{error}</p>}{loadDetail&&!full&&(!mobile||!!error)&&<LoadReference target={{target:"activity",entryId,id:a.id}} load={loadDetail} disabled={disabled} onLoaded={setFull}/>}</Fold>;}
 const narrativeIds=new Set(["biography","public-biography","appearance","trait","ideal","bond","flaw"]);
 const sectionTitles:Record<string,string>={trait:"Personality traits",ideal:"Ideals",bond:"Bonds",flaw:"Flaws",proficiencies:"Proficiencies & languages",movement:"Movement & senses",ancillary:"Other traits"};
 function SectionReference({section:s,state,prefix,loadDetail,disabled,defaultOpen=false}:{section:Section;state:DisclosureState;prefix:string;loadDetail?:LoadDetail|undefined;disabled:boolean;defaultOpen?:boolean}){

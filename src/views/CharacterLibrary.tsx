@@ -9,6 +9,7 @@ import {characterRevisionLabel} from "../ui/character/revision-label";
 import { SheetPanel } from "../ui/character/SheetPrimitives";
 import {nativeBytes,parseCharacterJson} from "../domain/character/importer";
 import {digestBytes} from "../domain/adventure/zip";
+import {embedSelectedArtwork} from "../domain/character/import-artwork";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
 const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
@@ -21,7 +22,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [mode,setMode]=useState<"auto"|"native"|"foundry">("auto");
  const [importOpen,setImportOpen]=useState<boolean|null>(null);
  const showImport=importOpen===true;
- const importInput=useRef<HTMLInputElement>(null);
+ const importInput=useRef<HTMLInputElement>(null),artInput=useRef<HTMLInputElement>(null);
  const [downloadCooling,setDownloadCooling]=useState(false);
  const cooldownTimer=useRef<number|null>(null),detailAnchor=useRef<HTMLDivElement>(null);
  const [foundryId,setFoundryId]=useState("");
@@ -92,6 +93,16 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
    setImportOpen(false);
   });
  }
+ function importArtwork(files:File[]){
+  const before=selected?.record;if(!before||before.origin!=="foundry"||!files.length)return;
+  void operate(async()=>{
+   const exact=await store.get(keyOf(before.source));if(!exact||exact.digest!==before.digest)throw Error("Original revision changed. Reload the library.");
+   const result=await embedSelectedArtwork(before.original,files),digest=await digestBytes(new Uint8Array(await result.blob.arrayBuffer()));
+   const imported=await store.importCharacter(result.blob,{id:before.source.id,revision:digest,rules:"2024"});
+   setNotice("Artwork revision imported: "+result.matched+" images"+(result.omitted?", "+result.omitted+" omitted by format or size limits":"")+". Original and existing sessions retained.");
+   const rows=await refresh(),row=rows.find(item=>characterKey(item)===characterKey(imported.record.source));if(row)await select(row);
+  });
+ }
  function importCorrection(source:CharacterSource){
   void operate(async()=>{
    const before=selected?.record;if(!before||source.id!==before.source.id||source.revision===before.source.revision)throw Error("Choose a new revision for this archive.");
@@ -149,6 +160,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}
      onDelete={()=>setConfirmation({kind:"delete",record:selected.record})} onCorrect={importCorrection}/>:null}
+    {selected?.record.origin==="foundry"&&<SheetPanel title="Artwork"><p className="sc-meta">Select the original raster images referenced by the Foundry actor. Creates a new revision with embedded artwork; existing sessions remain on their original revision.</p><input ref={artInput} type="file" multiple accept=".png,.jpg,.jpeg,.webp" className="sc-visually-hidden" aria-label="Foundry artwork files" disabled={busy} onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value="";if(files.length)importArtwork(files);}}/><Button icon="upload" disabled={busy} onClick={()=>artInput.current?.click()}>Import artwork into new revision</Button></SheetPanel>}
 
    </div>
   </div>
