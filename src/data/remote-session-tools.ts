@@ -100,7 +100,7 @@ export type RemoteDisclosureState={status:"connecting"|"confirmed"|"unavailable"
 export interface RemoteDisclosureConnection {getState():RemoteDisclosureState;subscribe(listener:(state:RemoteDisclosureState)=>void):()=>void;start():void;refresh():Promise<void>;close():void}
 /** Read-only, UID-bound lease: never retain a guest disclosure after offline/deny/error/close. */
 export function createRemoteDisclosureConnection(service:LiveService,sessionId:string,expectedUid:string):RemoteDisclosureConnection{
- let state:RemoteDisclosureState={status:"connecting",disclosure:null},started=false,closed=false,suspended=false,generation=0,lastConfirmed=0,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,pending:Promise<void>|null=null;
+ let state:RemoteDisclosureState={status:"connecting",disclosure:null},started=false,closed=false,suspended=false,generation=0,lastConfirmed=0,timer:ReturnType<typeof setTimeout>|undefined,lease:ReturnType<typeof setInterval>|undefined,pending:Promise<void>|null=null,waking:{generation:number;promise:Promise<void>}|null=null;
  const listeners=new Set<(state:RemoteDisclosureState)=>void>();
  function update(next:RemoteDisclosureState){state=next;for(const listener of listeners)listener(next);}
  function clear(){if(closed)return;generation++;lastConfirmed=0;update({status:"unavailable",disclosure:null});}
@@ -109,10 +109,16 @@ export function createRemoteDisclosureConnection(service:LiveService,sessionId:s
   pending=(async()=>{try{const disclosure=await readRemoteDisclosure(service,sessionId,expectedUid);if(available()&&g===generation){lastConfirmed=Date.now();update({status:"confirmed",disclosure});}}catch{if(!closed&&g===generation)clear();}})().finally(()=>{pending=null;});return pending;
  }
  function schedule(){if(closed||!started)return;clearTimeout(timer);const interval=typeof document!=="undefined"&&document.visibilityState==="hidden"?LIVE_LIMITS.idlePollMs:service.cloudRelay?2500:LIVE_LIMITS.activePollMs;timer=setTimeout(()=>{void refresh().finally(schedule);},interval);}
- function online(){void refresh(true).finally(schedule);}
+ function online(){
+  if(!available()||state.status==="confirmed"&&Date.now()-lastConfirmed<1000)return;
+  const g=generation;if(waking?.generation===g)return;
+  const job=refresh(true).finally(()=>{if(waking?.promise===job)waking=null;schedule()});
+  waking={generation:g,promise:job};
+ }
+ function focus(){if(service.cloudRelay)online()}
  function pagehide(){suspended=true;clear();}
  function pageshow(){suspended=false;online();}
  function storage(event:StorageEvent){if(event.key===null||event.key.startsWith("session-companion:live-auth:v1:")){clear();online();}}
  function visibility(){if(typeof document!=="undefined"&&document.visibilityState==="hidden"){clear();schedule();return;}if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();online();}
- return {getState:()=>state,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",clear);window.addEventListener("online",online);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",pageshow);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}lease=setInterval(()=>{if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();},250);online();},refresh,close(){if(closed)return;closed=true;generation++;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",clear);window.removeEventListener("online",online);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}update({status:"closed",disclosure:null});listeners.clear();}};
+ return {getState:()=>state,subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(){if(closed||started)return;started=true;if(typeof window!=="undefined"){window.addEventListener("offline",clear);window.addEventListener("online",online);window.addEventListener("focus",focus);window.addEventListener("pagehide",pagehide);window.addEventListener("pageshow",pageshow);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",visibility);}lease=setInterval(()=>{if(lastConfirmed&&Date.now()-lastConfirmed>=LIVE_LIMITS.leaseMs)clear();},250);online();},refresh,close(){if(closed)return;closed=true;generation++;clearTimeout(timer);clearInterval(lease);if(typeof window!=="undefined"){window.removeEventListener("offline",clear);window.removeEventListener("online",online);window.removeEventListener("focus",focus);window.removeEventListener("pagehide",pagehide);window.removeEventListener("pageshow",pageshow);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",visibility);}update({status:"closed",disclosure:null});listeners.clear();}};
 }
