@@ -158,3 +158,13 @@ test("catalogue interrupted by a write resumes automatically on confirmed state"
  await expect.poll(count).toBe(2);
  await tab(page,"Character").click();await page.getByRole("button",{name:"Biography",exact:true}).click();await expect(page.getByText("Personal history.",{exact:true})).toBeVisible();
 });
+
+test("polish: rest confirmation has a modal fallback and can be cancelled",async({page})=>{
+ await mount(page,true);
+ await page.getByRole("button",{name:/Hit dice/}).first().click();
+ await page.getByRole("dialog",{name:"Hit dice"}).getByRole("button",{name:"Short rest",exact:true}).click();
+ const confirmation=page.getByRole("dialog",{name:"Confirm short rest"});await expect(confirmation).toBeVisible();
+ await expect(confirmation).toHaveAttribute("aria-modal","true");await expect(page.locator(".sc-dialog-portal")).toBeVisible();
+ await expect(confirmation.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
+ await page.keyboard.press("Escape");await expect(confirmation).toHaveCount(0);await expect(page.locator(".sc-dialog-portal")).toHaveCount(0);
+});

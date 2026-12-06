@@ -616,3 +616,15 @@ html:has(.sc-theme[data-theme=dark])::-webkit-scrollbar-thumb{background:#606b92
 .sc-dm-shell>.sc-persistent-arcane .sc-v18-glints{z-index:0}
 .sc-dm-shell[data-section=reader]>.sc-persistent-arcane .sc-v18-glints{opacity:1}
 .sc-dm-shell[data-section=live]>.sc-persistent-arcane{visibility:hidden}
+
+/* Native modal remains preferred. Older browsers get an explicit focus-trapped
+   portal, outside any transformed/clipped player folds; no new game authority. */
+.sc-dialog[data-variant=primary] .sc-dialog-mark{color:var(--sc-accent)}
+.sc-theme.sc-dialog-portal{position:fixed;inset:0;z-index:2200;display:grid;place-items:center;min-height:0;padding:16px;background:#080b17b8;overflow:hidden}
+.sc-theme.sc-dialog-portal>.sc-dialog[open]{display:block;position:relative;inset:auto;margin:0;width:100%;max-width:460px;max-height:100%;overflow:auto}
+.sc-dialog-portal .sc-dialog-content{display:grid;gap:12px}
+.sc-dialog .sc-dialog-heading h2{min-width:0;overflow-wrap:anywhere}
+.sc-dialog .sc-dialog-content input,.sc-dialog .sc-dialog-content select,.sc-dialog .sc-dialog-content textarea{min-width:0;max-width:100%}
+.sc-dialog .sc-dialog-actions .sc-button{min-height:44px}
+@media(max-width:600px){.sc-dialog .sc-dialog-content input,.sc-dialog .sc-dialog-content select,.sc-dialog .sc-dialog-content textarea{font-size:16px}.sc-dialog{padding:16px}}
+@media(forced-colors:active){.sc-theme.sc-dialog-portal{background:Canvas}.sc-theme.sc-dialog-portal>.sc-dialog{border:2px solid CanvasText}}

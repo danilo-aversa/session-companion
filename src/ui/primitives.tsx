@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Glyph, Sigil, type GlyphName } from "./artwork";
 
@@ -58,29 +59,49 @@ export function Nav({ items, current, onNavigate, disabled = false, label = "Mai
   </nav>;
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, pending = false, confirmDisabled = false }: {
-  title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean; confirmDisabled?: boolean;
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, pending = false, confirmDisabled = false, confirmVariant = "danger" }: {
+  title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean; confirmDisabled?: boolean; confirmVariant?: "primary" | "danger";
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
+  const dialog = useRef<HTMLDialogElement>(null), previous = useRef<HTMLElement|null>(null);
+  const titleId = useId(), descriptionId = useId(), [fallback,setFallback] = useState<Theme|null>(null);
+  const cancel = useRef({pending,onCancel}); cancel.current={pending,onCancel};
+  function restore(){const node=previous.current;if(node?.isConnected&&!node.matches(":disabled"))node.focus();}
   useEffect(() => {
-    const node = dialog.current;
-    const previous = document.activeElement;
-    if (!node) return;
-    if (!node.open) node.showModal();
-    node.querySelector("button")?.focus();
-    return () => {
-      if (node.open) node.close();
-      if (previous instanceof HTMLElement && previous.isConnected && !previous.matches(":disabled")) previous.focus();
+    const node=dialog.current;
+    if(!node)return;
+    previous.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    let native=false;
+    try{if(typeof node.showModal==="function"){if(!node.open)node.showModal();native=true;}}catch{/* unsupported modal API; portal fallback below */}
+    if(!native){const theme=node.closest("[data-theme]")?.getAttribute("data-theme")==="dark"?"dark":"light";setFallback(theme);return;}
+    node.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    return()=>{if(node.open&&typeof node.close==="function")node.close();restore();};
+  },[]);
+  useEffect(()=>{
+    if(!fallback)return;const node=dialog.current;if(!node)return;
+    const candidates=()=>Array.from(node.querySelectorAll<HTMLElement>("button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex='0']")).filter(el=>el.getClientRects().length>0);
+    const focusFirst=()=>{(candidates()[0]??node).focus();};
+    const key=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){event.preventDefault();event.stopPropagation();if(!cancel.current.pending)cancel.current.onCancel();return;}
+      if(event.key!=="Tab")return;
+      const list=candidates(),first=list[0],last=list[list.length-1];
+      if(!first||!last){event.preventDefault();node.focus();return;}
+      const outside=!node.contains(document.activeElement);
+      if(event.shiftKey&&(outside||document.activeElement===first)){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&(outside||document.activeElement===last)){event.preventDefault();first.focus();}
     };
-  }, []);
-  return <dialog ref={dialog} className="sc-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={pending}
-    onCancel={event => { event.preventDefault(); if (!pending) onCancel(); }}>
-    <div className="sc-dialog-heading"><span className="sc-dialog-mark"><Glyph name="warning"/></span><h2 id={titleId}>{title}</h2></div><div className="sc-dialog-content" id={descriptionId}>{children}</div>
+    const focus=(event:FocusEvent)=>{if(event.target instanceof Node&&!node.contains(event.target))focusFirst();};
+    document.addEventListener("keydown",key,true);document.addEventListener("focusin",focus,true);focusFirst();
+    return()=>{document.removeEventListener("keydown",key,true);document.removeEventListener("focusin",focus,true);restore();};
+  },[fallback]);
+  const content=<dialog ref={dialog} className="sc-dialog" data-variant={confirmVariant} open={fallback?true:undefined} tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={pending}
+    onCancel={event=>{event.preventDefault();if(!pending)onCancel();}}>
+    <div className="sc-dialog-heading"><span className="sc-dialog-mark"><Glyph name={confirmVariant==="danger"?"warning":"check"}/></span><h2 id={titleId}>{title}</h2></div><div className="sc-dialog-content" id={descriptionId}>{children}</div>
     <div className="sc-actions sc-dialog-actions">
       <Button disabled={pending} onClick={onCancel}>Cancel</Button>
-      <Button variant="danger" disabled={pending||confirmDisabled} onClick={onConfirm}>{pending ? "Working…" : confirmLabel}</Button>
+      <Button variant={confirmVariant} disabled={pending||confirmDisabled} onClick={onConfirm}>{pending?"Working…":confirmLabel}</Button>
     </div>
   </dialog>;
+  // The fallback portal escapes sheet transforms and clipped fold bodies.
+  // Normal browsers keep the original native modal/top-layer behavior.
+  return fallback?createPortal(<div className="sc-theme sc-dialog-portal" data-theme={fallback}>{content}</div>,document.body):content;
 }
