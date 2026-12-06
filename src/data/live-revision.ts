@@ -14,6 +14,7 @@ function compareById<T extends {id:string}>(from:readonly T[],to:readonly T[],la
  const other=new Map(to.map(x=>[x.id,x]));
  for(const old of from){const next=other.get(old.id);if(!next)throw Error(label+" removed: "+old.id);if(!same(old,next))throw Error(label+" changed: "+old.id);other.delete(old.id);}
  if(other.size)throw Error(label+" added: "+other.keys().next().value);
+ if(!same(from.map(x=>x.id),to.map(x=>x.id)))throw Error(label+" order changed");
 }
 const sectionContract=(p:Package)=>p.adventure.chapters.map(c=>({id:c.id,title:c.title,sections:c.sections.map(s=>({id:s.id,title:s.title,level:s.level,visibility:s.visibility}))}));
 /** Conservative first increment. Preserve every executable and disclosed
