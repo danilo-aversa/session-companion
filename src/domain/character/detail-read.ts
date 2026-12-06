@@ -1,7 +1,7 @@
 import type {CharacterRecord} from "./contracts.ts";
 import {DETAIL_KINDS,type PublicDetailEntry,type PublicDetailSection,type PublicDetailField,type PublicDetailActivity} from "./detail-contracts.ts";
 import {characterDetails,parseCharacterJson} from "./importer.ts";
-import {extractFoundryEntry} from "./foundry-details.ts";
+import {extractFoundryEntry,extractFoundrySectionDescription} from "./foundry-details.ts";
 import {privateDetailIds,publicDetailEntries} from "./public-details.ts";
 import {arr,exact,id,invalid,choice,num,text,object} from "./validate.ts";
 
@@ -68,6 +68,7 @@ function readDetailPage(record:CharacterRecord,raw:unknown,owner:boolean):Detail
  let name:string,description:string,fields:PublicDetailField[],activities:ActivityHeader[]=[];
  if(request.target==="section"){
   const s=details.sections.find(s=>s.id===request.id&&allowed(s));if(!s)invalid(p,"Detail unavailable");name=s.title;description=owner?s.description:s.publicDescription;fields=visibleFields(s.fields);
+  if(record.origin==="foundry"&&!description){try{description=extractFoundrySectionDescription(rawSource(record),s.id,owner)??description;}catch{/* bounded archive fallback */}}
  }else{
   const key=request.target==="activity"?request.entryId:request.id;
   const stored=details.entries.find(e=>e.id===key&&allowed(e));if(!stored||(!owner&&hidden.has(key)))invalid(p,"Detail unavailable");

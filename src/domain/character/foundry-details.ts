@@ -141,5 +141,26 @@ export function extractFoundryDetails(value:unknown,enhanced=false,complete=fals
 export function extractFoundryEntry(value:unknown,entryId:string):DetailEntry|undefined{
  const items=obj(value).items;if(!Array.isArray(items))return undefined;
  const all=new Map<string,Record<string,unknown>>();for(const raw of items.slice(0,DETAIL_LIMITS.entries)){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
- const raw=all.get(entryId);return raw?itemEntry(raw,all,true,true)??undefined:undefined;
+ const raw=all.get(entryId);if(!raw)return undefined;
+ const entry=itemEntry(raw,all,true,true);if(!entry)return undefined;
+ // Enrich only the targeted read; historical archived normalizations remain exact.
+ if(entry.kind==="container"){
+  const system=obj(obj(raw).system),capacity=obj(system.capacity);
+  const count=capacity.count,weight=obj(capacity.weight),volume=obj(capacity.volume);
+  if(typeof count==="number"&&Number.isFinite(count)&&count>=0)field(entry.fields,"Capacity (items)",count,entry.visibility);
+  if(typeof weight.value==="number"&&Number.isFinite(weight.value)&&weight.value>=0)field(entry.fields,"Capacity (weight)",join(weight.value,weight.units),entry.visibility);
+  if(typeof volume.value==="number"&&Number.isFinite(volume.value)&&volume.value>=0)field(entry.fields,"Capacity (volume)",join(volume.value,volume.units),entry.visibility);
+ }
+ return entry;
+}
+
+/** Recover only known biography sections omitted by the archive metadata budget.
+ * Public requests never consult private biography or appearance values. */
+export function extractFoundrySectionDescription(value:unknown,sectionId:string,owner:boolean):string|undefined{
+ const details=obj(read(value,"system","details"));
+ if(sectionId==="public-biography")return descriptionText(read(details,"biography","public"),true);
+ if(!owner)return undefined;
+ if(sectionId==="biography")return descriptionText(read(details,"biography","value"),false);
+ if(["appearance","trait","ideal","bond","flaw"].includes(sectionId))return descriptionText(details[sectionId],false);
+ return undefined;
 }
