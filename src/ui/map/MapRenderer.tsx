@@ -1,10 +1,10 @@
-import { memo, useId, useMemo,type MouseEvent } from "react";
+import { memo, useId, useMemo,type MouseEvent,type ReactNode } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
 import { scaleBar } from "./camera";
 
 export type MapTheme = "blueprint" | "obsidian";
 export const MAP_THEMES = ["blueprint", "obsidian"] as const;
-export type RenderItem = ProjectionShape & { selected?: boolean; undisclosed?: boolean; onSelect?: () => void };
+export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void };
 const palettes = {
   blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
   obsidian: { canvas:"#151e2b", grid:"#344458", stone:"#46596a", wood:"#735d45", metal:"#58697b", glass:"#365d69", neutral:"#35475b", ink:"#d6e4ef", accent:"#a9c2ff", muted:"#bbc9d8", void:"#151e2b" },
@@ -66,7 +66,7 @@ const Shape = memo(function Shape({ item, palette, symbols }: {item:RenderItem;p
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
 },(before,after)=>before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
-type RegionItem={shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
+type RegionItem={id?:string;shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
 /** Combine only consecutive rectangular crates whose inflated paint envelopes
@@ -81,7 +81,7 @@ export function crateBatches(items:readonly RenderItem[],gap:number):CrateBatch[
  for(const item of items){
   const hatch=item.kind==="crate"&&!item.selected?crateHatch(item.shape):null;
   if(hatch===null||!Number.isFinite(gap)||gap<=0){flush();result.push({items:[item],hatch:null});continue;}
-  if(run.length>=128||run.some(other=>!!other.undisclosed!==!!item.undisclosed||overlaps(other.shape.bounds,item.shape.bounds)))flush();
+  if(run.length>=128||run.some(other=>!!other.undisclosed!==!!item.undisclosed||other.regionId!==item.regionId||overlaps(other.shape.bounds,item.shape.bounds)))flush();
   run.push(item);hatches.push(hatch);
  }
  flush();return result;
@@ -92,7 +92,7 @@ const CrateBase=memo(function CrateBase({item,palette}:{item:RenderItem;palette:
 });
 const ElementLayer=memo(function ElementLayer({items,palette,symbols,gap,dimUndisclosed=false}:{items:readonly RenderItem[];palette:Palette;symbols:Record<string,string>;gap:number;dimUndisclosed?:boolean}){
  const batches=useMemo(()=>crateBatches(items,gap),[items,gap]);
- return <>{batches.map((batch,index)=>{const painted=batch.hatch!==null?<g key={index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={index} item={batch.items[0]!} palette={palette} symbols={symbols}/>;return dimUndisclosed&&batch.items[0]?.undisclosed?<g key={index} className="sc-map-undisclosed-geometry" opacity=".45">{painted}</g>:painted;})}</>;
+ return <>{batches.map((batch,index)=>{const painted=batch.hatch!==null?<g key={batch.items[0]?.id??index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={batch.items[0]?.id??index} item={batch.items[0]!} palette={palette} symbols={symbols}/>;return dimUndisclosed?<g key={batch.items[0]?.id??index} className="sc-map-visibility-geometry" data-undisclosed={!!batch.items[0]?.undisclosed}>{painted}</g>:painted;})}</>;
 });
 const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} pointerEvents="none"/>)}</>;
@@ -105,6 +105,7 @@ const RegionHitLayer=memo(function RegionHitLayer({regions}:{regions:readonly Re
 const SelectionLayer=memo(function SelectionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.filter(region=>region.selected).map((region,index)=><path key={index} d={shapePath(region.shape)} fill="none" stroke={palette.accent} strokeWidth="3" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" pointerEvents="none" fillRule="evenodd"/>)}</>;
 });
+function FloorScene({animate,children}:{animate:boolean;children:ReactNode}){return animate?<g className="sc-map-floor-scene">{children}</g>:<>{children}</>;}
 interface SharedMapRendererProps {
   view:Bounds; theme:MapTheme; gridMm:number; grid:boolean;width:number;height:number;labels?:boolean;ambient?:boolean;gridColor?:string;gridOpacity?:number;
 }
@@ -148,13 +149,21 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
         <pattern id={symbols.table} patternUnits="userSpaceOnUse" width="500" height="500"><circle cx="250" cy="250" r="35" fill={p.ink} opacity=".35"/></pattern>
       </defs>
       {privateAmbient&&gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridOpacity}/>}
+      <FloorScene animate={privateAmbient}>
       {!projection && !privateAmbient && regions && <RegionLayer regions={regions} palette={p}/>}
       <ElementLayer items={ordered} palette={p} symbols={symbols} gap={gap} dimUndisclosed={privateAmbient}/>
       {gridVisible && !privateAmbient && <rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={ambient&&!projection ? .18 : .55}/>}
-      {privateAmbient&&regions&&<g pointerEvents="none">{regions.map((region,i)=>{const path=shapePath(region.shape),stroke=region.revealed?"#b8c6f0":"#93a5d2";return <g key={i} className="sc-map-region-appearance" data-revealed={region.revealed} data-selected={region.selected}><path d={path} fill={region.revealed?"#657bad":"#6274a2"} fillOpacity={region.revealed?.28:.055} fillRule="evenodd" stroke={stroke} strokeOpacity={region.revealed?.17:.045} strokeWidth="6" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path d={path} fill={`url(#${prefix}stone)`} fillOpacity={region.revealed?.18:.035} fillRule="evenodd" stroke="none"/><path d={path} fill="none" stroke={stroke} strokeOpacity={region.revealed?.95:.42} strokeWidth={region.revealed?2:1.35} strokeDasharray={region.revealed?undefined:"5 4"} strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>{region.selected&&<path d={path} fill="none" stroke="#bca8ff" strokeOpacity={region.revealed?.95:.8} strokeWidth="2" strokeDasharray={region.revealed?undefined:"5 4"} strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>}</g>})}</g>}
+      {privateAmbient&&regions&&<g pointerEvents="none">{regions.map((region,i)=>{const path=shapePath(region.shape);return <g key={region.id??i} className="sc-map-region-appearance" data-revealed={region.revealed} data-selected={region.selected}>
+        <path className="sc-map-region-surface" d={path} fillRule="evenodd" strokeWidth="6" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        <path className="sc-map-region-texture" d={path} fill={`url(#${prefix}stone)`} fillRule="evenodd" stroke="none"/>
+        <path className="sc-map-region-outline-visible" d={path} fill="none" stroke="#b8c6f0" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        <path className="sc-map-region-outline-hidden" d={path} fill="none" stroke="#93a5d2" strokeWidth="1.35" strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+        {region.selected&&<><path className="sc-map-region-selection-visible" d={path} fill="none" stroke="#bca8ff" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path className="sc-map-region-selection-hidden" d={path} fill="none" stroke="#bca8ff" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></>}
+      </g>})}</g>}
       {!projection && !privateAmbient && regions && <SelectionLayer regions={regions} palette={p}/>}
-      {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=>{const b=region.shape.bounds,fs=Math.max(1,12*worldPerPixel);if(privateAmbient&&(b.width/worldPerPixel<52||b.height/worldPerPixel<30))return null;const limit=Math.max(4,Math.floor(b.width/worldPerPixel/7)),name=privateAmbient?region.label.toUpperCase():region.label,label=privateAmbient&&name.length>limit?name.slice(0,Math.max(1,limit-1))+"…":name;return <text key={i} x={b.x+b.width/2} y={b.y+b.height/2} {...(privateAmbient?{fontSize:fs,fontWeight:region.revealed?650:550,opacity:region.revealed?1:.66,stroke:"#101326",strokeWidth:2*worldPerPixel,paintOrder:"stroke",letterSpacing:.45*worldPerPixel}: {})}>{label}</text>})}</g>}
+      {!projection && labels && regions && <g pointerEvents="none" fill={p.ink} textAnchor="middle" dominantBaseline="middle" fontSize={Math.max(1,14*view.width/Math.max(1,drawnWidth))}>{regions.map((region,i)=>{const b=region.shape.bounds,fs=Math.max(1,12*worldPerPixel);if(privateAmbient&&(b.width/worldPerPixel<52||b.height/worldPerPixel<30))return null;const limit=Math.max(4,Math.floor(b.width/worldPerPixel/7)),name=privateAmbient?region.label.toUpperCase():region.label,label=privateAmbient&&name.length>limit?name.slice(0,Math.max(1,limit-1))+"…":name;return <text key={region.id??i} className={privateAmbient?"sc-map-region-label":undefined} x={b.x+b.width/2} y={b.y+b.height/2} {...(privateAmbient?{fontSize:fs,fontWeight:region.revealed?650:550,opacity:region.revealed?1:.66,stroke:"#101326",strokeWidth:2*worldPerPixel,paintOrder:"stroke",letterSpacing:.45*worldPerPixel}: {})}>{label}</text>})}</g>}
 
+    </FloorScene>
     {!projection && regions && <RegionHitLayer regions={regions}/>}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}

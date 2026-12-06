@@ -19,3 +19,7 @@ MAIN: private hidden regions and their underlying geometry dimmed; removed HIDDE
 
 ## Standing maintainer delivery instruction — 2026-12-06
 Every CHAT02 UI/UX work turn modifying MAIN includes compilation and intentional GitHub Pages publication of the latest composed MAIN, not just committing source. The maintainer explicitly authorizes this publication for each UI increment so it can be reviewed in the real application. Use the existing exact-candidate Pages workflow, preserve concurrent integrations and confirm build/deploy/HTTPS identity before claiming publication. If blocked, disclose the exact failure or unfinished status. No blanket automated test suite or new hosted resources. This is a delivery instruction, not a change to visual direction.
+
+
+## Meridian motion refinement — 2026-12-06
+Independent concentric rotations (west 680/440/960s; east 540/780/390s), opposite directions, fixed rings and retained pulses/gradient. Original intermittent glint cadence and artwork preserved; fixed hidden retained Director selector suppressing glints on other tabs. New confirmed floor fades in over 420ms on private geometry only; persistent private elements and outline/texture layers transition reveal/hide over 380ms. Stable source ids and region-aware crate grouping keep visual nodes consistent; public projection content and publication timing untouched. Reduced motion respected. Build/deploy required.
