@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { characterKey, characterScopeKey, type CharacterAction, type CharacterRecord, type CharacterScope, type CharacterSession, type CharacterSource, type CharacterStore, type RestPreview } from "../domain/character/contracts";
 import { deriveCharacter } from "../domain/character/rules";
 import { previewRest } from "../domain/character/session";
-import { nativeBytes } from "../domain/character/importer";
+import { nativeBytes,characterViewSource } from "../domain/character/importer";
 import { type CharacterRoute } from "../app/character-router";
 import { Button, ChoiceField, DraftingField, IconButton, Status, ConfirmDialog, type Theme } from "../ui";
 import {useDMNavigationLock,useDMFrameMounted} from "../app/dm-navigation";
@@ -65,7 +65,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  },[store,id,revision,sessionId,retry]);
  useEffect(()=>onActivity(busy),[busy,onActivity]);
  useEffect(()=>{if(loaded&&!loading)heading.current?.focus();},[loading]);
- const derived=useMemo(()=>loaded?deriveCharacter(loaded.record.source,loaded.session??undefined):null,[loaded]);
+ const derived=useMemo(()=>loaded?deriveCharacter(characterViewSource(loaded.record),loaded.session??undefined):null,[loaded]);
  function changeSection(value:SheetSection){
   setSection(value);
   // Keep the tabs visible and return the newly selected section into view.

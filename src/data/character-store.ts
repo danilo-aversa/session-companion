@@ -1,5 +1,5 @@
 import {type CharacterStore,type CharacterRecord,type CharacterKey,type CharacterScope,type CharacterSession,type CharacterAction,type CharacterFile,type FoundryOptions,type CharacterSummary,type CharacterPartyMember,CHARACTER_LIMITS,characterKey,characterScopeKey} from "../domain/character/contracts.ts";
-import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes} from "../domain/character/importer.ts";
+import {importCharacterBytes,parseCharacterJson,nativeBytes,originalBytes,sameCharacterImport} from "../domain/character/importer.ts";
 import {initialCharacterSession,validateCharacterSession,reduceCharacterSession} from "../domain/character/session.ts";
 import {keyValue,scopeValue,exact,arr,object,invalid,id} from "../domain/character/validate.ts";
 import {reject} from "../domain/adventure/contracts.ts";
@@ -22,7 +22,7 @@ export async function parseCharacterBackup(bytes:Uint8Array):Promise<{records:Ch
   // Original may contain arbitrary non-executed Foundry HTML. Validate bytes, never render it.
   if(typeof o.original!=="string"||o.original.length>CHARACTER_LIMITS.file)invalid(p+"/original","Original size limit");
   const opts:FoundryOptions|undefined=o.origin==="foundry"?{...keyValue({id:source.id,revision:source.revision}),rules:"2024"}:undefined;
-  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts);
+  const original=encoder.encode(o.original);let r=await importCharacterBytes(original,opts,source.schemaVersion===2?(Object.hasOwn(source,"play")?"play":"extended"):"current");
   const matches=(candidate:CharacterRecord)=>candidate.origin===o.origin&&candidate.digest===o.digest&&equal(candidate.source,o.source)&&equal(candidate.diagnostics,o.diagnostics);
   if(!matches(r)&&o.origin==="foundry")r=await importCharacterBytes(original,opts,"legacy");
   if(!matches(r))invalid(p,"Original, normalized source or diagnostics differ");sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"preflight"}));const k=characterKey(r.source);if(byKey.has(k))invalid(p,"Duplicate archive revision");byKey.set(k,r);records.push(r);
@@ -58,7 +58,7 @@ export async function openCharacterStore(repository?:import('./directory-reposit
  return {
  list:()=>tx("readonly",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>done((q.result as Entry[]).map(e=>summary(e.record)).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)||a.revision.localeCompare(b.revision))));}),
  async importCharacter(file,options){const r=await importCharacterBytes(await readFile(file,CHARACTER_LIMITS.file),options);sessionSize(initialCharacterSession(r,{id:r.source.id,revision:r.source.revision,sessionId:"validation"}));const k=characterKey(r.source);
-  return tx("readwrite",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>{const entries=q.result as Entry[],old=entries.find(x=>x.key===k);if(old){if(old.record.digest!==r.digest||!equal(old.record.source,r.source))reject("CHARACTER_CONFLICT","archive","Same revision has different source; choose a new revision");done({status:"unchanged",record:old.record});return;}bounds([...entries.map(x=>x.record),r],[]);a.add({key:k,record:r});done({status:"imported",record:r});});});},
+  return tx("readwrite",(a,_s,done,guard)=>{const q=a.getAll();q.onsuccess=guard(()=>{const entries=q.result as Entry[],old=entries.find(x=>x.key===k);if(old){if(!sameCharacterImport(old.record,r))reject("CHARACTER_CONFLICT","archive","Same revision has different source; choose a new revision");done({status:"unchanged",record:old.record});return;}bounds([...entries.map(x=>x.record),r],[]);a.add({key:k,record:r});done({status:"imported",record:r});});});},
  get,async exportCharacter(k){return nativeBytes(requireRecord(await get(k)).source);},async exportOriginal(k){return originalBytes(requireRecord(await get(k)));},
  remove(key,expectedDigest){const k=characterKey(keyValue(key));return tx("readwrite",(a,s,done,guard)=>{const q=a.get(k);q.onsuccess=guard(()=>{const r=requireRecord((q.result as Entry|undefined)?.record);if(r.digest!==expectedDigest)reject("CHARACTER_CONFLICT","archive","Revision changed; reload before deleting");const keys=s.index("archiveKey").getAllKeys(k);keys.onsuccess=guard(()=>{for(const key of keys.result)s.delete(key);a.delete(k);done(undefined);});});});},
  readParty(sessionId){const sid=id(sessionId,"party/sessionId");return tx<CharacterPartyMember[]>("readonly",(a,s,done,guard)=>{

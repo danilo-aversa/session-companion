@@ -1,0 +1,106 @@
+import {type CharacterAction,type CharacterRecord,type CharacterSession,type PlayerSheetDTO,characterScopeKey} from "./contracts.ts";
+import {playerSheetV2} from "./player.ts";
+import {reduceCharacterSession,validateCharacterSession} from "./session.ts";
+import {applySharedSheetAction,type SheetLiveAction} from "./shared-sheet-actions.ts";
+import {exact,id,invalid,object,text,num} from "./validate.ts";
+import {readPublicDetailPage} from "./detail-read.ts";
+import {validatePlayAction} from "./play-state.ts";
+
+/** PRIVATE owner-side state only. Persist in the same authority record/transaction as
+ * the public snapshot and command receipt. Never put this in a Player/Reader DTO
+ * or in a portable public-only live backup. No source original is stored here.
+ */
+export interface CanonicalLiveBinding {
+ schemaVersion:1;slotId:string;archiveVersion:number;state:CharacterSession;
+}
+export type CanonicalSharedSheet=Omit<PlayerSheetDTO,"resources">&{resources:(PlayerSheetDTO["resources"][number]&{id:string})[]};
+export type CanonicalSheetAction=SheetLiveAction|
+ {kind:"hp";characterId:string;current:number;temp:number}|
+ {kind:"resource";characterId:string;resourceId:string;current:number}|
+ {kind:"condition";characterId:string;name:string;active:boolean};
+const p="canonical-live";
+const uuid=(v:unknown):string=>{if(typeof v!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v))invalid(p,"Invalid live identity");return v;};
+/** Validate loaded private binding against the exact immutable archive revision. */
+export function validateCanonicalBinding(record:CharacterRecord,value:unknown,expectedSlot:string):CanonicalLiveBinding{
+ const x=exact(value,["schemaVersion","slotId","archiveVersion","state"],p);
+ if(x.schemaVersion!==1||uuid(x.slotId)!==uuid(expectedSlot))invalid(p,"Live slot identity mismatch");
+ const raw=object(x.state,p+"/state"),scope=object(raw.scope,p+"/scope");
+ const state=validateCharacterSession(record,x.state,{id:id(scope.id,p),revision:id(scope.revision,p),sessionId:id(scope.sessionId,p)});
+ const archiveVersion=num(x.archiveVersion,p+"/archiveVersion",0,Number.MAX_SAFE_INTEGER-1);
+ if(state.version<archiveVersion)invalid(p,"Canonical state predates its archive origin");
+ return {schemaVersion:1,slotId:expectedSlot,archiveVersion,state};
+}
+function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string):CanonicalSharedSheet{
+ const dto=playerSheetV2(record,state);
+ if(dto.schemaVersion!==2)invalid(p,"Character cannot be projected as a complete bounded v2 sheet");
+ const seen=new Set<string>(),resources=dto.resources.map(r=>{
+  if(!r.sourceId)invalid(p,"Resource source identity absent");
+  const key=ids?.get(r.sourceId)??allocate?.();if(key===undefined)invalid(p,"Resource identity mapping changed");
+  const value=uuid(key);if(seen.has(value))invalid(p,"Duplicate transport resource identity");seen.add(value);
+  return {...r,id:value};
+ });
+ if(ids&&ids.size!==resources.length)invalid(p,"Unexpected public resource mapping");
+ return {...dto,resources};
+}
+/** Called at exact seed creation, after archive revision/digest/session version checks. */
+export function createCanonicalBinding(record:CharacterRecord,state:CharacterSession,slotId:string,allocate:()=>string=()=>crypto.randomUUID()){
+ const binding:CanonicalLiveBinding={schemaVersion:1,slotId:uuid(slotId),archiveVersion:state.version,state:validateCharacterSession(record,state,state.scope)};
+ return {binding,sheet:project(record,binding.state,undefined,allocate)};
+}
+function resourceMapping(sheet:CanonicalSharedSheet):Map<string,string>{
+ if(sheet.schemaVersion!==2)invalid(p,"Canonical binding requires v2");
+ const ids=new Map<string,string>(),seen=new Set<string>();for(const r of sheet.resources){
+  if(!r.sourceId||ids.has(r.sourceId)||seen.has(uuid(r.id)))invalid(p,"Duplicate or absent resource identity");ids.set(r.sourceId,r.id);seen.add(r.id);
+ }return ids;
+}
+/** Reproject on resume and before accepting a new operation. Compare by field
+ * value rather than property insertion order; a stale/inconsistent snapshot fails closed.
+ */
+function equal(a:unknown,b:unknown):boolean{
+ if(a===b)return true;if(typeof a!=="object"||typeof b!=="object"||!a||!b)return false;
+ if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>equal(v,b[i]));
+ const x=a as Record<string,unknown>,y=b as Record<string,unknown>,keys=Object.keys(x);
+ return keys.length===Object.keys(y).length&&keys.every(k=>Object.hasOwn(y,k)&&equal(x[k],y[k]));
+}
+export function verifyCanonicalSnapshot(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet):CanonicalLiveBinding{
+ const binding=validateCanonicalBinding(record,raw,slotId);
+ if(!equal(project(record,binding.state,resourceMapping(sheet)),sheet))invalid(p,"Persisted public sheet differs from canonical state");
+ return binding;
+}
+/** Caller MUST first validate command, role, assignment, expected live version and receipt.
+ * Result contains both the new private canonical state and regenerated public view.
+ * The caller commits both in the same authority write, then ACKs. No dual-store writes here.
+ */
+export function prepareCanonicalMutation(record:CharacterRecord,raw:unknown,sheet:CanonicalSharedSheet,action:CanonicalSheetAction,requestId:string){
+ const binding=verifyCanonicalSnapshot(record,raw,action.characterId,sheet),ids=resourceMapping(sheet);uuid(requestId);
+ let state=binding.state;
+ const apply=(a:CharacterAction)=>{state=reduceCharacterSession(record,state,a,state.scope);};
+ switch(action.kind){
+ case "hp":if(state.hp.max===null)invalid(p,"Maximum HP unavailable");apply({kind:"hp",current:action.current,max:state.hp.max,temp:action.temp});break;
+ case "resource":{const row=sheet.resources.find(r=>r.id===action.resourceId);if(!row?.sourceId)invalid(p,"Unknown visible resource");apply({kind:"resource",id:row.sourceId,current:action.current});break;}
+ case "condition":{
+  const name=text(action.name,p+"/condition"),visible=state.conditions.filter(c=>c.visibility==="player"&&c.name===name);
+  if(action.active){if(!visible.length)apply({kind:"condition",condition:{id:"live-"+requestId,name,visibility:"player"},active:true});}
+  else for(const c of visible)apply({kind:"condition",condition:c,active:false});
+  break;
+ }
+ case "play":case "inventory":case "rest":{
+  // This checks the public allowlist/known IDs before any canonical mutation.
+  applySharedSheetAction(sheet,action);
+  if(action.kind==="play"){const a=validatePlayAction(action.action);if(a.kind==="hit-die"&&!sheet.play?.hitDice.some(d=>d.id===a.id))invalid(p,"Unknown visible hit die");apply({kind:"play",action:a});}
+  else if(action.kind==="inventory")apply({kind:"inventory",id:action.itemId,quantity:action.quantity});
+  else apply({kind:"rest",rest:action.rest,confirmed:action.confirmed});
+  break;
+ }
+ default:invalid(p,"Unsupported character operation");
+ }
+ if(characterScopeKey(state.scope)!==characterScopeKey(binding.state.scope)||state.digest!==binding.state.digest)invalid(p,"Canonical state identity changed");
+ return {binding:{...binding,state},sheet:project(record,state,ids)};
+}
+
+/** The live caller checks current assignment and role before using this read.
+ * Exact canonical state and source digest are verified, without mutating state.
+ */
+export function readCanonicalDetail(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet,request:unknown){
+ verifyCanonicalSnapshot(record,raw,slotId,sheet);return readPublicDetailPage(record,request);
+}
