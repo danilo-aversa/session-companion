@@ -201,16 +201,23 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
         const target=current.find(x=>revisionKey(x)===revisionKey(reviewed.candidate));
         if(!!target!==reviewed.existing||target&&target.digest!==reviewed.candidate.digest)throw Error("Target revision changed. Review the update again.");
         let setup:Awaited<ReturnType<typeof loadCampaignParty>>|null=null;
+        let partyWarning=false;
         if(copyReviewedParty&&repository){
           const from=await loadCampaignParty(repository,source),to=await loadCampaignParty(repository,reviewed.candidate);
           if(!sameDiskPreimage(from.preimage,to.preimage))throw Error("Party setup changed. Review the update again.");
-          if(from.characters.length&&!to.characters.length)setup={characters:from.characters,preimage:to.preimage};
+          if(from.characters.length){if(to.characters.length)partyWarning=true;else setup={characters:from.characters,preimage:to.preimage};}
         }
-        const result=await store.importPackage(reviewed.file);
+        // Selecting an existing revision is strictly read-only; never recreate a
+        // target deleted after the review/list check.
+        const result=target?await (async()=>{
+          const exact=await validatePackageArchive(await store.exportPackage(target));
+          if(exact.digest!==target.digest||revisionKey(exact.adventure.manifest)!==revisionKey(target))throw Error("Target revision changed. Review the update again.");
+          return {status:"unchanged" as const,revision:target};
+        })():await store.importPackage(reviewed.file);
         if(result.revision.digest!==reviewed.candidate.digest||revisionKey(result.revision)!==revisionKey(reviewed.candidate))throw Error("Imported revision differs from the reviewed package.");
         // A concurrent exact import can win the race after the list check.
         // Never overwrite that revision\'s setup, and report a skipped copy.
-        let partyWarning=!!setup&&result.status!=="imported";
+        partyWarning=partyWarning||!!setup&&result.status!=="imported";
         if(setup&&repository&&result.status==="imported"){
           try{await saveCampaignParty(repository,result.revision,setup.characters,setup.preimage);}catch{partyWarning=true;}
         }
