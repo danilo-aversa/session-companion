@@ -11,7 +11,7 @@ function secureRequestId():string{
  return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
 }
 /** Shared encrypted guest session. No Master storage, geometry or UI imports. */
-export function openCloudGuest(token:string,rawName:string,signal?:AbortSignal,maxIncoming=LIVE_LIMITS.packageBytes){
+export function openCloudGuest(token:string,rawName:string,signal?:AbortSignal,maxIncoming:number=LIVE_LIMITS.packageBytes){
  signal?.throwIfAborted();const offer=decodeCloudOffer(token),sid=offer.sessionId,uid=offer.memberId,name=text(rawName,"name",80);
  let closed=false,paired=false,wire:ReturnType<typeof cloudWire>|null=null,bulkTail:Promise<unknown>=Promise.resolve(),bulkQueued=0;const closeListeners=new Set<()=>void>();
  const requests=new Map<string,{resolve:(v:unknown)=>void;reject:(e:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();

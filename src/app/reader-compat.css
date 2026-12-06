@@ -1,0 +1,21 @@
+/* Read-only compatibility surface; loaded only on engines without BigInt. */
+html.sc-compat-reader{background:#121729;color:#f2f1e9;font:18px/1.6 Georgia,serif}
+.sc-compat-reader body{margin:0}
+.sc-compat-reader main{max-width:900px;margin:0 auto;padding:16px}
+.sc-compat-reader header{border-bottom:1px solid #686d86;padding-bottom:12px;margin-bottom:16px}
+.sc-compat-reader header strong{font-family:Arial,sans-serif;font-size:17px}
+.sc-compat-reader p{margin:0 0 1em}
+.sc-compat-reader nav button,.sc-compat-reader button{font:16px Arial,sans-serif;color:#f2f1e9;background:#252e4a;border:1px solid #747d9c;border-radius:4px;padding:12px 14px;min-height:44px;margin:4px 6px 4px 0}
+.sc-compat-reader button:disabled{opacity:.55}
+.sc-compat-reader input{box-sizing:border-box;display:block;width:100%;font:16px Arial,sans-serif;padding:12px;color:#121729;background:#f2f1e9;border:1px solid #747d9c;margin:8px 0}
+.sc-compat-reader article{overflow-wrap:break-word}
+.sc-compat-reader h1{font-size:30px;line-height:1.2}
+.sc-compat-reader h2{font-size:24px}
+.sc-compat-reader h3{font-size:20px}
+.sc-compat-reader aside{background:#1d263e;border-left:3px solid #9096bf;padding:12px;margin:12px 0}
+.sc-compat-reader img{display:block;max-width:100%;height:auto;margin:12px auto}
+.sc-compat-reader table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+.sc-compat-reader td,.sc-compat-reader th{padding:8px;border:1px solid #747d9c;text-align:left}
+.sc-compat-reader pre{white-space:pre-wrap;overflow-wrap:break-word;background:#1d263e;padding:12px}
+.sc-compat-reader .sc-compat-link{color:#c3d7ff;text-decoration:underline;background:transparent;border:0;text-align:left;padding:6px;min-height:44px}
+.sc-compat-reader [hidden]{display:none!important}
