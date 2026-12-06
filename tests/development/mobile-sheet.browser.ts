@@ -96,3 +96,14 @@ test("real touch taps apply a single HP step per tap",async({page})=>{
  const minus=dialog.getByRole("button",{name:"Decrease amount"});await minus.tap();await expect(dialog.locator("output")).toHaveText("-1");await minus.tap();await expect(dialog.locator("output")).toHaveText("-2");
  await dialog.getByRole("button",{name:"Confirm HP adjustment"}).tap();await expect(dialog).toHaveCount(0);await expect(hp(page)).toHaveAccessibleName(/18 plus 0 temporary/);
 });
+
+test("late HP confirmation cannot close a new editor or submit twice",async({page})=>{
+ await mount(page);await page.evaluate(()=>{(window as unknown as {qaApplyDelay:number}).qaApplyDelay=900;});
+ await hp(page).click();const dialog=page.getByRole("dialog",{name:"Hit points"});await dialog.getByRole("button",{name:"Decrease amount"}).click();
+ const confirm=dialog.getByRole("button",{name:"Confirm HP adjustment"});
+ await confirm.evaluate(el=>{(el as HTMLButtonElement).click();(el as HTMLButtonElement).click();});
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+ await dialog.getByRole("button",{name:"Close dialog"}).click();await hp(page).click();await expect(dialog).toBeVisible();
+ await page.waitForTimeout(1000);await expect(dialog).toBeVisible();await expect(dialog.locator("output")).toHaveText("0");
+ expect(await page.evaluate(()=>(window as unknown as {qaCommands:number}).qaCommands)).toBe(1);
+});
