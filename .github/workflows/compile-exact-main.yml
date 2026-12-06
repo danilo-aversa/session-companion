@@ -1,0 +1,39 @@
+name: Compile exact main (one-off)
+on:
+  push:
+    branches: ['build/compile-main-98b078f7']
+    paths: ['.github/workflows/compile-exact-main.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CANDIDATE_SHA: '98b078f7a0baf79912eff1528e457bdd1ab2d3f3778e1c3f6cd659fea4a3d726'
+    steps:
+      - name: Checkout exact main source
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
+          git init --object-format="$format" candidate
+          git -C candidate remote add origin "https://github.com/$SOURCE_REPO.git"
+          git -C candidate fetch --no-tags --depth=1 origin "$CANDIDATE_SHA"
+          git -C candidate checkout --detach FETCH_HEAD
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: candidate/.nvmrc
+      - name: Compile
+        working-directory: candidate
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-main-98b078f7
+          path: candidate/dist/
+          if-no-files-found: error
+          retention-days: 7
