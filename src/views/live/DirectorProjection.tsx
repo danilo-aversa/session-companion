@@ -28,7 +28,9 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  const [draftReady,setDraftReady]=useState(!repository),[draftBusy,setDraftBusy]=useState(false),[draftRetry,setDraftRetry]=useState(0);
  function acceptDraft(next:MapSessionState){currentDraft.current=next;setDraft(next);}
  const [confirm,setConfirm]=useState<{candidate:MapSessionState;projection:ReturnType<typeof projectMap>;version:number;draftVersion:number;base:MapSessionState}|null>(null),[publishing,setPublishing]=useState(false);
- const viewport=useRef<MapViewportHandle>(null),appliedIntent=useRef<number|null>(null),focusIntent=useRef<{floorId:string;regionId:string}|null>(null);
+ const viewport=useRef<MapViewportHandle>(null),appliedIntent=useRef<number|null>(null),focusIntent=useRef<{ticket:number;floorId:string;regionId:string}|null>(null);
+ const currentIntent=useRef<{active:boolean;ticket:number|null}>({active,ticket:intent?.ticket??null}),pendingIntent=useRef<{ticket:number;life:number}|null>(null);const [intentCycle,setIntentCycle]=useState(0);
+ useLayoutEffect(()=>{currentIntent.current={active,ticket:intent?.ticket??null};if(focusIntent.current?.ticket!==intent?.ticket)focusIntent.current=null;},[active,intent?.ticket]);
  useDMNavigationLock(active&&(!!confirm||publishing||draftBusy));
  const [grid,setGrid]=useState(true),[labels,setLabels]=useState(false),[query,setQuery]=useState("");
  const [cameras,setCameras]=useState<Record<string,ViewRect>>({}),[selections,setSelections]=useState<Record<string,string>>({});
@@ -43,10 +45,27 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  const floor=map.floors.find(f=>f.id===draft.selectedFloorId)!;
  const selected=selections[floor.id]??"";
  const setSelected=(id:string)=>setSelections(old=>({...old,[floor.id]:id}));
- useEffect(()=>{if(!active||!intent||!draftReady||draftBusy||disabled||publishing||confirm||appliedIntent.current===intent.ticket||intent.mapId!==map.id)return;appliedIntent.current=intent.ticket;if(!intent.floorId)return;const target=map.floors.find(f=>f.id===intent.floorId);if(!target)return;const life=draftLife.current;void (async()=>{if(currentDraft.current.selectedFloorId!==target.id&&!await applyDraft({kind:"select-floor",floorId:target.id}))return;if(life!==draftLife.current||!intent.regionId||!target.regions.some(r=>r.id===intent.regionId))return;focusIntent.current={floorId:target.id,regionId:intent.regionId};setSelections(old=>({...old,[target.id]:intent.regionId!}));})();},[active,intent,map,draftReady,draftBusy,disabled,publishing,confirm]);
+ useEffect(()=>{
+  if(!active||!intent||!draftReady||draftBusy||draftWriting.current||disabled||publishing||confirm||appliedIntent.current===intent.ticket||intent.mapId!==map.id)return;
+  if(!intent.floorId){appliedIntent.current=intent.ticket;return;}
+  const target=map.floors.find(f=>f.id===intent.floorId);if(!target){appliedIntent.current=intent.ticket;return;}
+  const life=draftLife.current;if(pendingIntent.current?.life===life)return;
+  const attempt={ticket:intent.ticket,life};pendingIntent.current=attempt;
+  const current=()=>life===draftLife.current&&currentIntent.current.active&&currentIntent.current.ticket===attempt.ticket;
+  void (async()=>{try{
+   if(currentDraft.current.selectedFloorId!==target.id&&!await applyDraft({kind:"select-floor",floorId:target.id})){
+    // Do not consume a navigation ticket whose durable floor selection failed.
+    // Require explicit reload instead of an unbounded retry loop.
+    if(current())setDraftReady(false);return;
+   }
+   if(!current())return;appliedIntent.current=attempt.ticket;
+   if(!intent.regionId||!target.regions.some(r=>r.id===intent.regionId))return;
+   focusIntent.current={ticket:attempt.ticket,floorId:target.id,regionId:intent.regionId};setSelections(old=>({...old,[target.id]:intent.regionId!}));
+  }finally{if(pendingIntent.current===attempt){pendingIntent.current=null;if(life===draftLife.current)setIntentCycle(n=>n+1);}}})();
+ },[active,intent,map,draftReady,draftBusy,disabled,publishing,confirm,intentCycle]);
  const compiled=useMemo(()=>compileFloor(map,floor.id),[map,floor.id]);
  const revealed=useMemo(()=>new Set(draft.revealed),[draft.revealed]);
- useLayoutEffect(()=>{const target=focusIntent.current;if(!active||!target||target.floorId!==floor.id||!viewport.current)return;const region=compiled.regions.find(r=>r.id===target.regionId);if(region){focusIntent.current=null;const b=region.shape.bounds,pad=Math.max(map.gridMm,Math.min(b.width,b.height)*.12);viewport.current.fitBounds({x:b.x-pad,y:b.y-pad,width:b.width+pad*2,height:b.height+pad*2});}},[active,floor.id,selections,compiled,map.gridMm]);
+ useLayoutEffect(()=>{const target=focusIntent.current;if(!active||!target||target.ticket!==currentIntent.current.ticket||target.floorId!==floor.id||!viewport.current)return;const region=compiled.regions.find(r=>r.id===target.regionId);if(region){focusIntent.current=null;const b=region.shape.bounds,pad=Math.max(map.gridMm,Math.min(b.width,b.height)*.12);viewport.current.fitBounds({x:b.x-pad,y:b.y-pad,width:b.width+pad*2,height:b.height+pad*2});}},[active,floor.id,selections,compiled,map.gridMm]);
  const items=useMemo(()=>compiled.elements.filter(element=>layers.has(element.layer)).map(element=>({kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,undisclosed:!revealed.has(regionKey(floor.id,element.regionId))})),[compiled,revealed,floor.id,layers]);
  const regions=useMemo(()=>compiled.regions.map(r=>({shape:r.shape,label:r.label,revealed:revealed.has(regionKey(floor.id,r.id)),selected:selected===r.id,onSelect:()=>setSelected(r.id)})),[compiled,revealed,floor.id,selected]);
  async function applyDraft(action:MapAction):Promise<boolean>{
@@ -90,9 +109,9 @@ function DraftMap({map,maps,onMap,snapshot,disabled,send,onBack,backDisabled,act
  const locked=disabled||publishing||!!confirm||!draftReady||draftBusy;
  if(!active)return null;
  return <div>
-  <MapFrame scope="director" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:onMap}} locked={locked} toolbar={<>
+  <MapFrame scope="director" title={map.title} mapChoice={{value:map.id,options:maps.map(m=>({value:m.id,label:m.title})),onChange:onMap}} locked={disabled||publishing||!!confirm||draftBusy} toolbar={<>
    <IconButton label="Back to Director" icon="back" disabled={backDisabled||publishing||!!confirm} onClick={onBack}/>
-   {onReader&&<IconButton label="Open adventure Reader" icon="book" disabled={locked} onClick={onReader}/>}
+   {onReader&&<IconButton label="Open adventure Reader" icon="book" disabled={disabled||publishing||!!confirm||draftBusy} onClick={onReader}/>}
    <IconButton label="Open session tools" icon="reference" disabled={locked} onClick={()=>onTools(selectedRegion?{kind:"region",ref:{mapId:map.id,floorId:floor.id,regionId:selectedRegion.id}}:undefined)}/>
    <MapTools grid={grid} onGrid={()=>setGrid(v=>!v)} labels={labels} onLabels={()=>setLabels(v=>!v)} onFit={()=>viewport.current?.fit()} onFitRevealed={fitRevealed} onZoom={factor=>viewport.current?.zoom(factor)}/>
    {map.floors.length>1&&<ChoiceField label="Floor" value={floor.id} disabled={locked} options={map.floors.map(f=>({value:f.id,label:f.label}))} onChange={floorId=>change({kind:"select-floor",floorId})}/>}

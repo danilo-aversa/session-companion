@@ -100,6 +100,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
    {exitError&&<Status tone="error">{exitError}</Status>}{notice&&<p role="status" className="sc-visually-hidden">{notice}</p>}
    {busy&&<p role="status" className="sc-visually-hidden">Confirming change…</p>}
+   {state.recoveryBlocked&&<Status tone="error">Device request recovery blocked. Keep this tab and ask the Master to verify the last change before retrying.</Status>}
    {state.pending&&<Status><p>Unconfirmed request. No new changes until its receipt is resolved.</p><Button disabled={!online||busy} onClick={()=>void command()}>Retry same request</Button></Status>}
    {!online&&snapshot&&<Status><p>Last confirmed snapshot · read only. {localAuthority?"Refresh the local authority before changing session data.":"Reconnect before changing session data."}</p><Button disabled={!liveNetworkAvailable(service)||busy} onClick={()=>void refresh()}>Reconnect / refresh session</Button></Status>}
    {localAuthority&&snapshot?.capability==="owner"&&<LocalMapProjection key={sessionId} projection={snapshot.projection} confirmed={online&&snapshot.status==="active"}/>}

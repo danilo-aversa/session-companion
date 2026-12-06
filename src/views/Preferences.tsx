@@ -19,7 +19,25 @@ export function Preferences({theme,onThemeChange,offlineReady,busy,onActivity,le
  const [category,setCategory]=useState<Category>("appearance"),[storageBusy,setStorageBusy]=useState(false),[online,setOnline]=useState(()=>navigator.onLine);
  const [mapTheme,setMapTheme]=useState(readMapAppearance);
  const [kitBusy,setKitBusy]=useState(false),[kitError,setKitError]=useState(false);
- async function downloadKit(){if(kitBusy)return;setKitBusy(true);setKitError(false);try{const expected:unknown=import.meta.env.VITE_SC_KIT_SHA256,pinned=typeof expected==="string"&&/^[a-f0-9]{64}$/.test(expected);if(import.meta.env.PROD&&!pinned)throw Error("Kit identity unavailable");const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip"+(pinned?"?sha256="+expected:""),{credentials:"same-origin",cache:"no-store",redirect:"error"});if(!response.ok||!response.body)throw Error("Kit unavailable");const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>32*1024*1024){await reader.cancel();throw Error("Kit exceeds limit");}chunks.push(value);}}finally{reader.releaseLock();}const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}if(total<22||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4||pinned&&await digestBytes(bytes)!==expected)throw Error("Kit differs from this build");requestDownload(new Blob([bytes],{type:"application/zip"}),"session-companion-authoring-kit.zip");}catch{setKitError(true)}finally{setKitBusy(false)}}
+ async function downloadKit(){
+  if(kitBusy)return;setKitBusy(true);setKitError(false);
+  const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),30000);
+  try{
+   const expected:unknown=import.meta.env.VITE_SC_KIT_SHA256,pinned=typeof expected==="string"&&/^[a-f0-9]{64}$/.test(expected);
+   if(import.meta.env.PROD&&!pinned)throw Error("Kit identity unavailable");
+   // The installed loopback Host serves immutable, no-store assets and rejects
+   // every query string. Keep the public cache alias only on the public shell.
+   const alias=pinned&&hostLaunchMode()!=="owner"?"?sha256="+expected:"";
+   const response=await fetch(import.meta.env.BASE_URL+"authoring-kit.zip"+alias,{credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal});
+   if(!response.ok||!response.body)throw Error("Kit unavailable");
+   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+   try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>32*1024*1024)throw Error("Kit exceeds limit");chunks.push(value);}}finally{reader.releaseLock();}
+   const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
+   if(controller.signal.aborted||total<22||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4||pinned&&await digestBytes(bytes)!==expected)throw Error("Kit differs from this build");
+   if(controller.signal.aborted)throw Error("Kit download expired");
+   requestDownload(new Blob([bytes],{type:"application/zip"}),"session-companion-authoring-kit.zip");
+  }catch{controller.abort();setKitError(true)}finally{clearTimeout(timer);setKitBusy(false)}
+ }
  const active=categories.find(c=>c.id===category)!;
  const launch=useHostLaunch(),shellUpdate=useShellUpdate();const locked=busy||storageBusy||launch.busy;
  const storageActivity=useCallback((value:boolean)=>{setStorageBusy(value);onActivity(value);},[onActivity]);

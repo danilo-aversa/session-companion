@@ -35,7 +35,7 @@ export function validatePlayerSheetV2(value:unknown,validateV1:(v:unknown)=>Play
  const visibleIds=new Set([...itemIds,...spellIds,...attackRows.map(r=>r.id),...details.entries.map(r=>r.id)]);
  const play=Object.hasOwn(x,"play")?validatePlayState(x.play):undefined;
  if(summary?.activityStats?.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))))invalid(p,"Activity statistic outside visible sheet");
- if(summary?.gameplay){const g=summary.gameplay;if(g.statistics.length)invalid(p,"Private statistic rules are not a public field");if(g.depletion.some(d=>!itemIds.has(d.itemId)||!resourceRows.some(r=>r.sourceId===d.poolId))||g.methods.some(m=>!spellIds.has(m.id))||g.activities.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))||a.costs.some(c=>c.kind==="item"?!itemIds.has(c.id):!resourceRows.some(r=>r.sourceId===c.id))))invalid(p,"Gameplay reference outside visible sheet");}
+ if(summary?.gameplay){const g=summary.gameplay;if(g.statistics.length)invalid(p,"Private statistic rules are not a public field");if(g.recovery?.some(r=>!resourceRows.some((x,i)=>x.sourceId===r.poolId&&!["slot","pact"].includes(legacy.resources[i]!.kind))))invalid(p,"Recovery reference outside visible sheet");if(g.depletion.some(d=>!itemIds.has(d.itemId)||!resourceRows.some(r=>r.sourceId===d.poolId))||g.methods.some(m=>!spellIds.has(m.id))||g.activities.some(a=>!details.entries.some(e=>e.id===a.entryId&&e.activities.some(x=>x.id===a.activityId))||a.costs.some(c=>c.kind==="item"?!itemIds.has(c.id):!resourceRows.some(r=>r.sourceId===c.id))))invalid(p,"Gameplay reference outside visible sheet");}
  if(play&&(play.gear.some(g=>!itemIds.has(g.id))||play.spells.some(s=>!spellIds.has(s.id))||play.favorites.some(f=>!visibleIds.has(f))))invalid(p,"Play entry outside visible sheet");
  for(const [i,r] of resourceRows.entries()){
   const source=legacy.resources[i]!;if(source.kind==="slot"&&r.reset!=="long"||source.kind==="pact"&&r.reset!=="short")invalid(p,"Slot recovery mismatch");
@@ -72,7 +72,7 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
  for(const r of next.resources){
   const reset:RecoveryPolicy|undefined=r.reset;
   if(reset===undefined)invalid(p,"Recovery metadata missing");
-  const restored=recoveredPoolCurrent({...r,reset},rest,!!r.sourceId&&emptyDepletionPool(r.sourceId,next.summary?.gameplay?.depletion??[],id=>next.inventory.find(i=>i.id===id)?.quantity));
+  const restored=recoveredPoolCurrent({...r,reset},rest,!!r.sourceId&&emptyDepletionPool(r.sourceId,next.summary?.gameplay?.depletion??[],id=>next.inventory.find(i=>i.id===id)?.quantity),next.summary?.gameplay?.recovery?.find(x=>x.poolId===r.sourceId));
   if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}
  }
  if(next.play){const result=playRest(next.play,rest);next.play=result.state;changes.push(...result.changes);}

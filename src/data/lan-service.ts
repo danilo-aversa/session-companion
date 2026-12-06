@@ -15,7 +15,7 @@ export interface LanHostService extends LiveService{
  createWithPackage(seed:LiveSeed,bytes:Uint8Array):Promise<OwnerSnapshot>;
  createCanonicalWithPackage(seed:Omit<LiveSeed,"characters">,members:readonly CanonicalSeedMember[],bytes:Uint8Array):Promise<OwnerSnapshot>;
  resume(sessionId:string):Promise<OwnerSnapshot>;
- checkTableResume(sessionId:string,memberId:string,role:GuestCapability,secret:string):Promise<"approved"|"missing"|"denied">;
+ checkTableResume(sessionId:string,memberId:string,role:GuestCapability,secret:string):Promise<"approved"|"missing"|"denied"|"retired">;
  suspendTableAdmission(sessionId:string):void;
  subscribeAdmissionClosed(listener:(sessionId:string|null,reason:"rotate"|"end"|"shutdown")=>void):()=>void;
  fenceTableResumes():Promise<void>;
