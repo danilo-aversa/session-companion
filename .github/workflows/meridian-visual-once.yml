@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '366d46c1619fe84c925df61ead6c14bcd5ae24ad2fd3e1155b0d14b834218483'
+      CANDIDATE_SHA: '4858f52d2d85fd3b7acb91d0d0b9ead234b8cce5e125590086839b49f570803b'
     steps:
       - name: Checkout exact main
         env:
@@ -71,24 +71,37 @@ jobs:
            const before=await published.getAttribute("viewBox");await popup.getByRole("button",{name:"Zoom in",exact:true}).click();const after=await published.getAttribute("viewBox");expect(after).not.toBe(before);console.log("MANUAL_ZOOM "+before+" -> "+after);
            await page.bringToFront();await expect(map.getByRole("button",{name:"Blackout projection",exact:true})).toBeEnabled({timeout:30000});await map.getByRole("button",{name:"Blackout projection",exact:true}).click();await expect(published).toHaveCount(0,{timeout:30000});
            await map.getByRole("button",{name:"Resume projection",exact:true}).click();await expect(published).toBeVisible({timeout:30000});await expect(published).toHaveAttribute("viewBox",after);console.log("BLACKOUT_RESTORED_CAMERA");
-           // Close right drawer to keep the actual drawing target unobscured.
+           // Test both real surfaces, including acknowledgement, persistence and revocation.
            if(await tab.getAttribute("aria-expanded")==="true")await tab.click();
-           await map.getByRole("button",{name:"Place party pin",exact:true}).click();await expect(map.getByLabel("Party pin",{exact:true})).toBeVisible();
-           const pt=await map.locator(".sc-map-annotations").evaluate(e=>{const p=new DOMPoint(4000,3000).matrixTransform(e.getScreenCTM());return{x:p.x,y:p.y}});
-           await page.mouse.click(pt.x,pt.y);await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(1);expect(await popup.locator(".sc-map-annotations-public [data-mark-id],.sc-map-annotations-public g").count()).toBe(0);
-           await map.getByRole("button",{name:"Select and move annotation",exact:true}).click();await map.locator(".sc-map-annotations [data-mark-id] circle").click();await map.getByRole("button",{name:"Share annotation",exact:true}).click();await expect(popup.locator(".sc-map-annotations-public")).toBeVisible({timeout:30000});
-           console.log("PRIVATE_SHARED_PIN");
-           const marker=map.locator(".sc-map-annotations [data-mark-id] circle");const p=await marker.boundingBox();await page.mouse.move(p.x+p.width/2,p.y+p.height/2);await page.mouse.down();await page.mouse.move(p.x+p.width/2+40,p.y+p.height/2+15,{steps:6});await page.mouse.up();
-           await expect.poll(async()=>Number(await marker.getAttribute("cx"))).not.toBe(4000);console.log("PIN_DRAG "+await marker.getAttribute("cx"));
-           await map.getByRole("button",{name:"Undo annotation",exact:true}).click();await expect(marker).toHaveAttribute("cx","4000");await map.getByRole("button",{name:"Redo annotation",exact:true}).click();await expect.poll(async()=>Number(await marker.getAttribute("cx"))).not.toBe(4000);
-           await map.getByRole("button",{name:"Draw freehand",exact:true}).click();await page.mouse.move(pt.x-30,pt.y-30);await page.mouse.down();await page.mouse.move(pt.x+30,pt.y-30,{steps:12});await page.mouse.up();await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(2);
-           await map.getByRole("button",{name:"Add text",exact:true}).click();await map.getByLabel("Annotation text",{exact:true}).fill("QA text");await page.mouse.click(pt.x,pt.y+45);await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(3);
-           await map.getByRole("button",{name:"Add symbol",exact:true}).click();await page.mouse.click(pt.x+70,pt.y+45);await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(4);await shot("drawing");
-           await map.getByRole("button",{name:"Pan map",exact:true}).click();
-           await tab.click();await row.getByRole("button",{name:"Hide Upper QA region",exact:true}).click();await expect(published).toHaveCount(0,{timeout:30000});await expect(popup.locator(".sc-map-annotations-public")).toHaveCount(0);
-           await floor.selectOption("ground");await expect(floor).toHaveValue("ground");await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(0);await floor.selectOption("upper");await expect(floor).toHaveValue("upper");await expect(map.locator(".sc-map-annotations [data-mark-id]")).toHaveCount(4);console.log("FLOOR_MARK_PERSISTENCE");
-           await row.getByRole("button",{name:"Reveal Upper QA region",exact:true}).click();await expect(published).toBeVisible({timeout:30000});await expect(popup.locator(".sc-map-annotations-public")).toBeVisible({timeout:30000});await popup.screenshot({path:"visual-evidence/projection.png"});
-           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("LIVE_PROJECTION_DRAWING_PASS");
+           const overlay=map.locator(".sc-map-annotations"),publicOverlay=popup.locator(".sc-map-annotations");
+           const ownerMarks=overlay.locator("[data-mark-id]"),publicMarks=publicOverlay.locator("[data-mark-id]");
+           const point=async(overlay,x,y)=>overlay.evaluate((e,p)=>{const a=new DOMPoint(p.x,p.y).matrixTransform(e.getScreenCTM());return{x:a.x,y:a.y}}, {x,y});
+           const clickWorld=async(p,layer,x,y)=>{const at=await point(layer,x,y);await p.mouse.click(at.x,at.y)};
+           await expect(publicOverlay).toBeAttached({timeout:30000});
+           // Projection creates a shared symbol; Director receives the same mark.
+           await popup.locator(".sc-projection-surface").hover();await popup.getByRole("button",{name:"Add symbol",exact:true}).click();
+           await clickWorld(popup,publicOverlay,4000,3000);await expect(ownerMarks).toHaveCount(1,{timeout:10000});await expect(publicMarks).toHaveCount(1);expect(await ownerMarks.first().getAttribute("data-mark-id")).toBe(await publicMarks.first().getAttribute("data-mark-id"));
+           console.log("PROJECTION_TO_DIRECTOR");
+           await popup.getByRole("button",{name:"Undo annotation",exact:true}).click();await expect(ownerMarks).toHaveCount(0);await expect(publicMarks).toHaveCount(0);await popup.getByRole("button",{name:"Redo annotation",exact:true}).click();await expect(ownerMarks).toHaveCount(1);await expect(publicMarks).toHaveCount(1);
+           console.log("REMOTE_UNDO_REDO");
+           // Private Director pin never leaves the owner. Shared pin does.
+           await page.bringToFront();await map.getByRole("button",{name:"Place party pin",exact:true}).click();await clickWorld(page,overlay,2000,2000);await expect(ownerMarks).toHaveCount(2);await expect(publicMarks).toHaveCount(1);
+           await map.getByRole("button",{name:"New annotations private",exact:true}).click();await clickWorld(page,overlay,6000,4000);await expect(ownerMarks).toHaveCount(3);await expect(publicMarks).toHaveCount(2);
+           console.log("DIRECTOR_TO_PROJECTION_AND_PRIVATE");
+           // Move the shared pin in Projection, then erase it. Private pin survives.
+           await popup.bringToFront();await popup.locator(".sc-projection-surface").hover();await popup.getByRole("button",{name:"Select and move annotation",exact:true}).click();const marker=publicOverlay.locator("[data-mark-id] circle");await expect(marker).toHaveCount(1);
+           const pos=await marker.boundingBox();await popup.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);await popup.mouse.down();await popup.mouse.move(pos.x+pos.width/2-35,pos.y+pos.height/2-20,{steps:6});await popup.mouse.up();
+           await expect.poll(async()=>Number(await marker.getAttribute("cx"))).not.toBe(6000);await expect(overlay.locator("[data-mark-id] circle").last()).toHaveAttribute("cx",await marker.getAttribute("cx"));console.log("REMOTE_PIN_DRAG");
+           await popup.getByRole("button",{name:"Erase annotation",exact:true}).click();const pos2=await marker.boundingBox();await popup.mouse.click(pos2.x+pos2.width/2,pos2.y+pos2.height/2);await expect(ownerMarks).toHaveCount(2);await expect(publicMarks).toHaveCount(1);
+           console.log("REMOTE_ERASE_PRESERVES_PRIVATE");
+           await popup.getByRole("button",{name:"Draw freehand",exact:true}).click();const p1=await point(publicOverlay,2800,1600),p2=await point(publicOverlay,4200,1600);await popup.mouse.move(p1.x,p1.y);await popup.mouse.down();await popup.mouse.move(p2.x,p2.y,{steps:12});await popup.mouse.up();await expect(ownerMarks).toHaveCount(3);await expect(publicMarks).toHaveCount(2);
+           await popup.getByRole("button",{name:"Add text",exact:true}).click();await popup.getByLabel("Annotation text",{exact:true}).fill("QA shared");await clickWorld(popup,publicOverlay,4700,4500);await expect(ownerMarks).toHaveCount(4);await expect(publicMarks).toHaveCount(3);
+           await page.bringToFront();await shot("director");await popup.screenshot({path:"visual-evidence/projection.png"});
+           // Disclosure revocation removes both geometry and editing capability.
+           await map.getByRole("button",{name:"Pan map",exact:true}).click();await tab.click();await row.getByRole("button",{name:"Hide Upper QA region",exact:true}).click();await expect(published).toHaveCount(0,{timeout:30000});await expect(popup.getByRole("button",{name:"Draw freehand",exact:true})).toHaveCount(0);
+           await floor.selectOption("ground");await expect(floor).toHaveValue("ground");await expect(ownerMarks).toHaveCount(0);await floor.selectOption("upper");await expect(floor).toHaveValue("upper");await expect(ownerMarks).toHaveCount(4);
+           await row.getByRole("button",{name:"Reveal Upper QA region",exact:true}).click();await expect(published).toBeVisible({timeout:30000});await expect(publicMarks).toHaveCount(3);console.log("REVOKE_AND_FLOOR_PERSISTENCE");
+           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("BIDIRECTIONAL_PROJECTION_PASS");
           }catch(e){console.log("DIAGNOSTIC_BODY "+(await page.locator("body").innerText()).slice(0,3500));await shot("failure");if(popup)await popup.screenshot({path:"visual-evidence/popup-failure.png"}).catch(()=>{});throw e}finally{await browser.close()}
           PROBE
           npm run preview -- --host 127.0.0.1 --port 4189 --strictPort > /tmp/meridian-preview.log 2>&1 &
@@ -98,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: live-projection-drawing-366d46c1
+          name: bidirectional-projection-4858f52d
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
