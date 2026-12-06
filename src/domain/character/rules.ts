@@ -1,4 +1,5 @@
 import {ABILITIES,SKILLS,type Ability,type Skill,type CharacterSource,type CharacterSession,type DerivedCharacter,type Stat,type Proficiency,type SessionResource,type CharacterDiagnostic} from "./contracts.ts";
+import {evaluateMovement} from "./movement-profile.ts";
 import {sessionSlots,slotId} from "./slot-profile.ts";
 import type {CheckTerm} from "./check-profile.ts";
 import {evaluateCombat} from "./combat-profile.ts";
@@ -50,11 +51,13 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  }
  if(total&&source.xp!==null&&source.xp<XP[total-1]!)warn("xp","XP below declared level; level is not changed.");
  const nextXp=total===20?stat(null,"derived","Maximum supported level"):total?stat(XP[total]??null,"derived","XP threshold for next declared level"):missing("Level required");
+ const movement=source.movementProfile?evaluateMovement(source.movementProfile,session?.play?.gear??source.play?.gear??[],session?.inventory??Object.fromEntries(source.items.map(i=>[i.id,i.quantity])),session?.conditions??source.conditions,exhaustion??null,source.abilities.str):undefined;
+ if(movement?.unresolved)warn("movement","Some movement inputs or conditional modifiers remain unresolved. Review source units, armor and effects.");
  const checks:DerivedCharacter["checks"]=profile?{
   abilities:Object.fromEntries(ABILITIES.map(k=>[k,roll(profCheck(profile.abilities[k]))])) as Record<Ability,Stat>,
   passive:Object.fromEntries((["prc","ins","inv"] as const).map(k=>[k,skills[k].value===null?missing("Skill check unavailable"):sum([{label:"Base",value:10},{label:"Skill check",value:skills[k].value},{label:"Stored passive bonus",value:profile.skills[k].passiveBonus}],"Neutral passive score")])) as Record<"prc"|"ins"|"inv",Stat>,
   tools:profile.tools.map(t=>({id:t.id,ability:t.ability,training:t.training,stat:roll(profCheck(t))})),
   concentration:profile.concentration.ability===null?missing("Concentration ability unavailable"):sum([{label:"Saving throw",value:saves[profile.concentration.ability].value},{label:"Stored concentration bonus",value:profile.concentration.bonus}],"Concentration saving throw")
  }:undefined;
- return {...(checks?{checks}:{}),level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",source.speedFt===null?missing("Walking speed or unit unavailable"):exhaustion!=null&&exhaustion>0?stat(Math.max(0,source.speedFt-5*exhaustion),"derived","D&D 2024 walking baseline reduced by exhaustion; review armor and other effects",[{label:"Walking baseline",value:source.speedFt},{label:"Exhaustion",value:-5*exhaustion}]):imported(source.speedFt,"Numeric authored or supported source walking baseline; review armor and other conditional effects")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Stored or source-backed maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
+ return {...(movement?{movement}:{}),...(checks?{checks}:{}),level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",movement?(movement.unit==="ft"&&movement.speeds.walk!==null?stat(Math.round(movement.speeds.walk),"derived","Supported movement, confirmed armor and conditions",[{label:"Effective walking speed",value:movement.speeds.walk}]):missing("Walking speed in feet unavailable; see movement modes")):source.speedFt===null?missing("Walking speed or unit unavailable"):exhaustion!=null&&exhaustion>0?stat(Math.max(0,source.speedFt-5*exhaustion),"derived","D&D 2024 walking baseline reduced by exhaustion; review armor and other effects",[{label:"Walking baseline",value:source.speedFt},{label:"Exhaustion",value:-5*exhaustion}]):imported(source.speedFt,"Numeric authored or supported source walking baseline; review armor and other conditional effects")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Stored or source-backed maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
 }

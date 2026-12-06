@@ -1,3 +1,4 @@
+import {validateMovementProfile} from "./movement-validation.ts";
 import {validateSlotProfile} from "./slot-validation.ts";
 import {validateCheckProfile} from "./check-validation.ts";
 import {validateCombatProfile} from "./combat-validation.ts";
@@ -26,9 +27,9 @@ export function scopeValue(v:unknown):CharacterScope{const o=exact(v,["id","revi
 export function conditionValue(v:unknown,p:string):ConditionInput{const o=exact(v,["id","name","visibility"],p);return {id:id(o.id,p+"/id"),name:text(o.name,p+"/name"),visibility:visibility(o.visibility,p+"/visibility")};}
 export function hpValue(v:unknown,p:string){const o=exact(v,["max","current","temp"],p),max=nullable(o.max,v=>bounded(v,p+"/max")),current=nullable(o.current,v=>bounded(v,p+"/current")),temp=bounded(o.temp,p+"/temp");if(max!==null&&current!==null&&current>max)invalid(p,"Current HP exceeds maximum");return {max,current,temp};}
 export function validateCharacter(v:unknown):CharacterSource{
- const p="character",o=exact(v,["format","schemaVersion","system","id","revision","name","classes","abilities","saves","skills","armor","initiativeBonus","speedFt","size","xp","hp","items","attacks","spells","resources","conditions","slotCurrent","overrides","notes"],p,["details","play","combat","checks","slotProfile"]);
+ const p="character",o=exact(v,["format","schemaVersion","system","id","revision","name","classes","abilities","saves","skills","armor","initiativeBonus","speedFt","size","xp","hp","items","attacks","spells","resources","conditions","slotCurrent","overrides","notes"],p,["details","play","combat","checks","slotProfile","movementProfile"]);
  if(o.format!=="session-companion-character"||(o.schemaVersion!==1&&o.schemaVersion!==2)||o.system!=="dnd-2024")invalid(p,"Unsupported native format/version/system");
- if((o.schemaVersion===2)!==Object.hasOwn(o,"details")||o.schemaVersion===1&&(Object.hasOwn(o,"play")||Object.hasOwn(o,"combat")||Object.hasOwn(o,"checks")||Object.hasOwn(o,"slotProfile")))invalid(p,"Sheet details and play extension require native version 2");
+ if((o.schemaVersion===2)!==Object.hasOwn(o,"details")||o.schemaVersion===1&&(Object.hasOwn(o,"play")||Object.hasOwn(o,"combat")||Object.hasOwn(o,"checks")||Object.hasOwn(o,"slotProfile")||Object.hasOwn(o,"movementProfile")))invalid(p,"Sheet details and play extension require native version 2");
  const classes=unique(arr(o.classes,p+"/classes",20).map((v,i)=>{const p="character/classes/"+i,x=exact(v,["id","name","level","progression","ability"],p);return {id:id(x.id,p+"/id"),name:text(x.name,p+"/name"),level:num(x.level,p+"/level",1,20),progression:choice(x.progression,["none","full","half","third","pact","unknown"] as const,p+"/progression"),ability:nullable(x.ability,v=>ability(v,p+"/ability"))};}),p+"/classes");if(classes.reduce((n,c)=>n+c.level,0)>20)invalid(p+"/classes","Total level exceeds 20");if(classes.filter(c=>c.progression==="pact").length>1)invalid(p+"/classes","Only one pact progression supported");
  const a=exact(o.armor,["kind","base","abilities","dexCap","shield","bonus"],p+"/armor"),kind=choice(a.kind,["unarmored","light","medium","heavy","alternative","unknown"] as const,p+"/armor/kind"),base=nullable(a.base,v=>num(v,p+"/armor/base",0,100)),armorAbilities=arr(a.abilities,p+"/armor/abilities",2).map(v=>ability(v,p+"/armor/abilities")),dexCap=nullable(a.dexCap,v=>num(v,p+"/armor/dexCap",0,10)),shield=nullable(a.shield,v=>num(v,p+"/armor/shield",0,20)),bonus=num(a.bonus,p+"/armor/bonus",-100,100);
  if(new Set(armorAbilities).size!==armorAbilities.length)invalid(p+"/armor","Duplicate armor ability");
@@ -45,6 +46,7 @@ export function validateCharacter(v:unknown):CharacterSource{
  if(Object.hasOwn(o,"combat"))source.combat=validateCombatProfile(o.combat,new Set(source.items.map(i=>i.id)));
  if(Object.hasOwn(o,"checks"))source.checks=validateCheckProfile(o.checks);
  if(Object.hasOwn(o,"slotProfile")){if(Object.keys(source.slotCurrent).length)invalid(p,"Use slotProfile or legacy slotCurrent, not both");source.slotProfile=validateSlotProfile(o.slotProfile);}
+ if(Object.hasOwn(o,"movementProfile"))source.movementProfile=validateMovementProfile(o.movementProfile,new Set(source.items.map(i=>i.id)));
  return source;
 }
 export type {Ability};

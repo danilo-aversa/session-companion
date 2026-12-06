@@ -1,3 +1,4 @@
+import {buildMovementProfile} from "./movement-profile.ts";
 import {buildFoundrySlots,effectiveFoundryClasses} from "./slot-profile.ts";
 import {buildCheckProfile} from "./check-profile.ts";
 import {foundryInitiativeBonus,foundryWalkingBaseline} from "./stat-baselines.ts";
@@ -143,13 +144,13 @@ function completeFoundryStats(raw:unknown,source:CharacterSource):CharacterSourc
  return {...source,initiativeBonus:source.initiativeBonus??initiative,speedFt:walking?.units==="ft"?walking.value:source.speedFt};
 }
 
-export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-slots"):Promise<CharacterRecord>{
+export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOptions,normalization:"complete-movement"|"complete-slots"|"complete-checks"|"complete"|"play"|"extended"|"current"|"legacy"="complete-movement"):Promise<CharacterRecord>{
  const value=parseCharacterJson(bytes),original=new TextDecoder("utf-8",{fatal:true}).decode(bytes),o=object(value,"character");const digest=await digestBytes(bytes);
  if(o.format==="session-companion-character"){const source=validateCharacter(value);deriveCharacter(source);return {source,digest,original,origin:"native",diagnostics:[]};}
  if(!options)invalid("foundry/options","Foundry import requires explicit archive identity, revision and rules version");
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
  let source=base;
- const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots";
+ const complete=normalization==="complete"||normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement";
  if(normalization==="extended"||normalization==="play"||complete){
   const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,complete),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,complete),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
@@ -157,15 +158,15 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
   if(complete){
    const stats=completeFoundryStats(value,source);
-   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots")?{checks:buildCheckProfile(value)}:{})});
+   source=validateCharacter({...stats,details:completeFoundryDetails(value,details),conditions:storedConditions(value),combat:buildCombatProfile(value,source.abilities,new Set(source.items.map(i=>i.id))),...((normalization==="complete-checks"||normalization==="complete-slots"||normalization==="complete-movement")?{checks:buildCheckProfile(value)}:{})});
    const general=diagnostics.find(d=>d.path==="foundry");if(general)general.message="Supported source-backed equipment, transferred numeric modifiers, statuses, initiative, resources and sheet metadata retained. Unknown units, conditional effects and arbitrary expressions require review.";
    if(stats.initiativeBonus!==null)for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path==="foundry/system/attributes/init")diagnostics.splice(i,1);
-   if(normalization==="complete-slots"){
+   if(normalization==="complete-slots"||normalization==="complete-movement"){
     const classes=effectiveFoundryClasses(value,source.classes);
     // Previous slot diagnostics referred to a different derived progression.
     for(let i=diagnostics.length-1;i>=0;i--)if(diagnostics[i]!.path.startsWith("foundry/system/spells/"))diagnostics.splice(i,1);
     const slotProfile=buildFoundrySlots(value,classes,diagnostics);
-    source=validateCharacter({...source,classes,slotCurrent:{},slotProfile});
+    source=validateCharacter({...source,classes,slotCurrent:{},slotProfile,...(normalization==="complete-movement"?{movementProfile:buildMovementProfile(value,new Set(source.items.map(i=>i.id)))}:{})});
    }
    if(source.checks){for(let i=diagnostics.length-1;i>=0;i--){const m=/^foundry\/system\/skills\/([a-z]+)\/(ability|bonuses\/check)$/.exec(diagnostics[i]!.path);const term=m?source.checks.skills[m[1] as Skill]:undefined;if(term&&term.ability!==null&&term.training!==null&&term.bonus!==null)diagnostics.splice(i,1);}}
   }
@@ -200,7 +201,7 @@ export const originalBytes=(record:CharacterRecord)=>encoder.encode(record.origi
 export function sameCharacterImport(old:CharacterRecord,next:CharacterRecord):boolean{
  if(old.digest!==next.digest||old.origin!==next.origin)return false;
  if(JSON.stringify(old.source)===JSON.stringify(next.source))return true;
- return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
+ return old.origin==="foundry"&&(old.source.schemaVersion===1||old.source.schemaVersion===2&&(!old.source.play||!old.source.combat&&!!next.source.combat||!old.source.checks&&!!next.source.checks||!old.source.slotProfile&&!!next.source.slotProfile||!old.source.movementProfile&&!!next.source.movementProfile))&&next.source.schemaVersion===2&&old.source.id===next.source.id&&old.source.revision===next.source.revision&&old.original===next.original;
 }
 
 /** Non-destructive read adapter for legacy Foundry archives. Native v1 has no extra metadata. */
