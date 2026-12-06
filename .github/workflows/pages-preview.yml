@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 60ab987b113ebd3c7e221f330fb4f4a31f78989ca0fe7b1d45335e35336ecde9
+  CANDIDATE_SHA: a2b122f7eed5471e64c368b98f14b4a0438cfe4269416a234f59aef2b9fd9cb3
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -55,7 +55,7 @@ jobs:
           if(m.commit!==process.env.CANDIDATE_SHA)throw Error("Candidate mismatch");
           const digest=createHash("sha256").update(readFileSync(root+"/pages-site/index.html")).digest("hex");
           if(digest!==m.files.find(f=>f.path==="dist/index.html").sha256)throw Error("Index mismatch");
-          writeFileSync(root+"/pages-site/preview-info.json",JSON.stringify({commit:m.commit,classification:"diagnostic-preview-not-release",kitVersion:m.kitVersion,indexSha256:digest,hostedService:"not-configured"},null,2)+"\n");
+          writeFileSync(root+"/pages-site/preview-info.json",JSON.stringify({commit:m.commit,classification:"diagnostic-preview-not-release",kitVersion:m.kitVersion,indexSha256:digest,hostedService:"supabase-relay-configured-browser-unverified"},null,2)+"\n");
           JS
           echo "index_sha=$(sha256sum "$RUNNER_TEMP/pages-site/index.html" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
