@@ -1,0 +1,144 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+func dataDir() (string, error) {
+	p := os.Getenv("LOCALAPPDATA")
+	if p == "" {
+		return "", errors.New("LOCALAPPDATA unavailable")
+	}
+	return filepath.Join(p, "SessionCompanionHost"), nil
+}
+func sys(name string) string { return filepath.Join(os.Getenv("SystemRoot"), "System32", name) }
+func reg(args ...string) error {
+	c := exec.Command(sys("reg.exe"), args...)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return c.Run()
+}
+func openBrowser(url string) error {
+	c := exec.Command(sys("rundll32.exe"), "url.dll,FileProtocolHandler", url)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return c.Start()
+}
+func box(message string, flags uintptr) uintptr {
+	p, _ := syscall.UTF16PtrFromString(message)
+	title, _ := syscall.UTF16PtrFromString("Session Companion Host")
+	v, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(title)), flags)
+	return v
+}
+func notify(message string) { box(message, 0x40) }
+func stopExisting(dir string) error {
+	b, _ := os.ReadFile(filepath.Join(dir, "instance-token"))
+	if digest.MatchString(string(b)) && instance(string(b), true) {
+		for i := 0; i < 20; i++ {
+			time.Sleep(150 * time.Millisecond)
+			if !instance(string(b), false) {
+				return nil
+			}
+		}
+		return errors.New("Host did not stop; close it and retry")
+	}
+	return nil
+}
+func install() error {
+	if box("Install Session Companion Host for this Windows user?\n\nNo data folder will be modified. Allow private network access if Windows Firewall asks; do not allow public networks.", 0x41) != 1 {
+		return nil
+	}
+	dir, e := dataDir()
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	if e = stopExisting(dir); e != nil {
+		return e
+	}
+	self, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	b, e := os.ReadFile(self)
+	if e != nil {
+		return e
+	}
+	dst := filepath.Join(dir, "SessionCompanionHost.exe")
+	if self != dst {
+		tmp := dst + ".new"
+		if e = os.WriteFile(tmp, b, 0700); e != nil {
+			return e
+		}
+		if e = os.Rename(tmp, dst); e != nil {
+			_ = os.Remove(tmp)
+			return e
+		}
+	}
+	key := `HKCU\Software\Classes\sessioncompanion`
+	cmd := `"` + dst + `" "%1"`
+	for _, args := range [][]string{{"add", key, "/ve", "/d", "URL:Session Companion Host", "/f"}, {"add", key, "/v", "URL Protocol", "/d", "", "/f"}, {"add", key + `\shell\open\command`, "/ve", "/d", cmd, "/f"}} {
+		if e = reg(args...); e != nil {
+			return e
+		}
+	}
+	uninstaller := filepath.Join(dir, "Uninstall.exe")
+	if e = os.WriteFile(uninstaller, b, 0700); e != nil {
+		return e
+	}
+	un := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SessionCompanionHost`
+	for _, v := range [][2]string{{"DisplayName", "Session Companion Host"}, {"UninstallString", `"` + uninstaller + `" --uninstall`}, {"InstallLocation", dir}, {"Publisher", "Session Companion"}} {
+		if e = reg("add", un, "/v", v[0], "/d", v[1], "/f"); e != nil {
+			return e
+		}
+	}
+	menu := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.url")
+	if e = os.MkdirAll(filepath.Dir(menu), 0700); e != nil {
+		return e
+	}
+	if e = os.WriteFile(menu, []byte("[InternetShortcut]\r\nURL=sessioncompanion://start\r\n"), 0600); e != nil {
+		return e
+	}
+	notify("Installed. Open Session Companion Host from Start or click Start local server on the website.")
+	return exec.Command(dst, "sessioncompanion://start").Start()
+}
+func uninstall() error {
+	if box("Remove Session Companion Host? Your selected game data folder is not removed.", 0x41) != 1 {
+		return nil
+	}
+	dir, e := dataDir()
+	if e != nil {
+		return e
+	}
+	if e = stopExisting(dir); e != nil {
+		return e
+	}
+	_ = reg("delete", `HKCU\Software\Classes\sessioncompanion`, "/f")
+	_ = reg("delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SessionCompanionHost`, "/f")
+	_ = os.Remove(filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.url"))
+	_ = os.Remove(filepath.Join(dir, "instance-token"))
+	exe := filepath.Join(dir, "SessionCompanionHost.exe")
+	if e = os.Remove(exe); e != nil && !os.IsNotExist(e) {
+		return errors.New("Host executable could not be removed; close it and retry: " + e.Error())
+	}
+	// The separate uninstaller can remove Host even while its own image is mapped.
+	// Remove it on reboot where Windows permits; otherwise report the one remaining file.
+	remaining := filepath.Join(dir, "Uninstall.exe")
+	if e = os.Remove(remaining); e != nil && !os.IsNotExist(e) {
+		p, _ := syscall.UTF16PtrFromString(remaining)
+		v, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("MoveFileExW").Call(uintptr(unsafe.Pointer(p)), 0, 4)
+		if v == 0 {
+			notify("Host and registration removed. The standalone uninstaller remains at " + remaining + "; it can be deleted after closing this dialog.")
+			return nil
+		}
+	}
+
+	notify("Host removed. Your game data is unchanged.")
+	return nil
+}
