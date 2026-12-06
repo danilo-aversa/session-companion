@@ -258,7 +258,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   // Only confirmed admission replaces the old credential. An ambiguous answer
   // retains both identities atomically; retry uses the exact pending member.
-  saveResume({...record,pending:false,previous:undefined});
+  const {previous:_previous,...confirmedRecord}=record;saveResume({...confirmedRecord,pending:false});
   confirmed=true;return guest;
  }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }
