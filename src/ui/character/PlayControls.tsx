@@ -34,14 +34,18 @@ const coinNames={pp:"Platinum",gp:"Gold",ep:"Electrum",sp:"Silver",cp:"Copper"};
 export function Currency({state,disabled,send}:Props){
  return <SheetPanel title="Currency">{COINS.map(coin=><Count key={coin} label={coinNames[coin]+" ("+coin.toUpperCase()+")"} value={state.currency[coin]} max={1000000} disabled={disabled} onChange={send?value=>void send({kind:"coin",coin,value}):undefined}/>)}</SheetPanel>;
 }
-export function EntryPlayControls({entryId,state,disabled,send,canPrepare=true}:Props&{entryId:string;canPrepare?:boolean}){
+function GearSwitch({label,value,disabled,onChange}:{label:string;value:boolean;disabled:boolean;onChange?:((value:boolean)=>void)|undefined}){
+ return <div className="sc-c-entry-toggle"><span>{label}</span>{onChange?<button className="sc-c-toggle-track" type="button" role="switch" aria-label={label} aria-checked={value} disabled={disabled} onClick={()=>onChange(!value)}><i/></button>:<strong>{value?"Yes":"No"}</strong>}</div>;
+}
+export function EntryPlayControls({entryId,state,disabled,send,canPrepare=true,castingMethod}:Props&{entryId:string;canPrepare?:boolean;castingMethod?:string|undefined}){
  const gear=state.gear.find(g=>g.id===entryId),spell=state.spells.find(s=>s.id===entryId),favorite=state.favorites.includes(entryId);
- return <div className="sc-c-entry-actions">
-  {send&&<Button aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}>{favorite?"Remove favorite":"Favorite"}</Button>}
-  {gear?.equipped!==null&&gear?.equipped!==undefined&&<Flag label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
-  {gear?.attuned!==null&&gear?.attuned!==undefined&&<Flag label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
-  {gear&&send&&<p className="sc-meta">Supported equipment and transferred-effect bonuses require canonical character recalculation; other effects require review.</p>}
-  {spell&&(spell.prepared===2?<p className="sc-meta">Always prepared</p>:!canPrepare?<p className="sc-meta">Preparation not applicable</p>:<Flag label="Prepared" value={spell.prepared===1} disabled={disabled} onChange={send?value=>void send({kind:"preparation",id:entryId,value:value?1:0}):undefined}/>)}
+ const selected=castingMethod==="atwill"?3:spell?.prepared;
+ const options=["Unprepared","Prepared","Always Prepared","At Will"] as const;
+ return <div className="sc-c-entry-actions sc-c-entry-footer">
+  {spell&&<div className="sc-c-preparation-switch" role="group" aria-label="Spell preparation">{options.map((label,i)=><button key={label} type="button" aria-pressed={selected===i} disabled={disabled||!send||!canPrepare||spell.prepared===2||i>1||selected===i} title={i>1&&selected!==i?"Defined by the spell source":undefined} onClick={()=>{if(send&&(i===0||i===1))void send({kind:"preparation",id:entryId,value:i})}}>{label}</button>)}</div>}
+  {gear?.equipped!==null&&gear?.equipped!==undefined&&<GearSwitch label="Equipped" value={gear.equipped} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"equipped",value}):undefined}/>}
+  {gear?.attuned!==null&&gear?.attuned!==undefined&&<GearSwitch label="Attuned" value={gear.attuned} disabled={disabled} onChange={send?value=>void send({kind:"gear",id:entryId,field:"attuned",value}):undefined}/>}
+  {send&&<button type="button" className="sc-c-favorite-star" aria-label={favorite?"Remove favorite":"Favorite"} title={favorite?"Remove favorite":"Favorite"} aria-pressed={favorite} disabled={disabled} onClick={()=>void send({kind:"favorite",id:entryId,value:!favorite})}><MobileIcon name="star"/></button>}
  </div>;
 }
 export function PublicNotes({state,disabled,send}:Props){

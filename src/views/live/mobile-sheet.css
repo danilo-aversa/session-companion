@@ -119,3 +119,9 @@
 
 /* Keep reference recovery and long-table gestures accessible on narrow screens. */
 .sc-m-more{align-items:stretch;text-align:center;padding:6px 0}.sc-m-more p{margin:0;overflow-wrap:anywhere;font-size:12px}.sc-m-more .sc-button{align-self:center;max-width:100%}.sc-mobile-v5 .sc-c-detail-table{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y;overscroll-behavior-x:contain}.sc-mobile-v5 .sc-c-detail-table table{min-width:max-content}.sc-mobile-v5 .sc-c-detail-copy{overflow-wrap:anywhere}
+
+.sc-mobile-v5 [data-mobile-page=character] .sc-c-detail-fields>div{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:10px}
+.sc-mobile-v5 .sc-c-entry-footer{border-top:1px solid var(--sc-line);padding-top:8px;display:flex}
+.sc-mobile-v5 .sc-c-entry-footer .sc-c-toggle-track{min-height:28px}
+.sc-mobile-v5 .sc-c-entry-footer .sc-c-favorite-star{min-height:44px}
+.sc-mobile-v5 .sc-m-reference-fact[data-fact=Targets]:last-child{grid-column:1/-1}
