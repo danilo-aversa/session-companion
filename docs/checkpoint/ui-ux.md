@@ -156,3 +156,7 @@ Existing mobile browser suite now exercises actual openLanAuthority + real selec
 
 ## 2026-12-06 — seventh conservative UI cycle, inventory and reference states
 Maintainer requests another long cycle. Latest published prior polishing verified run 47708101229. Nested inventory search previously retained closed ancestor disclosures and could hide a matching item. Filtered results use independent bounded fold state, matching ancestor containers open by default; ordinary disclosure state remains unchanged; row ordering stable alphabetically. Entry auto-opening uses same state for authorized lazy read. Suppress false empty section states while initial reads are interrupted, distinguish transient ReferenceInterrupted from actual error, trim skills query and suppress empty additional-item panel. No authority, schema, preparation or protocol changes. Existing QA workflow candidate remains separate, no cancellation. Build and targeted checks pending.
+
+
+## 2026-12-06 — seventh conservative UI cycle, interrupted detail recovery
+Memoize inert formatted descriptions so local stat updates avoid reparsing prose. Mobile item/activity/section retry resumes missing reference parts instead of reloading all completed parts; failed biography continuation retains its cursor and has one recovery action. Manual full read also starts with description. Nested inventory guide line and inline error/status spacing, no transport or authorization changes. Source and build validation separate. Local git still fails DNS (verified during this turn).

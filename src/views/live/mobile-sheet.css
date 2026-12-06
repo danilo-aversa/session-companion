@@ -183,3 +183,13 @@
 @media(max-width:350px){.sc-mobile-v5 .sc-m-abilities{grid-template-columns:repeat(3,minmax(0,1fr))}.sc-mobile-v5 .sc-m-entry-end{max-width:58px;font-size:11px}.sc-mobile-v5 .sc-m-identity{grid-template-columns:36px minmax(0,1fr) minmax(80px,46%)}.sc-mobile-v5 .sc-v18-player-avatar{width:36px;height:36px}.sc-mobile-v5 .sc-m-hpbtn strong{font-size:18px}}
 @media(max-height:520px) and (orientation:landscape){.sc-theme .sc-mobile-v5[data-embedded=false] .sc-m-header{padding-top:6px;padding-bottom:19px}.sc-mobile-v5[data-embedded=false] .sc-m-chrome{height:50px}.sc-mobile-v5[data-embedded=false] .sc-m-tabs{padding-top:0}.sc-mobile-v5[data-embedded=false] .sc-m-tabs button[aria-current=page]{height:46px}.sc-theme .sc-mobile-v5[data-embedded=false] .sc-m-viewport{padding-top:8px}.sc-m-dialog{padding:10px 14px;gap:8px}}
 @media(forced-colors:active){.sc-mobile-v5 .sc-m-search-field,.sc-m-filter-reset{border:1px solid CanvasText}.sc-mobile-v5 .sc-m-entry-end[data-preparation]{color:CanvasText}}
+
+/* Search result hierarchy and compact disclosure recovery. */
+.sc-mobile-v5 .sc-c-inventory-children{padding-inline-start:8px;border-inline-start:1px solid var(--sc-line);margin-top:4px}
+.sc-mobile-v5 .sc-c-inventory-children .sc-m-fold--entry>.sc-m-fold-summary{min-height:52px}
+.sc-mobile-v5 .sc-m-fold-body>[role=alert]{padding:8px 10px;border-inline-start:2px solid var(--sc-danger);color:var(--sc-text);background:var(--sc-surface-hover);border-radius:4px}
+.sc-mobile-v5 .sc-m-fold-body>[role=status]{min-height:20px;line-height:1.45}
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy{min-width:0}
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy ul{padding-inline-start:20px;line-height:1.65}
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy li+li{margin-top:4px}
+.sc-mobile-v5 .sc-m-fold-body .sc-c-detail-table{margin-block:4px 8px}

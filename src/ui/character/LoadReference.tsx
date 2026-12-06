@@ -26,7 +26,7 @@ export function LoadReference({target,load,onLoaded,disabled}:{target:ReferenceT
  const identity=JSON.stringify(target);
  useEffect(()=>{setPending(false);setError("");return()=>{operation.current=null;};},[identity,disabled]);
  async function open(){if(operation.current||disabled)return;const token={};operation.current=token;const active=()=>operation.current===token;setPending(true);setError("");try{
-  const meta=await readAll(target,"fields",load,active),copy=await readAll(target,"description",load,active),acts=target.target==="entry"?await readAll(target,"activities",load,active):null;
+  const copy=await readAll(target,"description",load,active),meta=await readAll(target,"fields",load,active),acts=target.target==="entry"?await readAll(target,"activities",load,active):null;
   if(active())onLoaded({description:copy.description,fields:meta.fields,activities:acts?.activities??[]});
  }catch(e){if(active())setError(e instanceof Error?e.message:"Reference unavailable");}finally{if(active()){operation.current=null;setPending(false);}}}
  return <><Button disabled={pending||disabled} onClick={()=>void open()}>{pending?"Loading reference…":"Load complete reference"}</Button>{error&&<p role="alert" className="sc-meta">{error}</p>}</>;
