@@ -98,15 +98,25 @@ func install() error {
 			return e
 		}
 	}
-	menu := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.url")
+	appData := os.Getenv("APPDATA")
+	if appData == "" {
+		return errors.New("APPDATA unavailable")
+	}
+	menu := filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.lnk")
 	if e = os.MkdirAll(filepath.Dir(menu), 0700); e != nil {
 		return e
 	}
-	if e = os.WriteFile(menu, []byte("[InternetShortcut]\r\nURL=sessioncompanion://start\r\n"), 0600); e != nil {
-		return e
+	// The URI only starts the server; the local shortcut opens the app explicitly.
+	// Keep the command constant; local paths are data, never PowerShell source.
+	ps := exec.Command(sys(`WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut($env:SC_HOST_SHORTCUT); $s.TargetPath=$env:SC_HOST_EXE; $s.WorkingDirectory=$env:SC_HOST_DIR; $s.Save()`)
+	ps.Env = append(os.Environ(), "SC_HOST_SHORTCUT="+menu, "SC_HOST_EXE="+dst, "SC_HOST_DIR="+dir)
+	ps.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if e = ps.Run(); e != nil {
+		return errors.New("Could not create the local Host shortcut: " + e.Error())
 	}
+	_ = os.Remove(filepath.Join(filepath.Dir(menu), "Session Companion Host.url"))
 	notify("Installed. Open Session Companion Host from Start or click Start local server on the website.")
-	return exec.Command(dst, "sessioncompanion://start").Start()
+	return exec.Command(dst).Start()
 }
 func uninstall() error {
 	if box("Remove Session Companion Host? Your selected game data folder is not removed.", 0x41) != 1 {
@@ -122,6 +132,7 @@ func uninstall() error {
 	_ = reg("delete", `HKCU\Software\Classes\sessioncompanion`, "/f")
 	_ = reg("delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SessionCompanionHost`, "/f")
 	_ = os.Remove(filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.url"))
+	_ = os.Remove(filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Session Companion Host.lnk"))
 	_ = os.Remove(filepath.Join(dir, "instance-token"))
 	exe := filepath.Join(dir, "SessionCompanionHost.exe")
 	if e = os.Remove(exe); e != nil && !os.IsNotExist(e) {

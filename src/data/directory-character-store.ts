@@ -6,6 +6,7 @@ import {keyValue,scopeValue,exact,invalid,id} from "../domain/character/validate
 import {makeCharacterBackup,parseCharacterBackup} from "./character-store.ts";
 import {reject} from "../domain/adventure/contracts.ts";
 import {parseStrictJson} from "../domain/adventure/json.ts";
+import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
 import {readBounded} from "../domain/adventure/zip.ts";
 const KEY="characters",enc=new TextEncoder();
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
@@ -48,6 +49,7 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async listSessions(key){const k=characterKey(keyValue(key));return (await read()).data.sessions.filter(s=>characterKey(s.scope)===k).map(s=>s.scope)},
  openSession:s=>state(s,undefined,true),getSession:s=>state(s),apply:(s,version,action)=>state(s,{version,action}),
  async exportBackup(){const {data}=await read();return makeCharacterBackup(data.records,data.sessions)},
+ async saveSessionCopy(request:SessionCopyRequest){const copy=structuredClone(request),scope=scopeValue(copy.target);return mutate(async data=>{const record=required(data,scope),old=data.sessions.find(s=>characterScopeKey(s.scope)===characterScopeKey(scope)),result=prepareSessionCopy(record,copy,old);if(!result.changed)return {value:result.state,changed:false};const value={...result.state,version:next(data,(old?.version??0)+1)};if(old)data.sessions[data.sessions.indexOf(old)]=value;else data.sessions.push(value);return {value,changed:true};});},
  async restoreBackup(file){const staged=await parseCharacterBackup(await readBounded(file,CHARACTER_LIMITS.backup));await preservingBindings(refs=>mutate(async data=>{if(refs.some(ref=>!staged.records.some(r=>characterKey(r.source)===characterKey(ref.scope)&&r.digest===ref.digest)))throw Error("Backup would remove a character revision referenced by a saved live session.");next(data,Math.max(0,...staged.sessions.map(s=>s.version))+1);data.records=staged.records;data.sessions=staged.sessions.map(s=>({...s,version:next(data)}));return {value:undefined,changed:true}}))},
  close(){closed=true;cache=null}
  }

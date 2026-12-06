@@ -574,9 +574,9 @@ func main() {
 		if !digest.MatchString(string(b)) || !instance(string(b), true) {
 			e = errors.New("Host not running")
 		}
-	case len(args) == 0 || len(args) == 1 && args[0] == "sessioncompanion://start":
+	case len(args) == 0:
 		e = run(true)
-	case len(args) == 1 && args[0] == "--serve":
+	case len(args) == 1 && (args[0] == "sessioncompanion://start" || args[0] == "--serve"):
 		e = run(false)
 	default:
 		e = errors.New("Unsupported Host action")
