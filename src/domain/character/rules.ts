@@ -1,5 +1,6 @@
 import {ABILITIES,SKILLS,type Ability,type Skill,type CharacterSource,type CharacterSession,type DerivedCharacter,type Stat,type Proficiency,type SessionResource,type CharacterDiagnostic} from "./contracts.ts";
-import {evaluateMovement} from "./movement-profile.ts";
+import {reviewedTerms} from "./reviewed-modifiers.ts";
+import {MOVEMENT_MODES,evaluateMovement} from "./movement-profile.ts";
 import {sessionSlots,slotId} from "./slot-profile.ts";
 import type {CheckTerm} from "./check-profile.ts";
 import {evaluateCombat} from "./combat-profile.ts";
@@ -18,7 +19,16 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  const exhaustion=(session?.play??source.play)?.exhaustion,rollPenalty=exhaustion==null?0:-2*exhaustion;
  const roll=(base:Stat):Stat=>base.value===null||rollPenalty===0?base:stat(base.value+rollPenalty,"derived",base.reason+"; D&D 2024 exhaustion penalty",[...base.terms,{label:"Exhaustion",value:rollPenalty}]);
  const warn=(path:string,message:string)=>diagnostics.push({severity:"warning",code:"RULE_UNSUPPORTED",path,message});
- const override=(key:string,s:Stat)=>{const o=source.overrides[key];return o?stat(o.value,"override",o.reason,[...s.terms,{label:"Explicit override",value:o.value}]):s;};
+ const reviewed=reviewedTerms(source,session);
+ const adjusted=(key:string,s:Stat):Stat=>{
+  const r=reviewed.get(key);if(!r)return s;
+  if(r.unknown){warn("modifier/"+key,"Reviewed conditional modifier requires known play state.");return stat(null,"unsupported",s.reason+"; unresolved reviewed modifier",s.terms);}
+  if(s.value===null)return s;
+  const value=s.value+r.terms.reduce((n,t)=>n+t.value,0);
+  if(!Number.isFinite(value)||value< -100000||value>1000000||(["ac","proficiency","speed","capacityLb"].includes(key)&&value<0)){warn("modifier/"+key,"Reviewed modifier outside supported bounds.");return unsupported("Reviewed total outside supported bounds");}
+  return stat(value,"derived",s.reason+"; reviewed modifiers",[...s.terms,...r.terms]);
+ };
+ const override=(key:string,s:Stat)=>{const base=adjusted(key,s),o=source.overrides[key];return o?stat(o.value,"override",o.reason,[...base.terms,{label:"Explicit override",value:o.value}]):base;};
  const total=source.classes.reduce((n,c)=>n+c.level,0),level=total?stat(total,"derived","Sum of class levels",source.classes.map(c=>({label:c.name,value:c.level}))):missing("No class levels supplied");
  const proficiency=override("proficiency",total?stat(proficiencyBonus(total),"derived","Total character level, SRD advancement table",[{label:"Level",value:total}]):missing("Level required"));
  const abilities=Object.fromEntries(ABILITIES.map(k=>[k,override("ability:"+k,source.abilities[k]===null?missing("Ability score not supplied"):stat(abilityModifier(source.abilities[k]),"derived","floor((score - 10) / 2)",[{label:"Score",value:source.abilities[k]}]))])) as Record<Ability,Stat>;
@@ -31,7 +41,9 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  const saves=Object.fromEntries(ABILITIES.map(k=>{const base=profile?profCheck(profile.saves[k]):check(k,source.saves[k]);return [k,override("save:"+k,roll(combat&&base.value!==null?sum([...base.terms,{label:"Supported transferred effects",value:combat.saveBonus}],"Ability, proficiency and supported transferred effects"):base))];})) as Record<Ability,Stat>;
  const skills=Object.fromEntries((Object.keys(SKILLS) as Skill[]).map(k=>[k,override("skill:"+k,roll(profile?profCheck(profile.skills[k]):check(SKILLS[k],source.skills[k])))])) as Record<Skill,Stat>;
  const a=source.armor;const ac=override("ac",combat?(combat.ac===null?unsupported("Equipped armor calculation unresolved"):stat(combat.ac,"derived","Current equipped armor and shield, supported additive transferred effects; unsupported effects require review",[{label:"Equipment and ability",value:combat.ac-combat.acBonus},{label:"Supported transferred effects",value:combat.acBonus}])):a.kind==="unknown"?unsupported("Armor calculation not normalized"):sum([{label:"Chosen base AC",value:a.base},...a.abilities.map(k=>({label:k.toUpperCase()+" modifier",value:k==="dex"&&a.dexCap!==null&&abilities[k].value!==null?Math.min(a.dexCap,abilities[k].value):abilities[k].value})),{label:"Shield",value:a.shield},{label:"Explicit bonus",value:a.bonus}],"Single selected AC formula"));
- const initiative=override("initiative",roll(sum([{label:"DEX modifier",value:abilities.dex.value},{label:"Explicit bonus",value:source.initiativeBonus}],"Initiative modifier")));
+ const init=source.initiativeProfile;
+ if(init?.unresolved)warn("initiative","Initiative baseline excludes unsupported conditional rules or effects. Review the modifier or final override.");
+ const initiative=override("initiative",roll(init?(init.ability===null||init.training===null?missing("Initiative ability or proficiency unavailable"):sum([{label:init.ability.toUpperCase()+" modifier",value:abilities[init.ability].value},{label:"Initiative proficiency",value:init.training===0?0:proficiency.value},{label:"Stored initiative/check bonuses",value:init.bonus}],"Source-backed initiative modifier")):sum([{label:"DEX modifier",value:abilities.dex.value},{label:"Explicit bonus",value:source.initiativeBonus}],"Initiative modifier")));
  const sizeFactor=source.size===null?null:({tiny:0.5,small:1,medium:1,large:2,huge:4,gargantuan:8} as const)[source.size];
  const capacityLb=override("capacityLb",source.abilities.str===null||sizeFactor===null?missing("Strength score and size required"):stat(source.abilities.str*15*sizeFactor,"derived","Strength × 15 lb × size multiplier",[{label:"Strength",value:source.abilities.str},{label:"Size multiplier",value:sizeFactor}]));
  const weightTerms=source.items.map(i=>({label:i.name,value:i.weightLb===null?null:i.weightLb*(session?.inventory[i.id]??i.quantity)}));
@@ -51,13 +63,21 @@ export function deriveCharacter(source:CharacterSource,session?:CharacterSession
  }
  if(total&&source.xp!==null&&source.xp<XP[total-1]!)warn("xp","XP below declared level; level is not changed.");
  const nextXp=total===20?stat(null,"derived","Maximum supported level"):total?stat(XP[total]??null,"derived","XP threshold for next declared level"):missing("Level required");
- const movement=source.movementProfile?evaluateMovement(source.movementProfile,session?.play?.gear??source.play?.gear??[],session?.inventory??Object.fromEntries(source.items.map(i=>[i.id,i.quantity])),session?.conditions??source.conditions,exhaustion??null,source.abilities.str):undefined;
+ let movement=source.movementProfile?evaluateMovement(source.movementProfile,session?.play?.gear??source.play?.gear??[],session?.inventory??Object.fromEntries(source.items.map(i=>[i.id,i.quantity])),session?.conditions??source.conditions,exhaustion??null,source.abilities.str):undefined;
+ if(movement&&source.reviewedModifiers){const initial=movement;let unresolved=initial.unresolved;
+  const speeds=Object.fromEntries(MOVEMENT_MODES.map(k=>{const original=initial.speeds[k],r=reviewed.get("movement:"+k);
+   if(!r)return [k,original];if(r.unknown||original===null){unresolved=true;return [k,null];}
+   // A stopped mode remains stopped; a modifier cannot grant a new speed.
+   if(original===0)return [k,0];const value=Math.max(0,original+r.terms.reduce((n,t)=>n+t.value,0));if(value>1000000){unresolved=true;return [k,null];}return [k,value];
+  })) as typeof initial.speeds;
+  movement={...initial,speeds,unresolved};
+ }
  if(movement?.unresolved)warn("movement","Some movement inputs or conditional modifiers remain unresolved. Review source units, armor and effects.");
  const checks:DerivedCharacter["checks"]=profile?{
-  abilities:Object.fromEntries(ABILITIES.map(k=>[k,roll(profCheck(profile.abilities[k]))])) as Record<Ability,Stat>,
-  passive:Object.fromEntries((["prc","ins","inv"] as const).map(k=>[k,skills[k].value===null?missing("Skill check unavailable"):sum([{label:"Base",value:10},{label:"Skill check",value:skills[k].value},{label:"Stored passive bonus",value:profile.skills[k].passiveBonus}],"Neutral passive score")])) as Record<"prc"|"ins"|"inv",Stat>,
-  tools:profile.tools.map(t=>({id:t.id,ability:t.ability,training:t.training,stat:roll(profCheck(t))})),
-  concentration:profile.concentration.ability===null?missing("Concentration ability unavailable"):sum([{label:"Saving throw",value:saves[profile.concentration.ability].value},{label:"Stored concentration bonus",value:profile.concentration.bonus}],"Concentration saving throw")
+  abilities:Object.fromEntries(ABILITIES.map(k=>[k,adjusted("check:"+k,roll(profCheck(profile.abilities[k])))])) as Record<Ability,Stat>,
+  passive:Object.fromEntries((["prc","ins","inv"] as const).map(k=>[k,adjusted("passive:"+k,skills[k].value===null?missing("Skill check unavailable"):sum([{label:"Base",value:10},{label:"Skill check",value:skills[k].value},{label:"Stored passive bonus",value:profile.skills[k].passiveBonus}],"Neutral passive score"))])) as Record<"prc"|"ins"|"inv",Stat>,
+  tools:profile.tools.map(t=>({id:t.id,ability:t.ability,training:t.training,stat:adjusted("tool:"+t.id,roll(profCheck(t)))})),
+  concentration:adjusted("concentration",profile.concentration.ability===null?missing("Concentration ability unavailable"):sum([{label:"Saving throw",value:saves[profile.concentration.ability].value},{label:"Stored concentration bonus",value:profile.concentration.bonus}],"Concentration saving throw"))
  }:undefined;
  return {...(movement?{movement}:{}),...(checks?{checks}:{}),level,proficiency,abilities,saves,skills,ac,initiative,speed:override("speed",movement?(movement.unit==="ft"&&movement.speeds.walk!==null?stat(Math.round(movement.speeds.walk),"derived","Supported movement, confirmed armor and conditions",[{label:"Effective walking speed",value:movement.speeds.walk}]):missing("Walking speed in feet unavailable; see movement modes")):source.speedFt===null?missing("Walking speed or unit unavailable"):exhaustion!=null&&exhaustion>0?stat(Math.max(0,source.speedFt-5*exhaustion),"derived","D&D 2024 walking baseline reduced by exhaustion; review armor and other effects",[{label:"Walking baseline",value:source.speedFt},{label:"Exhaustion",value:-5*exhaustion}]):imported(source.speedFt,"Numeric authored or supported source walking baseline; review armor and other conditional effects")),nextXp,capacityLb,weightLb,hpMax:override("hpMax",imported(source.hp.max,"Stored or source-backed maximum HP; no inferred hit dice rolls")),attacks,spellcasting,slots,diagnostics};
 }

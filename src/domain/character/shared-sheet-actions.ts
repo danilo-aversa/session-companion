@@ -1,3 +1,5 @@
+import {applyShortRestSelection,validateShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
+import {planUse,publicUseContext} from "./use-action.ts";
 import type {PlayerSheetDTO,RecoveryPolicy} from "./contracts.ts";
 import type {PlayAction} from "./play-contracts.ts";
 import {validatePublicSummary} from "./public-summary.ts";
@@ -6,7 +8,7 @@ import {validatePlayState,validatePlayAction,applyPlayAction,playRest} from "./p
 import {arr,exact,id,invalid,object,bounded,choice} from "./validate.ts";
 
 const p="sheet/v2";
-export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true};
+export type SheetLiveAction={kind:"play";characterId:string;action:PlayAction}|{kind:"inventory";characterId:string;itemId:string;quantity:number}|{kind:"rest";characterId:string;rest:"short"|"long";confirmed:true;selection?:ShortRestSelection};
 const budget=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v)).length;
 const RESET=["none","short","long","short-one-long"] as const;
 const ids=(rows:{id?:string}[],path:string)=>{const values=rows.map(r=>id(r.id,path));if(new Set(values).size!==values.length)invalid(path,"Duplicate identity");return new Set(values);};
@@ -46,16 +48,17 @@ export function validateSheetLiveAction(v:unknown,characterId:(v:unknown)=>strin
  switch(a.kind){
   case "play":exact(a,["kind","characterId","action"],"action");return {kind:a.kind,characterId:characterId(a.characterId),action:validatePlayAction(a.action)};
   case "inventory":exact(a,["kind","characterId","itemId","quantity"],"action");return {kind:a.kind,characterId:characterId(a.characterId),itemId:id(a.itemId,"action/itemId"),quantity:bounded(a.quantity,"action/quantity")};
-  case "rest":exact(a,["kind","characterId","rest","confirmed"],"action");if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");return {kind:a.kind,characterId:characterId(a.characterId),rest:choice(a.rest,["short","long"] as const,"action/rest"),confirmed:true};
+  case "rest":{exact(a,["kind","characterId","rest","confirmed"],"action",["selection"]);if(a.confirmed!==true)invalid("action/rest","Explicit confirmation required");const rest=choice(a.rest,["short","long"] as const,"action/rest");if(Object.hasOwn(a,"selection")&&rest!=="short")invalid("action/rest","Selection only available for short rest");return {kind:a.kind,characterId:characterId(a.characterId),rest,confirmed:true,...(Object.hasOwn(a,"selection")?{selection:validateShortRestSelection(a.selection)}:{})};}
   default:invalid("action","Unknown sheet action");
  }
 }
 /** Works on an already validated, authorized sheet. No persistence or authorization side effects.
  * Existing owner authority must check assignment and commit its CAS/receipt before ACK.
  */
-export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long"):{next:T;changes:string[]}{
+export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"|"long",selection?:ShortRestSelection):{next:T;changes:string[]}{
  if(sheet.schemaVersion!==2)invalid(p,"Rest not available on legacy sheet");
  const next=structuredClone(sheet),changes:string[]=[];
+ if(selection!==undefined){if(rest!=="short")invalid("rest","Hit-die spending is available only during short rest");const selected=applyShortRestSelection(next.hp,next.play,selection);next.hp=selected.hp;if(selected.play)next.play=selected.play;changes.push(...selected.changes);}
  if(rest==="long"){
   if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");
   if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);
@@ -73,13 +76,14 @@ export function previewSharedRest<T extends PlayerSheetDTO>(sheet:T,rest:"short"
 }
 export function applySharedSheetAction<T extends PlayerSheetDTO>(sheet:T,action:SheetLiveAction):T{
  if(sheet.schemaVersion!==2)invalid(p,"Extended sheet action unavailable");
- if(action.kind==="rest")return previewSharedRest(sheet,action.rest).next;
+ if(action.kind==="rest")return previewSharedRest(sheet,action.rest,action.selection).next;
  const next=structuredClone(sheet);
  if(action.kind==="inventory"){
   const item=next.inventory.find(i=>i.id===action.itemId);if(!item)invalid("action/itemId","Unknown visible item");
   item.quantity=bounded(action.quantity,"action/quantity");return next;
  }
  if(!next.play)invalid(p,"Mutable play state unavailable");
+ if(action.action.kind==="use"){const plan=planUse(publicUseContext(next),action.action);for(const cost of plan.resources)next.resources.find(r=>r.sourceId===cost.id)!.current=cost.current;if(plan.inventory)next.inventory.find(i=>i.id===plan.inventory!.id)!.quantity=plan.inventory.quantity;if(plan.concentration!==null)next.play.concentration=plan.concentration;return next;}
  const visible=new Set<string>();
  for(const e of [...next.inventory,...next.spells,...next.attacks,...(next.details?.entries??[])])if(e.id)visible.add(e.id);
  next.play=applyPlayAction(next.play,action.action,visible);

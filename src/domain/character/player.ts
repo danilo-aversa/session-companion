@@ -1,4 +1,4 @@
-import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
+import {type CharacterRecord,type CharacterSession,type PlayerSheetDTO,type SessionResource,ABILITIES,SKILLS,type Ability,type Skill} from "./contracts.ts";
 import {publicSummary} from "./public-summary.ts";
 import {activityResourceId} from "./foundry-details.ts";
 import {characterViewSource} from "./importer.ts";
@@ -6,6 +6,18 @@ import {publicPlayState} from "./public-play.ts";
 import {privateDetailIds,publicSheetDetails} from "./public-details.ts";
 import {deriveCharacter} from "./rules.ts";
 import {validateCharacterSession} from "./session.ts";
+/** Contradictory native visibility must not leak a private activity's name or ID. */
+function visibleResource(r:SessionResource,c:ReturnType<typeof characterViewSource>,hidden:ReadonlySet<string>):boolean{
+ if(r.visibility!=="player")return false;
+ if(r.id.startsWith("uses-"))return !hidden.has(r.id.slice(5));
+ if(!r.id.startsWith("activity-"))return true;
+ const key=/^activity-(\d+)-/.exec(r.id);if(!key)return false;const n=Number(key[1]),prefix=key[0].length;
+ if(!Number.isSafeInteger(n)||n<1||n>128||r.id[prefix+n]!=="-")return false;
+ const itemId=r.id.slice(prefix,prefix+n),activityId=r.id.slice(prefix+n+1);
+ if(activityResourceId(itemId,activityId)!==r.id||hidden.has(itemId))return false;
+ const e=c.details?.entries.find(e=>e.id===itemId);
+ return e?.visibility==="player"&&e.activities.some(a=>a.id===activityId&&a.visibility==="player");
+}
 /** Public allowlist; no source, notes, provenance, diagnostics, private identifiers or reasons. */
 export function playerSheet(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
  const s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),d=deriveCharacter(c,s),hidden=privateDetailIds(record);
@@ -13,7 +25,7 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
  abilities:Object.fromEntries(ABILITIES.map(k=>[k,c.abilities[k]])) as Record<Ability,number|null>,
  saves:Object.fromEntries(ABILITIES.map(k=>[k,d.saves[k].value])) as Record<Ability,number|null>,
  skills:Object.fromEntries((Object.keys(SKILLS) as Skill[]).map(k=>[k,d.skills[k].value])) as Record<Skill,number|null>,
- resources:s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5)))).map(r=>({name:r.name,kind:r.kind,current:r.current,max:r.max,...(r.level===undefined?{}:{level:r.level})})),
+ resources:s.resources.filter(r=>visibleResource(r,c,hidden)).map(r=>({name:r.name,kind:r.kind,current:r.current,max:r.max,...(r.level===undefined?{}:{level:r.level})})),
  conditions:s.conditions.filter(c=>c.visibility==="player").map(c=>c.name),inventory:c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)).map(i=>({name:i.name,quantity:s.inventory[i.id]!})),
  attacks:c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||c.items.some(i=>i.id===a.itemId&&i.visibility==="player"&&!hidden.has(i.id)))).map(a=>({name:a.name,bonus:d.attacks.find(x=>x.id===a.id)?.bonus.value??null})),
  spells:c.spells.filter(s=>s.visibility==="player"&&!hidden.has(s.id)).map(s=>({name:s.name,level:s.level}))};
@@ -23,7 +35,7 @@ export function playerSheet(record:CharacterRecord,state:CharacterSession):Playe
 export function playerSheetV2(record:CharacterRecord,state:CharacterSession):PlayerSheetDTO{
  const base=playerSheet(record,state),s=validateCharacterSession(record,state,state.scope),c=characterViewSource(record),hidden=privateDetailIds(record);
  const items=c.items.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),spells=c.spells.filter(i=>i.visibility==="player"&&!hidden.has(i.id)),attacks=c.attacks.filter(a=>a.visibility==="player"&&!hidden.has(a.id)&&(a.itemId===null||items.some(i=>i.id===a.itemId)));
- const resources=s.resources.filter(r=>r.visibility==="player"&&(!r.id.startsWith("uses-")||!hidden.has(r.id.slice(5))));
+ const resources=s.resources.filter(r=>visibleResource(r,c,hidden));
  const play=s.play?publicPlayState(record,s.play):undefined;
  const head:PlayerSheetDTO={...base,schemaVersion:2,summary:publicSummary(c,s,deriveCharacter(c,s),hidden),...(play?{play}:{}),
   inventory:base.inventory.map((r,i)=>({...r,id:items[i]!.id})),

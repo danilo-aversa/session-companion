@@ -1,11 +1,19 @@
 import type {LanAuthority} from "./lan-authority.ts";
 import type {DirectoryRepository} from "./directory-repository.ts";
-import type {RemoteToolTransport,ToolContext,ToolCommand,RemoteToolSource} from "../domain/session-tools/contracts.ts";
+import type {RemoteToolTransport,ToolContext,ToolCommand,RemoteToolSource,ToolSession} from "../domain/session-tools/contracts.ts";
 import {validatePackageArchive} from "../domain/adventure/package.ts";
 import {openSessionTools} from "./session-tools.ts";
 import {remoteToolSource} from "./remote-session-tools.ts";
 import {disclosureView} from "../domain/session-tools/engine.ts";
 import {PackageError,LIMITS} from "../domain/adventure/contracts.ts";
+import type {OwnerSnapshot} from "../domain/live/contracts.ts";
+import {fail} from "../domain/session-tools/validate.ts";
+/** A link is a canonical live slot in this exact authority, never a name or archive key. */
+export function verifyLiveInitiative(state:ToolSession,owner:OwnerSnapshot){
+ if(state.scope.sessionId!==owner.id)fail("initiative","Wrong live session");
+ const slots=new Set(owner.characters.filter(c=>c.canonical===true).map(c=>c.id));
+ for(const tool of state.tools)if(tool.kind==="initiative")for(const entry of tool.entries)if(entry.liveSlotId&&!slots.has(entry.liveSlotId))fail("initiative","Linked live character slot is not in this session");
+}
 export function lanTools(authority:LanAuthority,repository?:DirectoryRepository):RemoteToolTransport{
  // Package is validated once per exact session identity, never from untrusted guest input.
  const contexts=new Map<string,Promise<{context:ToolContext;files:Map<string,Uint8Array>}>>();
@@ -14,9 +22,9 @@ export function lanTools(authority:LanAuthority,repository?:DirectoryRepository)
  const host=await authority.snapshot(authority.uid,sid);if(host.kind!=="snapshot"||host.snapshot.capability!=="owner"||!host.snapshot.packageReady||host.snapshot.status!=="active"||Date.parse(host.snapshot.expiresAt)<=Date.now())throw Error("Package unavailable or session expired");
  const identity=host.snapshot.adventure;
  let pending=contexts.get(sid);if(!pending){pending=(async()=>{const pkg=await validatePackageArchive(await authority.download(authority.uid,sid,identity));if(pkg.digest!==identity.digest)throw Error("Package identity");return {context:{adventure:pkg.adventure,sourceDigest:pkg.digest,sessionId:sid},files:pkg.files}})();contexts.set(sid,pending);void pending.catch(()=>contexts.delete(sid))}
- return pending;
+ return {...await pending,ownerSnapshot:host.snapshot};
  }
- async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files}=await access(sid,uid,owner),store=await openSessionTools(context,undefined,repository);try{return await fn(store,context,files)}finally{store.close()}}
+ async function use<T>(sid:string,uid:string,owner:boolean,fn:(store:Awaited<ReturnType<typeof openSessionTools>>,context:ToolContext,files:Map<string,Uint8Array>)=>Promise<T>){const {context,files,ownerSnapshot}=await access(sid,uid,owner),store=await openSessionTools(context,undefined,repository,state=>verifyLiveInitiative(state,ownerSnapshot));try{return await fn(store,context,files)}finally{store.close()}}
  function same(a:RemoteToolSource,b:RemoteToolSource){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("Tool source mismatch")}
  return {native:true,
  async snapshot(sid,uid){try{return await use(sid,uid,false,async(store,context)=>uid===authority.uid?await store.exists()?{kind:"owner",state:await store.get()}:{kind:"uninitialized"}:{kind:"guest",disclosure:disclosureView(context.adventure,await store.get())})}catch{return {kind:"denied"}}},

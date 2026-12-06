@@ -1,3 +1,4 @@
+import {numericFormula,type NumericReferences} from "./numeric-formula.ts";
 import {ABILITIES,SKILLS,type Ability,type Skill,type Proficiency} from "./contracts.ts";
 /** Bounded inputs for numeric checks; arbitrary or context-dependent expressions
  * stay null, never evaluated. Modern D&D only, not a Foundry runtime.
@@ -19,7 +20,9 @@ function sum(...values:unknown[]):number|null{const terms=values.map(literal);if
 function raise(base:Proficiency|null,...values:unknown[]):Proficiency|null{
  if(base===null)return null;let n=base;for(const value of values){if(value===null||value===undefined)continue;const term=proficiency(value);if(term===null)return null;n=Math.max(n,term) as Proficiency;}return n;
 }
-export function buildCheckProfile(raw:unknown):CheckProfile{
+export function buildCheckProfile(raw:unknown,references?:NumericReferences):CheckProfile{
+ const parse=(v:unknown)=>{const n=literal(v);if(n!==null||!references)return n;const value=numericFormula(v,references);return value!==null&&Math.abs(value)<=1000?value:null;};
+ const combine=(...values:unknown[])=>{if(!references)return sum(...values);const terms=values.map(parse);if(terms.some(n=>n===null))return null;const n=(terms as number[]).reduce((a,b)=>a+b,0);return Math.abs(n)<=10000?n:null;};
  const root=obj(raw),s=obj(root.system),flags=obj(read(root,"flags","dnd5e")),rolls=obj(s.rolls),global=obj(rolls.ability),attrs=obj(s.attributes);
  const globalCheck=read(global,"check","bonus"),globalSkill=read(global,"skill","bonus"),globalTool=read(global,"tool","bonus"),globalSave=read(global,"save","bonus"),globalAttack=read(rolls,"attack","bonus");
  const checkProf=read(global,"check","proficiency"),skillProf=read(global,"skill","proficiency"),toolProf=read(global,"tool","proficiency"),saveProf=read(global,"save","proficiency");
@@ -29,9 +32,9 @@ export function buildCheckProfile(raw:unknown):CheckProfile{
  // Missing actor ability is not replaced with the default score.
  for(const k of ABILITIES){
   const a=obj(read(s,"abilities",k)),known=Object.hasOwn(a,"value");
-  checks[k]={ability:known?k:null,training:transformed?null:raise(0,checkProf),bonus:sum(globalCheck,checkBonus(k))};
-  saves[k]={ability:known?k:null,training:transformed?null:raise(proficiency(a.proficient),saveProf,flags.diamondSoul===true?1:undefined),bonus:sum(globalSave,read(a,"save","roll","bonus"))};
-  attacks[k]=sum(globalAttack,read(a,"attack","roll","bonus"));
+  checks[k]={ability:known?k:null,training:transformed?null:raise(0,checkProf),bonus:combine(globalCheck,checkBonus(k))};
+  saves[k]={ability:known?k:null,training:transformed?null:raise(proficiency(a.proficient),saveProf,flags.diamondSoul===true?1:undefined),bonus:combine(globalSave,read(a,"save","roll","bonus"))};
+  attacks[k]=combine(globalAttack,read(a,"attack","roll","bonus"));
  }
  function selected(v:unknown,fallback:Ability|null){return v===undefined||v===null||v===""?fallback:ability(v);}
  function legacyBonus(roll:unknown,legacy:unknown):unknown{
@@ -42,15 +45,15 @@ export function buildCheckProfile(raw:unknown):CheckProfile{
  for(const k of Object.keys(SKILLS) as Skill[]){
   const row=obj(read(s,"skills",k)),a=selected(row.ability,SKILLS[k]),base=raise(proficiency(row.value),checkProf,skillProf);
   const training=transformed?null:base!==null&&base<1&&flags.jackOfAllTrades===true?0.5:base;
-  skills[k]={ability:a,training,bonus:a===null?null:sum(globalCheck,globalSkill,checkBonus(a),legacyBonus(read(row,"roll","bonus"),read(row,"bonuses","check"))),passiveBonus:flags.observantFeat===true?null:literal(read(row,"bonuses","passive"))};
+  skills[k]={ability:a,training,bonus:a===null?null:combine(globalCheck,globalSkill,checkBonus(a),legacyBonus(read(row,"roll","bonus"),read(row,"bonuses","check"))),passiveBonus:flags.observantFeat===true?null:parse(read(row,"bonuses","passive"))};
  }
  for(const [key,value] of Object.entries(obj(s.tools)).slice(0,128)){
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||["__proto__","prototype","constructor"].includes(key)){unresolved=true;continue;}
   const t=obj(value),a=selected(t.ability,"int"),base=raise(proficiency(t.value),toolProf,checkProf),training=transformed?null:base===1&&flags.toolExpertise===true?2:base;
-  tools.push({id:key,ability:a,training,bonus:a===null?null:sum(globalCheck,globalTool,checkBonus(a),read(t,"roll","bonus"))});
+  tools.push({id:key,ability:a,training,bonus:a===null?null:combine(globalCheck,globalTool,checkBonus(a),read(t,"roll","bonus"))});
  }
- const concentration={ability:selected(read(attrs,"concentration","ability"),"con"),bonus:literal(read(attrs,"concentration","roll","bonus"))};
- const spellDc=literal(read(s,"bonuses","spell","dc"));
+ const concentration={ability:selected(read(attrs,"concentration","ability"),"con"),bonus:parse(read(attrs,"concentration","roll","bonus"))};
+ const spellDc=parse(read(s,"bonuses","spell","dc"));
  // Other applied rules and conditional effects are retained in the source;
  // only known numeric terms are counted here. The combat profile owns supported
  // transferred global save modifiers, so these must not be added again here.

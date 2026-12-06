@@ -120,14 +120,15 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  };
  return service
 }
-export async function prepareLanGuest(token:string,rawName:string):Promise<LanGuest>{
- const offer=decodeOffer(token),name=text(rawName,"name",80),pc=peer(),sid=offer.sessionId,uid=offer.memberId??offer.inviteId;
+export async function prepareLanGuest(token:string,rawName:string,signal?:AbortSignal):Promise<LanGuest>{
+ signal?.throwIfAborted();const offer=decodeOffer(token),name=text(rawName,"name",80),pc=peer(),sid=offer.sessionId,uid=offer.memberId??offer.inviteId;
  let closed=false,wire:ReturnType<typeof channel>|null=null,paired=false;const closeListeners=new Set<()=>void>();
  const requests=new Map<string,{resolve:(v:unknown)=>void;reject:(e:unknown)=>void;timer:ReturnType<typeof setTimeout>}>();
  let resolveReady!:(v:PairRequest)=>void,rejectReady!:(e:unknown)=>void;
  const ready=new Promise<PairRequest>((r,j)=>{resolveReady=r;rejectReady=j});void ready.catch(()=>undefined);
- const timeout=setTimeout(()=>close(),60000);
- function close(){if(closed)return;closed=true;clearTimeout(timeout);wire?.close();pc.close();rejectReady(Error("LAN peer closed"));for(const p of requests.values()){clearTimeout(p.timer);p.reject(Error("LAN peer closed"))}requests.clear();for(const listener of closeListeners)try{listener()}catch{/* observer */}closeListeners.clear()}
+ const timeout=setTimeout(()=>close(),60000),abort=()=>close();
+ signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
+ function close(){if(closed)return;closed=true;signal?.removeEventListener("abort",abort);clearTimeout(timeout);wire?.close();pc.close();rejectReady(Error("LAN peer closed"));for(const p of requests.values()){clearTimeout(p.timer);p.reject(Error("LAN peer closed"))}requests.clear();for(const listener of closeListeners)try{listener()}catch{/* observer */}closeListeners.clear()}
  function receive(id:string,value:unknown){try{
  if(id===uid&&!paired){const o=exact(value,["ok","value"],"hello");if(o.ok!==true)throw Error("Pairing denied");const p=validatePair(o.value);scope(sid,p.sessionId);scope(uid,p.memberId);if(p.status!=="pending"&&p.status!=="approved")throw Error("Invalid initial pairing");paired=true;clearTimeout(timeout);resolveReady(p);return}
  const request=requests.get(id);if(!request)throw Error("Unknown response");requests.delete(id);clearTimeout(request.timer);
@@ -137,7 +138,7 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  pc.addEventListener("connectionstatechange",()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")close()});
  pc.addEventListener("datachannel",event=>{const dc=event.channel;if(closed||wire||dc.label!=="sc-lan-v1"||!dc.ordered){close();return}wire=channel(dc,LIVE_LIMITS.packageBytes,receive,close)});
  async function call(method:string,args:unknown[],ms=10000){await ready;if(closed||!wire||requests.size>=8)throw Error("LAN peer unavailable");const id=crypto.randomUUID();return new Promise<unknown>((resolve,reject)=>{const timer=setTimeout(()=>{requests.delete(id);reject(Error("LAN request outcome unknown"));close()},ms);requests.set(id,{resolve,reject,timer});void wire!.send(id,{method,args}).catch(()=>close())})}
- try{await pc.setRemoteDescription(offer.description);const d=await gathered(pc,await pc.createAnswer());const bare:Omit<Answer,"proof">={schemaVersion:1,sessionId:sid,inviteId:offer.inviteId,name,description:d};const answer=encodeToken({...bare,proof:await proof(offer,bare)});
+ try{signal?.throwIfAborted();await pc.setRemoteDescription(offer.description);signal?.throwIfAborted();const d=await gathered(pc,await pc.createAnswer(),signal);const bare:Omit<Answer,"proof">={schemaVersion:1,sessionId:sid,inviteId:offer.inviteId,name,description:d};const answer=encodeToken({...bare,proof:await proof(offer,bare)});signal?.throwIfAborted();if(closed)throw Error("LAN peer closed");
  const service:LiveService={transport:"lan",tools:{native:true,snapshot:async(sessionId,expected)=>{scope(sid,sessionId);scope(uid,expected);return call("tools-snapshot",[])},init:unsupported,command:unsupported,backup:unsupported,restore:unsupported,asset:async(sessionId,assetId,expected)=>{scope(sid,sessionId);scope(uid,expected);const bytes=await call("asset",[assetId],60000);if(!(bytes instanceof Uint8Array))throw Error("Invalid asset");return bytes}},
  async identity(){await ready;return closed?null:{uid,anonymous:true}},
  signIn:unsupported,async signInGuest(){await ready;if(closed)throw Error("LAN peer closed");return {uid,anonymous:true}},async signOut(){close()},
@@ -150,7 +151,7 @@ export async function prepareLanGuest(token:string,rawName:string):Promise<LanGu
  exportBackup:unsupported,restoreBackup:unsupported,close
  };
  return {answer,sessionId:sid,memberId:uid,capability:offer.capability,service,ready,icePath:()=>selectedIcePath(pc),isClosed:()=>closed,subscribeClosed(listener){if(closed){listener();return()=>{}}closeListeners.add(listener);return()=>{closeListeners.delete(listener)}},async currentTableToken(){const result=await call("table-token",[]);if(result!==null&&(typeof result!=="string"||! /^[a-f0-9]{64}$/.test(result)))throw Error("Invalid table token");return result as string|null},async listAvailableCharacters(){const rows=await call("available-characters",[]);if(!Array.isArray(rows)||rows.length>LIVE_LIMITS.characters)throw Error("Invalid roster");return rows.map(raw=>{const x=exact(raw,["id","name"],"character choice");if(typeof x.id!=="string"||! /^[0-9a-f-]{36}$/.test(x.id))throw Error("Invalid character");return {id:x.id,name:text(x.name,"name",80)}})},async claimCharacter(id){if(await call("claim-character",[id])!==true)throw Error("Character claim not confirmed")},async leave(){if(await call("leave",[])!==true)throw Error("Leave not confirmed")},close}
- }catch(e){close();throw e}
+ }catch(e){close();throw e}finally{signal?.removeEventListener("abort",abort)}
 }
 export function requireLanOwner(snapshot:SnapshotResult):OwnerSnapshot{if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner")throw Error("LAN owner snapshot unavailable");return snapshot.snapshot}
 

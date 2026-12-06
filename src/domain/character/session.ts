@@ -1,3 +1,5 @@
+import {applyShortRestSelection,type ShortRestSelection} from "./short-rest.ts";
+import {localUseContext,planUse} from "./use-action.ts";
 import {type CharacterRecord,type CharacterScope,type CharacterSession,type CharacterAction,type RestPreview,type SessionResource,characterScopeKey,characterKey,CHARACTER_LIMITS} from "./contracts.ts";
 import {characterViewSource} from "./importer.ts";
 import {validatePlayState,validateSessionPlay,applyPlayAction,playRest,favoriteIds} from "./play-state.ts";
@@ -29,11 +31,12 @@ function validateAgainstInitial(record:CharacterRecord,value:unknown,scope:Chara
  let hp=hpValue(o.hp,"session/hp");if(legacy&&hp.max===null&&initial.hp.max!==null&&(hp.current===null||hp.current<=initial.hp.max))hp={...hp,max:initial.hp.max};
  return {...(initial.play?{play:validateSessionPlay(legacy?initial.play:o.play,initial.play,source)}:{}),scope:s,digest:record.digest,version:num(o.version,"session/version",0,Number.MAX_SAFE_INTEGER-1),hp,resources,inventory:Object.fromEntries(keys.map(k=>[k,bounded(inventory[k],"session/inventory/"+k)])),conditions:unique(arr(o.conditions,"session/conditions").map((v,i)=>conditionValue(v,"session/conditions/"+i)),"session/conditions"),notes:text(o.notes,"session/notes",CHARACTER_LIMITS.text,true)};
 }
-export function previewRest(record:CharacterRecord,state:CharacterSession,rest:"short"|"long"):RestPreview{
- return restOnValidated(validateCharacterSession(record,state,state.scope),rest);
+export function previewRest(record:CharacterRecord,state:CharacterSession,rest:"short"|"long",selection?:ShortRestSelection):RestPreview{
+ return restOnValidated(validateCharacterSession(record,state,state.scope),rest,selection);
 }
-function restOnValidated(next:CharacterSession,rest:"short"|"long"):RestPreview{
+function restOnValidated(next:CharacterSession,rest:"short"|"long",selection?:unknown):RestPreview{
  if(rest!=="short"&&rest!=="long")invalid("rest","Unsupported rest");const changes:string[]=[],warnings=[next.play?"Rest timing, reduced ability/HP maxima and feature interactions require manual adjudication. Explicit current HP maximum retained.":"Rest timing, hit dice, exhaustion, reduced ability/HP maxima and feature interactions require manual adjudication. The explicit current session HP maximum is retained."];
+ if(selection!==undefined){if(rest!=="short")invalid("rest","Hit-die spending is available only during short rest");const selected=applyShortRestSelection(next.hp,next.play,selection);next.hp=selected.hp;if(selected.play)next.play=selected.play;changes.push(...selected.changes);}
  if(rest==="long"){if(next.hp.current===null||next.hp.current<1||next.hp.max===null)invalid("rest/hp","Long rest requires known positive HP and maximum");if(next.hp.current!==next.hp.max)changes.push("HP "+next.hp.current+" → "+next.hp.max);next.hp.current=next.hp.max;if(next.hp.temp)changes.push("Temporary HP → 0");next.hp.temp=0;}
  for(const r of next.resources){const restored=r.reset==="short"||rest==="long"&&(r.reset==="long"||r.reset==="short-one-long")?r.max:r.reset==="short-one-long"&&rest==="short"?Math.min(r.max,r.current+1):r.current;if(restored!==r.current){changes.push(r.name+" "+r.current+" → "+restored);r.current=restored;}}
  if(next.play){const result=playRest(next.play,rest);next.play=result.state;changes.push(...result.changes);}
@@ -41,13 +44,18 @@ function restOnValidated(next:CharacterSession,rest:"short"|"long"):RestPreview{
 }
 export function reduceCharacterSession(record:CharacterRecord,state:CharacterSession,action:CharacterAction,scope:CharacterScope=state.scope):CharacterSession{
  const initial=initialCharacterSession(record,scope),next=validateAgainstInitial(record,state,scope,initial),a=object(action,"action");switch(a.kind){
- case "play":{exact(a,["kind","action"],"action");if(!next.play)invalid("session/play","No mutable play extension in this revision");next.play=applyPlayAction(next.play,a.action,favoriteIds(record));break;}
+ case "play":{exact(a,["kind","action"],"action");if(!next.play)invalid("session/play","No mutable play extension in this revision");if(object(a.action,"play/action").kind==="use"){
+  const plan=planUse(localUseContext(record,next),a.action);
+  for(const cost of plan.resources)next.resources.find(r=>r.id===cost.id)!.current=cost.current;
+  if(plan.inventory)next.inventory[plan.inventory.id]=plan.inventory.quantity;
+  if(plan.concentration!==null)next.play.concentration=plan.concentration;
+ }else next.play=applyPlayAction(next.play,a.action,favoriteIds(record));break;}
  case "hp":{exact(a,["kind","current","max","temp"],"action");const max=bounded(a.max,"action/max");next.hp={max,current:num(a.current,"action/current",0,max),temp:bounded(a.temp,"action/temp")};break;}
  case "resource":{exact(a,["kind","id","current"],"action",["max"]);const r=next.resources.find(r=>r.id===id(a.id,"action/id"));if(!r)invalid("action/id","Unknown resource");const max=a.max===undefined?r.max:bounded(a.max,"action/max");if((r.kind==="slot"||r.kind==="pact")&&max!==r.max)invalid("action/max","Slot capacity fixed by source rules");r.max=max;r.current=num(a.current,"action/current",0,max);break;}
  case "inventory":{exact(a,["kind","id","quantity"],"action");const k=id(a.id,"action/id");if(!Object.hasOwn(next.inventory,k))invalid("action/id","Unknown item");next.inventory[k]=bounded(a.quantity,"action/quantity");break;}
  case "condition":{exact(a,["kind","condition","active"],"action");const condition=conditionValue(a.condition,"action/condition");if(bool(a.active,"action/active")){const prior=next.conditions.find(c=>c.id===condition.id);if(prior&&!same(prior,condition))invalid("action/condition","Condition ID already used with different metadata");if(!prior)next.conditions.push(condition);}else next.conditions=next.conditions.filter(c=>c.id!==condition.id);break;}
  case "notes":exact(a,["kind","text"],"action");next.notes=text(a.text,"action/text",CHARACTER_LIMITS.text,true);break;
- case "rest":exact(a,["kind","rest","confirmed"],"action");if(a.confirmed!==true||a.rest!=="short"&&a.rest!=="long")invalid("action/rest","Explicit confirmation required");return validateAgainstInitial(record,restOnValidated(next,a.rest).next,scope,initial);
+ case "rest":exact(a,["kind","rest","confirmed"],"action",["selection"]);if(a.confirmed!==true||a.rest!=="short"&&a.rest!=="long")invalid("action/rest","Explicit confirmation required");return validateAgainstInitial(record,restOnValidated(next,a.rest,a.selection).next,scope,initial);
  default:invalid("action","Unknown character action");
  }next.version++;return validateAgainstInitial(record,next,scope,initial);
 }

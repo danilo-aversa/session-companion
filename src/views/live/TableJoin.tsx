@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {GuestCapability} from "../../domain/live/contracts";
 import type {LanGuest} from "../../data/lan-service";
-import {joinTableAdmission,configuredSignaling} from "../../data/lan-signaling";
+import {joinTableAdmission,configuredSignaling,GuestBuildMismatch} from "../../data/lan-signaling";
 import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
 import {Button,Field,TextInput,IconButton,Status} from "../../ui";
 
@@ -27,7 +27,7 @@ export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:
    const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal);
    if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
    setProof("");onJoined(guest);
-  }catch{if(mounted.current&&!abort.signal.aborted){const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
+  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof GuestBuildMismatch){setError(e.message);return;}const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
   finally{if(controller.current===abort){controller.current=null;if(mounted.current)setBusy(false)}}
  }
  return <section className="sc-d-join" aria-label="Join table">
