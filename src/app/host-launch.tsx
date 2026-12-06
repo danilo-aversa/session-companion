@@ -9,7 +9,7 @@ const download=hostDownloadLink(import.meta.env.VITE_SC_HOST_DOWNLOAD_URL);
 const expectedCandidate:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
 export function hostLaunchMode():"entry"|"owner"|"guest"|"preview" {
  if(isNativeHostOrigin())return "owner";
- if(location.origin+location.pathname===PUBLIC_APP)return currentNativeGuestRoute()?"guest":"entry";
+ if(location.origin+location.pathname===PUBLIC_APP)return "preview";
  return "preview";
 }
 type ViewState=NativeHostProbe|{state:"checking"|"launching"|"reviewing"|"confirming"|"transferring"}|{state:"error";message:string};
