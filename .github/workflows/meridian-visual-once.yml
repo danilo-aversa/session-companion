@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      CANDIDATE_SHA: '4c07d9155ec9c556e0342cd6baf29c64ec1bfdfdf5c1f69c9760dedfc10bb941'
+      CANDIDATE_SHA: '1bac1c57a89a6a9024caa9405976e1de3e809369d861cc6697e1605499356eb9'
     steps:
       - name: Checkout exact main
         env:
@@ -71,21 +71,29 @@ jobs:
            const before=await published.getAttribute("viewBox");await popup.getByRole("button",{name:"Zoom in",exact:true}).click();const after=await published.getAttribute("viewBox");expect(after).not.toBe(before);console.log("MANUAL_ZOOM "+before+" -> "+after);
            await page.bringToFront();await expect(map.getByRole("button",{name:"Blackout projection",exact:true})).toBeEnabled({timeout:30000});await map.getByRole("button",{name:"Blackout projection",exact:true}).click();await expect(published).toHaveCount(0,{timeout:30000});
            await map.getByRole("button",{name:"Resume projection",exact:true}).click();await expect(published).toBeVisible({timeout:30000});await expect(published).toHaveAttribute("viewBox",after);console.log("BLACKOUT_RESTORED_CAMERA");
-           // Test both real surfaces, including acknowledgement, persistence and revocation.
+           // Test the actual mouse convention, on both independent cameras.
            if(await tab.getAttribute("aria-expanded")==="true")await tab.click();
            const overlay=map.locator(".sc-map-annotations"),publicOverlay=popup.locator(".sc-map-annotations");
-           const ownerMarks=overlay.locator("[data-mark-id]"),publicMarks=publicOverlay.locator("[data-mark-id]");
-           const point=async(overlay,x,y)=>overlay.evaluate((e,p)=>{const a=new DOMPoint(p.x,p.y).matrixTransform(e.getScreenCTM());return{x:a.x,y:a.y}}, {x,y});
-           const clickWorld=async(p,layer,x,y)=>{const at=await point(layer,x,y);await p.mouse.click(at.x,at.y)};
-           await expect(publicOverlay).toBeAttached({timeout:30000});
-           // Real map tools on two windows, using only the actual imported adventure.
-           await page.bringToFront();await page.keyboard.press("q");await expect(map.getByRole("button",{name:"Ping map",exact:true})).toHaveAttribute("aria-pressed","true");await clickWorld(page,overlay,4000,3000);await expect(overlay.locator(".sc-map-ping")).toHaveCount(1);await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1500});console.log("PING_DIRECTOR_TO_PROJECTION");
-           await popup.bringToFront();await popup.keyboard.press("q");await clickWorld(popup,publicOverlay,4500,3300);await expect(overlay.locator(".sc-map-ping")).toHaveCount(1);await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1);console.log("PING_PROJECTION_TO_DIRECTOR");
-           await page.bringToFront();await page.keyboard.press("r");await expect(map.getByRole("button",{name:"Measure distance",exact:true})).toHaveAttribute("aria-pressed","true");await map.getByLabel("Distance units",{exact:true}).selectOption("m");const a=await point(overlay,2000,3000),b=await point(overlay,6000,3000);await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();await expect(overlay.locator(".sc-map-measure text")).toHaveText("4.0 m");await expect(ownerMarks).toHaveCount(0);console.log("RULER_WORLD_UNITS");
-           await page.keyboard.press("Escape");await map.getByRole("button",{name:"Place party pin",exact:true}).click();await map.getByLabel("Party pin",{exact:true}).selectOption("custom");await map.getByLabel("Pin name",{exact:true}).fill("Guard");await clickWorld(page,overlay,4000,3000);await expect(ownerMarks).toHaveCount(1);await map.getByRole("button",{name:"Manage pins",exact:true}).click();await map.locator(".sc-map-pin-name").filter({hasText:"Guard"}).click();await map.getByLabel("Rename selected pin",{exact:true}).fill("Sentinel");await map.getByRole("button",{name:"Rename",exact:true}).click();await expect(map.locator(".sc-map-pin-name")).toHaveText("Sentinel");await map.getByRole("button",{name:"Share Sentinel",exact:true}).click();await expect(publicMarks).toHaveCount(1);await expect(publicOverlay).toContainText("Sentinel");await map.getByRole("button",{name:"Manage pins",exact:true}).click();await shot("map-tools");console.log("PIN_MANAGEMENT");
-           await page.getByRole("button",{name:"Session tools",exact:true}).click();await expect(page.getByRole("button",{name:"Manual rescue order · Initiative",exact:true})).toBeVisible({timeout:30000});await page.getByRole("button",{name:"Manual rescue order · Initiative",exact:true}).click();await page.getByRole("button",{name:"Add initiative entry",exact:true}).click();await page.getByLabel("Combatant name",{exact:true}).fill("Sentinel");await page.getByLabel("Manual initiative",{exact:true}).fill("15");await page.getByRole("button",{name:"Save initiative entry",exact:true}).click();const initiative=page.getByRole("region",{name:"Floating initiative tracker"});await expect(initiative).toContainText("Sentinel");await page.getByRole("button",{name:"Session tools",exact:true}).click();await expect(initiative).toBeVisible();await initiative.getByRole("button",{name:"Next initiative turn",exact:true}).click();await expect(initiative).toContainText("Round 2");console.log("FLOATING_INITIATIVE");
-           await page.getByRole("button",{name:"Session tools",exact:true}).click();await page.getByRole("button",{name:"Public notices · Handouts",exact:true}).click();await page.getByLabel("Public handout",{exact:true}).selectOption("evacuation");await page.getByRole("button",{name:"Publish handout",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Publish handout",exact:true}).click();await expect(page.getByLabel("Published handout",{exact:true}).locator("option[value=evacuation]")).toHaveCount(1,{timeout:30000});await page.getByLabel("Published handout",{exact:true}).selectOption("evacuation");await expect(popup.locator(".sc-projection-handout")).toContainText("La chiusa è aperta. Evacuare il pontile.");await expect(popup.locator(".sc-projection-handout")).not.toContainText("QA_F_PRIVATE");await popup.screenshot({path:"visual-evidence/handout.png"});await page.getByRole("button",{name:"Return to map",exact:true}).click();await expect(popup.locator(".sc-projection-handout")).toHaveCount(0);console.log("PUBLIC_HANDOUT_RETURN");
-           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("LIVE_SESSION_TOOLS_PASS");
+           const ownerView=map.locator(".sc-b-viewport"),ownerSvg=map.locator(".sc-map-renderer svg");
+           const point=async(layer,x,y)=>layer.evaluate((e,p)=>{const a=new DOMPoint(p.x,p.y).matrixTransform(e.getScreenCTM());return{x:a.x,y:a.y}}, {x,y});
+           const at=await point(overlay,4000,3000);
+           await expect(map.getByRole("button",{name:"Select and move annotation",exact:true})).toHaveAttribute("aria-pressed","true");
+           await page.mouse.click(at.x,at.y);await expect(page.getByText("Selected region",{exact:true})).toBeVisible();
+           const inspector=page.locator(".sc-selected-region");await expect(inspector).toContainText("Upper QA region");
+           console.log("LEFT_SELECTION");
+           const close=page.getByRole("button",{name:"Close selected region",exact:true});if(await close.count())await close.click();
+           const target=await point(overlay,4000,3000);const initial=await ownerSvg.getAttribute("viewBox");
+           await page.mouse.move(target.x,target.y);await page.mouse.down({button:"middle"});await page.mouse.move(target.x+90,target.y+45,{steps:8});await page.mouse.up({button:"middle"});
+           await expect.poll(()=>ownerSvg.getAttribute("viewBox")).not.toBe(initial);console.log("MIDDLE_PAN");
+           const at2=await point(overlay,4000,3000);const fixed=await ownerSvg.getAttribute("viewBox");
+           await page.mouse.move(at2.x,at2.y);await page.mouse.down();await page.mouse.move(at2.x+30,at2.y+20,{steps:4});await page.mouse.up();await expect(ownerSvg).toHaveAttribute("viewBox",fixed);console.log("LEFT_DOES_NOT_PAN");
+           const at3=await point(overlay,4000,3000);await page.mouse.move(at3.x,at3.y);await page.mouse.down();await expect(overlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1600});await page.mouse.up();await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1200});console.log("HOLD_PING");
+           await page.mouse.click(at3.x,at3.y,{button:"right"});await expect(page.getByRole("menu",{name:"Upper QA region"})).toBeVisible();await page.keyboard.press("Escape");console.log("REGION_CONTEXT_MENU");
+           await popup.bringToFront();const pp=await point(publicOverlay,4000,3000);const pv=await published.getAttribute("viewBox");await popup.mouse.move(pp.x,pp.y);await popup.mouse.down({button:"middle"});await popup.mouse.move(pp.x+60,pp.y+30,{steps:6});await popup.mouse.up({button:"middle"});await expect.poll(()=>published.getAttribute("viewBox")).not.toBe(pv);console.log("PROJECTION_MIDDLE_PAN");
+           const p2=await point(publicOverlay,4000,3000);await popup.mouse.move(p2.x,p2.y);await popup.mouse.down();await expect(publicOverlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1600});await popup.mouse.up();await expect(overlay.locator(".sc-map-ping")).toHaveCount(1,{timeout:1200});console.log("PROJECTION_HOLD_PING");
+           await popup.mouse.click(p2.x,p2.y,{button:"right"});await expect(popup.getByRole("menu",{name:"Map",exact:true})).toBeVisible();await popup.keyboard.press("Escape");console.log("PROJECTION_CONTEXT_MENU");
+           await page.bringToFront();await shot("mouse-controls");
+           console.log("PAGE_ERRORS "+JSON.stringify(errors));expect(errors).toEqual([]);console.log("LIVE_MOUSE_PASS");
           }catch(e){console.log("DIAGNOSTIC_BODY "+(await page.locator("body").innerText()).slice(0,3500));await shot("failure");if(popup)await popup.screenshot({path:"visual-evidence/popup-failure.png"}).catch(()=>{});throw e}finally{await browser.close()}
           PROBE
           npm run preview -- --host 127.0.0.1 --port 4189 --strictPort > /tmp/meridian-preview.log 2>&1 &
@@ -95,7 +103,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: live-session-tools-4c07d915
+          name: live-mouse-1bac1c57
           path: candidate/visual-evidence/
           if-no-files-found: warn
           retention-days: 7
