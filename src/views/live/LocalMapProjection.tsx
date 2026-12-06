@@ -12,6 +12,7 @@ import {inviteQrMatrix} from "../../domain/live/qr";
 export function LocalMapProjection({projection,confirmed,target,sessionId,showQR=false,marks,handout}:{handout?:ProjectionHandout|null;marks?:MarkPublication|null;sessionId?:string;showQR?:boolean;projection:ProjectionDTO;confirmed:boolean;target?:HTMLElement|null}){
  const [id]=useState(()=>crypto.randomUUID()),[error,setError]=useState(false);
  const publisher=useRef<ProjectionPublisher|null>(null),popup=useRef<Window|null>(null);
+ const suspended=useRef(false),restorePending=useRef(false);
  const admission=useSyncExternalStore(subscribeTableAdmission,currentTableAdmission,()=>null);
  const eligible=confirmed&&showQR&&admission?.sessionId===sessionId&&admission?.status==="ready"?admission:null;
  const token=eligible?.token,expires=eligible?.expiresAt;
@@ -23,8 +24,12 @@ export function LocalMapProjection({projection,confirmed,target,sessionId,showQR
  const publicPing=confirmed&&!projection.blackout&&marks?.signature===sceneSignature(projection)?marks.ping:undefined;
  const publicHandout=confirmed&&!publicQR?handout??undefined:undefined;
  const latest=useRef({projection,confirmed,publicQR,publicMarks,editor,publicPing,publicHandout});latest.current={projection,confirmed,publicQR,publicMarks,editor,publicPing,publicHandout};
- function publish(){const value=latest.current;if(!publisher.current)return;try{publisher.current.publish(value.confirmed?value.projection:blackoutProjection(value.projection.version),value.confirmed?value.publicQR:null,value.confirmed?value.publicMarks:undefined,value.confirmed?value.editor:undefined,value.publicPing,value.publicHandout);}catch{publisher.current.close();publisher.current=null;setError(true);}}
- function start(){if(!latest.current.confirmed)return;try{
+ function publish(){const value=latest.current;if(suspended.current)return;try{
+  // BFCache may restore the page before the session is reauthorized. Keep
+  // the existing popup black until a fresh confirmation can reopen its channel.
+  if(restorePending.current){if(!popup.current||popup.current.closed){restorePending.current=false;return;}if(!value.confirmed)return;publisher.current??=openProjectionPublisher(id);restorePending.current=false;setError(false);}
+  if(!publisher.current)return;publisher.current.publish(value.confirmed?value.projection:blackoutProjection(value.projection.version),value.confirmed?value.publicQR:null,value.confirmed?value.publicMarks:undefined,value.confirmed?value.editor:undefined,value.publicPing,value.publicHandout);}catch{publisher.current?.close();publisher.current=null;restorePending.current=false;setError(true);}}
+ function start(){if(suspended.current||!latest.current.confirmed)return;try{
   if(popup.current&&!popup.current.closed){popup.current.focus();if(!publisher.current)publisher.current=openProjectionPublisher(id);publish();return;}
   if(!publisher.current)publisher.current=openProjectionPublisher(id);
   const href=location.origin+location.pathname+"#/projection/"+id;
@@ -32,7 +37,7 @@ export function LocalMapProjection({projection,confirmed,target,sessionId,showQR
   publish();setError(false);
  }catch{publisher.current?.close();publisher.current=null;setError(true)}}
  useLayoutEffect(()=>{publish()},[projection,confirmed,publicQR,publicMarks,editor,publicPing,publicHandout]);
- useEffect(()=>{const hide=()=>{publisher.current?.close();publisher.current=null;};const show=(event:PageTransitionEvent)=>{if(event.persisted&&popup.current&&!popup.current.closed&&latest.current.confirmed){publisher.current=openProjectionPublisher(id);publish();}};window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);return()=>{hide();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show)}},[id]);
+ useEffect(()=>{const hide=()=>{suspended.current=true;restorePending.current=false;publisher.current?.close();publisher.current=null;};const show=(event:PageTransitionEvent)=>{suspended.current=false;if(event.persisted&&popup.current&&!popup.current.closed){restorePending.current=true;publish();}};suspended.current=false;window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);return()=>{hide();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show)}},[id]);
  const control=<><IconButton label="Open projection window" icon="screen" disabled={!confirmed||typeof BroadcastChannel==="undefined"} onClick={start}/>{error&&<Status tone="error">Projection window unavailable. Allow pop-ups and retry.</Status>}</>;
  return target===undefined?control:target?createPortal(control,target):null;
 }
