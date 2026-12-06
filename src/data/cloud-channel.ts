@@ -69,8 +69,10 @@ export function cloudWire(offer:CloudOffer,side:"o"|"g",auth:string,maxIncoming:
  // 360 requests/minute per relay capability. Shorter interactive polls
  // remain paced; idle guests retain their low-rate heartbeat.
  function pollInterval(){return side==="o"?400:awaiting?250:15000}
- function schedulePoll(ms=pollInterval()){
-  clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms);
+ function schedulePoll(ms?:number){
+  const offline=typeof navigator!=="undefined"&&navigator.onLine===false;
+  const interval=pollInterval(),remaining=lastExchange&&!offline?Math.max(20,interval-Math.max(0,Date.now()-lastExchange)):interval;
+  clearTimeout(timer);if(!closed&&!polling)timer=setTimeout(poll,ms??remaining);
  }
  function poll(){
   if(closed||polling)return;polling=true;

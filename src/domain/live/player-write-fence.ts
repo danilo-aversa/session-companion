@@ -16,6 +16,8 @@ export function checkPlayerWriteFence(raw:unknown,snapshot:OwnerSnapshot):Player
   if(last<=floor||last>snapshot.version||!snapshot.characters.some(c=>c.id===id&&c.canonical===true))throw Error("Invalid player write slot");
   slots[id]=last;
  }
+ const revisions=Object.values(slots);
+ if(new Set(revisions).size!==revisions.length||Math.max(floor,...revisions)!==snapshot.version)throw Error("Incomplete player write fence");
  return {floor,slots};
 }
 export function playerWriteAllowed(fence:PlayerWriteFence,slot:string,observed:number,current:number):boolean{
