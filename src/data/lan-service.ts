@@ -71,6 +71,8 @@ export async function openLanHostService(options:{repository?:DirectoryRepositor
  case "command":{if(args.length!==1)throw Error("Arguments");const cmd=validateCommand(args[0]);scope(sid,cmd.sessionId);return peerQueue(()=>authority.command(actor,cmd))}
  case "tools-snapshot":if(args.length!==0)throw Error("Arguments");return peerQueue(()=>rawTools.snapshot(sid,actor));
  case "asset":if(args.length!==1||typeof args[0]!=="string"||args[0].length>128)throw Error("Arguments");return peerQueue(()=>rawTools.asset!(sid,args[0] as string,actor));
+ case "reader-compat-view":if(capability!=="reader"||args.length!==1)throw Error("Reader access denied");return peerQueue(()=>rawTools.readerCompat(sid,actor,args[0]));
+ case "reader-compat-asset":{if(capability!=="reader"||args.length!==2||typeof args[1]!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(args[1]))throw Error("Reader image denied");const identity=validateAdventureIdentity(args[0]),assetId=args[1];return peerQueue(()=>rawTools.readerCompatAsset(sid,actor,identity,assetId));}
  case "package":if(args.length!==1)throw Error("Arguments");const identity=validateAdventureIdentity(args[0]);return peerQueue(()=>authority.download(actor,sid,identity));
  default:throw Error("Forbidden method")
  }};
