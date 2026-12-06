@@ -25,3 +25,6 @@ Direction immediate source implementation #68 778d4499e743df16dd72739febc5bbaeaa
 
 ## Studio removed
 The maintainer explicitly removes manual Adventure Studio. Only four fixed tabs: Library, Characters, Live Session, Preferences. Any previous reference to Studio as a normal route is superseded. AI prepares and revises packages externally; import validation automatic; retain kit and compatibility/data recovery without reviving an editor.
+
+## Host amendment — 2026-12-06
+[Session Companion Host](local-host.md) supersedes remote signaling and no-native-installation restrictions. Play initiates actual installed Host automatically via user-triggered protocol launch if needed; one concise start/install action only if required. Four tabs, retained session, reusable QR, private Reader proof and all other simplification/security rules remain. No fake ready or manual IP/cert configuration in normal play.
