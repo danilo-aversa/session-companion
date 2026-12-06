@@ -3,10 +3,10 @@ import {ChromeDrawer,ChromeDrawerGroup,clampDrawer} from "../../ui/ChromeDrawer"
 import {useDMNavigationLock,useDMReaderAction} from "../../app/dm-navigation";
 import {supportsPublishedImages} from "../session-tools/published-assets";
 import { RemoteOwnerTools } from "../session-tools/RemoteTools";
-import { PartyOverview,type PartyMember } from "../session-tools/ToolPanels";
+import { type PartyMember } from "../session-tools/ToolPanels";
 import type { Adventure } from "../../domain/adventure/contracts";
 import type { GuestCapability,Invite,LiveAction,LiveService,Member,OwnerSnapshot } from "../../domain/live/contracts";
-import { Button,IconButton,ChoiceField,ConfirmDialog,Status,requestDownload } from "../../ui";
+import { Button,IconButton,ChoiceField,ConfirmDialog,Status,Glyph,requestDownload } from "../../ui";
 import { InviteSecret,LivePanel } from "../../ui/live/LivePrimitives";
 import { exactLocalPackage,exactSessionPackage } from "./SessionSetup";
 import {hostDirectory,type LanHostService} from "../../data/lan-service";
@@ -37,11 +37,11 @@ function MemberRow({member,snapshot,disabled,send,confirm,images,legacy}:{member
   </div>}
  </li>;
 }
-export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts}:{service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
+export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts,projectionPreview}:{service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;projectionPreview?:ReactNode;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<(Confirmation&{version:number})|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
- const [view,setView]=useState<"participants"|"map"|"characters"|"tools"|"party">("map");
+ const [view,setView]=useState<"participants"|"map"|"tools">("map");
  const [drawerWidth,setDrawerWidth]=useState(()=>{try{const n=Number(localStorage.getItem("sc-live-table-width"));return n>0&&Number.isFinite(n)?clampDrawer(n):350}catch{return 350}});
  useEffect(()=>{try{localStorage.setItem("sc-live-table-width",String(drawerWidth))}catch{/* display-only preference */}},[drawerWidth]);
  const [localMissing,setLocalMissing]=useState(false),[toolsStatus,setToolsStatus]=useState<"idle"|"busy"|"unknown">("idle");
@@ -91,8 +91,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  function exportSnapshot(){void perform(async()=>{const bytes=await service.exportBackup(snapshot.id);requestDownload(new Blob([Uint8Array.from(bytes).buffer],{type:"application/json"}),"session-companion-live-backup.json");setNotice("Download requested. Keep the exact adventure package separately.");});}
  const toolsLocked=disabled||busy||confirming||snapshot.status!=="active";
  const locked=toolsLocked||toolsStatus!=="idle";
- const character=snapshot.characters.find(c=>c.id===selected)??snapshot.characters[0];
- const party:PartyMember[]=snapshot.characters.map(c=>({id:c.id,...(c.canonical===true&&service.transport==="lan"?{liveSlotId:c.id,liveVersion:snapshot.version,initiativeModifier:c.sheet.initiative}:{}),name:c.sheet.name,sessionId:snapshot.id,hp:c.sheet.hp,resources:c.sheet.resources,conditions:c.sheet.conditions,open:()=>{setSelected(c.id);setView("characters");}}));
+ const party:PartyMember[]=snapshot.characters.map(c=>({id:c.id,...(c.canonical===true&&service.transport==="lan"?{liveSlotId:c.id,liveVersion:snapshot.version,initiativeModifier:c.sheet.initiative}:{}),name:c.sheet.name,sessionId:snapshot.id,hp:c.sheet.hp,resources:c.sheet.resources,conditions:c.sheet.conditions,open:()=>{setSelected(c.id);setView("participants");}}));
  const partyProps={members:party,loading:busy,error:null,onRefresh:()=>void refresh()};
  function stageConfirmation(target:Confirmation){setConfirmation({...target,version:snapshot.version});}
  function confirmAction(){
@@ -104,7 +103,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const leftActive=view==="map"?null:view==="tools"?"tools":"table";
  const drawerLocked=busy||confirming||!!confirmation||toolsStatus==="busy";
  return <ChromeDrawerGroup><div className="sc-d-shell sc-meridian-director">
-  <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
+  <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} projectionPreview={projectionPreview} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
   <div className="sc-meridian-director-layer">
   <div className="sc-meridian-session-alerts">{sessionAlerts}
   {error&&<Status tone="error">{error}</Status>}{notice&&<span className="sc-visually-hidden" role="status">{notice}</span>}
@@ -115,19 +114,24 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
   </div>
   <ChromeDrawer side="left" active={leftActive} tabs={[{id:"table",label:"Table",icon:"users",disabled:drawerLocked},{id:"tools",label:"Session tools",icon:"list",disabled:drawerLocked}]} onSelect={id=>setView(id==="tools"?"tools":"participants")} onClose={()=>setView("map")} closeDisabled={drawerLocked} title={snapshot.title} width={drawerWidth} onWidth={setDrawerWidth}
    actions={<>{service.localAuthority===true&&adventure&&<IconButton label="Open adventure Reader" icon="book" disabled={locked} onClick={openReader}/>} {legacy&&<IconButton label="Export session" icon="download" disabled={locked} onClick={exportSnapshot}/>}</>}>
-  {leftActive==="table"&&<nav className="sc-meridian-table-nav" aria-label="Table sections">{([{id:"participants",label:"Participants",icon:"person"},{id:"party",label:"Party",icon:"shield"},{id:"characters",label:"Characters",icon:"heart"}] as const).map(item=><IconButton key={item.id} label={item.label} icon={item.icon} aria-current={view===item.id?"page":undefined} disabled={drawerLocked} onClick={()=>setView(item.id)}/>)}</nav>}
-  {view==="participants"?<div className="sc-d-grid">
-   <LivePanel title="Participants"><ul className="sc-d-member-list">{snapshot.members.filter(member=>legacy||member.status==="approved").map(member=><MemberRow key={member.id} legacy={legacy} images={supportsPublishedImages(service)} member={member} snapshot={snapshot} disabled={locked} send={send} confirm={stageConfirmation}/>)}</ul>{!snapshot.members.some(m=>legacy||m.status==="approved")&&<p className="sc-meta">No devices connected</p>}</LivePanel>
+  {leftActive==="table"&&<div className="sc-v18-table">
+   <div className="sc-v18-section-title"><h3>Party</h3><span className="sc-meta">{snapshot.characters.length} characters</span></div>
+   {!snapshot.characters.length&&<p className="sc-meta">No shared characters.</p>}
+   {snapshot.characters.map(c=>{const hp=c.sheet.hp,expanded=selected===c.id,member=snapshot.members.find(m=>m.id===c.assignedMemberId&&m.status==="approved"),valid=hp.current!==null&&hp.max!==null&&hp.max>0,percent=valid?Math.max(0,Math.min(100,hp.current!/hp.max!*100)):0;return <section className="sc-v18-table-member" key={c.id}>
+    <button className="sc-v18-member-head" type="button" aria-expanded={expanded} onClick={()=>setSelected(old=>old===c.id?"":c.id)}><span className="sc-v18-avatar">{c.sheet.name.slice(0,1).toUpperCase()}</span><span className="sc-v18-member-info"><strong>{c.sheet.name}</strong><span className="sc-meta">{c.sheet.level===null?"Level unavailable":"Level "+c.sheet.level}</span><span className="sc-v18-member-bar" aria-hidden="true"><i style={{width:percent+"%"}}/></span></span><span className="sc-v18-member-status"><span>{hp.current??"—"}/{hp.max??"—"}</span><span className="sc-meta">{member?"Assigned":"Unassigned"}</span></span><Glyph name="next"/></button>
+    {expanded&&<div className="sc-v18-member-detail"><div className="sc-v18-section-title"><span className="sc-meta">{member?member.name:"No device assigned"}</span><div className="sc-actions"><IconButton label={"Decrease "+c.sheet.name+" HP"} icon="minus" disabled={locked||!valid||hp.current!<=0} onClick={()=>void send({kind:"hp",characterId:c.id,current:Math.max(0,hp.current!-1),temp:hp.temp})}/><IconButton label={"Increase "+c.sheet.name+" HP"} icon="plus" disabled={locked||!valid||hp.current!>=hp.max!} onClick={()=>void send({kind:"hp",characterId:c.id,current:Math.min(hp.max!,hp.current!+1),temp:hp.temp})}/></div></div><SharedCharacterSheet key={c.id} characterId={c.id} sheet={c.sheet} disabled={locked} send={send} {...(c.canonical===true&&service.transport==="lan"?{sendSheetAction:send,...(loadCharacterDetail?{loadDetail:(request:DetailRequest)=>loadCharacterDetail(c.id,request)}:{})}:{})}/></div>}
+   </section>})}
+   <div className="sc-v18-section-title sc-v18-other-devices"><h3>Devices</h3><IconButton label="Refresh table" icon="reset" disabled={drawerLocked} onClick={()=>void refresh()}/></div><ul className="sc-d-member-list">{snapshot.members.filter(member=>legacy||member.status==="approved").map(member=><MemberRow key={member.id} legacy={legacy} images={supportsPublishedImages(service)} member={member} snapshot={snapshot} disabled={locked} send={send} confirm={stageConfirmation}/>)}</ul>{!snapshot.members.some(m=>legacy||m.status==="approved")&&<p className="sc-meta">No devices connected</p>}
    <div className="sc-d-stack">{legacy?<LivePanel title="Pair a device" action={<IconButton label="Rotate invitations" icon="reset" disabled={locked} onClick={()=>stageConfirmation({title:"Rotate invitations?",description:"Existing unused invitations will expire.",label:"Rotate invitations",action:{kind:"rotate-invites"}})}/>}>
     <ChoiceField label="Device role" value={role} disabled={locked} options={roles} onChange={value=>setRole(value as GuestCapability)}/>
     {!pairingConfigured?<Status tone="error">Pairing service unavailable</Status>:!internetAvailable?<Status>Offline · pairing unavailable</Status>:null}
     <IconButton label="Create invitation" variant="primary" icon="plus" disabled={locked||!pairingAvailable} onClick={generate}/>
     {invite&&pairingAvailable&&<InviteSecret key={invite.id} code={invite.code} link={inviteLink(invite)} expiresAt={new Date(invite.expiresAt).toLocaleTimeString()} {...(matrix?{matrix}:{})}/>}
    </LivePanel>:<TableAdmissionPanel sessionId={snapshot.id} active={snapshot.status==="active"} online={internetAvailable} disabled={locked} onRotate={()=>stageConfirmation({title:"Replace table QR?",description:"The previous QR will stop accepting devices.",label:"Replace QR",action:{kind:"rotate-invites"}})}/>}</div>
-  </div>:view==="party"?<PartyOverview {...partyProps}/>:view==="tools"||view==="map"?null:character?<><ChoiceField label="Shared character" value={character.id} options={snapshot.characters.map(c=>({value:c.id,label:c.sheet.name}))} onChange={setSelected}/><SharedCharacterSheet key={character.id} characterId={character.id} sheet={character.sheet} disabled={locked} send={send} {...(character.canonical===true&&service.transport==="lan"?{sendSheetAction:send,...(loadCharacterDetail?{loadDetail:(request:DetailRequest)=>loadCharacterDetail(character.id,request)}:{})}:{})}/></>:<Status>No shared characters.</Status>}
+  </div>}
   {/* Keep pending F command receipts and utility selection across Director tabs. */}
   <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"||!visible} party={partyProps} intent={toolsIntent} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
-  <div className="sc-meridian-end-session"><IconButton label="End session" icon="close" variant="danger" disabled={locked} onClick={()=>stageConfirmation({title:"End session?",description:"Disconnect all devices?",label:"End session",action:{kind:"end"}})}/></div>
+  <div className="sc-meridian-end-session"><Button icon="close" variant="danger" disabled={locked} onClick={()=>stageConfirmation({title:"End session?",description:"Disconnect all devices?",label:"End session",action:{kind:"end"}})}>End session</Button></div>
   </ChromeDrawer>
   </div>
   {confirmation&&<ConfirmDialog title={confirmation.title} confirmLabel={confirmation.label} pending={confirming} confirmDisabled={locked||confirmation.version!==snapshot.version} onCancel={()=>setConfirmation(null)} onConfirm={confirmAction}><p>{confirmation.description}</p>{!confirming&&confirmation.version!==snapshot.version&&<p>Shared state changed. Cancel and review the current state.</p>}</ConfirmDialog>}

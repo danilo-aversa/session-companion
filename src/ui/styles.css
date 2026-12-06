@@ -567,3 +567,8 @@ html:has(.sc-dm-shell[data-dm=true]) {scrollbar-gutter:stable}
 @media(max-width:600px){.sc-theme.sc-dm-shell>.sc-dm-chrome.sc-chrome-v18{padding:0 8px}.sc-theme .sc-chrome-v18 .sc-browser-tabs{width:100%;padding-top:8px;gap:7px}.sc-theme .sc-chrome-v18 .sc-browser-tab-label{min-width:44px;padding-inline:8px;flex:1}.sc-theme .sc-chrome-v18 .sc-browser-tab-label:not([aria-current=page]){margin-bottom:7px}.sc-chrome-v18 .sc-browser-tab-label span{display:none}.sc-chrome-v18 .sc-browser-tab-label svg{width:19px;height:19px}.sc-theme .sc-edge-drawer{--sc-edge-gap:7px}.sc-edge-drawer .sc-edge-heading{padding:14px 12px}.sc-edge-drawer .sc-edge-scroll{padding:12px}}
 @media(prefers-reduced-motion:reduce){.sc-edge-visual,.sc-edge-material,.sc-edge-tab,.sc-edge-drawer,.sc-chrome-v18 .sc-browser-tab-label{transition:none!important}}
 @media(forced-colors:active){.sc-edge-material{background:Canvas}.sc-edge-outline{color:ButtonText}.sc-theme .sc-edge-drawer .sc-edge-tab[aria-expanded=true]{outline:2px solid Highlight}}
+
+.sc-theme .sc-chrome-v18 .sc-browser-tab-label{height:auto;max-height:none;min-inline-size:112px;flex:none}.sc-theme .sc-chrome-v18 .sc-browser-tab-label:not([aria-current=page]){height:40px}.sc-theme .sc-chrome-v18 .sc-browser-tab-label[aria-current=page]{height:auto}
+@media(max-width:900px){.sc-theme .sc-chrome-v18 .sc-browser-tab-label{min-inline-size:0}}
+@media(max-width:600px){.sc-theme .sc-chrome-v18 .sc-browser-tab-label{min-inline-size:44px;min-height:40px;flex:1}}
+@media(forced-colors:active){.sc-theme .sc-chrome-v18 .sc-browser-tab-label[aria-current=page]{outline:2px solid Highlight}}

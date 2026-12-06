@@ -18,12 +18,13 @@ interface Contact { x:number;y:number }
 function center(points:Contact[]):Contact {return points.length===2?{x:(points[0]!.x+points[1]!.x)/2,y:(points[0]!.y+points[1]!.y)/2}:points[0]!;}
 function span(points:Contact[]):number {return points.length===2?Math.hypot(points[0]!.x-points[1]!.x,points[0]!.y-points[1]!.y):0;}
 export interface MapViewportHandle {zoom(factor:number):void;fit():void;fitBounds(bounds:ViewRect):void;currentView():ViewRect}
-export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewRect;view?:ViewRect|null;onView?:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>}) {
+export function MapViewport({bounds,view,onView,children,controls,onZoomChange}:{bounds:ViewRect;view?:ViewRect|null;onView?:(view:ViewRect)=>void;children:(view:ViewRect,size:PixelSize)=>ReactNode;controls?:Ref<MapViewportHandle>;onZoomChange?:(percent:number)=>void}) {
   const {ref,size}=useMeasuredSize<HTMLDivElement>();
   const [localView,setLocalView]=useState<ViewRect|null>(null);
   const fit=fitView(bounds,size);
   const requested=view===undefined?localView:view;
   const actual=requested?normalizeView(requested,fit):fit;
+  useEffect(()=>{onZoomChange?.(Math.round(fit.width/actual.width*100));},[onZoomChange,fit.width,actual.width]);
   const update=onView??setLocalView;
   const live=useRef({actual,fit,onView:update});live.current={actual,fit,onView:update};
   const points=useRef(new Map<number,Contact>());

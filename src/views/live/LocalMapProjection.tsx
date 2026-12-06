@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {ProjectionDTO} from "../../domain/map/contracts";
 import {openProjectionPublisher,type ProjectionPublisher} from "../../app/projection-channel";
-import {Button,Status} from "../../ui";
+import {Button,Glyph,Status} from "../../ui";
 /** Same-PC, map only. The existing authority supplies the confirmed public projection DTO.
  * No draft map, source package, private Reader state or independent game writer. */
 export function LocalMapProjection({projection,confirmed}:{projection:ProjectionDTO;confirmed:boolean}){
@@ -13,5 +13,5 @@ export function LocalMapProjection({projection,confirmed}:{projection:Projection
  useEffect(()=>{if(opened.current&&confirmed&&!publisher.current)start();else publish()},[projection,confirmed]);
  useEffect(()=>{const hide=()=>{publisher.current?.close();publisher.current=null;};const show=(event:PageTransitionEvent)=>{if(event.persisted&&opened.current&&latest.current.confirmed)start();};window.addEventListener("pagehide",hide);window.addEventListener("pageshow",show);return()=>{hide();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show)}},[id]);
  const href=id?location.origin+location.pathname+"#/projection/"+id:null;
- return <div className="sc-actions">{confirmed&&href&&typeof BroadcastChannel!=="undefined"?<a className="sc-button sc-button--secondary" href={href} target="_blank" rel="noopener noreferrer" onClick={event=>{if(!start())event.preventDefault()}}>Open map projection on this PC</a>:<Button disabled>Open map projection on this PC</Button>}{error&&<Status tone="error">Local projection unavailable. Retry from the Master window.</Status>}</div>;
+ return <div className="sc-actions">{confirmed&&href&&typeof BroadcastChannel!=="undefined"?<a className="sc-button sc-button--secondary" href={href} target="_blank" rel="noopener noreferrer" onClick={event=>{if(!start())event.preventDefault()}}><Glyph name="screen"/>Projection preview</a>:<Button icon="screen" disabled>Projection preview</Button>}{error&&<Status tone="error">Local projection unavailable. Retry from the Master window.</Status>}</div>;
 }
