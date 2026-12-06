@@ -234,3 +234,11 @@
 .sc-c-number-draft .sc-button:not(.sc-icon-button){min-height:44px}
 .sc-c-number-draft .sc-meta{flex-basis:100%}
 .sc-c-entry-actions .sc-c-entry-toggle{min-width:0}
+
+/* Allow two gear switches and favorite to wrap in a narrow embedded inspector,
+   rather than compressing the label into the switch hit target. */
+.sc-c-entry-actions .sc-c-entry-toggle{flex:1 1 126px;min-width:0}
+.sc-c-entry-toggle>span{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.sc-c-entry-toggle .sc-c-toggle-track{flex:none}
+.sc-c-number-control .sc-c-number-draft{min-width:0}
+.sc-c-number-control .sc-c-number-draft .sc-meta{overflow-wrap:anywhere}

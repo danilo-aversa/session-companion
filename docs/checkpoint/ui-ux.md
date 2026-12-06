@@ -160,3 +160,7 @@ Maintainer requests another long cycle. Latest published prior polishing verifie
 
 ## 2026-12-06 — seventh conservative UI cycle, interrupted detail recovery
 Memoize inert formatted descriptions so local stat updates avoid reparsing prose. Mobile item/activity/section retry resumes missing reference parts instead of reloading all completed parts; failed biography continuation retains its cursor and has one recovery action. Manual full read also starts with description. Nested inventory guide line and inline error/status spacing, no transport or authorization changes. Source and build validation separate. Local git still fails DNS (verified during this turn).
+
+
+## 2026-12-06 — seventh conservative UI cycle, touch and control correction
+Fix real out-of-bound confirmed numeric value regression after reduced edit limits: +/- can move toward valid bounds while invalid typed drafts are never coerced; Enter only submits a changed valid draft. Touch navigation excludes all ordinary buttons (fold headers retain page swipe), new touches and keyboard activation are not swallowed by prior swipe suppression, resize restores active tab visibility. Explicit mobile dialog role/focus containment in fallback; collapsing folds hidden from accessibility tree immediately, visual transition retained. Gear footer wraps based on available width rather than compressing hit targets. No gameplay contract changes.

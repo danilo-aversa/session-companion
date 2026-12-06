@@ -193,3 +193,11 @@
 .sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy ul{padding-inline-start:20px;line-height:1.65}
 .sc-mobile-v5 .sc-m-fold-body .sc-c-detail-copy li+li{margin-top:4px}
 .sc-mobile-v5 .sc-m-fold-body .sc-c-detail-table{margin-block:4px 8px}
+
+.sc-m-fold-reveal[aria-hidden=true]{visibility:hidden;transition:grid-template-rows .19s cubic-bezier(.22,.8,.25,1),opacity .14s ease,visibility 0s .19s}
+.sc-m-fold[data-open=true]>.sc-m-fold-reveal{visibility:visible}
+.sc-m-dialog .sc-m-dialoghead .sc-m-icon{flex:none}
+.sc-mobile-v5 .sc-c-entry-footer .sc-c-entry-toggle{min-height:44px}
+.sc-mobile-v5 .sc-c-play-count .sc-c-number-control{width:100%;max-width:260px}
+.sc-mobile-v5 .sc-m-viewport{overscroll-behavior-x:none}
+@media(prefers-reduced-motion:reduce){.sc-m-fold-reveal[aria-hidden=true]{transition:none}}
