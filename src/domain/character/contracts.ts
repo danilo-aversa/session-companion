@@ -1,3 +1,6 @@
+import type {InitiativeProfile} from "./initiative-profile.ts";
+import type {ShortRestSelection} from "./short-rest.ts";
+import type {ReviewedModifiers} from "./reviewed-modifiers.ts";
 import type {MovementProfile,MovementSummary} from "./movement-profile.ts";
 import type {SlotProfile} from "./slot-profile.ts";
 import type {CheckProfile} from "./check-profile.ts";
@@ -25,7 +28,7 @@ export type RecoveryPolicy="none"|"short"|"long"|"short-one-long";
 export interface ResourceInput {id:string;name:string;kind:"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private"}
 export interface ConditionInput {id:string;name:string;visibility:"player"|"private"}
 export interface CharacterSource {
- format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;play?:PlayState;combat?:CombatProfile;checks?:CheckProfile;slotProfile?:SlotProfile;movementProfile?:MovementProfile;system:"dnd-2024";id:string;revision:string;name:string;
+ format:"session-companion-character";schemaVersion:1|2;details?:SheetDetails;play?:PlayState;combat?:CombatProfile;checks?:CheckProfile;slotProfile?:SlotProfile;movementProfile?:MovementProfile;reviewedModifiers?:ReviewedModifiers;initiativeProfile?:InitiativeProfile;system:"dnd-2024";id:string;revision:string;name:string;
  classes:ClassInput[];abilities:Record<Ability,number|null>;saves:Record<Ability,Proficiency|null>;skills:Record<Skill,Proficiency|null>;
  armor:ArmorInput;initiativeBonus:number|null;speedFt:number|null;size:Size|null;xp:number|null;
  hp:{max:number|null;current:number|null;temp:number};items:ItemInput[];attacks:AttackInput[];spells:SpellInput[];resources:ResourceInput[];conditions:ConditionInput[];
@@ -39,7 +42,7 @@ export interface CharacterScope extends CharacterKey {sessionId:string}
 export interface SessionResource {id:string;name:string;kind:"slot"|"pact"|"charge"|"custom"|"consumable";max:number;current:number;reset:RecoveryPolicy;visibility:"player"|"private";level?:number}
 export interface DerivedCharacter {movement?:MovementSummary;checks?:{abilities:Record<Ability,Stat>;passive:Record<"prc"|"ins"|"inv",Stat>;tools:{id:string;ability:Ability|null;training:Proficiency|null;stat:Stat}[];concentration:Stat};level:Stat;proficiency:Stat;abilities:Record<Ability,Stat>;saves:Record<Ability,Stat>;skills:Record<Skill,Stat>;ac:Stat;initiative:Stat;speed:Stat;nextXp:Stat;capacityLb:Stat;weightLb:Stat;hpMax:Stat;attacks:{id:string;name:string;bonus:Stat}[];spellcasting:{classId:string;attack:Stat;dc:Stat}[];slots:SessionResource[];diagnostics:CharacterDiagnostic[]}
 export interface CharacterSession {play?:PlayState;scope:CharacterScope;digest:string;version:number;hp:{max:number|null;current:number|null;temp:number};resources:SessionResource[];inventory:Record<string,number>;conditions:ConditionInput[];notes:string}
-export type CharacterAction={kind:"play";action:PlayAction}|{kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true};
+export type CharacterAction={kind:"play";action:PlayAction}|{kind:"hp";current:number;max:number;temp:number}|{kind:"resource";id:string;current:number;max?:number}|{kind:"inventory";id:string;quantity:number}|{kind:"condition";condition:ConditionInput;active:boolean}|{kind:"notes";text:string}|{kind:"rest";rest:"short"|"long";confirmed:true;selection?:ShortRestSelection};
 export interface RestPreview {next:CharacterSession;changes:string[];warnings:string[]}
 export interface CharacterFile {size:number;arrayBuffer():Promise<ArrayBuffer>}
 export interface CharacterPartyMember {summary:CharacterSummary;state:CharacterSession}

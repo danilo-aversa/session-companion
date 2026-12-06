@@ -1,3 +1,4 @@
+import {validateUseAction} from "./use-action.ts";
 import {COINS,type PlayState,type PlayAction,type Coin,type HitDiePool,type GearState,type SpellPreparation,type Preparation} from "./play-contracts.ts";
 import type {CharacterSource,CharacterRecord} from "./contracts.ts";
 import {arr,exact,id,text,num,unique,nullable,record,bool,choice,invalid,object,bounded} from "./validate.ts";
@@ -62,6 +63,7 @@ export function favoriteIds(record:CharacterRecord):Set<string>{
 export function validatePlayAction(value:unknown):PlayAction{
  const a=object(value,"play/action");
  switch(a.kind){
+  case "use":return validateUseAction(a);
   case "exhaustion":exact(a,["kind","value"],p);return {kind:a.kind,value:num(a.value,p,0,6)};
   case "inspiration":case "concentration":exact(a,["kind","value"],p);return {kind:a.kind,value:bool(a.value,p)};
   case "death":exact(a,["kind","success","failure"],p);return {kind:a.kind,success:num(a.success,p,0,3),failure:num(a.failure,p,0,3)};

@@ -28,13 +28,13 @@ export function disclosureView(a:Adventure,s:ToolSession):Disclosure{
 }
 export const commandKinds=["trigger","undo","add-tool","remove-tool","pin","unpin","initiative-set","initiative-step","clock-step","clock-reset","timer-start","timer-pause","timer-reset","journal-add","journal-edit","journal-remove","handout-publish","handout-revoke","clock-publish","clock-revoke"] as const;
 export function validateCommand(raw:unknown,a:Adventure):ToolCommand{
- const o=obj(raw,["schemaVersion","requestId","expectedVersion","action"],"command"),p="command/action";if(o.schemaVersion!==1)fail("command","Unsupported schema");const q=obj(o.action,["kind"],p,["id","actionId","override","config","entries","direction","delta","entryId","text","context","handoutId","assetIds"]);
+ const o=obj(raw,["schemaVersion","requestId","expectedVersion","action"],"command"),p="command/action";if(o.schemaVersion!==1)fail("command","Unsupported schema");const q=obj(o.action,["kind"],p,["id","actionId","override","config","entries","direction","delta","entryId","text","context","handoutId","assetIds","review"]);
  const kind=choice(q.kind,commandKinds,p),key=()=>id(q.id,p);let action:ToolAction;
  switch(kind){
  case "trigger":obj(q,["kind","actionId","override"],p);action={kind,actionId:id(q.actionId,p),override:bool(q.override,p)};break;
  case "undo":obj(q,["kind"],p);action={kind};break;
  case "add-tool":obj(q,["kind","config"],p);action={kind,config:toolConfig(q.config,p)};break;
- case "initiative-set":obj(q,["kind","id","entries"],p);action={kind,id:key(),entries:initiativeEntries(q.entries,a,p)};break;
+ case "initiative-set":{obj(q,["kind","id","entries"],p,["review"]);const entries=initiativeEntries(q.entries,a,p);let review:Extract<ToolAction,{kind:"initiative-set"}>["review"];if(Object.hasOwn(q,"review")){const x=obj(q.review,["entryId","d20","expectedLiveVersion"],p+"/review"),entryId=id(x.entryId,p);if(!entries.some(entry=>entry.id===entryId&&entry.liveSlotId))fail(p,"Reviewed initiative requires a canonical live slot");review={entryId,d20:integer(x.d20,p,1,20),expectedLiveVersion:integer(x.expectedLiveVersion,p,1,Number.MAX_SAFE_INTEGER-1)};}action={kind,id:key(),entries,...(review?{review}:{})};break;}
  case "initiative-step":obj(q,["kind","id","direction"],p);if(q.direction!==1&&q.direction!==-1)fail(p,"Invalid direction");action={kind,id:key(),direction:q.direction};break;
  case "clock-step":obj(q,["kind","id","delta"],p);action={kind,id:key(),delta:integer(q.delta,p,-100,100)};break;
  case "journal-add":case "journal-edit":obj(q,["kind","id","entryId","text"],p,["context"]);action={kind,id:key(),entryId:id(q.entryId,p),text:text(q.text,p,4096),...(Object.hasOwn(q,"context")?{context:contextRef(q.context,a,p)}:{})};break;
@@ -62,7 +62,7 @@ export function transition(c:ToolContext,before:ToolSession,command:ToolCommand,
  case "remove-tool":config(a.id);s.configs=s.configs.filter(x=>x.id!==a.id);s.tools=s.tools.filter(x=>x.id!==a.id);s.pinned=s.pinned.filter(x=>x!==a.id);s.publishedClocks=s.publishedClocks.filter(x=>x!==a.id);break;
  case "pin":config(a.id);if(!s.pinned.includes(a.id))s.pinned.push(a.id);break;
  case "unpin":config(a.id);s.pinned=s.pinned.filter(x=>x!==a.id);break;
- case "initiative-set":{const t=get(a.id,"initiative"),current=t.entries[t.turn]?.id;t.entries=a.entries;const index=t.entries.findIndex(x=>x.id===current);t.turn=index<0?0:index;break;}
+ case "initiative-set":{if(a.review)fail("initiative","Reviewed initiative must be resolved by the live authority");const t=get(a.id,"initiative"),current=t.entries[t.turn]?.id;t.entries=a.entries;const index=t.entries.findIndex(x=>x.id===current);t.turn=index<0?0:index;break;}
  case "initiative-step":{const t=get(a.id,"initiative");if(!t.entries.length)fail("initiative","No entries");if(a.direction===1){if(t.turn===t.entries.length-1){t.round=integer(t.round+1,"round",1,1000000);t.turn=0;}else t.turn++;}else if(t.turn>0)t.turn--;else if(t.round>1){t.round--;t.turn=t.entries.length-1;}break;}
  case "clock-step":{const t=get(a.id,"clock"),cfg=config(a.id);if(cfg.kind!=="clock")fail("clock","Wrong config");t.value=integer(t.value+a.delta,"clock",0,cfg.segments);break;}
  case "clock-reset":get(a.id,"clock").value=0;break;

@@ -41,7 +41,7 @@ export async function openRemoteSessionTools(service:LiveService,raw:ToolContext
  const initial=await tools.snapshot(c.sessionId,uid);if(resultKind(initial)==="uninitialized")ownerState(await tools.init(c.sessionId,remoteToolSource(c),uid),c);else ownerState(initial,c);
  async function apply(raw:ToolCommand):Promise<ToolReceipt>{
   active();let cmd:ToolCommand;
-  try{cmd=validateCommand(raw,c.adventure);if(!tools.native&&cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");}catch{throw new RemoteToolNotSent("Invalid local command; nothing was sent.");}
+  try{cmd=validateCommand(raw,c.adventure);if(!tools.native&&cmd.action.kind==="initiative-set"&&cmd.action.review)fail("remote","Canonical live initiative is only available on the local Host");if(!tools.native&&cmd.action.kind==="handout-publish"&&cmd.action.assetIds?.length)fail("remote","Only text handouts supported online");}catch{throw new RemoteToolNotSent("Invalid local command; nothing was sent.");}
   if(inFlight)throw new RemoteToolNotSent("A shared command is already in flight.");
   const retrying=pending!==null;
   if(pending&&JSON.stringify(pending)!==JSON.stringify(cmd))throw new RemoteToolNotSent("An exact pending request must be resolved first.");

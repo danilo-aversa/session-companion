@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { characterKey, characterScopeKey, type CharacterAction, type CharacterRecord, type CharacterScope, type CharacterSession, type CharacterSource, type CharacterStore, type RestPreview } from "../domain/character/contracts";
 import { deriveCharacter } from "../domain/character/rules";
+import {ShortRestFields,emptyShortRestDraft,shortRestSelection} from "../ui/character/ShortRestFields";
+import type {ShortRestSelection} from "../domain/character/short-rest";
 import { previewRest } from "../domain/character/session";
 import {makeSessionTransfer,parseSessionTransfer,SESSION_TRANSFER_BYTES,type CharacterSessionTransfer} from "../domain/character/session-transfer";
 import { nativeBytes,characterViewSource } from "../domain/character/importer";
@@ -42,7 +44,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  const [retry,setRetry]=useState(0);
  const [section,setSection]=useState<SheetSection>("overview");
  const [override,setOverride]=useState(false);
- const [rest,setRest]=useState<{kind:"short"|"long";preview:RestPreview;version:number}|null>(null);
+ const [rest,setRest]=useState<{kind:"short"|"long";preview:RestPreview;version:number}|null>(null),[restDraft,setRestDraft]=useState(emptyShortRestDraft);
  const [transfer,setTransfer]=useState<{data:CharacterSessionTransfer;target:CharacterScope;expectedVersion:number|null;replace:boolean}|null>(null);
  const [transferOpen,setTransferOpen]=useState(false);
  const live=useRef(0),active=useRef(false),current=useRef<Loaded|null>(null);
@@ -147,7 +149,7 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
  }
  function restPreview(kind:"short"|"long"){
   if(!loaded?.session||active.current||!scope||!loaded.sessions.some(s=>characterScopeKey(s)===characterScopeKey(scope)))return;
-  try{setError(null);setRest({kind,preview:previewRest(loaded.record,loaded.session,kind),version:loaded.session.version});}
+  try{setError(null);setRestDraft(emptyShortRestDraft());setRest({kind,preview:previewRest(loaded.record,loaded.session,kind),version:loaded.session.version});}
   catch(e){setError(errorText(e));}
  }
  async function saveCorrection(source:CharacterSource){
@@ -164,6 +166,9 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   }catch(e){if(live.current===token)setError(errorText(e));}
   finally{active.current=false;if(live.current===token)setBusy(false);}
  }
+ let reviewedRest:RestPreview|null=rest?.preview??null,restSelection:ShortRestSelection|undefined,restIssue="";
+ const staleRest=!!rest&&rest.version!==loaded?.session?.version;
+ if(rest?.kind==="short"&&loaded?.session&&!staleRest)try{restSelection=shortRestSelection(restDraft);reviewedRest=previewRest(loaded.record,loaded.session,"short",restSelection);}catch(e){reviewedRest=null;restIssue=errorText(e);}
  if(loading)return <Status>Opening character sheet…</Status>;
  if(!loaded||!derived)return <Status tone="error"><p>{error??"Character unavailable."}</p><Button onClick={()=>setRetry(v=>v+1)}>Retry sheet</Button></Status>;
  const c=loaded.record.source;
@@ -181,10 +186,11 @@ function SheetWorkspace({store,route,onNavigate,onActivity}:{store:CharacterStor
   <div ref={sectionAnchor} className="sc-c-section-anchor">
    <CharacterSheet record={loaded.record} derived={derived} session={persisted?loaded.session:null} disabled={busy} section={section} onSection={changeSection} onAction={mutate} onRest={restPreview} onOverride={()=>{setOverride(true);requestAnimationFrame(()=>document.querySelector(".sc-c-override-anchor")?.scrollIntoView({block:"start"}));}}/>
   </div>
-  {rest&&<ConfirmDialog title={rest.kind==="short"?"Confirm short rest":"Confirm long rest"} confirmLabel="Apply rest" pending={busy} onCancel={()=>setRest(null)} onConfirm={()=>void mutate({kind:"rest",rest:rest.kind,confirmed:true},rest.version)}>
+  {rest&&<ConfirmDialog title={rest.kind==="short"?"Confirm short rest":"Confirm long rest"} confirmLabel="Apply rest" pending={busy} confirmDisabled={staleRest||!reviewedRest} onCancel={()=>setRest(null)} onConfirm={()=>{if(reviewedRest&&!staleRest)void mutate({kind:"rest",rest:rest.kind,confirmed:true,...(restSelection?{selection:restSelection}:{})},rest.version);}}>
    <p>{c.name}</p>
-   {rest.preview.changes.length?<ul>{rest.preview.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>:<p>No supported resource changes.</p>}
-   {rest.preview.warnings.map((warning,i)=><p key={i} className="sc-meta">{warning}</p>)}
+   {rest.kind==="short"&&loaded.session&&<ShortRestFields hp={loaded.session.hp} play={loaded.session.play} draft={restDraft} onChange={setRestDraft} disabled={busy||staleRest}/>}
+   {reviewedRest&&(reviewedRest.changes.length?<ul>{reviewedRest.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>:<p>No supported resource changes.</p>)}
+   {reviewedRest?.warnings.map((warning,i)=><p key={i} className="sc-meta">{warning}</p>)}{staleRest&&<p role="status">Session changed. Reopen the rest preview.</p>}{restIssue&&<p role="alert">{restIssue}</p>}
   </ConfirmDialog>}
  </div>;
 }

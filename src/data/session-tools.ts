@@ -18,7 +18,7 @@ export async function parseToolBackup(bytes:Uint8Array,c:ToolContext):Promise<To
 }
 /** Opt-in timing sink, used by focused browser tests. No content/identity is emitted. */
 export interface LocalToolTiming {validate:number;digest:number;read:number;row:number;transition:number;write:number;commit:number;total:number}
-export async function openSessionTools(input:ToolContext,observe?: (timing:LocalToolTiming)=>void,repository?:DirectoryRepository,guardState?:(state:ToolSession)=>void):Promise<SessionToolsStore & {exists():Promise<boolean>;initialize():Promise<ToolSession>;restoreFresh(bytes:Uint8Array):Promise<ToolSession>;exportMigrationRow():Promise<Uint8Array|null>}>{
+export async function openSessionTools(input:ToolContext,observe?: (timing:LocalToolTiming)=>void,repository?:DirectoryRepository,guardState?:(state:ToolSession)=>void,resolveReview?:(action:Extract<ToolCommand["action"],{kind:"initiative-set"}>)=>Promise<Extract<ToolCommand["action"],{kind:"initiative-set"}>>):Promise<SessionToolsStore & {exists():Promise<boolean>;initialize():Promise<ToolSession>;restoreFresh(bytes:Uint8Array):Promise<ToolSession>;exportMigrationRow():Promise<Uint8Array|null>}>{
  const context=normalizedContext(input),initial=initialToolSession(context),key=JSON.stringify(initial.scope);let closed=false;
  const diskKey=repository?"tools-"+await digestBytes(encode(initial.scope)):"";
  const openDb=()=>{const o=indexedDB.open("session-companion-tools",1);o.onupgradeneeded=()=>o.result.createObjectStore(STORE,{keyPath:"key"});return new Promise<IDBDatabase>((resolve,reject)=>{let blocked=false;o.onblocked=()=>{blocked=true;reject(Error("Session tools upgrade blocked"));};o.onerror=()=>reject(o.error);o.onsuccess=()=>{if(blocked)o.result.close();else resolve(o.result);};});};const db=repository?null:await openDb();const close=()=>{closed=true;db?.close();};if(db)db.onversionchange=close;
@@ -43,10 +43,15 @@ export async function openSessionTools(input:ToolContext,observe?: (timing:Local
   if(timing)timing.validate=performance.now()-start;
   const digest=await digestBytes(payload);
   if(timing)timing.digest=performance.now()-start-timing.validate;
+  // Fingerprint the original reviewed request. A later changed live version
+  // cannot invalidate a previously committed receipt or recalculate its total.
+  let resolved=command,reviewError:unknown,reviewFailed=false;
+  if(command.action.kind==="initiative-set"&&command.action.review){try{if(!resolveReview)fail("initiative","Live authority required");const action=await resolveReview(command.action);if(action.review)fail("initiative","Unresolved reviewed roll");resolved={...command,action};}catch(e){reviewFailed=true;reviewError=e;}}
   const receipt=await mutate<ToolReceipt>(r=>{
    const prior=r.receipts.find(x=>x.id===command.requestId);if(prior){if(prior.digest!==digest)fail("requestId","Request ID reused with different payload");return {result:{kind:"duplicate",version:prior.version,state:r.state}};}
    if(r.state.version!==command.expectedVersion)return {result:{kind:"conflict",version:r.state.version,state:r.state}};
-   const result=transition(context,r.state,command,r.undo);if(result.kind==="condition-failed")return {result};
+   if(reviewFailed)throw reviewError;
+   const result=transition(context,r.state,resolved,r.undo);if(result.kind==="condition-failed")return {result};
    guardState?.(result.state);const next={key,state:result.state,undo:result.undo,receipts:[...r.receipts,{id:command.requestId,digest,version:result.state.version}].slice(-TOOL_LIMITS.receipts)};
    return {row:next,result:{kind:"applied",version:next.state.version,state:next.state}};
   },timing);

@@ -1,17 +1,22 @@
 import {readdir,readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {join} from "node:path";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 const dir="dist";
+const candidate=execFileSync("git",["rev-parse","HEAD"],{cwd:fileURLToPath(new URL("..",import.meta.url)),encoding:"utf8"}).trim();
+if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate))throw Error("Exact offline shell candidate unavailable");
 async function walk(path){const result=[];for(const entry of await readdir(join(dir,path),{withFileTypes:true})){const relative=path?path+"/"+entry.name:entry.name;if(entry.isDirectory())result.push(...await walk(relative));else result.push(relative);}return result;}
 const files=(await walk("")).filter(f=>f==="index.html"||f==="authoring-kit.zip"||f.startsWith("assets/")).sort();
 if(!files.includes("index.html")||!files.some(f=>f.endsWith(".js")))throw new Error("Missing app shell");
-const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));
+const hash=createHash("sha256");hash.update(await readFile(new URL(import.meta.url)));hash.update(candidate);
 const manifest=[];
 for(const file of files){const digest=createHash("sha256").update(await readFile(join(dir,file))).digest("hex");manifest.push([file,digest]);hash.update(file);hash.update(digest);}
 const version=hash.digest("hex");
 const sw=`
 const PREFIX="session-companion-shell:"+self.registration.scope+":";
 const VERSION=${JSON.stringify(version)};
+const CANDIDATE=${JSON.stringify(candidate)};
 const CACHE=PREFIX+VERSION;
 const scope=new URL(self.registration.scope);
 const assets=new Map(${JSON.stringify(manifest)}.map(([f,digest])=>[new URL(f,scope).href,digest]));
@@ -55,9 +60,21 @@ self.addEventListener("message",event=>{
       ready=await complete();
       if(!ready&&event.data.repair===true){await populate();ready=await complete();}
     }catch{ready=false;}
-    port.postMessage({type:"SC_SHELL_STATUS",ready,version:VERSION});
+    port.postMessage({type:"SC_SHELL_STATUS",ready,version:VERSION,candidate:CANDIDATE});
   })());
 });
+// A normal online navigation must not indefinitely return the old shell.
+// Never put a different deployment\u0027s HTML into this worker\u0027s verified cache.
+async function navigateShell(){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+  try{
+    const response=await fetch(new Request(index,{cache:"no-store",credentials:"same-origin",redirect:"error",signal:controller.signal}));
+    if(response.ok&&!response.redirected&&response.headers.get("content-type")?.toLowerCase().includes("text/html"))return response;
+  }catch{/* Offline or unavailable: use only the last verified shell. */}finally{clearTimeout(timer);}
+  const cache=await caches.open(CACHE),saved=await cache.match(index);
+  if(saved&&saved.ok)return saved;
+  throw Error("No verified offline shell available");
+}
 self.addEventListener("fetch",event=>{
   const req=event.request;
   if(req.method!=="GET")return;
@@ -65,7 +82,8 @@ self.addEventListener("fetch",event=>{
   const navigation=req.mode==="navigate"&&(url.pathname===scope.pathname||url.pathname===new URL(index).pathname)&&url.origin===scope.origin;
   const key=navigation?index:req.url;
   if(!assets.has(key))return;
-  event.respondWith((async()=>{const cache=await caches.open(CACHE);return await cache.match(key)||fetch(req);})());
+  if(navigation){event.respondWith(navigateShell());return;}
+  event.respondWith((async()=>{const cache=await caches.open(CACHE),saved=await cache.match(key);if(saved&&saved.ok)return saved;const [,response]=await verified(key,assets.get(key));await cache.put(key,response.clone());return response;})());
 });
 `;
 await writeFile(join(dir,"sw.js"),sw);

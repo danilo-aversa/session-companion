@@ -4460,6 +4460,219 @@
           "type": "boolean"
         }
       }
+    },
+    "reviewedModifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "rules"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "target",
+              "formula",
+              "enabled",
+              "when"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "not": {
+                  "enum": [
+                    "__proto__",
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "formula": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "when": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "name",
+                        "active"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "condition"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "active": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "id",
+                        "field",
+                        "active"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "gear"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                          "not": {
+                            "enum": [
+                              "__proto__",
+                              "constructor",
+                              "prototype"
+                            ]
+                          }
+                        },
+                        "field": {
+                          "enum": [
+                            "equipped",
+                            "attuned"
+                          ]
+                        },
+                        "active": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "active"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "concentration"
+                        },
+                        "active": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "minimum"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "exhaustion"
+                        },
+                        "minimum": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 6
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "initiativeProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "ability",
+        "training",
+        "bonus",
+        "mode",
+        "unresolved"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ability": {
+          "enum": [
+            null,
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        },
+        "training": {
+          "enum": [
+            null,
+            0,
+            1
+          ]
+        },
+        "bonus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "mode": {
+          "enum": [
+            null,
+            -1,
+            0,
+            1
+          ]
+        },
+        "unresolved": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }
