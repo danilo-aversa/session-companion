@@ -7,7 +7,7 @@ import { fitView } from "../../ui/map/camera";
 import "../../ui/map/map.css";
 
 /** No source package, map store, character or DM controls. Black is the default. */
-export function RemoteProjection({dto,confirmed,disclosure,localNetwork=false}:{dto:ProjectionDTO|null;confirmed:boolean;disclosure?:ReactNode;localNetwork?:boolean}){
+export function RemoteProjection({dto,confirmed,disclosure,localNetwork=false,recovery}:{dto:ProjectionDTO|null;confirmed:boolean;disclosure?:ReactNode;localNetwork?:boolean;recovery?:ReactNode}){
  const {ref,size}=useMeasuredSize<HTMLDivElement>();
  const [network,setNetwork]=useState(()=>typeof navigator!=="undefined"&&navigator.onLine);
  const [hidden,setHidden]=useState(()=>typeof document!=="undefined"&&document.visibilityState==="hidden");
@@ -23,6 +23,7 @@ export function RemoteProjection({dto,confirmed,disclosure,localNetwork=false}:{
  const visible=(localNetwork||network)&&!hidden&&validated&&!validated.blackout&&validated.bounds&&validated.shapes.length>0;
  return <main className="sc-d-projection" ref={ref} aria-label="Remote projection">
   {visible&&validated.bounds?<MapRenderer projection items={validated.shapes} view={fitView(validated.bounds,size)} theme="obsidian" gridMm={validated.gridMm} grid width={size.width} height={size.height}/>:<div className="sc-d-projection-black" role="status"><span className="sc-visually-hidden">Projection blacked out</span></div>}
+  {!hidden&&!confirmed&&recovery&&<div className="sc-projection-recovery">{recovery}</div>}
   {(localNetwork||network)&&!hidden&&validated&&!validated.blackout&&disclosure&&<aside className="sc-f-projection-disclosure">{disclosure}</aside>}
  </main>;
 }

@@ -18,7 +18,7 @@ import { confirmedOnline,visibleSnapshot,confirmedReceipt } from "./session-ui-s
 const initialState:ServiceState={status:"connecting",snapshot:null,pending:null};
 const hintKey=(id:string)=>"sc-live-role-hint:"+id;
 export function rememberRoleHint(id:string,role:string){try{sessionStorage.setItem(hintKey(id),role);}catch{/* Presentation hint only. */}}
-export function projectionHint(id:string){try{return (sessionStorage.getItem(hintKey(id))??localStorage.getItem(hintKey(id)))==="projection";}catch{return false;}}
+export function projectionHint(id:string){try{return sessionStorage.getItem(hintKey(id))==="projection";}catch{return false;}}
 const connectionLabel=(state:ServiceState,conflict:boolean):ConnectionState=>state.status==="denied"?"revoked":state.status==="stale"?"offline":state.status==="connecting"?"connecting":conflict?"conflict":"online";
 const resultMessage=(result:CommandResult)=>result.kind==="conflict"?"The shared state changed. The confirmed snapshot has been refreshed; review before trying again.":result.kind==="denied"?"This action is no longer authorized.":result.kind==="invalid"?"The service rejected this action.":result.kind==="rate-limited"?"Too many requests. Wait before trying again.":"";
 export interface ConnectedSessionProps{
@@ -91,7 +91,7 @@ export function ConnectedSession({service,sessionId,createConnection,theme,guest
  function leave(){if(exitBusy)return;if(unresolved)setConfirmExit(true);else onExit();}
  if(projection||snapshot?.capability==="projection")return <RemoteProjection dto={snapshot?.capability==="projection"?snapshot.projection:null} confirmed={online} localNetwork={service.transport==="lan"} disclosure={online&&snapshot?.capability==="projection"&&!snapshot.projection.blackout?<RemoteGuestDisclosure service={service} sessionId={sessionId} retryImages={false}/>:null}/>;
  const role=snapshot?.capability==="owner"?"Director":snapshot?.capability==="reader"?"Reader":snapshot?.capability==="player"?"Player":"Live session";
- const status=liveNetworkAvailable(service)?connectionLabel(state,conflict):"offline";
+ const status=online?connectionLabel(state,conflict):state.status==="denied"?"revoked":state.status==="connecting"?"connecting":"offline";
  return <LiveShell dm={dm} theme={theme} role={role} state={dm&&service.transport==="lan"&&status==="online"?"local-host":status} onExit={leave} exitDisabled={exitBusy}>
   <div className="sc-d-shell">
    {error&&<Status tone="error"><p>{error}</p>{conflict&&<Button onClick={()=>void refresh()}>Refresh confirmed state</Button>}</Status>}
