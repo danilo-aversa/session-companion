@@ -4,6 +4,7 @@ import {characterViewSource} from "../../domain/character/importer";
 import { validId } from "../../domain/adventure/contracts";
 import { Button, ChoiceField, Field, IconButton } from "../";
 import { SheetPanel } from "./SheetPrimitives";
+import {SlotCorrection} from "./SlotCorrection";
 import { ABILITY_LABELS, SKILL_LABELS } from "./CharacterSheet";
 
 function fields(record:CharacterRecord,derived:DerivedCharacter){
@@ -20,6 +21,7 @@ function fields(record:CharacterRecord,derived:DerivedCharacter){
 /** A correction is an explicit new native archive revision, never an update of the current source or session. */
 export function OverrideEditor({record,derived,disabled,onSave,onCancel}:{record:CharacterRecord;derived:DerivedCharacter;disabled:boolean;onSave:(source:CharacterSource)=>void;onCancel:()=>void}){
  const options=fields(record,derived),c=characterViewSource(record);
+ const [mode,setMode]=useState<"stats"|"slots">("stats");
  const [key,setKey]=useState(options[0]!.value);
  const [revision,setRevision]=useState("");
  const [value,setValue]=useState(c.overrides[options[0]!.value]?String(c.overrides[options[0]!.value]!.value):"");
@@ -30,8 +32,10 @@ export function OverrideEditor({record,derived,disabled,onSave,onCancel}:{record
  const validRevision=validId(revision)&&revision!==c.revision;
  const valid=validRevision&&(remove?!!existing:Number.isFinite(number)&&reason.trim().length>0);
  function choose(next:string){setKey(next);setValue(c.overrides[next]?String(c.overrides[next]!.value):"");setReason(c.overrides[next]?.reason??"");setRemove(false);}
+ if(mode==="slots")return <SlotCorrection source={c} derived={derived} disabled={disabled} onSave={onSave} onCancel={()=>setMode("stats")}/>;
  return <SheetPanel title="Stat correction" action={<IconButton label="Close stat correction" icon="close" onClick={onCancel} disabled={disabled}/>}>
  <p className="sc-meta">Creates a new native revision. The original source and existing sessions are unchanged. Import warnings remain on the original revision.</p>
+ {c.schemaVersion===2&&<Button disabled={disabled} onClick={()=>setMode("slots")}>Correct spell and pact slots</Button>}
  <ChoiceField label="Statistic" value={key} options={options} disabled={disabled} onChange={choose}/>
  {existing&&<div className="sc-c-diagnostic"><strong>Existing override: {existing.value}</strong><span>{existing.reason}</span><Button disabled={disabled} aria-pressed={remove} onClick={()=>setRemove(v=>!v)}>{remove?"Keep override":"Remove override in new revision"}</Button></div>}
  {!remove&&<><Field label="Override value"><input className="sc-a-input" inputMode="decimal" value={value} disabled={disabled} onChange={e=>setValue(e.currentTarget.value)}/></Field><Field label="Reason"><textarea className="sc-c-textarea" rows={3} value={reason} maxLength={1024} disabled={disabled} onChange={e=>setReason(e.currentTarget.value)}/></Field></>}
