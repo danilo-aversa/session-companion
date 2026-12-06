@@ -33,8 +33,11 @@ export function validateCanonicalBinding(record:CharacterRecord,value:unknown,ex
  if(state.version<archiveVersion)invalid(p,"Canonical state predates its archive origin");
  return {schemaVersion:1,slotId:expectedSlot,archiveVersion,state};
 }
-function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string):CanonicalSharedSheet{
- const dto=playerSheetV2(record,state);
+function project(record:CharacterRecord,state:CharacterSession,ids?:ReadonlyMap<string,string>,allocate?:()=>string,policy:"legacy"|"gameplay-first"="gameplay-first"):CanonicalSharedSheet{
+ const preferred=playerSheetV2(record,state,policy);
+ // Keep basic play available for an extreme sheet that cannot carry the
+ // full visible policy. Its old projection remains subject to parity checks.
+ const dto=preferred.schemaVersion===2?preferred:playerSheetV2(record,state,"legacy");
  if(dto.schemaVersion!==2)invalid(p,"Character cannot be projected as a complete bounded v2 sheet");
  const seen=new Set<string>(),resources=dto.resources.map(r=>{
   if(!r.sourceId)invalid(p,"Resource source identity absent");
@@ -67,7 +70,8 @@ function equal(a:unknown,b:unknown):boolean{
 }
 export function verifyCanonicalSnapshot(record:CharacterRecord,raw:unknown,slotId:string,sheet:CanonicalSharedSheet):CanonicalLiveBinding{
  const binding=validateCanonicalBinding(record,raw,slotId);
- if(!equal(project(record,binding.state,resourceMapping(sheet)),sheet))invalid(p,"Persisted public sheet differs from canonical state");
+ const ids=resourceMapping(sheet);
+ if(!equal(project(record,binding.state,ids),sheet)&&!equal(project(record,binding.state,ids,undefined,"legacy"),sheet))invalid(p,"Persisted public sheet differs from canonical state");
  return binding;
 }
 /** Caller MUST first validate command, role, assignment, expected live version and receipt.
@@ -136,7 +140,7 @@ export function prepareLegacyBinding(record:CharacterRecord,state:CharacterSessi
  const binding:CanonicalLiveBinding={schemaVersion:1,slotId:uuid(slotId),archiveVersion:state.version,state:validateCharacterSession(record,state,state.scope)};
  if(previous.schemaVersion===2){
   const sheet=project(record,binding.state,resourceMapping(previous));
-  if(!equalStateValue(sheet,previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
+  if(!equalStateValue(sheet,previous)&&!equalStateValue(project(record,binding.state,resourceMapping(previous),undefined,"legacy"),previous))invalid(p,"Selected archive state does not exactly match the public-only sheet");
   return {binding,sheet};
  }
  if(previous.schemaVersion!==1)invalid(p,"Unsupported legacy sheet");
