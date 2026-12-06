@@ -6,7 +6,9 @@ import { Button, ChoiceField, ConfirmDialog, EmptyState, IconButton, SearchField
 import { AdventureArtwork } from "../ui/artwork";
 import { LocalImage } from "../ui/adventure-content";
 import { errorText } from "../ui/presentation";
-import type {DiskPreimage} from "../data/directory-repository";
+import {sameDiskPreimage,type DiskPreimage} from "../data/directory-repository";
+import {validatePackageArchive} from "../domain/adventure/package";
+import {summarize} from "../domain/adventure/backup";
 import { useMasterRepository } from "../app/master-storage";
 import {loadCampaignParty,saveCampaignParty,type CampaignCharacterRef} from "../data/campaign-parties";
 import { startBrowserSessionFromRevision } from "../data/browser-host";
@@ -23,6 +25,43 @@ type Notice = { tone: "info" | "success" | "error"; message: string; diagnostic?
 type PartyChoice=CharacterSummary&{sessionId?:string;expectedVersion?:number;savedHP?:number};
 const partySignature=(rows:readonly CampaignCharacterRef[])=>JSON.stringify(rows.map(c=>[c.id,c.revision,c.digest,c.sessionId??null]));
 type Confirmation = { kind: "remove"; revision: RevisionSummary };
+type ChangeCount={added:number;changed:number;removed:number};
+type UpdatePreview={source:RevisionSummary;candidate:RevisionSummary;file:File;changes:{label:string;count:ChangeCount}[];metadataChanged:boolean;existing:boolean};
+function countChanges<T>(before:readonly T[],after:readonly T[],key:(item:T)=>string,same:(a:T,b:T)=>boolean):ChangeCount{
+  const old=new Map(before.map(item=>[key(item),item])),next=new Map(after.map(item=>[key(item),item]));
+  let added=0,changed=0,removed=0;
+  for(const [id,item] of next){const prior=old.get(id);if(prior===undefined)added++;else if(!same(prior,item))changed++;}
+  for(const id of old.keys())if(!next.has(id))removed++;
+  return {added,changed,removed};
+}
+const sameContent=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const sameBytes=(a:Uint8Array|undefined,b:Uint8Array|undefined)=>!!a&&!!b&&a.length===b.length&&a.every((byte,i)=>byte===b[i]);
+function collectionRows(items:readonly RevisionSummary[],selectedKey:string){
+  const groups=new Map<string,RevisionSummary>();
+  for(const item of items){const old=groups.get(item.id);if(!old||revisionKey(old)!==selectedKey||revisionKey(item)===selectedKey)groups.set(item.id,item);}
+  return [...groups.values()];
+}
+async function previewUpdate(store:NativeStore,source:RevisionSummary,file:File):Promise<UpdatePreview>{
+  fileLimit(file,LIMITS.archive);
+  const old=await validatePackageArchive(await store.exportPackage(source));
+  if(old.digest!==source.digest||revisionKey(old.adventure.manifest)!==revisionKey(source))throw Error("Source revision changed. Select it again.");
+  const next=await validatePackageArchive(new Uint8Array(await file.arrayBuffer())),candidate=summarize(next);
+  if(candidate.id!==source.id)throw Error("This package belongs to a different adventure. Use Import instead.");
+  if(candidate.revision===source.revision)throw Error("An update requires a different revision ID. Existing revisions are immutable.");
+  const existing=(await store.list()).find(item=>revisionKey(item)===revisionKey(candidate));
+  if(existing&&existing.digest!==candidate.digest)throw Error("This revision ID already contains different bytes. Export a new revision ID.");
+  const a=old.adventure,b=next.adventure;
+  const sections=(adventure:Adventure)=>adventure.chapters.flatMap(chapter=>chapter.sections.map(section=>({key:JSON.stringify([chapter.id,section.id]),section})));
+  const changes=[
+    {label:"Chapters",count:countChanges(a.chapters.map(({id,title})=>({id,title})),b.chapters.map(({id,title})=>({id,title})),item=>item.id,sameContent)},
+    {label:"Sections",count:countChanges(sections(a),sections(b),item=>item.key,sameContent)},
+    {label:"Maps",count:countChanges(a.maps??[],b.maps??[],item=>item.id,sameContent)},
+    {label:"References",count:countChanges(a.entities,b.entities,item=>JSON.stringify([item.type,item.id]),sameContent)},
+    {label:"Images",count:countChanges(a.assets,b.assets,item=>item.id,(x,y)=>sameContent(x,y)&&sameBytes(old.files.get(x.path),next.files.get(y.path)))}
+  ];
+  const metadataChanged=!sameContent([a.manifest.title,a.manifest.summary,a.manifest.schemaVersion,a.chapters.map(x=>x.id),a.maps?.map(x=>x.id),a.interactions],[b.manifest.title,b.manifest.summary,b.manifest.schemaVersion,b.chapters.map(x=>x.id),b.maps?.map(x=>x.id),b.interactions]);
+  return {source,candidate,file,changes,metadataChanged,existing:!!existing};
+}
 const fileLimit = (file: File, max: number) => {
   if (file.size > max) throw new Error("File exceeds the " + Math.floor(max / (1024 * 1024)) + " MiB limit.");
 };
@@ -47,6 +86,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const [reading, setReading] = useState(true);
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [updatePreview,setUpdatePreview]=useState<UpdatePreview|null>(null),[copyParty,setCopyParty]=useState(true);
   const [query, setQuery] = useState("");
   const [cooldown, setCooldown] = useState(false);
   const life = useRef(0);
@@ -54,7 +94,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const active = useRef(false);
   const downloadTimer = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const importInput=useRef<HTMLInputElement>(null);
+  const importInput=useRef<HTMLInputElement>(null),updateInput=useRef<HTMLInputElement>(null),updateSource=useRef<RevisionSummary|null>(null);
 
   const liveReady=launch.mode==="entry"||!!repository&&(launch.mode!=="owner"||launch.state.state==="ready");
   const hostBusy=launch.mode==="entry"&&launch.busy;
@@ -80,7 +120,7 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   }
   useEffect(() => {
     const generation = ++life.current;
-    setItems(null); setLoadError(null); setNotice(null); setPending(false); setCooldown(false); active.current = false;
+    setItems(null); setLoadError(null); setNotice(null); setPending(false); setCooldown(false); setUpdatePreview(null); updateSource.current=null; active.current = false;
     void refresh(generation);
     heading.current?.focus();
     return () => {
@@ -134,8 +174,46 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
       fileLimit(file, LIMITS.archive);
       const result = await store.importPackage(file);
       if (life.current !== generation) return;
+      setSelectedKey(revisionKey(result.revision));setQuery("");setPartyOpen(false);
       setNotice({ tone: "success", message: result.status === "unchanged" ? "This exact revision is already in your library." : "Adventure package imported." });
       await refresh(generation);
+    });
+  }
+  function chooseUpdate(source:RevisionSummary){
+    if(active.current||partyDirty||partyLoading)return;
+    updateSource.current=source;updateInput.current?.click();
+  }
+  function reviewUpdate(file:File,source:RevisionSummary){
+    void perform("Adventure update rejected.",async generation=>{
+      const preview=await previewUpdate(store,source,file);
+      if(life.current===generation){setCopyParty(true);setUpdatePreview(preview);}
+    });
+  }
+  function applyUpdate(){
+    const reviewed=updatePreview;if(!reviewed)return;
+    void perform("Adventure update failed.",async generation=>{
+      try{
+        const current=await store.list(),source=current.find(x=>revisionKey(x)===revisionKey(reviewed.source));
+        if(!source||source.digest!==reviewed.source.digest)throw Error("Source revision changed. Review the update again.");
+        const target=current.find(x=>revisionKey(x)===revisionKey(reviewed.candidate));
+        if(target&&target.digest!==reviewed.candidate.digest)throw Error("Target revision changed. Review the update again.");
+        let setup:Awaited<ReturnType<typeof loadCampaignParty>>|null=null;
+        if(copyParty&&repository&&!target){
+          const from=await loadCampaignParty(repository,source),to=await loadCampaignParty(repository,reviewed.candidate);
+          if(!sameDiskPreimage(from.preimage,to.preimage))throw Error("Party setup changed. Review the update again.");
+          if(from.characters.length&&!to.characters.length)setup={characters:from.characters,preimage:to.preimage};
+        }
+        const result=await store.importPackage(reviewed.file);
+        if(result.revision.digest!==reviewed.candidate.digest||revisionKey(result.revision)!==revisionKey(reviewed.candidate))throw Error("Imported revision differs from the reviewed package.");
+        let partyWarning=false;
+        if(setup&&repository&&result.status==="imported"){
+          try{await saveCampaignParty(repository,result.revision,setup.characters,setup.preimage);}catch{partyWarning=true;}
+        }
+        if(life.current!==generation)return;
+        setSelectedKey(revisionKey(result.revision));setQuery("");setPartyOpen(false);
+        setNotice({tone:partyWarning?"info":"success",message:partyWarning?"Revision imported. Party setup was not copied; open Party to review it.":"Revision ready. Previous revisions and existing live sessions are unchanged."});
+        await refresh(generation);
+      }finally{if(life.current===generation)setUpdatePreview(null);}
     });
   }
   function download(bytes: Uint8Array, filename: string, generation: number) {
@@ -170,13 +248,15 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
   const outsidePartyDisabled=disabled||partyDirty||partyLoading;
   const filtered = (items ?? []).filter(item =>
     (item.title + "\n" + item.id + "\n" + item.revision).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const selected=filtered.find(item=>revisionKey(item)===selectedKey)??filtered[0];
+  const collection=collectionRows(filtered,selectedKey);
+  const selected=collection.find(item=>revisionKey(item)===selectedKey)??collection[0];
   useDMReaderTarget(selected?nativeHash(readerRoute(selected)):null);
   const selectedId=selected?.id,selectedRevision=selected?.revision,selectedDigest=selected?.digest;
   useEffect(()=>{let alive=true;setSelectedAdventure(null);if(selectedId&&selectedRevision)void store.get({id:selectedId,revision:selectedRevision}).then(adventure=>{if(alive)setSelectedAdventure(adventure??null)}).catch(()=>{});return()=>{alive=false}},[store,selectedId,selectedRevision,selectedDigest]);
   const detail=selectedAdventure?.manifest.id===selectedId&&selectedAdventure?.manifest.revision===selectedRevision?selectedAdventure:null;
   const cover=detail?.assets.find(asset=>asset.id==="cover"||asset.id==="cover-image");
   return <div className="sc-a-shell sc-meridian-library" aria-busy={disabled}>
+    <input ref={updateInput} className="sc-visually-hidden" type="file" aria-label="Updated adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={outsidePartyDisabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0],source=updateSource.current;event.currentTarget.value="";updateSource.current=null;if(file&&source)reviewUpdate(file,source)}}/>
     <div className="sc-a-heading"><h1 ref={heading} tabIndex={-1}>Adventure library</h1>
       <div className="sc-actions sc-v18-library-actions"><SearchField value={query} onChange={setQuery} label="Find adventure" disabled={partyDirty||partyLoading}/><input ref={importInput} className="sc-visually-hidden" type="file" aria-label="Adventure package (.scadventure)" accept=".scadventure,application/zip" disabled={outsidePartyDisabled||!!loadError} tabIndex={-1} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)importPackage(file)}}/><Button aria-label="Import adventure" icon="upload" disabled={outsidePartyDisabled||!!loadError} onClick={()=>importInput.current?.click()}>Import</Button></div>
     </div>
@@ -196,26 +276,33 @@ export function NativeLibrary({ store, onNavigate, onActivity }: { store: Native
     <div className="sc-a-library-layout sc-library-simple sc-meridian-library-layout">
       <section className="sc-panel sc-a-library-collection" aria-label="Native adventures">
 
-        <div className="sc-v18-collection-heading"><h2>Collection</h2><span className="sc-meta">{filtered.length} adventures</span></div>
+        <div className="sc-v18-collection-heading"><h2>Collection</h2><span className="sc-meta">{collection.length} adventures</span></div>
         {items?.length === 0 && !loadError && <EmptyState title="No adventure packages"/>}
         {items && items.length > 0 && !filtered.length && <p className="sc-meta">No matching revisions.</p>}
         {filtered.length > 0 && <ul className="sc-a-package-list">
-          {filtered.map(item => <li key={revisionKey(item)} className="sc-a-package-row">
+          {collection.map(item => <li key={revisionKey(item)} className="sc-a-package-row">
             <button type="button" className="sc-meridian-adventure-select" aria-pressed={selected===item} disabled={outsidePartyDisabled||!!loadError} onClick={()=>{setSelectedKey(revisionKey(item));if(partyAdventure!==revisionKey(item))setPartyOpen(false)}}><span className="sc-meridian-cover-mini">{selected===item&&cover?<LocalImage store={store} revision={item} assetId={cover.id} alt="Adventure cover"/>:<AdventureArtwork/>}</span><span className="sc-a-package-copy"><span className="sc-v18-volume-kind">Adventure</span><strong>{item.title}</strong><span className="sc-meta">Revision {item.revision}</span></span></button>
             {partyOpen&&partyAdventure===revisionKey(item)&&<section aria-label="Live character selection"><p className="sc-meta">Party for new sessions. Saved sources use their current persisted character state. Existing sessions resume unchanged.</p>{partyDirty&&<Status>Unsaved party changes. Save or discard before Play.</Status>}<div className="sc-actions"><Button icon="check" variant="primary" disabled={disabled||partyLoading||!partyRows||!repository||!partyPreimage||party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))} onClick={()=>{if(repository&&partyPreimage)void perform("Party save failed.",async()=>{setPartyPreimage(await saveCampaignParty(repository,item,party,partyPreimage));setSavedParty(party);setNotice({tone:"success",message:"Campaign party saved."})})}}>Save party</Button><Button disabled={disabled||partyLoading} onClick={()=>chooseParty(item,true)}>{partyDirty?"Discard changes & reload":"Reload party"}</Button><IconButton label="Clear selected party" icon="close" disabled={disabled||partyLoading||!party.length} onClick={()=>setParty([])}/></div><ChoiceField label="Character source" value={partyScope} disabled={disabled||!partyRows||partyLoading} options={[{value:"",label:"Archive · initial character state"},...partyScopes.map((value,index)=>({value,label:"Saved party "+(index+1)}))]} onChange={value=>{setParty([]);setPartyRows(null);setPartyScope(value);}}/>{partyRows&&party.some(c=>!partyRows.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId))&&<Status tone="error">A saved character revision or session is missing. Remove it or choose an available character before saving.</Status>}{partyError?<Status tone="error">{partyError}</Status>:!partyRows?<Status>Checking character archive…</Status>:partyRows.length?<div className="sc-library-party">{partyRows.map(c=><Button key={JSON.stringify([c.id,c.revision])} aria-pressed={party.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)} disabled={disabled||party.length>=LIVE_LIMITS.characters&&!party.some(row=>row.id===c.id)} onClick={()=>setParty(old=>old.some(row=>row.id===c.id&&row.revision===c.revision&&row.digest===c.digest&&row.sessionId===c.sessionId)?old.filter(row=>row.id!==c.id||row.revision!==c.revision):[...old.filter(row=>row.id!==c.id),c])}>{c.name} · {characterRevisionLabel(c.revision)}{c.savedHP!==undefined?" · HP "+c.savedHP:""}</Button>)}</div>:<p className="sc-meta">No saved character revisions.</p>}</section>}
         
           </li>)}
         </ul>}
       </section>
-      {selected&&(()=>{const item=selected;return <section className="sc-meridian-library-detail" aria-label="Selected adventure"><div className="sc-meridian-cover-hero">{cover?<LocalImage store={store} revision={item} assetId={cover.id} alt="Adventure cover"/>:<AdventureArtwork/>}<span className="sc-v18-revision-stamp">Revision {item.revision}</span></div><div className="sc-meridian-library-copy"><h2>{item.title}</h2>{item.summary&&<p>{shortText(item.summary)}</p>}{detail&&<ul className="sc-v18-metadata"><li><Glyph name="book"/>{detail.chapters.length} chapters</li><li><Glyph name="map"/>{detail.maps?.length??0} maps</li></ul>}            <div className="sc-actions sc-a-package-actions">
+      {selected&&(()=>{const item=selected;return <section className="sc-meridian-library-detail" aria-label="Selected adventure"><div className="sc-meridian-cover-hero">{cover?<LocalImage store={store} revision={item} assetId={cover.id} alt="Adventure cover"/>:<AdventureArtwork/>}<span className="sc-v18-revision-stamp">Revision {item.revision}</span></div><div className="sc-meridian-library-copy"><h2>{item.title}</h2>{(items??[]).filter(row=>row.id===item.id).length>1&&<ChoiceField label="Revision history" value={revisionKey(item)} options={(items??[]).filter(row=>row.id===item.id).map(row=>({value:revisionKey(row),label:row.revision}))} disabled={outsidePartyDisabled||!!loadError} onChange={key=>{setSelectedKey(key);setQuery("");setPartyOpen(false)}}/>}{item.summary&&<p>{shortText(item.summary)}</p>}{detail&&<ul className="sc-v18-metadata"><li><Glyph name="book"/>{detail.chapters.length} chapters</li><li><Glyph name="map"/>{detail.maps?.length??0} maps</li></ul>}            <div className="sc-actions sc-a-package-actions">
               <Button variant="primary" icon="play" disabled={!liveReady||outsidePartyDisabled||!!loadError||hostBusy||launch.mode==="entry"&&launch.state.state==="incompatible"} onClick={()=>startLive(item)}>Play</Button>
               <Button aria-label="Open reader" icon="book" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(readerRoute(item))}>Reader</Button><Button className="sc-quiet" aria-label="Choose party" disabled={!repository||outsidePartyDisabled} aria-expanded={partyOpen&&partyAdventure===revisionKey(item)} onClick={()=>chooseParty(item)}>Party</Button>
-              <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Reference" icon="reference" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
+              <details className="sc-library-more"><summary aria-label="More adventure actions">⋯</summary><div className="sc-actions"><IconButton label="Update adventure" icon="upload" disabled={outsidePartyDisabled||!!loadError} onClick={()=>chooseUpdate(item)}/><IconButton label="Reference" icon="reference" disabled={outsidePartyDisabled || !!loadError} onClick={() => onNavigate(referenceRoute(item))}/>
               <IconButton label="Export adventure" icon="download" disabled={disabled || cooldown || !!loadError} onClick={() => exportRevision(item)}/>
               <IconButton label="Delete revision" variant="danger" icon="trash" disabled={outsidePartyDisabled || !!loadError} onClick={() => setConfirmation({ kind: "remove", revision: item })}/>
             </div></details></div>
 </div></section>})()}
     </div>
+    {updatePreview&&<ConfirmDialog title="Update adventure" confirmLabel={updatePreview.existing?"Select revision":"Import revision"} pending={pending} onCancel={()=>setUpdatePreview(null)} onConfirm={applyUpdate}>
+      <p><strong>{updatePreview.candidate.title}</strong></p><p className="sc-meta">{updatePreview.source.revision} → {updatePreview.candidate.revision}</p>
+      <table><thead><tr><th>Content</th><th>Added</th><th>Changed</th><th>Removed</th></tr></thead><tbody>{updatePreview.changes.map(({label,count})=><tr key={label}><th>{label}</th><td>{count.added}</td><td>{count.changed}</td><td>{count.removed}</td></tr>)}</tbody></table>
+      {updatePreview.metadataChanged&&<p className="sc-meta">Adventure metadata, ordering or interactions changed.</p>}
+      {!updatePreview.existing&&repository&&<label><input type="checkbox" checked={copyParty} disabled={pending} onChange={event=>setCopyParty(event.currentTarget.checked)}/> Copy saved party setup to the new revision</label>}
+      <p>Previous revisions are kept. Existing live sessions stay on their original revision; this does not migrate live progress.</p>
+    </ConfirmDialog>}
     {confirmation && <ConfirmDialog title="Delete revision?"
       confirmLabel="Delete revision"
       pending={pending} onCancel={() => setConfirmation(null)} onConfirm={confirm}>
