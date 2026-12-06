@@ -9,7 +9,7 @@ export function useShellUpdate():ShellUpdateState{return useSyncExternalStore(su
 export function useOfflineReady():boolean{
   const [ready,setReady]=useState(false);
   useEffect(()=>{
-    if(!import.meta.env.PROD||!("serviceWorker" in navigator))return;
+    if(!import.meta.env.PROD||!navigator.serviceWorker)return;
     const sw=navigator.serviceWorker;
     const expected:unknown=import.meta.env.VITE_SC_BUILD_CANDIDATE;
     // Native Host already serves exact local assets. A worker from a previous
