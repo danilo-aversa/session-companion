@@ -12,7 +12,7 @@ function read(key:string,first:string,defaultOpen:boolean):Preference{
 }
 /** The canvas and inspector are siblings. Inspector resizing never changes the
  * measured viewport or remounts its camera. Stored values are UI only. */
-export function MapFrame({scope,title,drawerTitle,mapChoice,toolbar,cameraToolbar,quickActions,tabs,children,status,locked=false,extraCameraControls,openRequest,openRequestTab}:{scope:"local"|"director";title:string;drawerTitle?:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;cameraToolbar?:ReactNode;quickActions?:ReactNode;extraCameraControls?:ReactNode;openRequest?:number;openRequestTab?:string;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
+export function MapFrame({scope,title,drawerTitle,mapChoice,toolbar,mapFields,cameraToolbar,quickActions,tabs,children,status,locked=false,extraCameraControls,openRequest,openRequestTab}:{scope:"local"|"director";title:string;drawerTitle?:string;mapChoice?:{value:string;options:readonly {value:string;label:string}[];onChange:(value:string)=>void};toolbar:ReactNode;mapFields?:ReactNode;cameraToolbar?:ReactNode;quickActions?:ReactNode;extraCameraControls?:ReactNode;openRequest?:number;openRequestTab?:string;tabs:readonly Tab[];children:ReactNode;status?:ReactNode;locked?:boolean}){
  const key="session-companion:map-inspector:v1:"+scope;
  const diagnostic=useMasterDiagnostic(),group=useChromeDrawerGroup();
  const [prefs,setPrefs]=useState(()=>read(key,tabs[0]?.id??"",scope==="local"));
@@ -43,13 +43,16 @@ export function MapFrame({scope,title,drawerTitle,mapChoice,toolbar,cameraToolba
    <div className="sc-meridian-right-drawer"><ChromeDrawer side="right" active={prefs.open?tab??null:null} tabs={tabs.map(t=>({id:t.id,label:t.label,icon:t.icon,disabled:locked&&tab!==t.id}))} onSelect={id=>setPrefs(p=>({...p,open:true,tab:id}))} onClose={()=>setPrefs(p=>({...p,open:false}))} title={tab===tabs[0]?.id?title:tabs.find(t=>t.id===tab)?.label??drawerTitle??title} width={prefs.width} onWidth={width=>setPrefs(p=>({...p,width}))} closeDisabled={locked}>
      <div className="sc-meridian-map-content">
        <div hidden={tab!==tabs[0]?.id} className="sc-director-map-general">
-         <section className="sc-map-option-group" aria-label="Map selection">
-          <h3>Map</h3>
-          {mapChoice&&mapChoice.options.length>1?<label className="sc-map-title" title={title}><span className="sc-meta">Map</span><select aria-label="Map" value={mapChoice.value} disabled={locked} onChange={e=>mapChoice.onChange(e.currentTarget.value)}>{mapChoice.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>:null}
-          {diagnostic&&<span className="sc-map-diagnostic">Diagnostic</span>}
-          <div className="sc-meridian-map-actions">{toolbar}</div>
+         <section className="sc-map-option-group sc-map-primary-options" aria-label="Map and view tools">
+          <div className="sc-map-tool-pair">
+           <div className="sc-map-tool-block" role="group" aria-label="Map selection"><h3>Map</h3><div className="sc-map-tool-buttons">{toolbar}</div></div>
+           <div className="sc-map-tool-block" role="group" aria-label="Camera options"><h3>View</h3><div className="sc-map-tool-buttons">{extraCameraControls}<IconButton label={immersive?"Exit immersive map":"Enter immersive map"} icon="fit" aria-pressed={immersive} onClick={()=>setImmersive(v=>!v)}/></div></div>
+          </div>
+          {((mapChoice&&mapChoice.options.length>1)||mapFields||diagnostic)&&<div className="sc-map-selectors">
+           {mapChoice&&mapChoice.options.length>1&&<label className="sc-field"><span className="sc-label">Map</span><select className="sc-a-select" aria-label="Map" value={mapChoice.value} disabled={locked} onChange={e=>mapChoice.onChange(e.currentTarget.value)}>{mapChoice.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
+           {mapFields}{diagnostic&&<span className="sc-map-diagnostic">Diagnostic</span>}
+          </div>}
          </section>
-         <section className="sc-map-option-group" aria-label="Camera options"><h3>View</h3><div className="sc-actions">{extraCameraControls}<IconButton label={immersive?"Exit immersive map":"Enter immersive map"} icon="fit" aria-pressed={immersive} onClick={()=>setImmersive(v=>!v)}/></div></section>
          {tabs[0]?.content}
          <section className="sc-map-option-group sc-v18-projection-footer" aria-label="Projection"><h3>Projection</h3>{quickActions}</section>
        </div>
