@@ -94,9 +94,11 @@ export function HostLaunchProvider({children,enabled,routeHash,onSanitize}:{chil
    pending.current=null;update(result);
   }
   const wake=()=>{if(document.visibilityState!=="hidden"&&phase.current.state!=="error"){if(timer!==undefined)window.clearTimeout(timer);void check()}};
+  // Recheck local readiness while the Master is visible, even without route changes.
+  const watch=mode==="owner"?window.setInterval(()=>{if(document.visibilityState!=="hidden"&&!pending.current&&!running.current&&!verifying.current&&["ready","unreachable","incompatible"].includes(phase.current.state))void check();},5000):undefined;
   const restore=(event:PageTransitionEvent)=>{if(event.persisted&&!running.current){serial.current++;pending.current=null;setReview(null);setRequested(null);update({state:"checking"});setAttempt(n=>n+1)}};
   void check();window.addEventListener("focus",wake);window.addEventListener("pageshow",restore);document.addEventListener("visibilitychange",wake);
-  return()=>{alive=false;controller?.abort();if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",restore);document.removeEventListener("visibilitychange",wake)};
+  return()=>{alive=false;controller?.abort();if(watch!==undefined)window.clearInterval(watch);if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",restore);document.removeEventListener("visibilitychange",wake)};
  },[enabled,mode,attempt]);
  function begin(intent?:HostPlayIntent){
   if((mode!=="entry"&&mode!=="owner")||!enabled||running.current||pending.current||["incompatible","confirming","reviewing","transferring"].includes(phase.current.state))return;

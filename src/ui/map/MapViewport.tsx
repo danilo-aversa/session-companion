@@ -32,7 +32,7 @@ export function MapViewport({bounds,view,onView,children,controls}:{bounds:ViewR
   const suppressUntil=useRef(0);
   const [dragging,setDragging]=useState(false);
   const apply=(value:ViewRect)=>{live.current.actual=value;live.current.onView(value);};
-  useImperativeHandle(controls,()=>({zoom(factor){const c=live.current;apply(zoomView(c.actual,c.fit,factor));},fit(){apply(live.current.fit);},fitBounds(target){apply(normalizeView(fitView(target,size),live.current.fit));},currentView(){return {...live.current.actual};}}));
+  useImperativeHandle(controls,()=>({zoom(factor){const c=live.current;apply(zoomView(c.actual,c.fit,factor));},fit(){apply(live.current.fit);},fitBounds(target){const node=ref.current,rect=node?.getBoundingClientRect();const measured=node&&rect?{width:Math.max(1,node.clientWidth||rect.width),height:Math.max(1,node.clientHeight||rect.height)}:size;apply(normalizeView(fitView(target,measured),fitView(bounds,measured)));},currentView(){return {...live.current.actual};}}));
   const normalized=(clientX:number,clientY:number)=>{const rect=ref.current?.getBoundingClientRect();return rect?{x:(clientX-rect.left)/rect.width,y:(clientY-rect.top)/rect.height}:{x:.5,y:.5};};
   useEffect(()=>{
     const node=ref.current;if(!node)return;
