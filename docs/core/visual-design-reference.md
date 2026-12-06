@@ -15,3 +15,6 @@ Maintainer reviews actual visual artifacts. Record approved direction, exact com
 
 ## Immediate ownership
 CHAT02: prototype first, concrete source and preview; address remaining independent functional defects without arbitrary restyling; obtain approval before global visual migration. CHAT01: review and publish accessible reference, record approval, guard exact visual source when integrating. CHAT03/05: preserve actual domain/transport/sheet behavior and shared UI contracts; do not independently invent global styling. CHAT04: only targeted actual UI defects as needed, no suite. Current corrected web diagnostic a9847b91 Pages47634455832 SUCCESS, not visual acceptance and not installed Host package.
+
+## Review 01 rejected — structural redesign required
+Both Vesper/Meridian (d533f28e) rejected. Read and enforce [UI/UX Design Doctrine](ui-ux-design-doctrine.md) before producing any next review. Alternatives must differ in actual task composition and interaction, not merely style. Preserve historical preview and production functionality; no approval yet. New mandate #63/7455645247.
