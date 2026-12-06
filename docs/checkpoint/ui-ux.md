@@ -70,3 +70,6 @@ Added a seventh swipeable Chrome-style Character tab, separating identity, train
 
 ## Live map utility increment — 2026-12-06
 Temporary ping, straight-line ruler (metres/feet, optional cell-centre snap), keyboard map modes/undo/delete, current-floor pin list/custom names/rename/centre/visibility/delete; no tactical movement or automatic distances. Ping uses public-region validation; measurement remains local. Shared controls and existing annotation persistence retained. Cross-floor transfers and pin portraits are not included in this increment.
+
+## Projection handouts and floating initiative — 2026-12-06
+Same owner Tools store drives floating initiative, existing initiative-step commands, confirmed state and disabled/unknown guards; owner tools remain active in visible Live Session regardless of drawer. Projection handout selector only lists explicitly published public handout entities from the exact adventure, supports text and one selected authorized raster (4 MiB local presentation limit). Map return does not revoke published handout; revocation/authority loss removes local display. QR takes precedence. Ping is temporary, public only within disclosed region, bidirectional via scene capability; no persisted mark. All changes on MAIN, build/deploy required.

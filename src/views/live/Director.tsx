@@ -13,6 +13,7 @@ import {hostDirectory,type LanHostService} from "../../data/lan-service";
 import {configuredSignaling} from "../../data/lan-signaling";
 import {currentPlayMap,currentPlayTools,subscribePlayMap,PlayWorkspaceVisibility} from "../../app/play-navigation";
 import {TableAdmissionPanel} from "./TableAdmissionPanel";
+import type {ProjectionHandout} from "../../app/projection-channel";
 import type {MarkPublication} from "../../ui/map/annotations";
 import { DirectorProjection } from "./DirectorProjection";
 import {navigateNative} from "../../app/native-router";
@@ -38,10 +39,11 @@ function MemberRow({member,snapshot,disabled,send,confirm,images,legacy}:{member
   </div>}
  </li>;
 }
-export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts,onProjectionTarget,qrProjection=false,onQrProjection,onPublicMarks}:{onPublicMarks?:((value:MarkPublication|null)=>void)|undefined;qrProjection?:boolean;onQrProjection?:((value:boolean)=>void)|undefined;service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;onProjectionTarget?:((node:HTMLDivElement|null)=>void)|undefined;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
+export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,refresh,loadCharacterDetail,onToolsOperationState,internetAvailable=true,sessionAlerts,onProjectionTarget,qrProjection=false,onQrProjection,onPublicMarks,onProjectHandout}:{onProjectHandout?:((handout:ProjectionHandout|null)=>void)|undefined;onPublicMarks?:((value:MarkPublication|null)=>void)|undefined;qrProjection?:boolean;onQrProjection?:((value:boolean)=>void)|undefined;service:LiveService;internetAvailable?:boolean;sessionAlerts?:ReactNode;onProjectionTarget?:((node:HTMLDivElement|null)=>void)|undefined;snapshot:OwnerSnapshot;disabled:boolean;send:SendAction;inviteLink:(invite:Invite)=>string;qrMatrix?:(link:string)=>Promise<readonly (readonly boolean[])[]>;refresh:()=>Promise<void>;loadCharacterDetail?:(slotId:string,request:DetailRequest)=>Promise<DetailPage>;onToolsOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const [role,setRole]=useState<GuestCapability>("player"),[invite,setInvite]=useState<Invite|null>(null),[matrix,setMatrix]=useState<readonly (readonly boolean[])[]|undefined>();
  const [busy,setBusy]=useState(false),[confirming,setConfirming]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[confirmation,setConfirmation]=useState<(Confirmation&{version:number})|null>(null);
  const [adventure,setAdventure]=useState<Adventure|null>(null),[selected,setSelected]=useState("");
+ const [initiativeTarget,setInitiativeTarget]=useState<HTMLDivElement|null>(null);
  const [view,setView]=useState<"participants"|"map"|"tools">("map");
  const [drawerWidth,setDrawerWidth]=useState(()=>{try{const n=Number(localStorage.getItem("sc-live-table-width"));return n>0&&Number.isFinite(n)?clampDrawer(n):350}catch{return 350}});
  useEffect(()=>{try{localStorage.setItem("sc-live-table-width",String(drawerWidth))}catch{/* display-only preference */}},[drawerWidth]);
@@ -105,7 +107,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
  const drawerLocked=busy||confirming||!!confirmation||toolsStatus==="busy";
  return <ChromeDrawerGroup><div className="sc-d-shell sc-meridian-director">
   <DirectorProjection {...(service.transport==="lan"&&service.localAuthority===true&&(service as LanHostService).repository?{repository:(service as LanHostService).repository!}:{})} key={snapshot.id+":"+snapshot.adventure.digest} active={visible} intent={mapIntent} adventure={adventure} snapshot={snapshot} disabled={locked} send={send} onBack={()=>setView("participants")} backDisabled={drawerLocked} onProjectionTarget={onProjectionTarget} onPublicMarks={onPublicMarks} {...(service.localAuthority===true&&adventure?{onReader:openReader}:{})} onTools={openMapTools}/>
-  <div className="sc-meridian-director-layer">
+  <div className="sc-meridian-director-layer"><div className="sc-live-initiative-target" ref={setInitiativeTarget}/>
   <div className="sc-meridian-session-alerts">{sessionAlerts}
   {error&&<Status tone="error">{error}</Status>}{notice&&<span className="sc-visually-hidden" role="status">{notice}</span>}
 
@@ -131,7 +133,7 @@ export function Director({service,snapshot,disabled,send,inviteLink,qrMatrix,ref
    </LivePanel>:<TableAdmissionPanel projected={qrProjection} onProject={onQrProjection} sessionId={snapshot.id} active={snapshot.status==="active"} online={internetAvailable} disabled={locked} onRotate={()=>stageConfirmation({title:"Replace table QR?",description:"The previous QR will stop accepting devices.",label:"Replace QR",action:{kind:"rotate-invites"}})}/>}</div></details>
   </div>}
   {/* Keep pending F command receipts and utility selection across Director tabs. */}
-  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||view!=="tools"||!visible} party={partyProps} intent={toolsIntent} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
+  <div className="sc-d-stack" hidden={view!=="tools"} style={view!=="tools"?{display:"none"}:undefined}>{!snapshot.packageReady?<Status>Upload the exact adventure before opening shared tools.</Status>:adventure?<RemoteOwnerTools key={snapshot.id+":"+snapshot.adventure.digest} service={service} adventure={adventure} sourceDigest={snapshot.adventure.digest} sessionId={snapshot.id} disabled={toolsLocked||!visible} initiativeTarget={initiativeTarget} onProjectHandout={onProjectHandout} party={partyProps} intent={toolsIntent} onOperationState={setToolsStatus}/>:<Status>Import the exact approved adventure on this Director device to use shared tools.</Status>}</div>
   {view==="tools"&&<div className="sc-meridian-end-session"><Button icon="close" variant="danger" disabled={locked} onClick={()=>stageConfirmation({title:"End session?",description:"Disconnect all devices?",label:"End session",action:{kind:"end"}})}>End session</Button></div>}
   </ChromeDrawer>
   </div>
