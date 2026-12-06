@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {GuestCapability} from "../../domain/live/contracts";
 import type {LanGuest} from "../../data/lan-service";
-import {joinTableAdmission,configuredSignaling,GuestBuildMismatch,RetiredTableCredential} from "../../data/lan-signaling";
+import {joinTableAdmission,configuredSignaling,GuestBuildMismatch,TableCredentialRecovery} from "../../data/lan-signaling";
 import {currentNativeGuestRoute,PUBLIC_APP,privateLanIPv4,retainNativeGuestRoute} from "../../data/native-host";
 import {Button,Field,TextInput,IconButton,Status} from "../../ui";
 
@@ -16,18 +16,18 @@ export function parsePastedNativeTableLink(raw:string):{ip:string;token:string;p
  if(!m||!privateLanIPv4(m[2])||(m[1]==="local-reader")!==!!m[5])return null;return {ip:m[2],token:m[3]!,pin:m[4]!,proof:m[5]??null};}catch{return null}
 }
 export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:string|null;privateProof?:string|null;onJoined:(guest:LanGuest)=>void;onInvitation?:(token:string,proof:string|null)=>void}){
- const [token,setToken]=useState(prefill??""),[role,setRole]=useState<GuestCapability|null>(privateProof?"reader":null),[proof,setProof]=useState(privateProof??""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[retired,setRetired]=useState<RetiredTableCredential|null>(null);
+ const [token,setToken]=useState(prefill??""),[role,setRole]=useState<GuestCapability|null>(privateProof?"reader":null),[proof,setProof]=useState(privateProof??""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[retired,setRetired]=useState<TableCredentialRecovery|null>(null);
  const controller=useRef<AbortController|null>(null),mounted=useRef(true),[pasted,setPasted]=useState(""),[pasteError,setPasteError]=useState<string|null>(null);
  function applyLink(){if(busy||!onInvitation)return;const value=parsePastedNativeTableLink(pasted);if(!value){setPasteError("Paste the full current local table link from the Master, not just its code.");return;}try{retainNativeGuestRoute(value.token,value.ip,value.pin);setPasted("");setPasteError(null);onInvitation(value.token,value.proof)}catch{setPasteError("Open the table link in the public Session Companion application on this device.");}}
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort()}},[]);
- async function join(choice:GuestCapability,readmit?:RetiredTableCredential){
+ async function join(choice:GuestCapability,readmit?:TableCredentialRecovery){
   if(controller.current||!available()||!/^[a-f0-9]{64}$/.test(token.trim().toLowerCase())||choice==="reader"&&!/^[a-f0-9]{32}$/.test(proof.trim().toLowerCase()))return;
   const abort=new AbortController();controller.current=abort;setBusy(true);setError(null);setRetired(null);
   try{
    const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal,undefined,readmit);
    if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
    setProof("");onJoined(guest);
-  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof RetiredTableCredential){setError(e.message);if(e.canReadmit)setRetired(e);return;}if(e instanceof GuestBuildMismatch){setError(e.message);return;}const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
+  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof TableCredentialRecovery){setError(e.message);if(e.canReadmit)setRetired(e);return;}if(e instanceof GuestBuildMismatch){setError(e.message);return;}const local=currentNativeGuestRoute(token.trim().toLowerCase());setError(local?"Could not connect to the local Host. Check that you are on the same private network and allow local network access if requested. Retry, or scan the current QR."+(choice==="reader"?" Check the private Reader proof as well.":""):choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
   finally{if(controller.current===abort){controller.current=null;if(mounted.current)setBusy(false)}}
  }
  return <section className="sc-d-join" aria-label="Join table">
@@ -39,7 +39,7 @@ export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:
    <details><summary>Device name (optional)</summary><Field label="Device name"><TextInput value={name} maxLength={80} disabled={busy} onChange={e=>setName(e.currentTarget.value)}/></Field></details>
    {busy&&<div className="sc-actions"><Status>Connecting…</Status><IconButton label="Cancel connection" icon="close" onClick={()=>{controller.current?.abort();controller.current=null;setBusy(false)}}/></div>}
    {error&&<Status tone="error">{error}</Status>}
-   {retired&&role&&<Button disabled={busy} onClick={()=>void join(role,retired)}>Join as new device</Button>}
+   {retired&&role&&<Button disabled={busy} onClick={()=>void join(role,retired)}>{retired.mode==="pending-device"?"Resume pending device":"Join as new device"}</Button>}
   </>}
  </section>;
 }

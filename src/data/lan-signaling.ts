@@ -2,6 +2,7 @@ import type {GuestCapability,PairRequest} from "../domain/live/contracts.ts";
 import type {LanHostService,LanGuest} from "./lan-service.ts";
 import {prepareLanGuest} from "./lan-service.ts";
 import {secret} from "./lan-channel.ts";
+import {hasStoredLanPending} from "./lan-pending.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {exact,text} from "../domain/character/validate.ts";
 import {uuid} from "../domain/live/validate.ts";
@@ -75,7 +76,7 @@ function approvedRole(value:unknown):GuestCapability{if(value!=="player"&&value!
 function expiry(value:unknown){if(typeof value!=="number"||!Number.isSafeInteger(value)||value<=Date.now()||value>Date.now()+660000)throw Error("Invalid table expiry");return value}
 function tableParts(token:string){if(!/^[a-f0-9]{64}$/.test(token))throw Error("Invalid table QR");return {room:token.slice(0,32),key:token.slice(32)}}
 const tableTag=(sid:string)=>digestBytes(enc.encode("sc-table-tag-v1:"+sid));
-const RETIRED_RESUME="sc-table-retired-resume-v1";
+const RETIRED_RESUME="sc-table-retired-resume-v1",MISSING_RESUME="sc-table-missing-resume-v1";
 const equalProof=(a:unknown,b:string)=>typeof a==="string"&&/^[a-f0-9]{32}$/.test(a)&&a===b;
 export interface TableLobbyStatus {token:string;expiresAt:string;readerProof:string}
 export interface TableLobby {status:TableLobbyStatus;stop():Promise<void>}
@@ -117,11 +118,11 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
     if(typeof resume.pending!=="boolean"||await digestBytes(enc.encode(resumeSecret))!==resumeHash)throw Error("Invalid resume proof");
     const result=await host.checkTableResume(sid,memberId,role,resumeSecret);
     if(result==="missing"&&resume.pending===true){newMemberId=memberId;memberId=undefined;resumeSecret=undefined}
-    else if(result==="retired"&&local){
+    else if((result==="retired"||result==="missing")&&local){
       if(stopped||job.controller.signal.aborted||await host.tableGeneration(sid)!==generation)throw Error("Table closed");
       // Authenticated, encrypted negative result, never an SDP offer or permission.
       // Keep it readable until guest DELETE or the bounded claim TTL.
-      const reply=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",RETIRED_RESUME)},job.controller.signal),["ok"],"retired resume");
+      const reply=exact(await rpc(endpoint,path+"/offer",hostAuth,"PUT",{value:await seal(shared,scope,"offer",result==="retired"?RETIRED_RESUME:MISSING_RESUME)},job.controller.signal),["ok"],"retired resume");
       retainedDenial=reply.ok===true;return;
      }
      else if(result!=="approved")throw Error("Rejoin denied")
@@ -181,10 +182,10 @@ function readResume():ResumeRecord|null{try{
  if(!record.pending||record.tag!==prior.tag||record.sessionId!==prior.sessionId||record.role!==prior.role||record.memberId===prior.memberId||record.token===prior.token)return null;
  return {...record,previous:prior};
  }catch{return null}}
-function saveResume(record:ResumeRecord){
- const bytes=JSON.stringify(record);
- try{sessionStorage.setItem(RESUME_KEY,bytes);if(record.previous&&sessionStorage.getItem(RESUME_KEY)!==bytes)throw Error("Credential storage unavailable")}
- catch{if(record.previous)throw Error("Cannot safely retain the previous and pending new device credentials. No new admission was sent.");/* Normal join retains existing storage fallback. */}
+function saveResume(record:ResumeRecord,requireStored=false){
+ const bytes=JSON.stringify(record),strict=requireStored||!!record.previous;
+ try{sessionStorage.setItem(RESUME_KEY,bytes);if(strict&&sessionStorage.getItem(RESUME_KEY)!==bytes)throw Error("Credential storage unavailable")}
+ catch{if(strict)throw Error("Cannot safely retain the device recovery credentials.");/* Normal join retains existing storage fallback. */}
 }
 export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);updateNativeGuestToken(saved.token,token);saveResume({...saved,token})}}
 export function clearTableResume(){activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
@@ -200,15 +201,15 @@ export async function tableGuestPendingKey(sessionId:string,memberId:string):Pro
  * Rejoin only with the same locally retained credential; never fall back to new admission
  * after a denied resume. A fresh explicit scan after expiry is a separate choice. */
 /** Only a negative result decrypted from the pinned local Host can offer this explicit recovery. */
-export class RetiredTableCredential extends Error{
- constructor(readonly token:string,readonly memberId:string,readonly canReadmit:boolean){
-  super(canReadmit?"The previous device access has ended. Join as a new device only if the Master has issued this new QR.":"Device access has ended. Ask the Master to rotate the table QR, then scan it.");this.name="RetiredTableCredential";
+export class TableCredentialRecovery extends Error{
+ constructor(readonly token:string,readonly memberId:string,readonly mode:"new-device"|"pending-device",readonly canReadmit:boolean,unresolved=false){
+  super((mode==="pending-device"?(canReadmit?"The previous admission was not confirmed. Resume the same pending device using this new QR.":"The previous device could not be verified. Ask the Master for the current QR."):(canReadmit?"The previous device access has ended. Join as a new device only if the Master has issued this new QR.":"Device access has ended. Ask the Master to rotate the table QR, then scan it."))+(unresolved?" An outstanding change belongs to the previous device; ask the Master to verify its result first.":""));this.name="TableCredentialRecovery";
  }
 }
 /** Advisory build mismatch: authorization still requires the pinned host key and encrypted proof. */
 export class GuestBuildMismatch extends Error{constructor(){super("This public app and the installed Host are different versions. Close all Session Companion tabs on this device, reopen the current site and scan the QR again.");this.name="GuestBuildMismatch";}}
 function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
-export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:RetiredTableCredential):Promise<LanGuest>{
+export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:TableCredentialRecovery):Promise<LanGuest>{
  if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
  let guest:LanGuest|null=null,confirmed=false,claimed=false;
  const abort=()=>{controller.abort();guest?.close()};
@@ -221,28 +222,38 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume();
   const matched=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
   if(saved?.previous&&!matched)throw Error("A pending device admission must be resolved at its original table and role");
-  if(readmit&&(!local||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.previous||matched.token===token||matched.memberId!==readmit.memberId))throw Error("Scan the current rotated QR and confirm new device admission");
-  const resume=readmit?null:matched,previous=readmit?matched!:resume?.previous;
+  if(readmit&&(!local||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
+  const newDevice=readmit?.mode==="new-device",pendingDevice=readmit?.mode==="pending-device";
+  const resume=newDevice?null:matched;
+  // A second authoritative retirement is a confirmed terminal outcome for the
+  // pending replacement. Preserve the latest retired identity until its successor
+  // is confirmed; any older unresolved command remains scoped to its original ID.
+  const previous:ResumeIdentity|undefined=newDevice&&matched?{token:matched.token,tag:matched.tag,role:matched.role,memberId:matched.memberId,sessionId:matched.sessionId,secret:matched.secret,name:matched.name,pending:matched.pending}:resume?.previous;
   // Automatic reconnect is never a new admission, even if a stale route or
   // a different table returns a valid response. Match the retained identity.
   if(requiredResume&&(!resume||resume.token!==requiredResume.token||resume.sessionId!==requiredResume.sessionId||resume.memberId!==requiredResume.memberId||resume.secret!==requiredResume.secret||resume.tag!==requiredResume.tag||resume.role!==requiredResume.role))throw Error("Saved table identity changed; scan the current table QR");
   controller.signal.throwIfAborted();
   const name=text(rawName?.trim()||resume?.name||(role==="player"?"Player":role==="projection"?"Projection":"Reader"),"device name",80),resumeSecret=resume?.secret??secret();
   if(role==="reader"&&!resume&&!/^[a-f0-9]{32}$/.test(readerProof??""))throw Error("Private Reader proof required");
-  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&resume.token===token}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...(local?{qrProof:await qrProof(key,scope,keys.publicKey),candidate}:{}),...(previous?{replacement:{room:tableParts(previous.token).room,memberId:previous.memberId}}:{})};
+  const request={role:approvedRole(role),name,readerProof:readerProof??null,resume:resume?{memberId:resume.memberId,secret:resume.secret,pending:resume.pending&&(resume.token===token||pendingDevice===true)}:null,resumeHash:await digestBytes(enc.encode(resumeSecret)),...(local?{qrProof:await qrProof(key,scope,keys.publicKey),candidate}:{}),...(previous?{replacement:{room:tableParts(previous.token).room,memberId:previous.memberId}}:{})};
   claimed=true;const created=exact(await rpc(endpoint,base+"/claims",auth,"POST",{claim:id,guestHash:await digestBytes(enc.encode(claimAuth)),publicKey:keys.publicKey,request:await seal(shared,scope,"request",JSON.stringify(request))},controller.signal),["ok"],"table claim");if(created.ok!==true)throw Error("Table claim rejected");
   const deadline=Date.now()+65000;let offer:unknown=null;
   while(Date.now()<deadline&&!controller.signal.aborted){offer=exact(await rpc(endpoint,path+"/offer",claimAuth,"GET",undefined,controller.signal),["value"],"table offer").value;if(offer!==null)break;await delay(750,controller.signal)}
   if(offer===null)throw Error("Table connection timed out");
   const decodedOffer=await unseal(shared,scope,"offer",offer);
-  if(decodedOffer===RETIRED_RESUME&&local&&resume)throw new RetiredTableCredential(token,resume.memberId,resume.token!==token&&!resume.previous);
+  if(local&&resume&&(decodedOffer===RETIRED_RESUME||decodedOffer===MISSING_RESUME)){
+   const mode=decodedOffer===RETIRED_RESUME?"new-device":"pending-device";
+   const allowed=resume.token!==token&&(mode==="new-device"||resume.pending);
+   const unresolved=mode==="new-device"&&(hasStoredLanPending(resume.sessionId,resume.memberId)||!!resume.previous&&hasStoredLanPending(resume.previous.sessionId,resume.previous.memberId));
+   throw new TableCredentialRecovery(token,resume.memberId,mode,allowed,unresolved);
+  }
   guest=await prepareLanGuest(decodedOffer,name,controller.signal);
   controller.signal.throwIfAborted();if(guest.capability!==role||await tableTag(guest.sessionId)!==table.tag||resume&&(guest.memberId!==resume.memberId||guest.sessionId!==resume.sessionId))throw Error("Table identity differs");
   if(previous&&(guest.memberId===previous.memberId||guest.sessionId!==previous.sessionId))throw Error("New device identity differs");
   const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true,...(previous?{previous}:{})};
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
-  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record);
+  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record,!!readmit);
   const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   // Only confirmed admission replaces the old credential. An ambiguous answer

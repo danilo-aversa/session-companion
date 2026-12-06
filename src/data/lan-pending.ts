@@ -57,6 +57,10 @@ export async function storeLanPending(sid:string,mid:string,envelope:LiveCommand
  if(storage.getItem(name)!==null)throw Error("Another exact request needs its receipt");
  storage.setItem(name,value);if(storage.getItem(name)!==value)throw Error("Pending request storage was not confirmed");
 }
+/** Never decrypt the previous member's payload just to warn before new admission. */
+export function hasStoredLanPending(sid:string,mid:string):boolean{
+ try{const storage=browserStorage();return storage?storage.getItem(slot(sid,mid))!==null:!!currentNativeGuestRoute()}catch{return true}
+}
 /** A late receipt cannot retire a different request. An explicit, confirmed
  * device leave may retire the entire member-scoped record. */
 export function clearStoredLanPending(sid:string,mid:string,requestId?:string):boolean{
