@@ -148,10 +148,12 @@ export async function openTableLobby(host:LanHostService,sid:string,onStatus:(va
 }
 type ResumeRecord={token:string;tag:string;role:GuestCapability;memberId:string;sessionId:string;secret:string;name:string;pending:boolean};
 const RESUME_KEY="sc-table-resume-v1";
+// One outstanding table join per tab. Explicit scans take priority over background reconnects.
+let activeJoin:{controller:AbortController;abort:()=>void}|null=null;
 function readResume():ResumeRecord|null{try{const raw=sessionStorage.getItem(RESUME_KEY);if(!raw)return null;const decoded=JSON.parse(raw) as Record<string,unknown>;const x=exact({pending:false,...decoded},["token","tag","role","memberId","sessionId","secret","name","pending"],"resume");if(typeof x.pending!=="boolean")return null;tableParts(x.token as string);fromHex(x.secret,32);fromHex(x.tag,32);return {token:x.token as string,tag:x.tag as string,role:approvedRole(x.role),memberId:uuid(x.memberId),sessionId:uuid(x.sessionId),secret:x.secret as string,name:text(x.name,"device name",80),pending:x.pending}}catch{return null}}
 function saveResume(record:ResumeRecord){try{sessionStorage.setItem(RESUME_KEY,JSON.stringify(record))}catch{/* Join remains confirmed; automatic reload rejoin unavailable. */}}
 export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);updateNativeGuestToken(saved.token,token);saveResume({...saved,token})}}
-export function clearTableResume(){clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
+export function clearTableResume(){activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
 export function hasTableResume(sessionId:string){return readResume()?.sessionId===sessionId}
 /** A role selection is encrypted per claim. Reader proof is never part of shared QR.
  * Rejoin only with the same locally retained credential; never fall back to new admission
@@ -160,6 +162,9 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
  if(!rawEndpoint)throw Error("Online pairing is not configured");const local=currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,auth=await guestAuth(key),id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
  let guest:LanGuest|null=null,confirmed=false,claimed=false;
  const abort=()=>{controller.abort();guest?.close()};
+ signal?.throwIfAborted();
+ if(requiredResume&&activeJoin&&!activeJoin.controller.signal.aborted)throw Error("Another table connection is already in progress");
+ activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
  try{
   controller.signal.throwIfAborted();const table=exact(await rpc(endpoint,base,auth,"GET",undefined,controller.signal),["publicKey","tag","expires"],"table");expiry(table.expires);fromHex(table.tag,32);if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
@@ -182,11 +187,11 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true};
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
-  if(controller.signal.aborted)throw Error("Connection cancelled");saveResume(record);
+  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record);
   const reply=exact(await rpc(endpoint,path+"/answer",claimAuth,"PUT",{value:await seal(shared,scope,"answer",guest.answer)},controller.signal),["ok"],"table answer");if(reply.ok!==true)throw Error("Table answer rejected");
-  const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted)throw Error("Table admission not confirmed");
+  const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   saveResume({...record,pending:false});
   confirmed=true;return guest;
- }finally{signal?.removeEventListener("abort",abort);if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
+ }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }
 export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal){const saved=readResume();if(!saved||saved.sessionId!==sessionId)throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal,saved)}
