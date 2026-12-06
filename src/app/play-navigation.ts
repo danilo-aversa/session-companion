@@ -14,24 +14,24 @@ export const currentPlayTools=()=>toolsIntent;
 /** A local Reader map link for the exact active adventure opens the retained
  * Director map, never a competing local reveal/authority scope. */
 export async function openActivePlayMap(route:MapRoute,digest:string,alive:()=>boolean){
- const sid=currentActiveBrowserSession(),host=currentBrowserHost();
+ const sid=currentActiveBrowserSession(),host=currentBrowserHost(),from=location.hash;
  if(!sid||!host)return false;
  const snapshot=await host.snapshot(sid);
- if(!alive()||host!==currentBrowserHost()||sid!==currentActiveBrowserSession())return false;
+ if(!alive()||location.hash!==from||host!==currentBrowserHost()||sid!==currentActiveBrowserSession())return false;
  if(snapshot.kind!=="snapshot"||snapshot.snapshot.capability!=="owner"||snapshot.snapshot.status!=="active")return false;
  const a=snapshot.snapshot.adventure;
  if(a.id!==route.id||a.revision!==route.revision||a.digest!==digest)return false;
  toolsIntent=null;
  intent={sessionId:sid,mapId:route.mapId,...(route.floorId?{floorId:route.floorId}:{}),...(route.regionId?{regionId:route.regionId}:{}),ticket:++ticket};
  for(const fn of listeners)fn();
- navigateLive({page:"live-session",sessionId:sid});return true;
+ navigateLive({page:"live-session",sessionId:sid,audience:"owner"});return true;
 }
 
 /** Contextual play actions for the active exact package go to the same authority as Director. */
 export async function openActivePlayTools(id:string,revision:string,digest:string,context:ContextRef|undefined,alive:()=>boolean){
- const sid=currentActiveBrowserSession(),host=currentBrowserHost();if(!sid||!host)return false;
- const result=await host.snapshot(sid);if(!alive()||host!==currentBrowserHost()||sid!==currentActiveBrowserSession())return false;
+ const sid=currentActiveBrowserSession(),host=currentBrowserHost(),from=location.hash;if(!sid||!host)return false;
+ const result=await host.snapshot(sid);if(!alive()||location.hash!==from||host!==currentBrowserHost()||sid!==currentActiveBrowserSession())return false;
  if(result.kind!=="snapshot"||result.snapshot.capability!=="owner"||result.snapshot.status!=="active")return false;
  const source=result.snapshot.adventure;if(source.id!==id||source.revision!==revision||source.digest!==digest)return false;
- intent=null;toolsIntent={sessionId:sid,context,ticket:++ticket};for(const fn of listeners)fn();navigateLive({page:"live-session",sessionId:sid});return true;
+ intent=null;toolsIntent={sessionId:sid,context,ticket:++ticket};for(const fn of listeners)fn();navigateLive({page:"live-session",sessionId:sid,audience:"owner"});return true;
 }
