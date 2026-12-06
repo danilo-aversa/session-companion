@@ -148,7 +148,7 @@ export async function importCharacterBytes(bytes:Uint8Array,options?:FoundryOpti
  const {source:base,diagnostics}=foundry(value,options,normalization==="legacy");
  let source=base;
  if(normalization==="extended"||normalization==="play"||normalization==="complete"){
-  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics),diagnostics):baseline;
+  const enhanced=normalization!=="extended",details=extractFoundryDetails(value,enhanced,normalization==="complete"),baseline=extendRecordedBaselines(value,base,diagnostics),extended=enhanced?extendEquipmentBaselines(value,addActivityPools(value,baseline,diagnostics,normalization==="complete"),diagnostics):baseline;
   const hidden=new Set(arr(o.items,"foundry/items").filter(x=>foundryItemVisibility(x)==="private").map(x=>read(x,"_id")));
   source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   if(enhanced)source=validateCharacter({...source,play:foundryPlay(value,source)});
@@ -197,7 +197,7 @@ const detailCache=new WeakMap<CharacterRecord,import("./detail-contracts.ts").Sh
 export function characterDetails(record:CharacterRecord):import("./detail-contracts.ts").SheetDetails|undefined{
  if(record.origin!=="foundry"||record.source.combat&&record.source.play){if(record.source.details)return record.source.details;const cached=detailCache.get(record);if(cached)return cached;const details=minimalNativeDetails(record.source);detailCache.set(record,details);return details;}
  const cached=detailCache.get(record);if(cached!==undefined)return cached??undefined;
- try{const raw=parseCharacterJson(encoder.encode(record.original)),details=completeFoundryDetails(raw,record.source.details??extractFoundryDetails(raw,true));detailCache.set(record,details);return details;}
+ try{const raw=parseCharacterJson(encoder.encode(record.original)),details=completeFoundryDetails(raw,extractFoundryDetails(raw,true,true));detailCache.set(record,details);return details;}
  catch{detailCache.set(record,record.source.details??null);return record.source.details;}
 }
 
@@ -215,7 +215,7 @@ export function characterViewSource(record:CharacterRecord):CharacterSource{
   const addStats=(source:CharacterSource)=>completeFoundryStats(raw,source);
   if(original.play&&original.schemaVersion===2){const enriched=validateCharacter({...addStats(original),...(details?{details}:{}),combat:buildCombatProfile(raw,original.abilities,new Set(original.items.map(i=>i.id)))});viewCache.set(record,enriched);return enriched;}
   if(!details)return original;
-  const extended=extendEquipmentBaselines(raw,addActivityPools(raw,extendRecordedBaselines(raw,original,[]),[]),[]);
+  const extended=extendEquipmentBaselines(raw,addActivityPools(raw,extendRecordedBaselines(raw,original,[]),[],true),[]);
   const hidden=new Set(details.entries.filter(e=>e.visibility==="private").map(e=>e.id));
   const source=validateCharacter({...extended,schemaVersion:2,details,items:extended.items.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),spells:extended.spells.map(i=>hidden.has(i.id)?{...i,visibility:"private"}:i),attacks:extended.attacks.map(i=>hidden.has(i.id)||i.itemId!==null&&hidden.has(i.itemId)?{...i,visibility:"private"}:i),resources:extended.resources.map(i=>i.id.startsWith("uses-")&&hidden.has(i.id.slice(5))?{...i,visibility:"private"}:i)});
   const normalized=validateCharacter({...addStats(source),play:foundryPlay(raw,source),combat:buildCombatProfile(raw,source.abilities,new Set(source.items.map(i=>i.id)))});

@@ -34,9 +34,12 @@ function damageRows(fields:DetailField[],a:Record<string,unknown>,access:DetailV
  for(const p of parts.slice(0,12)){const x=obj(p);const dice=x.number!==null&&x.number!==undefined&&x.denomination?scalar(x.number)+"d"+scalar(x.denomination):"";field(fields,"Damage (reference)",join(dice,x.bonus,list(x.types),read(x,"custom","enabled")===true?read(x,"custom","formula"):""),access);const scaling=obj(x.scaling);field(fields,"Scaling (reference)",join(scaling.mode,scaling.number,scaling.formula),access);}
  if(Object.keys(healing).length)field(fields,"Healing (reference)",join(healing.number!==undefined&&healing.denomination?scalar(healing.number)+"d"+scalar(healing.denomination):"",healing.bonus,list(healing.types),read(healing,"custom","enabled")===true?read(healing,"custom","formula"):""),access);
 }
-export function foundryActivityVisibility(raw:unknown,access:DetailVisibility):DetailVisibility{
- const a=obj(raw),vis=obj(a.visibility);
- return access==="private"||vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||Object.keys(obj(vis.level)).length>0||read(a,"save","visible")===false||read(a,"check","visible")===false?"private":"player";
+export function foundryActivityVisibility(raw:unknown,access:DetailVisibility,complete=false):DetailVisibility{
+ const a=obj(raw),vis=obj(a.visibility),level=obj(vis.level);
+ // Foundry 6.1.2 may serialize an unrestricted interval as {min:null,max:null}.
+ // Keep the historical normalization for old backups; only real bounds restrict the new view.
+ const restrictedLevel=complete?Object.entries(level).some(([k,v])=>!["min","max"].includes(k)||v!==null&&v!==undefined)||typeof vis.identifier==="string"&&vis.identifier.trim()!=="":Object.keys(level).length>0;
+ return access==="private"||vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||restrictedLevel||read(a,"save","visible")===false||read(a,"check","visible")===false?"private":"player";
 }
 export const activityResourceId=(item:string,activity:string):string|null=>{
  // Length-prefix the item identity: separators may themselves occur in native IDs.
@@ -44,12 +47,12 @@ export const activityResourceId=(item:string,activity:string):string|null=>{
  const key="activity-"+item.length+"-"+item+"-"+activity;
  return /^[A-Za-z0-9_-]{1,128}$/.test(key)?key:null;
 };
-function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=false):DetailActivity[]{
+function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=false,complete=false):DetailActivity[]{
  const result:DetailActivity[]=[];
  for(const [key,raw] of Object.entries(obj(s.activities)).slice(0,DETAIL_LIMITS.activities)){
   const a=obj(raw),aid=a._id??key;if(!idOk(aid))continue;
   const vis=obj(a.visibility),restricted=vis.requireAttunement===true||vis.requireIdentification===true||vis.requireMagic===true||Object.keys(obj(vis.level)).length>0;
-  const visibility=enhanced?foundryActivityVisibility(a,access):access==="private"||restricted?"private":"player",fields:DetailField[]=[];
+  const visibility=enhanced?foundryActivityVisibility(a,access,complete):access==="private"||restricted?"private":"player",fields:DetailField[]=[];
   const effective={...a};if(enhanced)for(const k of ["activation","duration","range","target"]){if(Object.keys(obj(s[k])).length&&read(a,k,"override")!==true)effective[k]=s[k];}
   range(fields,effective,visibility);damageRows(fields,a,visibility);uses(fields,a.uses,visibility);
   if(enhanced){field(fields,"Includes base weapon damage",read(a,"damage","includeBase"),visibility);field(fields,"Check ability",read(a,"check","ability"),visibility);field(fields,"Check DC (reference)",join(read(a,"check","dc","calculation"),read(a,"check","dc","formula")),visibility);field(fields,"Critical threshold",read(a,"attack","critical","threshold"),visibility);field(fields,"Scaling allowed",read(a,"consumption","scaling","allowed"),visibility);field(fields,"Scaling maximum (reference)",read(a,"consumption","scaling","max"),visibility);field(fields,"Additional effect references",Array.isArray(a.effects)?a.effects.length:undefined,visibility);}
@@ -62,7 +65,7 @@ function activities(s:Record<string,unknown>,access:DetailVisibility,enhanced=fa
  }
  return result;
 }
-function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=false):DetailEntry|null{
+function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=false,complete=false):DetailEntry|null{
  const o=obj(raw),s=obj(o.system),key=o._id;if(!idOk(key))return null;
  const name=scalar(o.name).slice(0,256);if(!name)return null;
  const kind=kinds[String(o.type)]??"other",visibility=foundryItemVisibility(o),fields:DetailField[]=[];
@@ -79,14 +82,14 @@ function itemEntry(raw:unknown,all:Map<string,Record<string,unknown>>,enhanced=f
  range(fields,s,visibility);uses(fields,s.uses,visibility);
  if(Array.isArray(o.effects)&&o.effects.length){add("Embedded effects",o.effects.length,"private");for(const effect of o.effects.slice(0,8)){const e=obj(effect);add("Effect",join(e.name,e.disabled===true?"(disabled)":"","— retained, not executed"),"private");for(const raw of (Array.isArray(read(e,"system","changes"))?read(e,"system","changes") as unknown[]:[]).slice(0,4)){const c=obj(raw);add("Effect change (reference)",join(c.key,c.type,c.value),"private");}}}
  const desc=read(s,"description","value");
- return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility,enhanced)};
+ return {id:key,name,kind,visibility,fields,description:descriptionText(desc,false),publicDescription:visibility==="player"?descriptionText(desc,true):"",activities:activities(s,visibility,enhanced,complete)};
 }
-export function extractFoundryDetails(value:unknown,enhanced=false):SheetDetails{
+export function extractFoundryDetails(value:unknown,enhanced=false,complete=false):SheetDetails{
  const o=obj(value),system=obj(o.system),attr=obj(system.attributes),traits=obj(system.traits),details=obj(system.details);
  const rawItems=Array.isArray(o.items)?o.items.slice(0,DETAIL_LIMITS.entries):[];
  const all=new Map<string,Record<string,unknown>>();
  for(const raw of rawItems){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
- const entries=rawItems.map(x=>itemEntry(x,all,enhanced)).filter((x):x is DetailEntry=>x!==null);
+ const entries=rawItems.map(x=>itemEntry(x,all,enhanced,complete)).filter((x):x is DetailEntry=>x!==null);
  const sections:DetailSection[]=[];
  function section(id:string,title:string,visibility:DetailVisibility,fields:DetailField[],description="",publicDescription=""){
   if(fields.length||description||publicDescription)sections.push({id,title,visibility,fields,description,publicDescription});
@@ -138,5 +141,5 @@ export function extractFoundryDetails(value:unknown,enhanced=false):SheetDetails
 export function extractFoundryEntry(value:unknown,entryId:string):DetailEntry|undefined{
  const items=obj(value).items;if(!Array.isArray(items))return undefined;
  const all=new Map<string,Record<string,unknown>>();for(const raw of items.slice(0,DETAIL_LIMITS.entries)){const x=obj(raw);if(idOk(x._id))all.set(x._id,x);}
- const raw=all.get(entryId);return raw?itemEntry(raw,all,true)??undefined:undefined;
+ const raw=all.get(entryId);return raw?itemEntry(raw,all,true,true)??undefined:undefined;
 }

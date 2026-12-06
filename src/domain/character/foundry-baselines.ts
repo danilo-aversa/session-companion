@@ -101,7 +101,7 @@ export function extendRecordedBaselines(value:unknown,source:CharacterSource,dia
 }
 
 /** Independently tracked activity-use pools, never automatic activity consumption or dice. */
-export function addActivityPools(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[]):CharacterSource{
+export function addActivityPools(value:unknown,source:CharacterSource,diagnostics:CharacterDiagnostic[],complete=false):CharacterSource{
  const items=array(read(value,"items")),resources=source.resources.map(r=>({...r}));
  for(const [i,raw] of items.entries()){
   const x=obj(raw),itemId=x._id;if(typeof itemId!=="string"||typeof x.name!=="string")continue;
@@ -113,7 +113,7 @@ export function addActivityPools(value:unknown,source:CharacterSource,diagnostic
    if(max===null||spent===null){if(diagnostics.length<512)diagnostics.push({severity:"warning",code:"FOUNDRY_PARTIAL",path:"foundry/items/"+i+"/activities/"+activityId+"/uses",message:"Activity uses require reviewed numeric maximum and spent; formula not evaluated."});continue;}
    const name=(x.name+" — "+(typeof a.name==="string"&&a.name.trim()?a.name:typeof a.type==="string"?a.type:"Activity")).slice(0,256);
    if(/[<>\r\n\t]/.test(name))continue;
-   resources.push({id:poolId,name,kind:"charge",max,current:max-spent,reset:recordedRecovery(u.recovery),visibility:foundryActivityVisibility(a,foundryItemVisibility(x))});
+   resources.push({id:poolId,name,kind:"charge",max,current:max-spent,reset:recordedRecovery(u.recovery),visibility:foundryActivityVisibility(a,foundryItemVisibility(x),complete)});
   }
  }
  return {...source,resources};
