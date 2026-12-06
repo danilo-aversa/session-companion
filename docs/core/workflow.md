@@ -39,3 +39,8 @@ A mandate is an outcome and acceptance boundary, not a maximum list of individua
 
 ## Parallel advancement — maintainer instruction, 2026-12-05
 Implementation of the next increment need not wait for outstanding qualification of the preceding increment. Direction explicitly authorizes separate non-main workstreams on an identified shared candidate base. Keep the prior qualification branch independent; propagate relevant corrections forward by exact reviewed composition, not by overwriting role branches. No release or main integration of an unqualified composition, no weakening of acceptance criteria. Roles continue independent implementation and QA without idle handoffs. Release and acceptance gates are still mandatory; test completion is not a prerequisite for starting isolated next-increment development.
+
+
+## Active coordination hold — 2026-12-06
+
+CHAT02 continues under maintainer control. CHAT03/04/05 pause new work, save coherent in-flight changes and report exact refs; await explicit new mandate. See `docs/checkpoint/direction.md` latest integration hold. On confirmed UI completion compose full app from exact current cloud candidate and owner deltas, compile and practically verify before promoting full source to existing main, preserving history/docs/workflows. Subsequent development restarts from that actual main. No native work, new suites, forced ref resets or premature publishing.
