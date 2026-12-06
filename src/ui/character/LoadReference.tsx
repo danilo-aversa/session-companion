@@ -6,7 +6,7 @@ export type LoadDetail=(request:DetailRequest)=>Promise<DetailPage>;
 export type ReferenceTarget={target:"entry"|"section";id:string}|{target:"activity";id:string;entryId:string};
 export type FullReference={description:string;fields:PublicDetailField[];activities:Pick<PublicDetailActivity,"id"|"name"|"kind">[]};
 /** Fetch only an opened reference; pages retain identity and cursor bounds. */
-async function readAll(target:ReferenceTarget,part:"description"|"fields"|"activities",load:LoadDetail){
+export async function readAll(target:ReferenceTarget,part:"description"|"fields"|"activities",load:LoadDetail){
  let offset=0,pages=0;const description:string[]=[],fields:PublicDetailField[]=[],activities:Pick<PublicDetailActivity,"id"|"name"|"kind">[]=[];
  for(;;){
   if(++pages>32)throw Error("Detail page limit");
