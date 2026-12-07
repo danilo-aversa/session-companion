@@ -193,7 +193,7 @@ function mergeChild(child,override,path){
 const DIMENSION_FIELDS=Object.freeze({"floor":["elevation","height","bounds.x","bounds.y","bounds.width","bounds.height"],"frame":["origin.x","origin.y","origin.z","rotateMilliDeg","anchor.localPoint.x","anchor.localPoint.y","anchor.edge.atMm"],"profile":["geometry.bounds.x","geometry.bounds.y","geometry.bounds.width","geometry.bounds.height","geometry.center.x","geometry.center.y","geometry.radius","geometry.origin.x","geometry.origin.y","geometry.rotateMilliDeg","geometry.distanceMm"],"region":["geometry.bounds.x","geometry.bounds.y","geometry.bounds.width","geometry.bounds.height","geometry.center.x","geometry.center.y","geometry.radius","geometry.origin.x","geometry.origin.y","geometry.rotateMilliDeg","geometry.distanceMm"],"element":["z","height","geometry.bounds.x","geometry.bounds.y","geometry.bounds.width","geometry.bounds.height","geometry.center.x","geometry.center.y","geometry.radius","geometry.origin.x","geometry.origin.y","geometry.rotateMilliDeg","geometry.distanceMm","host.start","host.end","host.placement.widthMm","host.placement.offsetMm","repeat.step.x","repeat.step.y","repeat.step.z","repeat.radiusMm","repeat.startMilliDeg","repeat.stepMilliDeg"],"assembly":["origin.x","origin.y","origin.z","rotateMilliDeg","repeat.step.x","repeat.step.y","repeat.step.z","repeat.radiusMm","repeat.startMilliDeg","repeat.stepMilliDeg"]});
 function bindDimensions(source,path){
  if(!own(source,"dimensions"))return source;
- const copy=JSON.parse(JSON.stringify(source)),definitions=index(copy.dimensions,path+"/dimensions",128),floors=index(copy.floors,path+"/floors",16),profiles=index(valueOr(copy,"profiles",[]),path+"/profiles",CONSTRUCTION_LIMITS.profiles),collections=new Map(),bound=new Set();
+ const copy=JSON.parse(JSON.stringify(source)),definitions=index(copy.dimensions,path+"/dimensions",CONSTRUCTION_LIMITS.dimensions),floors=index(copy.floors,path+"/floors",16),profiles=index(valueOr(copy,"profiles",[]),path+"/profiles",CONSTRUCTION_LIMITS.profiles),collections=new Map(),bound=new Set();
  const collection=(fid,kind,floor)=>{
   const key=fid+"/"+kind;if(collections.has(key))return collections.get(key);
   const name={frame:"frames",region:"regions",element:"elements",assembly:"assemblies"}[kind];
@@ -205,7 +205,7 @@ function bindDimensions(source,path){
   const min=int(d.min,dp+"/min",-3000000,3000000),max=int(d.max,dp+"/max",min,3000000),def=int(d.default,dp+"/default",min,max),value=int(valueOr(d,"value",def),dp+"/value",min,max);
   for(const [i,b] of list(d.bindings,dp+"/bindings",256,1).entries()){
    const bp=dp+"/bindings/"+i;fields(b,["kind","id","field"],["floorId","numerator","denominator","offset"],bp);
-   if(++bindings>2048)fail("DIMENSION_LIMIT",bp,"Dimension binding budget exceeded");
+   if(++bindings>CONSTRUCTION_LIMITS.dimensionBindings)fail("DIMENSION_LIMIT",bp,"Dimension binding budget exceeded");
    const kind=enumeration(b.kind,Object.keys(DIMENSION_FIELDS),bp+"/kind"),target=identity(b.id,bp+"/id"),field=enumeration(b.field,DIMENSION_FIELDS[kind],bp+"/field");let entity,key;
    if(kind==="profile"||kind==="floor"){
     if(own(b,"floorId"))fail("DIMENSION_TARGET",bp,"Global target must not specify floorId");
@@ -271,7 +271,7 @@ export function expandConstruction(source,services,trace){
  const contexts=new Map(),allElements=new Set(),active=new Set();
  const floors=[];
  for(const [fid,f] of floorSources){
-  const fp=p+"/floor/"+fid;trace?.({kind:"floor",id:fid,sourcePath:fp});fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints","assemblies"],fp);
+  const fp=p+"/floor/"+fid;trace?.({kind:"floor",id:fid,sourcePath:fp});fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints","assemblies","elementOrder"],fp);
   const elevation=int(f.elevation,fp+"/elevation"),height=int(f.height,fp+"/height",1),base=I(elevation);
   const frameSources=index(valueOr(f,"frames",[]),fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),regionLocals=new Map(),elements=new Map();
   function resolving(key,path,fn){if(active.has(key))fail("CYCLE",path,"Frame/region dependency cycle: "+key);if(active.size>=CONSTRUCTION_LIMITS.depth)fail("DEPENDENCY_LIMIT",path,"Dependency nesting limit");active.add(key);try{return fn();}finally{active.delete(key);}}
@@ -397,7 +397,13 @@ export function expandConstruction(source,services,trace){
    if(c.kind==="distance"){const min=int(c.minMm,path+"/minMm",0,3000000),max=int(c.maxMm,path+"/maxMm",min,3000000),d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);if(d<min-1e-8||d>max+1e-8)fail("CONSTRAINT",path,"Distance "+d.toFixed(3)+" mm outside "+min+".."+max);}
    else{if(own(c,"minMm")||own(c,"maxMm"))fail("CONSTRAINT",path,"Only distance accepts min/max");const k=enumeration(c.kind,["same-x","same-y","same-z"],path+"/kind").at(-1);if(round(a[k],path+"/a")!==round(b[k],path+"/b"))fail("CONSTRAINT",path,"Frame coordinates disagree on "+k);}
   }
-  const floor={id:fid,label:text(f.label,fp+"/label"),elevation,height,bounds:f.bounds,regions:[...regionSources.keys()].map(region),elements:[...elements.values()]};floors.push(floor);
+  let orderedElements=[...elements.values()];
+  if(own(f,"elementOrder")){
+   const ids=list(f.elementOrder,fp+"/elementOrder",CONSTRUCTION_LIMITS.instances).map((id,i)=>identity(id,fp+"/elementOrder/"+i));
+   if(ids.length!==elements.size||new Set(ids).size!==ids.length||ids.some(id=>!elements.has(id)))fail("ELEMENT_ORDER",fp+"/elementOrder","Must be an exact permutation of all expanded element IDs");
+   orderedElements=ids.map(id=>elements.get(id));
+  }
+  const floor={id:fid,label:text(f.label,fp+"/label"),elevation,height,bounds:f.bounds,regions:[...regionSources.keys()].map(region),elements:orderedElements};floors.push(floor);
  }
  function endpoint(v,path){
   const e=fields(v,["floorId","regionId"],["point","frame","opening"],path),fid=identity(e.floorId,path+"/floorId"),ctx=contexts.get(fid);if(!ctx)fail("REFERENCE",path,"Unknown floor");

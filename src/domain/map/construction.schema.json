@@ -2298,6 +2298,16 @@
           },
           "maxItems": 4096,
           "minItems": 0
+        },
+        "elementOrder": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "maxItems": 4096,
+          "uniqueItems": true
         }
       }
     },

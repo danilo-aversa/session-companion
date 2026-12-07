@@ -25,3 +25,5 @@ E01/E05 refinements: bounded shared dimensions with explicit allowlisted targets
 E01/E02: bounded directed path-guide measurement over canonical compiled points, profile-path anchors and keyed path stations. Same tessellation and orientation conventions; no second curve flattener and no curved-host cut implementation before A02.
 
 E04 supports explicit componentAt selection of disconnected planar operation results with bounded contour/hole checks, no implicit largest-component heuristic. Canonical parse diagnostics with collection indices resolve through the expanded draft to source IDs when unambiguous.
+
+E07: exact canonical-map to explicit-recipe conversion, with explicit element-order permutation and strict roundtrip comparison; schema v1→v2 is the only declared normalization. Existing runtime maps/session data are never modified. The kit build checks roundtrips for each synthetic fixture.

@@ -205,3 +205,20 @@ test("opening connection anchor is stable under path reversal",()=>{
  const before=compileConstruction(copy(a));a.floors[0].elements[4].reverse=true;
  const after=compileConstruction(a);assert.deepEqual(before.connections,after.connections);
 });
+
+test("canonical maps convert to explicit recipes with exact stable geometry, IDs and order",async()=>{
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ for(const name of ["pilot","operators","vertical","oriented","assembly","parametric","path-guides","components"]){
+  const map=compileConstruction(await fixture(name)),before=JSON.stringify(map),{recipe,comparison}=decompileConstructionMap(map);
+  assert.equal(comparison.changed,false);assert.equal(JSON.stringify(map),before);
+  assert.equal(diffConstructionMaps(map,compileConstruction(recipe)).changed,false);
+ }
+ const map=compileConstruction(copy(pilot)),legacy=copy(map);legacy.schemaVersion=1;for(const f of legacy.floors)for(const e of f.elements)delete e.variant;
+ const result=decompileConstructionMap(legacy);assert.equal(result.sourceMapSchemaVersion,1);assert.equal(result.outputMapSchemaVersion,2);assert.equal(result.comparison.changed,false);
+});
+test("explicit element ordering preserves early hosted openings",async()=>{
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ const map=compileConstruction(copy(pilot)),r=copy(map),f=r.floors[0],door=f.elements.splice(f.elements.findIndex(e=>e.id==="door-a-b"),1)[0];f.elements.unshift(door);
+ const result=decompileConstructionMap(r);assert.equal(result.map.floors[0].elements[0].id,"door-a-b");assert.equal(result.comparison.changed,false);
+ reject(result.recipe,x=>x.floors[0].elementOrder.pop(),"ELEMENT_ORDER");
+});
