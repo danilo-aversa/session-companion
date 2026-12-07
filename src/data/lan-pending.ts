@@ -1,6 +1,7 @@
 import {LIVE_LIMITS,type LiveCommand} from "../domain/live/contracts.ts";
 import {uuid,validateCommand} from "../domain/live/validate.ts";
 import {currentNativeGuestRoute} from "./native-host.ts";
+import {playerBrowserLockTicket} from "./player-resume-store.ts";
 
 // Encrypted recovery only. Cloud Player envelopes survive tab closure; legacy
 // native envelopes remain tab-scoped. The canonical command and receipt
@@ -20,6 +21,7 @@ function durableSlot(sid:string,mid:string){return DURABLE_PREFIX+scope(sid,mid)
 /** Called before durable Player admission. Do not lose an old ambiguous
  * request or overwrite a different one when migrating a tab. */
 export function promoteStoredLanPending(sid:string,mid:string){
+ if(playerBrowserLockTicket()===null)throw Error("Player recovery requires the active browser tab");
  const storage=localStorage,tab=browserStorage(),name=durableSlot(sid,mid),raw=tab?.getItem(slot(sid,mid))??null,existing=storage.getItem(name);
  if(existing!==null)checked(existing);
  if(raw!==null){checked(raw);if(existing!==null&&existing!==raw)throw Error("Conflicting device recovery records");if(existing===null)storage.setItem(name,raw);if(storage.getItem(name)!==raw)throw Error("Device recovery migration not confirmed");tab!.removeItem(slot(sid,mid))}
@@ -58,20 +60,23 @@ export async function readStoredLanPending(sid:string,mid:string,requireStorage=
  if(current===null)return null;if(current!==raw)throw Error("Pending request changed during recovery");return result;
 }
 export async function storeLanPending(sid:string,mid:string,envelope:LiveCommand,requireCredential=false):Promise<void>{
+ const ticket=requireCredential?playerBrowserLockTicket():null;
+ if(requireCredential&&ticket===null)throw Error("Player recovery requires the active browser tab");
  const key=await credential(sid,mid);
+ if(requireCredential&&playerBrowserLockTicket()!==ticket)throw Error("Player browser tab changed");
  if(!key){if(requireCredential||currentNativeGuestRoute())throw Error("Device recovery credential unavailable");return;}
  const {storage,name}=pendingStorage(sid,mid,requireCredential);if(!storage)throw Error("Device recovery storage unavailable");
  const existing=storage.getItem(name),command=playerCommand(envelope,sid),bytes=enc.encode(JSON.stringify(command));
  if(bytes.length>MAX)throw Error("Pending request storage limit");
  if(existing!==null){
   const retained=await decode(existing,sid,mid,key);
-  if(JSON.stringify(retained)!==JSON.stringify(command)||storage.getItem(name)!==existing)throw Error("Another exact request needs its receipt");
+  if(requireCredential&&playerBrowserLockTicket()!==ticket||JSON.stringify(retained)!==JSON.stringify(command)||storage.getItem(name)!==existing)throw Error("Another exact request needs its receipt");
   return;
  }
  const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(sid,mid,command.requestId)},key,bytes);
  const value=JSON.stringify({requestId:command.requestId,iv:hex(iv),cipher:hex(new Uint8Array(cipher))});
  // Encrypting yields; a competing write must never overwrite an unresolved envelope.
- if(storage.getItem(name)!==null)throw Error("Another exact request needs its receipt");
+ if(requireCredential&&playerBrowserLockTicket()!==ticket||storage.getItem(name)!==null)throw Error("Another exact request needs its receipt");
  storage.setItem(name,value);if(storage.getItem(name)!==value)throw Error("Pending request storage was not confirmed");
 }
 /** Never decrypt the previous member's payload just to warn before new admission. */
@@ -85,7 +90,7 @@ export function clearStoredLanPending(sid:string,mid:string,requestId?:string,re
   const tab=browserStorage();if(!tab&&!requireStorage&&currentNativeGuestRoute())return false;
   const entries:{storage:Storage;name:string}[]=[];
   if(tab)entries.push({storage:tab,name:slot(sid,mid)});
-  if(typeof localStorage!=="undefined")entries.push({storage:localStorage,name:durableSlot(sid,mid)});else if(requireStorage)return false;
+  if(typeof localStorage!=="undefined"){const name=durableSlot(sid,mid);if(localStorage.getItem(name)!==null){if(playerBrowserLockTicket()===null)return false;entries.push({storage:localStorage,name})}}else if(requireStorage)return false;
   for(const {storage,name} of entries){const raw=storage.getItem(name);if(raw!==null&&(!requestId||checked(raw).requestId===requestId)){storage.removeItem(name);if(storage.getItem(name)!==null)return false}}
   return true;
  }catch{return false;}
