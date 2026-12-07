@@ -90,16 +90,47 @@ function edgeSelection(g,edge,path,charge){
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const r=a%b;a=b;b=r;}return a;};
 function openingPoint(a,b){if(a.x>b.x||a.x===b.x&&a.y>b.y)[a,b]=[b,a];const dx=b.x-a.x,dy=b.y-a.y,n=gcd(dx,dy);if(!n)return a;const t=Math.floor(n/2);return {x:a.x+dx/n*t,y:a.y+dy/n*t};}
 function keys(v,p){const a=list(v,p,CONSTRUCTION_LIMITS.instances,1).map((x,i)=>identity(x,p+"/"+i));if(new Set(a).size!==a.length)fail("DUPLICATE_ID",p,"Duplicate repeat key");if(a.some(k=>k.includes("--")))fail("IDENTITY",p,"Repeat keys cannot contain reserved -- separator");return a;}
-function repetitions(v,p){
+function repetitions(v,p,resolveGuide){
  if(v===undefined)return [{key:null,m:I()}];
  if(!plain(v))fail("OBJECT",p,"Expected repeat object");
  const origin={x:0,y:0,z:0};
  if(v.kind==="linear"){fields(v,["kind","keys","step"],[],p);const s=xyz(v.step,p+"/step");return keys(v.keys,p+"/keys").map((key,i)=>({key,m:local({x:s.x*i,y:s.y*i,z:s.z*i})}));}
  if(v.kind==="radial"){fields(v,["kind","keys","radiusMm","startMilliDeg","stepMilliDeg"],["orientation"],p);const radius=int(v.radiusMm,p+"/radiusMm",1),start=angle(v.startMilliDeg,p+"/startMilliDeg"),step=angle(v.stepMilliDeg,p+"/stepMilliDeg"),ori=enumeration(valueOr(v,"orientation","fixed"),["fixed","radial","tangent"],p+"/orientation");return keys(v.keys,p+"/keys").map((key,i)=>{const a=start+i*step;return {key,m:local({...origin,x:radius*Math.cos(a),y:radius*Math.sin(a)},ori==="fixed"?0:a+(ori==="tangent"?Math.PI/2:0))};});}
+ if(v.kind==="path"){fields(v,["kind","guide","stations"],[],p);const guide=resolveGuide(v.guide,p+"/guide"),a=list(v.stations,p+"/stations",CONSTRUCTION_LIMITS.instances,1),names=keys(a.map((x,i)=>fields(x,["key","distanceMm"],["from","orient","offsetMm"],p+"/stations/"+i).key),p+"/keys");return a.map((x,i)=>({key:names[i],m:pathTransform(guide,x,p+"/stations/"+i)}));}
  if(v.kind==="placements"){fields(v,["kind","instances"],[],p);const a=list(v.instances,p+"/instances",CONSTRUCTION_LIMITS.instances,1);const names=keys(a.map((x,i)=>fields(x,["key","origin"],["rotateMilliDeg","mirrorX"],p+"/instances/"+i).key),p+"/keys");return a.map((x,i)=>({key:names[i],m:local(xyz(x.origin,p+"/instances/"+i+"/origin"),own(x,"rotateMilliDeg")?angle(x.rotateMilliDeg,p+"/instances/"+i+"/rotateMilliDeg"):0,own(x,"mirrorX")?flag(x.mirrorX,p+"/instances/"+i+"/mirrorX"):false)}));}
  if(v.kind==="matrix"){fields(v,["kind","rows","columns","rowStep","columnStep"],[],p);const r=keys(v.rows,p+"/rows"),c=keys(v.columns,p+"/columns"),rs=xyz(v.rowStep,p+"/rowStep"),cs=xyz(v.columnStep,p+"/columnStep");if(r.length*c.length>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",p,"Matrix expansion exceeds budget");return r.flatMap((rk,i)=>c.map((ck,j)=>({key:rk+"--"+ck,m:local({x:rs.x*i+cs.x*j,y:rs.y*i+cs.y*j,z:rs.z*i+cs.z*j})}))); }
  fail("REPEAT",p,"Unsupported repeat kind");
 }
+// Path measurement uses the canonical kernel's tessellated points, not a second
+// curve flattener. Distances on curved guides are consequently approximate.
+export function measureConstructionPath(shape,ring,reverse,path="construction/path",charge=()=>{}){
+ if(!shape||!Array.isArray(shape.outer)||!Array.isArray(shape.holes))fail("PATH_GEOMETRY",path,"Compiled shape required");
+ if(!shape.closed&&ring!==0)fail("PATH_RING",path,"Open path has only its outer chain");
+ const points=ring===0?shape.outer:shape.holes[ring-1];
+ if(!points||points.length<2)fail("PATH_RING",path,"Unknown or degenerate guide ring");
+ const ordered=reverse?(shape.closed?[points[0],...points.slice(1).reverse()]:[...points].reverse()):points;
+ const count=shape.closed?ordered.length:ordered.length-1,edges=[];let total=0;
+ for(let i=0;i<count;i++){
+  charge();const a=ordered[i],b=ordered[(i+1)%ordered.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  if(!Number.isFinite(len)||len<=0)fail("PATH_GEOMETRY",path,"Degenerate guide segment");
+  const start=total;total+=len;edges.push({a,dx,dy,len,start,end:total});
+ }
+ if(!Number.isFinite(total)||total<=0)fail("PATH_GEOMETRY",path,"Degenerate guide");
+ return {lengthMm:total,at(distance,from="start",stationPath=path){
+  const n=int(distance,stationPath+"/distanceMm",0,3000000),dir=enumeration(from,["start","end"],stationPath+"/from");
+  if(n>total+1e-8)fail("PATH_DISTANCE",stationPath,"Distance exceeds measured guide length "+total.toFixed(3)+" mm");
+  const d=Math.min(total,Math.max(0,dir==="end"?total-n:n));
+  // At interior vertices choose the following edge. The terminal point has the
+  // final edge's tangent. No snapping, averaged normals, or implicit path extension.
+  let lo=0,hi=edges.length-1;while(lo<hi){charge();const mid=(lo+hi)>>1;if(d>=edges[mid].end)lo=mid+1;else hi=mid;}
+  const e=edges[lo],t=(d-e.start)/e.len;return {x:e.a.x+t*e.dx,y:e.a.y+t*e.dy,angle:Math.atan2(e.dy,e.dx)};
+ }};
+}
+function pathTransform(guide,station,path){
+ const from=enumeration(valueOr(station,"from","start"),["start","end"],path+"/from"),p=guide.at(station.distanceMm,from,path),orient=enumeration(valueOr(station,"orient","tangent"),["frame","tangent","normal"],path+"/orient"),offset=int(valueOr(station,"offsetMm",0),path+"/offsetMm",-100000,100000);
+ return local({x:p.x-offset*Math.sin(p.angle),y:p.y+offset*Math.cos(p.angle),z:0},orient==="frame"?0:p.angle+(orient==="normal"?Math.PI/2:0));
+}
+
 const authoredCount=g=>g.kind==="polygon"?g.outer.length+g.holes.reduce((n,r)=>n+r.length,0):g.kind==="path"?1+g.segments.reduce((n,s)=>n+(s.kind==="cubic"?3:s.kind==="line"?1:2),0):g.kind==="rectangle"?4:g.kind==="arc"?3:1;
 const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse"];
 const PROTO_FIELDS=["kind","geometry","z","height","material","variant"];
@@ -203,7 +234,7 @@ export function expandConstruction(source,services,trace){
  if(r.format!=="sc-map-construction"||r.schemaVersion!==CONSTRUCTION_VERSION)fail("SCHEMA",p,"Unsupported construction recipe version");
  if(!services||typeof services.primitive!=="function"||typeof services.shape!=="function"||typeof services.boolean!=="function")fail("ENGINE",p,"Geometry services required");
  const profiles=index(valueOr(r,"profiles",[]),p+"/profiles",CONSTRUCTION_LIMITS.profiles),templates=index(valueOr(r,"templates",[]),p+"/templates",CONSTRUCTION_LIMITS.templates),templateParameters=new Map(),assemblySources=index(valueOr(r,"assemblies",[]),p+"/assemblies",CONSTRUCTION_LIMITS.assemblies),assemblyChildren=new Map();
- const profileCache=new Map(),resolvingProfiles=new Set();let expressions=0,points=0,instances=0,comparisons=0;
+ const profileCache=new Map(),resolvingProfiles=new Set(),guideCache=new Map();let expressions=0,points=0,instances=0,comparisons=0,guidePoints=0;
  const usePoints=(g,path)=>{points+=authoredCount(g);if(points>CONSTRUCTION_LIMITS.points)fail("POINT_LIMIT",path,"Expanded point budget exceeded");return g;};
  const charge=path=>{if(++instances>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",path,"Expanded region/element budget exceeded");};
  const work=path=>()=>{if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",path,"Construction comparison budget exceeded");};
@@ -216,6 +247,13 @@ export function expandConstruction(source,services,trace){
   if(v.op==="transform"){fields(v,["op","shape","origin"],["rotateMilliDeg","mirrorX"],path);const o=xy(v.origin,path+"/origin"),m=local({...o,z:0},own(v,"rotateMilliDeg")?angle(v.rotateMilliDeg,path+"/rotateMilliDeg"):0,own(v,"mirrorX")?flag(v.mirrorX,path+"/mirrorX"):false);const result=transform(expression(v.shape,path+"/shape",depth+1),m,path);services.shape(result,path+"/result");return result;}
   if(v.op==="offset"){fields(v,["op","shape","distanceMm"],["join"],path);return services.boolean("offset",[expression(v.shape,path+"/shape",depth+1)],{distanceMm:int(v.distanceMm,path+"/distanceMm",-100000,100000),join:enumeration(valueOr(v,"join","miter"),["miter","round","bevel"],path+"/join")},path);}
   fail("OPERATOR",path,"Unsupported geometry operator");
+ }
+ function resolveGuide(raw,path){
+  const g=fields(raw,["profileId"],["ring","reverse"],path),id=identity(g.profileId,path+"/profileId"),ring=int(valueOr(g,"ring",0),path+"/ring",0,16),reverse=own(g,"reverse")?flag(g.reverse,path+"/reverse"):false,key=id+"/"+ring+"/"+reverse;
+  if(guideCache.has(key))return guideCache.get(key);
+  const geom=expression({op:"profile",id},path),shape=services.shape(geom,path),size=shape.outer.length+shape.holes.reduce((n,h)=>n+h.length,0);
+  guidePoints+=size;if(guidePoints>CONSTRUCTION_LIMITS.points)fail("POINT_LIMIT",path,"Measured guide point budget exceeded");
+  const result=measureConstructionPath(shape,ring,reverse,path,work(path));guideCache.set(key,result);return result;
  }
  for(const k of profiles.keys())expression({op:"profile",id:k},p+"/profiles/"+k);
  for(const [k,v] of templates){fields(v,["id","version","element"],["parameters"],p+"/templates/"+k);templateParameters.set(k,parameters(v,p+"/templates/"+k));int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
@@ -245,7 +283,9 @@ export function expandConstruction(source,services,trace){
    return resolving(fid+"/frame:"+k,path,()=>{fields(v,["id","origin"],["parent","anchor","rotateMilliDeg","mirrorX"],path);if(own(v,"parent")&&own(v,"anchor"))fail("FRAME",path,"Use parent or region anchor, not both");const o=xyz(v.origin,path+"/origin");let parent=frame(v.parent);
     if(own(v,"anchor")){
      const ap=path+"/anchor";
-     if(plain(v.anchor)&&own(v.anchor,"floorId")){
+     if(plain(v.anchor)&&own(v.anchor,"guide")){
+      const a=fields(v.anchor,["guide","distanceMm"],["frameId","from","orient","offsetMm"],ap),g=resolveGuide(a.guide,ap+"/guide");parent=combine(frame(a.frameId),pathTransform(g,a,ap));
+     }else if(plain(v.anchor)&&own(v.anchor,"floorId")){
       const a=fields(v.anchor,["floorId","frameId"],[],ap),target=identity(a.floorId,ap+"/floorId"),ctx=contexts.get(target);
       if(!ctx||target===fid)fail("FLOOR_ANCHOR",ap,"Cross-floor anchor must name another existing floor");
       const ref=ctx.frame(identity(a.frameId,ap+"/frameId"));parent={...ref,z:elevation};
@@ -286,7 +326,7 @@ export function expandConstruction(source,services,trace){
     fields(v.geometry,["op","id"],[],ep+"/geometry");if(v.kind!=="room"||v.geometry.id!==rid||own(v,"repeat")||own(v,"frame"))fail("REGION_REFERENCE",ep,"Only an explicit room can use its own resolved region footprint");emit({...common(v,id,base,ep),geometry:region(rid).geometry},ep);continue;
    }
    const g=expression(v.geometry,ep+"/geometry"),m=frame(v.frame);
-   for(const a of repetitions(v.repeat,ep+"/repeat")){const eid=a.key===null?id:id+"--"+a.key,world=combine(m,a.m);emit({...common(v,eid,world,ep),geometry:transform(g,world,ep+"/geometry")},ep+"/"+eid);}
+   for(const a of repetitions(v.repeat,ep+"/repeat",resolveGuide)){const eid=a.key===null?id:id+"--"+a.key,world=combine(m,a.m);emit({...common(v,eid,world,ep),geometry:transform(g,world,ep+"/geometry")},ep+"/"+eid);}
   }
   const assemblyInstances=list(valueOr(f,"assemblies",[]),fp+"/assemblies",CONSTRUCTION_LIMITS.instances);index(assemblyInstances,fp+"/assemblies",CONSTRUCTION_LIMITS.instances);
   for(const [i,raw] of assemblyInstances.entries()){
@@ -298,7 +338,7 @@ export function expandConstruction(source,services,trace){
    const amendments=fields(valueOr(v,"children",{}),[],[...children.keys()],ap+"/children");if(omitted.some(k=>own(amendments,k)))fail("ASSEMBLY_CHILD",ap,"Omitted child cannot also be amended");
    const selected=[...children].filter(([k])=>!omitted.includes(k)).map(([key,c])=>{const cp=ap+"/children/"+key,child=own(amendments,key)?mergeChild(c,amendments[key],cp):c,t=getTemplate(templates,child,cp),e=instantiate(t,templateParameters.get(t.id),{...child,regionId:rid},cp),g=expression(e.geometry,cp+"/geometry"),m=transformFields(child,cp);return {key,e,g,m};});
    if(!selected.length)fail("ASSEMBLY_EMPTY",ap,"All assembly children omitted");
-   const origin=combine(frame(v.frame),transformFields(v,ap)),placements=repetitions(v.repeat,ap+"/repeat");
+   const origin=combine(frame(v.frame),transformFields(v,ap)),placements=repetitions(v.repeat,ap+"/repeat",resolveGuide);
    if(instances+placements.length*selected.length>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",ap,"Assembly expansion exceeds remaining instance budget");
    for(const at of placements)for(const child of selected){
     const eid=id+(at.key===null?"":"--"+at.key)+"--"+child.key,cp=ap+"/children/"+child.key,m=combine(combine(origin,at.m),child.m);

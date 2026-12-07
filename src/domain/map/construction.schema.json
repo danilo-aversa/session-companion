@@ -964,6 +964,47 @@
                   "pattern": "^[A-Za-z0-9_-]{1,128}$"
                 }
               }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "guide",
+                "distanceMm"
+              ],
+              "properties": {
+                "guide": {
+                  "$ref": "#/$defs/pathGuide"
+                },
+                "frameId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "distanceMm": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3000000
+                },
+                "from": {
+                  "enum": [
+                    "start",
+                    "end"
+                  ]
+                },
+                "orient": {
+                  "enum": [
+                    "frame",
+                    "tangent",
+                    "normal"
+                  ]
+                },
+                "offsetMm": {
+                  "type": "integer",
+                  "minimum": -100000,
+                  "maximum": 100000
+                }
+              }
             }
           ]
         },
@@ -1142,6 +1183,66 @@
                   },
                   "mirrorX": {
                     "type": "boolean"
+                  }
+                }
+              },
+              "maxItems": 4096,
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "guide",
+            "stations"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "guide": {
+              "$ref": "#/$defs/pathGuide"
+            },
+            "stations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "distanceMm"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "distanceMm": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3000000
+                  },
+                  "from": {
+                    "enum": [
+                      "start",
+                      "end"
+                    ]
+                  },
+                  "orient": {
+                    "enum": [
+                      "frame",
+                      "tangent",
+                      "normal"
+                    ]
+                  },
+                  "offsetMm": {
+                    "type": "integer",
+                    "minimum": -100000,
+                    "maximum": 100000
                   }
                 }
               },
@@ -3000,6 +3101,28 @@
           },
           "maxItems": 256,
           "minItems": 1
+        }
+      }
+    },
+    "pathGuide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profileId"
+      ],
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "ring": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "reverse": {
+          "type": "boolean"
         }
       }
     }

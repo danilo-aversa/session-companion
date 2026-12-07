@@ -179,3 +179,15 @@ test("shared dimensions and forward cross-floor frame references",async()=>{
 test("duplicate authored identities rejected even when repeat keys differ",()=>{
  reject(pilot,x=>{const a=copy(x.floors[0].elements[2]);a.repeat.keys=["other"];x.floors[0].elements.push(a);},"DUPLICATE_ID");
 });
+
+test("path guides reuse canonical curve tessellation and explicit station direction",async()=>{
+ const recipe=await fixture("path-guides"),m=compileConstruction(recipe);
+ assert.deepEqual(e(m,"walk-columns--first").geometry.center,{x:2000,y:1000});
+ assert.deepEqual(e(m,"walk-columns--corner").geometry.center,{x:4500,y:1000});
+ assert.deepEqual(e(m,"walk-columns--last").geometry.center,{x:5000,y:4000});
+ assert.deepEqual(e(m,"curve-column").geometry.center,{x:12000,y:4000});
+ reject(recipe,x=>x.floors[0].elements[1].repeat.stations[0].distanceMm=8001,"PATH_DISTANCE");
+ reject(recipe,x=>x.floors[0].elements[1].repeat.guide.ring=1,"PATH_RING");
+ const r=copy(recipe);r.floors[0].elements[1].repeat.guide.reverse=true;
+ const reversed=compileConstruction(r);assert.deepEqual(e(reversed,"walk-columns--first").geometry.center,{x:5000,y:4000});
+});
