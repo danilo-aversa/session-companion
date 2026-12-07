@@ -46,14 +46,15 @@ export function loadPlayerVault(){return serial(async()=>{
  if(row){const value=await decrypt(row);if(value.expiresAt<=Date.now()){await replaceRow(row.id,null)}else{cached=value;revision=row.id}}
  loaded=true;return playerVaultValue();
 })}
-export function savePlayerVault(value:PlayerVaultValue){return serial(async()=>{
+export function savePlayerVault(value:PlayerVaultValue,expected:PlayerVaultValue|null){return serial(async()=>{
+ if(playerVaultValue()!==expected)throw Error("Player credential changed");
  if(!loaded)throw Error("Player credential storage not checked");const valid=checked(value),bytes=enc.encode(JSON.stringify(valid));if(valid.expiresAt<=Date.now()||bytes.length>LIMIT)throw Error("Player credential expired or too large");
  const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv:Uint8Array.from(iv).buffer,additionalData:aad},key,bytes);
  const row:Row={id:crypto.randomUUID(),key,iv,cipher};await replaceRow(revision,row);
  const confirmed=await readRow();if(!confirmed||confirmed.id!==row.id||JSON.stringify(await decrypt(confirmed))!==JSON.stringify(valid))throw Error("Player credential storage was not confirmed");
  cached=valid;revision=row.id;
 })}
-export function clearPlayerVault(){return serial(async()=>{if(!loaded)throw Error("Player credential storage not checked");if(revision!==null)await replaceRow(revision,null);cached=null;revision=null})}
+export function clearPlayerVault(matches:(value:PlayerVaultValue)=>boolean){return serial(async()=>{if(!loaded)throw Error("Player credential storage not checked");if(cached&&!matches(cached))throw Error("Player credential changed");if(revision!==null)await replaceRow(revision,null);cached=null;revision=null})}
 export const playerResumeLifetime=()=>Date.now()+TTL;
 // One modern cloud Player per origin at a time. Never start a second claim
 // or let two tabs replace each other's live peer and pending command.
@@ -64,10 +65,10 @@ export async function acquirePlayerBrowserLock():Promise<()=>void>{
  let release!:()=>void,granted!:(release:()=>void)=>void,failed!:(e:unknown)=>void;
  const hold=new Promise<void>(r=>{release=r}),ready=new Promise<()=>void>((r,j)=>{granted=r;failed=j});
  held=true;
- const job=navigator.locks.request(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
+ let job:Promise<void>;try{job=navigator.locks.request(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
   if(!lock){held=false;failed(Error("Player already open in another tab. Close that tab before reconnecting."));return}
   let done=false;granted(()=>{if(done)return;done=true;held=false;release()});await hold;
- });
+ })}catch(e){held=false;throw e}
  void job.catch(e=>{held=false;failed(e)});
  return ready;
 }
