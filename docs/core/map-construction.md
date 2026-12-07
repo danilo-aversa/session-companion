@@ -27,3 +27,7 @@ E01/E02: bounded directed path-guide measurement over canonical compiled points,
 E04 supports explicit componentAt selection of disconnected planar operation results with bounded contour/hole checks, no implicit largest-component heuristic. Canonical parse diagnostics with collection indices resolve through the expanded draft to source IDs when unambiguous.
 
 E07: exact canonical-map to explicit-recipe conversion, with explicit element-order permutation and strict roundtrip comparison; schema v1→v2 is the only declared normalization. Existing runtime maps/session data are never modified. The kit build checks roundtrips for each synthetic fixture.
+
+
+### E-to-A integration boundary
+E exposes shared dimensions, cross-floor anchors, directed tessellated path stations, explicit planar-component selection, and verified explicit map-to-recipe conversion as candidate authoring capabilities. A must extend canonical contracts and matching authoring schema/compiler/registry/decompiler/kit together; curved-host cutting, swing metadata, actual thickness and 3D overlap remain A work. The exact production dependency/build gate remains mandatory before integration. See the [checkpoint](../checkpoint/map-construction.md).
