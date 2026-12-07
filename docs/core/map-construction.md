@@ -13,3 +13,5 @@ Parameter binding increment: typed bounded integer/enum values on allowlisted pr
 E06/E07 increment: explicit declared-extrusion overlap and conservative XYZ envelope-clearance constraints, synthetic two-floor lift connection, deterministic read-only revision diff by stable identity. Does not extend live revision migration or infer physical wall thickness.
 
 Hardening: explicit local boundary selections, local-region and oriented edge anchors, intentional relative opening placement. Legacy world perimeter behavior is unchanged; no canonical map or renderer change.
+
+E05/F05 foundation: bounded version-pinned assembly groups of explicit templates, per-child typed values/overrides/omission, relative XYZ transforms and named repeat keys. No recursive expansion, automatic topology or prefab requirement.

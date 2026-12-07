@@ -113,3 +113,20 @@ test("authored local edge and oriented anchors survive a region transform",async
  reject(recipe,x=>x.floors[0].frames[1].anchor.edge.atMm=7000,"ANCHOR_DISTANCE");
  reject(recipe,x=>x.floors[0].frames[1].anchor.at="center","ANCHOR");
 });
+
+test("version-pinned reusable assemblies with named children and explicit omissions",async()=>{
+ const recipe=await fixture("assembly"),map=compileConstruction(copy(recipe));
+ assert.equal(map.floors[0].elements.length,6);
+ assert.deepEqual(e(map,"pair--north--left").geometry.center,{x:2000,y:2000});
+ assert.deepEqual(e(map,"pair--south--right").geometry.center,{x:4000,y:6000});
+ assert.equal(e(map,"pair--south--right").geometry.radius,350);
+ assert.equal(e(map,"pair--south--right").material,"metal");
+ assert.deepEqual(e(map,"single--right").geometry.center,{x:9000,y:5000});
+ assert.equal(e(map,"single--left"),undefined);
+ reject(recipe,x=>x.floors[0].assemblies[0].version=2,"ASSEMBLY_VERSION");
+ reject(recipe,x=>x.floors[0].assemblies[0].omit=["missing"],"ASSEMBLY_CHILD");
+ reject(recipe,x=>x.floors[0].assemblies[0].omit=["right"],"ASSEMBLY_CHILD");
+ reject(recipe,x=>x.floors[0].assemblies[0].children.right.values.radiusMm=600,"INTEGER");
+ reject(recipe,x=>x.floors[0].assemblies[1].omit=["left","right"],"ASSEMBLY_EMPTY");
+ reject(recipe,x=>x.assemblies[0].children[0].version=2,"TEMPLATE_VERSION");
+});

@@ -67,6 +67,14 @@
       },
       "maxItems": 256,
       "minItems": 0
+    },
+    "assemblies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assembly"
+      },
+      "maxItems": 128,
+      "minItems": 0
     }
   },
   "$defs": {
@@ -2147,6 +2155,14 @@
           },
           "maxItems": 512,
           "minItems": 0
+        },
+        "assemblies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assemblyInstance"
+          },
+          "maxItems": 4096,
+          "minItems": 0
         }
       }
     },
@@ -2271,6 +2287,321 @@
         },
         "end": {
           "$ref": "#/$defs/point"
+        }
+      }
+    },
+    "assemblyChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "template",
+        "version",
+        "label",
+        "origin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 2000000
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          }
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "geometry": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            }
+          }
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "assembly": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assemblyChild"
+          },
+          "maxItems": 128,
+          "minItems": 1
+        }
+      }
+    },
+    "assemblyChildAmendment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 2000000
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          }
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "geometry": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            }
+          }
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "assemblyInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "assembly",
+        "version",
+        "regionId",
+        "origin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "assembly": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "regionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "frame": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "repeat": {
+          "$ref": "#/$defs/repeat"
+        },
+        "omit": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+          },
+          "maxItems": 128,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "children": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/assemblyChildAmendment"
+          }
         }
       }
     }
