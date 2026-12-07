@@ -20,7 +20,8 @@
     "map:check": "node scripts/map-construction.mjs check",
     "map:compile": "node scripts/map-construction.mjs compile",
     "test:construction": "node --test scripts/map-construction.test.mjs",
-    "map:diff": "node scripts/map-construction.mjs diff"
+    "map:diff": "node scripts/map-construction.mjs diff",
+    "map:inspect": "node scripts/map-construction.mjs inspect"
   },
   "dependencies": {
     "@flatten-js/core": "1.6.14",

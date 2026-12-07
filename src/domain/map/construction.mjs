@@ -32,6 +32,7 @@ function checkInput(root){
  while(stack.length){const [v,d,p]=stack.pop();if(++n>CONSTRUCTION_LIMITS.nodes||d>CONSTRUCTION_LIMITS.depth)fail("INPUT_LIMIT",p,"Recipe size or nesting limit exceeded");
   if(typeof v==="string"){chars+=v.length;if(chars>CONSTRUCTION_LIMITS.bytes)fail("INPUT_LIMIT",p,"Recipe string budget exceeded");continue;}if(v===null||typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v))continue;
   if(!Array.isArray(v)&&!plain(v))fail("INPUT",p,"Only JSON data is accepted");
+  if(Array.isArray(v)&&v.length!==Object.keys(v).length)fail("INPUT",p,"Sparse arrays or non-JSON array fields are not supported");
   if(seen.has(v))fail("INPUT",p,"Cyclic or aliased object; use JSON values");seen.add(v);
   for(const [k,x] of Object.entries(v)){chars+=k.length;if(chars>CONSTRUCTION_LIMITS.bytes)fail("INPUT_LIMIT",p,"Recipe string budget exceeded");if(k==="__proto__"||k==="constructor"||k==="prototype")fail("INPUT",p+"/"+k,"Reserved key");stack.push([x,d+1,p+"/"+k]);}
  }
@@ -68,19 +69,19 @@ function boundaryRings(g,path){
  if(g.kind==="polygon")return [g.outer,...g.holes];
  fail("PERIMETER",path,"Explicit perimeter selection requires a rectangle or polygon");
 }
-function segmentOnRing(a,b,ring){
+function segmentOnRing(a,b,ring,charge){
  if(eq(a,b))return false;
  const dx=b.x-a.x,dy=b.y-a.y,axis=Math.abs(dx)>=Math.abs(dy)?"x":"y",lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis]);
  const collinear=q=>dx*(q.y-a.y)===dy*(q.x-a.x);
  const spans=[];
- for(let i=0;i<ring.length;i++){const u=ring[i],v=ring[(i+1)%ring.length];if(!collinear(u)||!collinear(v))continue;const l=Math.max(lo,Math.min(u[axis],v[axis])),h=Math.min(hi,Math.max(u[axis],v[axis]));if(h>l)spans.push([l,h]);}
+ for(let i=0;i<ring.length;i++){charge?.();const u=ring[i],v=ring[(i+1)%ring.length];if(!collinear(u)||!collinear(v))continue;const l=Math.max(lo,Math.min(u[axis],v[axis])),h=Math.min(hi,Math.max(u[axis],v[axis]));if(h>l)spans.push([l,h]);}
  spans.sort((a,b)=>a[0]-b[0]);let end=lo;for(const [l,h] of spans){if(l>end)return false;end=Math.max(end,h);if(end>=hi)return true;}return false;
 }
-function edgeSelection(g,edge,path){
+function edgeSelection(g,edge,path,charge){
  const rings=boundaryRings(g,path),ring=rings[int(valueOr(edge,"ring",0),path+"/ring",0,rings.length-1)];
  if(own(edge,"segment")){
   const s=fields(edge.segment,["start","end"],[],path+"/segment"),a=xy(s.start,path+"/segment/start"),b=xy(s.end,path+"/segment/end");
-  if(!segmentOnRing(a,b,ring))fail("BOUNDARY_SEGMENT",path,"Explicit segment is not on the selected region boundary");
+  if(!segmentOnRing(a,b,ring,charge))fail("BOUNDARY_SEGMENT",path,"Explicit segment is not on the selected region boundary");
   return [a,b];
  }
  const n=int(edge.index,path+"/index",0,ring.length-1);return [ring[n],ring[(n+1)%ring.length]];
@@ -166,6 +167,7 @@ export function expandConstruction(source,services,trace){
  const profileCache=new Map(),resolvingProfiles=new Set();let expressions=0,points=0,instances=0,comparisons=0;
  const usePoints=(g,path)=>{points+=authoredCount(g);if(points>CONSTRUCTION_LIMITS.points)fail("POINT_LIMIT",path,"Expanded point budget exceeded");return g;};
  const charge=path=>{if(++instances>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",path,"Expanded region/element budget exceeded");};
+ const work=path=>()=>{if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",path,"Construction comparison budget exceeded");};
  function expression(v,path,depth=0){
   if(++expressions>CONSTRUCTION_LIMITS.expressions||depth>CONSTRUCTION_LIMITS.depth)fail("EXPRESSION_LIMIT",path,"Geometry expression budget exceeded");
   if(!plain(v))fail("OBJECT",path,"Expected geometry expression");
@@ -192,7 +194,7 @@ export function expandConstruction(source,services,trace){
  const contexts=new Map(),allElements=new Set();
  const floors=[];
  for(const [fid,f] of floorSources){
-  const fp=p+"/floor/"+fid;fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints","assemblies"],fp);
+  const fp=p+"/floor/"+fid;trace?.({kind:"floor",id:fid,sourcePath:fp});fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints","assemblies"],fp);
   const elevation=int(f.elevation,fp+"/elevation"),height=int(f.height,fp+"/height",1),base=I(elevation);
   const frameSources=index(valueOr(f,"frames",[]),fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),regionLocals=new Map(),active=new Set(),elements=new Map();
   function resolving(key,path,fn){if(active.has(key))fail("CYCLE",path,"Frame/region dependency cycle: "+key);if(active.size>=CONSTRUCTION_LIMITS.depth)fail("DEPENDENCY_LIMIT",path,"Dependency nesting limit");active.add(key);try{return fn();}finally{active.delete(key);}}
@@ -208,7 +210,7 @@ export function expandConstruction(source,services,trace){
      const ref=regionLocals.get(id);
      if(own(a,"localPoint")){const pt=xy(a.localPoint,ap+"/localPoint");parent=combine(ref.frame,local({...pt,z:0}));}
      else if(own(a,"edge")){
-      const ed=fields(a.edge,["segment","atMm"],["ring","orient"],ap+"/edge"),[u,w]=edgeSelection(ref.geometry,ed,ap+"/edge"),dx=w.x-u.x,dy=w.y-u.y,length=Math.hypot(dx,dy),at=int(ed.atMm,ap+"/edge/atMm",0,3000000);
+      const ed=fields(a.edge,["segment","atMm"],["ring","orient"],ap+"/edge"),[u,w]=edgeSelection(ref.geometry,ed,ap+"/edge",work(ap)),dx=w.x-u.x,dy=w.y-u.y,length=Math.hypot(dx,dy),at=int(ed.atMm,ap+"/edge/atMm",0,3000000);
       if(at>length)fail("ANCHOR_DISTANCE",ap,"Anchor distance exceeds selected segment length");
       const orient=enumeration(valueOr(ed,"orient","region"),["region","tangent","normal"],ap+"/edge/orient");
       parent=combine(ref.frame,local({x:u.x+dx*at/length,y:u.y+dy*at/length,z:0},orient==="region"?0:Math.atan2(dy,dx)+(orient==="normal"?Math.PI/2:0)));
@@ -234,7 +236,8 @@ export function expandConstruction(source,services,trace){
    const g=expression(v.geometry,ep+"/geometry"),m=frame(v.frame);
    for(const a of repetitions(v.repeat,ep+"/repeat")){const eid=a.key===null?id:id+"--"+a.key,world=combine(m,a.m);emit({...common(v,eid,world,ep),geometry:transform(g,world,ep+"/geometry")},ep+"/"+eid);}
   }
-  for(const [i,raw] of list(valueOr(f,"assemblies",[]),fp+"/assemblies",CONSTRUCTION_LIMITS.instances).entries()){
+  const assemblyInstances=list(valueOr(f,"assemblies",[]),fp+"/assemblies",CONSTRUCTION_LIMITS.instances);index(assemblyInstances,fp+"/assemblies",CONSTRUCTION_LIMITS.instances);
+  for(const [i,raw] of assemblyInstances.entries()){
    const ap=fp+"/assemblies/"+i,v=fields(raw,["id","assembly","version","regionId","origin"],["frame","rotateMilliDeg","mirrorX","repeat","omit","children"],ap),id=assemblyId(v.id,ap+"/id"),aid=identity(v.assembly,ap+"/assembly"),a=assemblySources.get(aid);
    if(!a||a.version!==v.version)fail("ASSEMBLY_VERSION",ap,"Unknown assembly/version");
    const rid=identity(v.regionId,ap+"/regionId");region(rid);
@@ -257,7 +260,7 @@ export function expandConstruction(source,services,trace){
    for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){
     const epath=path+"/edges/"+j;fields(edge,["id"],["index","segment","ring","label","variant","material","z","height"],epath);
     if(own(edge,"index")===own(edge,"segment"))fail("BOUNDARY_SELECTION",epath,"Choose index or explicit segment");
-    const [a,b]=edgeSelection(g,edge,epath),id=identity(edge.id,epath+"/id"),meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};
+    const [a,b]=edgeSelection(g,edge,epath,work(epath)),id=identity(edge.id,epath+"/id"),meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};
     const wall=line(apply(m,a,epath+"/start"),apply(m,b,epath+"/end"));if(eq(wall.start,wall.segments[0].to))fail("BOUNDARY_SEGMENT",epath,"Rounded segment collapsed");
     emit({...common(meta,id,base,epath),geometry:wall},epath);
    }

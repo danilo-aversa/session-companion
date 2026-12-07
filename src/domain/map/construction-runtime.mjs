@@ -7,6 +7,7 @@ import {MAP_LIMITS} from "./contracts.ts";
 import {REGISTRY,MATERIALS} from "./registry.ts";
 import {validateVariant} from "./variants.ts";
 import {ConstructionError,expandConstruction,CONSTRUCTION_LIMITS} from "./construction.mjs";
+import {constructionDiagnostic,constructionReport} from "./construction-report.mjs";
 const fail=(code,path,message)=>{throw new ConstructionError(code,path,message);};
 const ringOrder=(a,b)=>a.x-b.x||a.y-b.y;
 function normalizeRing(r){
@@ -22,13 +23,13 @@ function canonicalPolygon(paths,path){
  holes.sort((a,b)=>ringOrder(a[0],b[0])||a.length-b.length);
  return {kind:"polygon",outer:outers[0],holes};
 }
-export function compileConstruction(source){
- const budget=newBudget(),cache=new WeakMap();
+export function compileConstructionDetailed(source){
+ const budget=newBudget(),cache=new WeakMap(),trace=[],limit=budget.remaining;
  function shape(g,path){if(cache.has(g))return cache.get(g);const value=compileGeometry(geometryValue(g,path),path,budget);cache.set(g,value);return value;}
  function primitive(g,path){const parsed=geometryValue(g,path);shape(parsed,path);return parsed;}
  function boolean(op,gs,options,path){
   const inputs=gs.map((g,i)=>shape(g,path+"/operand/"+i));if(inputs.some(s=>!s.closed))fail("BOOLEAN_OPEN",path,"Boolean/offset operators require closed surfaces");
-  const rings=inputs.map(s=>[s.outer,...s.holes]);const n=rings.flat().reduce((s,r)=>s+r.length,0);if(n>4096)fail("BOOLEAN_LIMIT",path,"Boolean operand point budget (4096) exceeded");consume(budget,n+Math.ceil(n*n/8));
+  const rings=inputs.map(s=>[s.outer,...s.holes].map(ring=>ring.map(({x,y})=>({x,y}))));const n=rings.flat().reduce((s,r)=>s+r.length,0);if(n>4096)fail("BOOLEAN_LIMIT",path,"Boolean operand point budget (4096) exceeded");consume(budget,n+Math.ceil(n*n/8));
   let output;
   try{
    if(op==="union")output=union(rings[0],rings[1],FillRule.NonZero);
@@ -39,7 +40,13 @@ export function compileConstruction(source){
   }catch(e){if(e instanceof ConstructionError)throw e;fail("BOOLEAN_KERNEL",path,e instanceof Error?e.message:String(e));}
   const result=canonicalPolygon(output,path);shape(result,path+"/result");return result;
  }
- function element(e,path){if(!Object.hasOwn(REGISTRY,e.kind))fail("ELEMENT_KIND",path,"Unknown canonical element kind");const reg=REGISTRY[e.kind];if(!reg.geometries.includes(e.geometry.kind))fail("ELEMENT_GEOMETRY",path,"Transformed shape not supported by this element; use a compatible orientation or primitive");if(!MATERIALS.includes(e.material))fail("MATERIAL",path,"Unsupported canonical material");if(Object.hasOwn(e,"variant"))validateVariant(e.kind,e.variant,path+"/variant");}
- return validateMap(expandConstruction(source,{primitive,shape,boolean,element,overlap:(a,b)=>overlapArea2(a,b,budget)}),"construction/result");
+ function element(e,path){if(!Object.hasOwn(REGISTRY,e.kind))fail("ELEMENT_KIND",path,"Unknown canonical element kind");const reg=REGISTRY[e.kind];if(!reg.geometries.includes(e.geometry.kind))fail("ELEMENT_GEOMETRY",path,"Transformed shape not supported by this element; use a compatible orientation or primitive");if(!MATERIALS.includes(e.material))fail("MATERIAL",path,"Unsupported canonical material");if(Object.hasOwn(e,"variant"))validateVariant(e.kind,e.variant,path+"/variant");if(shape(e.geometry,path+"/geometry").closed!==reg.closed)fail("ELEMENT_GEOMETRY",path,"Geometry closure differs from the canonical element kind");}
+ try{
+  const expanded=expandConstruction(source,{primitive,shape,boolean,element,overlap:(a,b)=>overlapArea2(a,b,budget)},entry=>trace.push(entry));
+  const map=validateMap(expanded,"construction/result");return {map,report:constructionReport(map,trace,budget,limit)};
+ }catch(error){
+  const d=constructionDiagnostic(error,trace);if(d&&d!==error.diagnostic){const wrapped=new ConstructionError(d.code,d.path,d.message);wrapped.diagnostic=d;throw wrapped;}throw error;
+ }
 }
+export function compileConstruction(source){return compileConstructionDetailed(source).map;}
 export {CONSTRUCTION_LIMITS,ConstructionError};

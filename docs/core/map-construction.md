@@ -15,3 +15,5 @@ E06/E07 increment: explicit declared-extrusion overlap and conservative XYZ enve
 Hardening: explicit local boundary selections, local-region and oriented edge anchors, intentional relative opening placement. Legacy world perimeter behavior is unchanged; no canonical map or renderer change.
 
 E05/F05 foundation: bounded version-pinned assembly groups of explicit templates, per-child typed values/overrides/omission, relative XYZ transforms and named repeat keys. No recursive expansion, automatic topology or prefab requirement.
+
+E07 hardening: source-map report, canonical diagnostic provenance, inspect CLI, property-order-independent revision diff, bounded file read and canonical schema drift check at kit generation. Reports private to authoring; no projection or package changes.

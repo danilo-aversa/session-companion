@@ -3,7 +3,8 @@
  * IDs, not array offsets, are authoritative. Ordering changes are explicit.
  */
 const stable=(a,b)=>a<b?-1:a>b?1:0;
-const json=v=>JSON.stringify(v);
+function ordered(v){if(Array.isArray(v))return v.map(ordered);if(v&&typeof v==="object")return Object.fromEntries(Object.keys(v).sort(stable).map(k=>[k,ordered(v[k])]));return v;}
+const json=v=>JSON.stringify(ordered(v));
 function changedFields(a,b){return [...new Set([...Object.keys(a),...Object.keys(b)])].sort(stable).filter(k=>json(a[k])!==json(b[k]));}
 function compareRecords(a,b, key){
  const left=new Map(a.map(v=>[key(v),v])),right=new Map(b.map(v=>[key(v),v])),added=[],removed=[],changed=[];

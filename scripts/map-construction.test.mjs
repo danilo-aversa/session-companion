@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFile} from "node:fs/promises";
-import {compileConstruction} from "../src/domain/map/construction-runtime.mjs";
+import {compileConstruction,compileConstructionDetailed} from "../src/domain/map/construction-runtime.mjs";
 import {diffConstructionMaps} from "../src/domain/map/construction-diff.mjs";
 import {compileFloor,validateMap} from "../src/domain/map/geometry.ts";
 import {initialMapState,reduceMapState} from "../src/domain/map/state.ts";
@@ -129,4 +129,13 @@ test("version-pinned reusable assemblies with named children and explicit omissi
  reject(recipe,x=>x.floors[0].assemblies[0].children.right.values.radiusMm=600,"INTEGER");
  reject(recipe,x=>x.floors[0].assemblies[1].omit=["left","right"],"ASSEMBLY_EMPTY");
  reject(recipe,x=>x.assemblies[0].children[0].version=2,"TEMPLATE_VERSION");
+});
+
+test("inspect provides complete stable provenance; canonical errors point back to authored source",async()=>{
+ const recipe=await fixture("assembly"),{map,report}=compileConstructionDetailed(copy(recipe));
+ assert.equal(report.counts.elements,6);assert.equal(report.sourceMap.length,8);
+ assert.equal(report.sourceMap.find(x=>x.id==="pair--south--right").sourcePath,"construction/floor/ground/assemblies/0/children/right");
+ const r=copy(recipe);r.floors[0].assemblies[0].origin={x:-4000,y:1000,z:0};
+ assert.throws(()=>compileConstructionDetailed(r),error=>error.diagnostic?.code==="MAP_VALIDATION"&&error.diagnostic?.canonicalPath?.includes("/element/")&&error.diagnostic?.path?.includes("/assemblies/0/children/"));
+ assert.equal(map.id,recipe.id);
 });

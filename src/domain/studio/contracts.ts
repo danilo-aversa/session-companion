@@ -1,6 +1,6 @@
 import type {Adventure,Diagnostic,PackageFile,RevisionKey,ValidatedPackage} from "../adventure/contracts.ts";
 export const STUDIO_LIMITS={drafts:16,retainedBytes:64*1024*1024,operations:512,patchBytes:48*1024*1024,metadataBytes:256*1024,backupBytes:72*1024*1024} as const;
-export const KIT_VERSION="1.2.0";
+export const KIT_VERSION="1.3.0";
 export interface DraftBase extends RevisionKey {digest:string}
 export interface DraftMetadata {brief:string;plan:string;review:string}
 export interface DraftSource {schemaVersion:1;id:string;adventureId:string;base:DraftBase|null;baseSnapshotDigest:string|null;targetRevision:string;version:number;digest:string;updatedAt:string;metadata:DraftMetadata;files:Map<string,Uint8Array>}
