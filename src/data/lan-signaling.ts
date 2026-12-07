@@ -5,7 +5,8 @@ type ReaderGuestFactory=(token:string,name:string,signal:AbortSignal)=>LanGuest;
 import {CLOUD_ORIGIN,cloudRpc,CloudHttpError} from "./cloud-config.ts";
 import {cloudHash,cloudSecret,type CloudPeer} from "./cloud-channel.ts";
 import {secret} from "./lan-channel.ts";
-import {hasStoredLanPending} from "./lan-pending.ts";
+import {hasStoredLanPending,promoteStoredLanPending} from "./lan-pending.ts";
+import {acquirePlayerBrowserLock,clearPlayerVault,loadPlayerVault,playerVaultLoaded,playerVaultValue,playerResumeLifetime,savePlayerVault} from "./player-resume-store.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {exact,text} from "../domain/character/validate.ts";
 import {uuid} from "../domain/live/validate.ts";
@@ -245,23 +246,72 @@ function resumeIdentity(value:unknown):ResumeIdentity{
  if(typeof x.pending!=="boolean")throw Error("Invalid pending credential");tableParts(x.token as string);fromHex(x.secret,32);fromHex(x.tag,32);
  return {token:x.token as string,tag:x.tag as string,role:approvedRole(x.role),memberId:uuid(x.memberId),sessionId:uuid(x.sessionId),secret:x.secret as string,name:text(x.name,"device name",80),pending:x.pending};
 }
-function readResume():ResumeRecord|null{try{
- const raw=sessionStorage.getItem(RESUME_KEY);if(!raw)return null;
- const decoded=JSON.parse(raw) as Record<string,unknown>;if(!decoded||typeof decoded!=="object"||Array.isArray(decoded))return null;
+function parseResume(value:unknown):ResumeRecord|null{try{
+ const decoded=value as Record<string,unknown>;if(!decoded||typeof decoded!=="object"||Array.isArray(decoded))return null;
  const {previous,...fields}=decoded,record=resumeIdentity(fields);
  if(previous===undefined)return record;
  const prior=resumeIdentity(previous);
  if(!record.pending||record.tag!==prior.tag||record.sessionId!==prior.sessionId||record.role!==prior.role||record.memberId===prior.memberId||record.token===prior.token)return null;
  return {...record,previous:prior};
  }catch{return null}}
-function saveResume(record:ResumeRecord,requireStored=false){
+function readTabResume(){try{const raw=sessionStorage.getItem(RESUME_KEY);return raw?parseResume(JSON.parse(raw)):null}catch{return null}}
+function durableResume():ResumeRecord|null{
+ const value=playerVaultValue();if(!value)return null;const record=parseResume(value.record);
+ if(!record||record.role!=="player")throw new PlayerResumeUnavailable("Saved Player credential is invalid. Ask the Master to verify this device.");
+ return record;
+}
+function readResume(role?:GuestCapability):ResumeRecord|null{
+ const tab=readTabResume();
+ if(role!=="player"&&tab&&tab.role!=="player")return tab;
+ if(configuredSignaling()===CLOUD_ORIGIN&&playerVaultLoaded()){
+  const durable=durableResume();if(durable)return durable;
+ }
+ return tab;
+}
+export class PlayerResumeUnavailable extends Error{constructor(message:string){super(message);this.name="PlayerResumeUnavailable"}}
+/** Bootstrap only in the modern browser, never in the compatibility Reader. */
+export async function savedPlayerSession():Promise<string|null>{
+ if(configuredSignaling()!==CLOUD_ORIGIN)return null;
+ try{await loadPlayerVault();const saved=readResume();return saved?.role==="player"&&!playerVaultValue()?.retired?saved.sessionId:null}catch{return null}
+}
+async function saveResume(record:ResumeRecord,requireStored=false,durable=false){
  const bytes=JSON.stringify(record),strict=requireStored||!!record.previous;
+ if(durable){
+  try{
+   // Migrate an outstanding legacy tab-scoped envelope before forgetting its
+   // credential. Ciphertext is unchanged; the Master receipt is still exact.
+   promoteStoredLanPending(record.sessionId,record.memberId);
+   if(record.previous)promoteStoredLanPending(record.previous.sessionId,record.previous.memberId);
+   const old=playerVaultValue(),prior=durableResume();
+   await savePlayerVault({record,expiresAt:prior?.sessionId===record.sessionId?old!.expiresAt:playerResumeLifetime(),retired:false});
+   // The new durable secret is never written to sessionStorage. Remove only
+   // the migrated Player record; leave Reader/Projection on their tab path.
+   if(readTabResume()?.role==="player")sessionStorage.removeItem(RESUME_KEY);
+   return;
+  }catch{throw new PlayerResumeUnavailable("Cannot safely save Player recovery credentials. Enable browser site storage and retry the same device.")}
+ }
  try{sessionStorage.setItem(RESUME_KEY,bytes);if(strict&&sessionStorage.getItem(RESUME_KEY)!==bytes)throw Error("Credential storage unavailable")}
  catch{if(strict)throw Error("Cannot safely retain the device recovery credentials.");/* Normal join retains existing storage fallback. */}
 }
-export function updateTableResumeToken(sessionId:string,memberId:string,token:string){const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);if(saved.token===token)return;saveResume({...saved,token},configuredSignaling()===CLOUD_ORIGIN);updateNativeGuestToken(saved.token,token)}}
-export function clearTableResume(){activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}}
-export function hasTableResume(sessionId:string){return readResume()?.sessionId===sessionId}
+export async function updateTableResumeToken(sessionId:string,memberId:string,token:string){
+ const saved=readResume();if(saved?.sessionId===sessionId&&saved.memberId===memberId){tableParts(token);if(saved.token===token||saved.role==="player"&&playerVaultValue()?.retired)return;const cloud=configuredSignaling()===CLOUD_ORIGIN;await saveResume({...saved,token},cloud,cloud&&saved.role==="player");updateNativeGuestToken(saved.token,token)}
+}
+/** An authenticated terminal response disables automatic reconnect but retains
+ * the scoped recovery record until explicit leave, reviewed new-device
+ * admission, or bounded expiry. Never discard an ambiguous command receipt. */
+export async function retirePlayerResume(sessionId:string,memberId:string){
+ const value=playerVaultValue(),saved=durableResume();
+ if(value&&saved?.sessionId===sessionId&&saved.memberId===memberId&&!value.retired)await savePlayerVault({...value,retired:true});
+}
+export async function clearTableResume(sessionId?:string,memberId?:string){
+ activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();
+ const saved=readResume();if(sessionId&&(!saved||saved.sessionId!==sessionId||saved.memberId!==memberId))return;
+ if(saved?.role==="player"&&durableResume()?.memberId===saved.memberId)await clearPlayerVault();
+ try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}
+}
+export function hasTableResume(sessionId:string){
+ try{const saved=readResume();return saved?.sessionId===sessionId&&!(saved.role==="player"&&playerVaultValue()?.retired)}catch{return false}
+}
 /** A tab-local pending command key exists only for this exact retained Player.
  * No owner state, Reader credentials or plaintext resume secret leave this module. */
 export async function tableGuestPendingKey(sessionId:string,memberId:string):Promise<CryptoKey|null>{
@@ -283,16 +333,18 @@ export class GuestBuildMismatch extends Error{constructor(){super("This public a
 function requireNativeGuestCandidate(raw:unknown,expected:unknown){if(typeof expected!=="string"||! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected)||!raw||typeof raw!=="object"||!("candidate" in raw)||raw.candidate!==expected)throw new GuestBuildMismatch();}
 export async function joinTableAdmission(token:string,role:GuestCapability,rawName?:string,readerProof?:string,rawEndpoint=configuredSignaling(),signal?:AbortSignal,requiredResume?:ResumeRecord,readmit?:TableCredentialRecovery,readerFactory?:ReaderGuestFactory):Promise<LanGuest>{
  if(!rawEndpoint)throw Error("Online pairing is not configured");const cloud=rawEndpoint===CLOUD_ORIGIN,local=cloud?null:currentNativeGuestRoute(token);const endpoint=local&&rawEndpoint===local.endpoint?local.endpoint:origin(rawEndpoint),{room,key}=tableParts(token),base="/tables/"+room,id=secret().slice(0,32),claimAuth=secret(),scope=room+":"+id,path=base+"/claims/"+id,controller=new AbortController();
- let guest:LanGuest|null=null,confirmed=false,claimed=false;
+ let guest:LanGuest|null=null,confirmed=false,claimed=false,releasePlayer:(()=>void)|undefined;
  const abort=()=>{controller.abort();guest?.close()};
  signal?.throwIfAborted();
  if(requiredResume&&activeJoin&&!activeJoin.controller.signal.aborted)throw Error("Another table connection is already in progress");
  activeJoin?.abort();const attempt={controller,abort};activeJoin=attempt;
  signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();
  try{
+  if(cloud&&role==="player"){try{releasePlayer=await acquirePlayerBrowserLock();await loadPlayerVault()}catch(e){throw new PlayerResumeUnavailable(e instanceof Error?e.message:"Player recovery storage unavailable")}}
   controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:cloud?["hostProof"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(cloud&&(typeof table.publicKey!=="string"||table.hostProof!==await qrProof(key,"host:"+room+":"+table.tag,table.publicKey)))throw Error("Cloud table identity proof differs");if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
-  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume();
+  const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(role);
   const matched=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
+  if(cloud&&role==="player"&&saved?.role==="player"&&!matched)throw new PlayerResumeUnavailable("A saved Player belongs to another table. Reconnect and leave that table before joining another.");
   if(saved?.previous&&!matched)throw Error("A pending device admission must be resolved at its original table and role");
   if(cloud&&saved&&!matched&&hasStoredLanPending(saved.sessionId,saved.memberId))throw Error("Resolve the outstanding change with the Master before joining another table or role");
   if(readmit&&(!(local||cloud)||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
@@ -322,6 +374,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
    const mode=decodedOffer===RETIRED_RESUME?"new-device":"pending-device";
    const allowed=resume.token!==token&&(mode==="new-device"||resume.pending);
    const unresolved=mode==="new-device"&&(hasStoredLanPending(resume.sessionId,resume.memberId)||!!resume.previous&&hasStoredLanPending(resume.previous.sessionId,resume.previous.memberId));
+   if(cloud&&role==="player")await retirePlayerResume(resume.sessionId,resume.memberId);
    throw new TableCredentialRecovery(token,resume.memberId,mode,allowed,unresolved);
   }
   if(readerFactory){if(!cloud||role!=="reader")throw Error("Compatibility Reader only");guest=readerFactory(decodedOffer,name,controller.signal)}
@@ -331,7 +384,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const record:ResumeRecord={token,tag:table.tag as string,role,memberId:guest.memberId,sessionId:guest.sessionId,secret:resumeSecret,name,pending:true,...(previous?{previous}:{})};
   // Retain the exact device credential before answer dispatch: an ambiguous hello
   // after durable admission can retry this identity, never silently create another.
-  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");saveResume(record,cloud||!!readmit);
+  if(controller.signal.aborted||activeJoin!==attempt)throw Error("Connection cancelled");await saveResume(record,cloud||!!readmit,cloud&&role==="player");
   const answerCipher=await seal(shared,scope,"answer",guest.answer);
   // A lost answer response cannot create another device. Retry the identical
   // ciphertext against the existing idempotent slot, or accept a verified
@@ -349,8 +402,10 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   const pair=await guest.ready;if(pair.status!=="approved"||controller.signal.aborted||activeJoin!==attempt)throw Error("Table admission not confirmed");
   // Only confirmed admission replaces the old credential. An ambiguous answer
   // retains both identities atomically; retry uses the exact pending member.
-  const {previous:_previous,...confirmedRecord}=record;saveResume({...confirmedRecord,pending:false},cloud);
+  const {previous:_previous,...confirmedRecord}=record;await saveResume({...confirmedRecord,pending:false},cloud,cloud&&role==="player");
+  if(controller.signal.aborted||activeJoin!==attempt||guest.isClosed())throw Error("Table admission interrupted");
+  if(releasePlayer){guest.subscribeClosed(releasePlayer);releasePlayer=undefined;}
   confirmed=true;return guest;
- }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
+ }finally{signal?.removeEventListener("abort",abort);if(activeJoin===attempt)activeJoin=null;if(!confirmed){guest?.close();releasePlayer?.();if(claimed)void rpc(endpoint,path,claimAuth,"DELETE").catch(()=>undefined)}}
 }
-export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal,readerFactory?:ReaderGuestFactory){const saved=readResume();if(!saved||saved.sessionId!==sessionId||readerFactory&&saved.role!=="reader")throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal,saved,undefined,readerFactory)}
+export async function resumeTableAdmission(sessionId:string,signal?:AbortSignal,readerFactory?:ReaderGuestFactory){const saved=readResume();if(!saved||saved.sessionId!==sessionId||saved.role==="player"&&playerVaultValue()?.retired||readerFactory&&saved.role!=="reader")throw Error("No saved device credential; scan the current table QR");return joinTableAdmission(saved.token,saved.role,saved.name,undefined,configuredSignaling(),signal,saved,undefined,readerFactory)}
