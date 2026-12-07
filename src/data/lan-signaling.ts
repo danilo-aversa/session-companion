@@ -272,7 +272,7 @@ export class PlayerResumeUnavailable extends Error{constructor(message:string){s
 /** Bootstrap only in the modern browser, never in the compatibility Reader. */
 export async function savedPlayerSession():Promise<string|null>{
  if(configuredSignaling()!==CLOUD_ORIGIN)return null;
- try{await loadPlayerVault();const saved=readResume();return saved?.role==="player"&&!playerVaultValue()?.retired?saved.sessionId:null}catch{return null}
+ try{await loadPlayerVault();const saved=readResume();return saved?.role==="player"?saved.sessionId:null}catch{return null}
 }
 async function saveResume(record:ResumeRecord,requireStored=false,durable=false){
  const bytes=JSON.stringify(record),strict=requireStored||!!record.previous;
@@ -283,9 +283,9 @@ async function saveResume(record:ResumeRecord,requireStored=false,durable=false)
    promoteStoredLanPending(record.sessionId,record.memberId);
    if(record.previous)promoteStoredLanPending(record.previous.sessionId,record.previous.memberId);
    const old=playerVaultValue(),prior=durableResume();
-   await savePlayerVault({record,expiresAt:prior?.sessionId===record.sessionId?old!.expiresAt:playerResumeLifetime(),retired:false});
-   // The new durable secret is never written to sessionStorage. Remove only
-   // the migrated Player record; leave Reader/Projection on their tab path.
+   await savePlayerVault({record,expiresAt:prior?.sessionId===record.sessionId?old!.expiresAt:playerResumeLifetime(),retired:false},old);
+   // The new durable secret is never written to sessionStorage. The current
+   // tab has explicitly joined as Player; other roles retain their tab-only path.
    sessionStorage.removeItem(RESUME_KEY);
    return;
   }catch{throw new PlayerResumeUnavailable("Cannot safely save Player recovery credentials. Enable browser site storage and retry the same device.")}
@@ -301,12 +301,12 @@ export async function updateTableResumeToken(sessionId:string,memberId:string,to
  * admission, or bounded expiry. Never discard an ambiguous command receipt. */
 export async function retirePlayerResume(sessionId:string,memberId:string){
  const value=playerVaultValue(),saved=durableResume();
- if(value&&saved?.sessionId===sessionId&&saved.memberId===memberId&&!value.retired)await savePlayerVault({...value,retired:true});
+ if(value&&saved?.sessionId===sessionId&&saved.memberId===memberId&&!value.retired)await savePlayerVault({...value,retired:true},value);
 }
 export async function clearTableResume(sessionId?:string,memberId?:string){
  activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();
  const saved=readResume();if(sessionId&&(!saved||saved.sessionId!==sessionId||saved.memberId!==memberId))return;
- if(saved?.role==="player"&&durableResume()?.memberId===saved.memberId)await clearPlayerVault();
+ if(saved?.role==="player"&&durableResume()?.memberId===saved.memberId)await clearPlayerVault(value=>{const current=parseResume(value.record);return current?.role==="player"&&current.sessionId===saved.sessionId&&current.memberId===saved.memberId&&current.secret===saved.secret});
  try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}
 }
 export function hasTableResume(sessionId:string){
