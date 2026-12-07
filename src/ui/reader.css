@@ -244,3 +244,29 @@
 .sc-v18-reader .sc-a-table-scroll table{border-collapse:separate;border-spacing:0}
 .sc-v18-reader .sc-a-table-scroll tbody tr:last-child td{border-bottom:0}
 .sc-v18-reader .sc-a-table-scroll tbody tr:nth-child(even){background:var(--sc-surface-hover)}
+
+/* Campaign members are named rows, not anonymous icon buttons or implicit
+   catalogue matches. Keep the roster within its selected campaign. */
+.sc-theme .sc-a-package-row>.sc-library-party-panel{padding:12px 10px 16px;gap:12px;border-top:1px solid var(--sc-line)}
+.sc-library-party-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.sc-library-party-heading h3{margin:0;font-size:16px;line-height:1.4;color:var(--sc-text)}
+.sc-library-party-heading h3 .sc-meta{font-weight:500}
+.sc-library-party-heading .sc-actions{flex:none;gap:6px}
+.sc-library-party-members,.sc-library-party-options{display:grid;gap:5px;list-style:none;padding:0;margin:0;min-width:0}
+.sc-library-party-members>li{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 8px;border:1px solid var(--sc-line);border-radius:8px;background:var(--sc-selected)}
+.sc-library-party-members>li[data-missing=true]{background:var(--sc-surface);border-color:var(--sc-error-text)}
+.sc-library-party-avatar{display:grid;place-items:center;flex:none;width:36px;height:36px;color:var(--sc-accent);background:var(--sc-surface);border-radius:7px}
+.sc-library-party-avatar .sc-glyph{width:20px;height:20px}
+.sc-library-party-name{display:grid;gap:3px;flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.sc-library-party-name strong{display:block;color:var(--sc-text);font-size:14px;line-height:1.3;font-weight:650}
+.sc-library-party-name .sc-meta{font-size:12px;line-height:1.4}
+.sc-theme .sc-library-party-members .sc-icon-button,.sc-theme .sc-library-party-heading .sc-icon-button{width:40px;min-width:40px;flex:0 0 40px}
+.sc-library-party-subheading{font-size:12px;color:var(--sc-muted);font-weight:600;margin:2px 0 0}
+.sc-library-party-option{display:flex;align-items:center;width:100%;min-width:0;min-height:54px;gap:10px;padding:7px 8px;background:transparent;color:var(--sc-text);border:1px solid var(--sc-line);border-radius:8px;font:inherit;cursor:pointer;text-align:left}
+.sc-library-party-option:not(:disabled):hover{background:var(--sc-surface-hover);border-color:var(--sc-accent)}
+.sc-library-party-option:disabled{opacity:.55;cursor:default}
+.sc-library-party-add{display:grid;place-items:center;width:32px;height:36px;flex:none;color:var(--sc-accent)}
+.sc-library-party-actions{justify-content:flex-end}
+.sc-theme .sc-a-package-row .sc-library-party-actions>.sc-button{width:auto;max-width:100%;white-space:normal;justify-content:center}
+@media(max-width:600px){.sc-theme .sc-a-package-row>.sc-library-party-panel{padding-inline:0}.sc-theme .sc-library-party-members .sc-icon-button,.sc-theme .sc-library-party-heading .sc-icon-button{width:44px;min-width:44px;flex-basis:44px;min-height:44px}}
+@media(forced-colors:active){.sc-library-party-members>li,.sc-library-party-option{border:1px solid ButtonText}.sc-library-party-members>li{outline:2px solid Highlight;outline-offset:-2px}}
