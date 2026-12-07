@@ -46,25 +46,27 @@ export function loadPlayerVault(){return serial(async()=>{
  if(row){const value=await decrypt(row);if(value.expiresAt<=Date.now()){await replaceRow(row.id,null)}else{cached=value;revision=row.id}}
  loaded=true;return playerVaultValue();
 })}
-export function savePlayerVault(value:PlayerVaultValue,expected:PlayerVaultValue|null){return serial(async()=>{
- if(playerVaultValue()!==expected)throw Error("Player credential changed");
+async function commitValue(value:PlayerVaultValue){
  if(!loaded)throw Error("Player credential storage not checked");const valid=checked(value),bytes=enc.encode(JSON.stringify(valid));if(valid.expiresAt<=Date.now()||bytes.length>LIMIT)throw Error("Player credential expired or too large");
  const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv:Uint8Array.from(iv).buffer,additionalData:aad},key,bytes);
  const row:Row={id:crypto.randomUUID(),key,iv,cipher};await replaceRow(revision,row);
  const confirmed=await readRow();if(!confirmed||confirmed.id!==row.id||JSON.stringify(await decrypt(confirmed))!==JSON.stringify(valid))throw Error("Player credential storage was not confirmed");
  cached=valid;revision=row.id;
-})}
+}
+export function savePlayerVault(value:PlayerVaultValue,expected:PlayerVaultValue|null){return serial(async()=>{if(playerVaultValue()!==expected)throw Error("Player credential changed");await commitValue(value)})}
+export function retirePlayerVault(matches:(value:PlayerVaultValue)=>boolean){return serial(async()=>{const value=playerVaultValue();if(value&&!value.retired&&matches(value))await commitValue({...value,retired:true})})}
 export function clearPlayerVault(matches:(value:PlayerVaultValue)=>boolean){return serial(async()=>{if(!loaded)throw Error("Player credential storage not checked");if(cached&&!matches(cached))throw Error("Player credential changed");if(revision!==null)await replaceRow(revision,null);cached=null;revision=null})}
 export const playerResumeLifetime=()=>Date.now()+TTL;
 // One modern cloud Player per origin at a time. Never start a second claim
 // or let two tabs replace each other's live peer and pending command.
-let held=false;
+let held=false,lockTicket=0;
+export const playerBrowserLockTicket=()=>held?lockTicket:null;
 export async function acquirePlayerBrowserLock():Promise<()=>void>{
  if(!navigator.locks)throw Error("This browser does not support safe Player recovery. Open the current QR in an updated browser.");
  if(held)throw Error("Player already connected in this tab");
  let release!:()=>void,granted!:(release:()=>void)=>void,failed!:(e:unknown)=>void;
  const hold=new Promise<void>(r=>{release=r}),ready=new Promise<()=>void>((r,j)=>{granted=r;failed=j});
- held=true;
+ held=true;lockTicket++;
  let job:Promise<void>;try{job=navigator.locks.request(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
   if(!lock){held=false;failed(Error("Player already open in another tab. Close that tab before reconnecting."));return}
   let done=false;granted(()=>{if(done)return;done=true;held=false;release()});await hold;
