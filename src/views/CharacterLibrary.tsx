@@ -35,6 +35,7 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
  const [loading,setLoading]=useState(true);
  const [retry,setRetry]=useState(0);
  const [confirmation,setConfirmation]=useState<{kind:"delete";record:CharacterRecord}|{kind:"restore";file:File}|null>(null);
+ const [forceDelete,setForceDelete]=useState(false);
  const active=useRef(false),generation=useRef(0),lastDownload=useRef(-Infinity);
  const selectionToken=useRef(0);
  useEffect(()=>{
@@ -131,7 +132,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   void operate(async()=>{
    if(target.kind==="delete"){
     if(repository){const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();}
-    await store.remove(keyOf(target.record.source),target.record.digest);setNotice("Character revision deleted.");await refresh();
+    if(forceDelete&&store.forceRemove){const result=await store.forceRemove(keyOf(target.record.source),target.record.digest);setNotice(`Character permanently deleted. Removed from ${result.liveSessions} live sessions, ${result.parties} saved parties and ${result.initiativeEntries} initiative entries.`);}
+    else{await store.remove(keyOf(target.record.source),target.record.digest);setNotice("Character revision deleted.");}await refresh();
    }else{
     if(target.file.size===0||target.file.size>CHARACTER_LIMITS.backup)throw Error("Backup is empty or exceeds the size limit.");
     if(repository){const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();}
@@ -163,14 +165,14 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
      onOpen={()=>onNavigate({page:"character-sheet",id:selected.record.source.id,revision:selected.record.source.revision})}
      onSession={scope=>onNavigate({page:"character-sheet",...scope})}
      onExport={()=>download("native",selected.record)} onOriginal={()=>download("original",selected.record)}
-     onDelete={()=>setConfirmation({kind:"delete",record:selected.record})} onCorrect={importCorrection}/>:null}
+     onDelete={()=>{setForceDelete(false);setConfirmation({kind:"delete",record:selected.record})}} onCorrect={importCorrection}/>:null}
     {selected?.record.origin==="foundry"&&<SheetPanel title="Artwork"><p className="sc-meta">Select the original raster images referenced by the Foundry actor. Creates a new revision with embedded artwork; existing sessions remain on their original revision.</p><input ref={artInput} type="file" multiple accept=".png,.jpg,.jpeg,.webp" className="sc-visually-hidden" aria-label="Foundry artwork files" disabled={busy} onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value="";if(files.length)importArtwork(files);}}/><Button icon="upload" disabled={busy} onClick={()=>artInput.current?.click()}>Import artwork into new revision</Button></SheetPanel>}
 
    </div>
   </div>
   {confirmation&&<ConfirmDialog title={confirmation.kind==="delete"?"Delete character revision?":"Restore character backup?"}
-    confirmLabel={confirmation.kind==="delete"?"Delete revision":"Restore backup"} pending={busy} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
-    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {characterRevisionLabel(confirmation.record.source.revision)}</p><p>This permanently deletes the archive revision and its saved character states if no saved live session references it. To remove a member without deleting their character, use Party in Library or Table in Live Session. Keep a backup before deleting.</p></>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
+    confirmLabel={confirmation.kind==="delete"?(forceDelete?"Force delete":"Delete revision"):"Restore backup"} pending={busy} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
+    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {characterRevisionLabel(confirmation.record.source.revision)}</p><p>This permanently deletes the archive revision and its saved character states if no saved live session references it. To remove a member without deleting their character, use Party in Library or Table in Live Session. Keep a backup before deleting.</p>{store.forceRemove&&<><label><input type="checkbox" checked={forceDelete} disabled={busy} onChange={event=>setForceDelete(event.currentTarget.checked)}/> Force delete, including saved session references</label>{forceDelete&&<p>This permanently removes this exact character revision, all its saved character states, its slots in active and historical live sessions, and matching saved party and initiative entries. Other characters and adventures are kept. This cannot be undone through the app.</p>}</>}</>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
     {repository&&<p>The Master in this tab will stop before the archive changes. Connected devices may need to reconnect. Your saved live sessions are not ended.</p>}
   </ConfirmDialog>}
  </div>;
