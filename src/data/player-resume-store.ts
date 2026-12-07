@@ -59,18 +59,20 @@ export function clearPlayerVault(matches:(value:PlayerVaultValue)=>boolean){retu
 export const playerResumeLifetime=()=>Date.now()+TTL;
 // One modern cloud Player per origin at a time. Never start a second claim
 // or let two tabs replace each other's live peer and pending command.
-let held=false,lockTicket=0;
+let held=false,requesting=false,lockTicket=0;
 export const playerBrowserLockTicket=()=>held?lockTicket:null;
 export async function acquirePlayerBrowserLock():Promise<()=>void>{
  if(!navigator.locks)throw Error("This browser does not support safe Player recovery. Open the current QR in an updated browser.");
- if(held)throw Error("Player already connected in this tab");
+ if(held||requesting)throw Error("Player already connected in this tab");
  let release!:()=>void,granted!:(release:()=>void)=>void,failed!:(e:unknown)=>void;
  const hold=new Promise<void>(r=>{release=r}),ready=new Promise<()=>void>((r,j)=>{granted=r;failed=j});
- held=true;lockTicket++;
+ requesting=true;
  let job:Promise<void>;try{job=navigator.locks.request(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
-  if(!lock){held=false;failed(Error("Player already open in another tab. Close that tab before reconnecting."));return}
+  requesting=false;
+  if(!lock){failed(Error("Player already open in another tab. Close that tab before reconnecting."));return}
+  held=true;lockTicket++;
   let done=false;granted(()=>{if(done)return;done=true;held=false;release()});await hold;
- })}catch(e){held=false;throw e}
- void job.catch(e=>{held=false;failed(e)});
+ })}catch(e){requesting=false;throw e}
+ void job.catch(e=>{requesting=false;held=false;failed(e)});
  return ready;
 }
