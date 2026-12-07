@@ -28,7 +28,7 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async function preservingBindings<T>(work:(refs:{scope:CharacterScope;digest:string}[])=>Promise<T>):Promise<T>{
   if(!navigator.locks)throw Error("Exclusive character archive lock unavailable");
   return navigator.locks.request("session-companion-lan-host-v1",{ifAvailable:true,mode:"exclusive"},async lock=>{
-   if(!lock)throw Error("Stop the active Host before deleting or restoring character records.");
+   if(!lock)throw Error("The character archive is locked by another Master or a Host operation still finishing. Close other Master tabs and retry; no character data was changed.");
    const disk=await repo.read("live-authority");if(disk.recovered)throw Error("Recover the live authority before modifying character records.");
    const rows=disk.bytes?parseStrictJson(disk.bytes,"live authority references"):[];
    if(!Array.isArray(rows)||rows.length>12)throw Error("Invalid live authority references");
@@ -46,7 +46,7 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async get(key){const k=characterKey(keyValue(key));return structuredClone((await read()).data.records.find(r=>characterKey(r.source)===k))},
  async exportCharacter(key){return nativeBytes(required((await read()).data,key).source)},
  async exportOriginal(key){return originalBytes(required((await read()).data,key))},
- async remove(key,digest){await preservingBindings(refs=>mutate(async data=>{const r=required(data,key);if(r.digest!==digest)reject("CHARACTER_CONFLICT","archive","Revision changed");if(refs.some(ref=>characterKey(ref.scope)===characterKey(r.source)))throw Error("Character revision is referenced by a saved live session.");data.records=data.records.filter(x=>x!==r);data.sessions=data.sessions.filter(s=>characterKey(s.scope)!==characterKey(r.source));return {value:undefined,changed:true}}))},
+ async remove(key,digest){await preservingBindings(refs=>mutate(async data=>{const r=required(data,key);if(r.digest!==digest)reject("CHARACTER_CONFLICT","archive","Revision changed");if(refs.some(ref=>characterKey(ref.scope)===characterKey(r.source)))throw Error("This character revision is still referenced by a saved live session. Remove it from the live party first; the archive and saved session are unchanged.");data.records=data.records.filter(x=>x!==r);data.sessions=data.sessions.filter(s=>characterKey(s.scope)!==characterKey(r.source));return {value:undefined,changed:true}}))},
  async readParty(sessionId){const sid=id(sessionId,"party/sessionId"),data=(await read()).data;return data.sessions.filter(s=>s.scope.sessionId===sid).map(s=>({summary:summary(required(data,s.scope)),state:validateCharacterSession(required(data,s.scope),s,s.scope)})).sort((a,b)=>a.summary.name.localeCompare(b.summary.name)||a.summary.id.localeCompare(b.summary.id)||a.summary.revision.localeCompare(b.summary.revision))},
  async listSessions(key){const k=characterKey(keyValue(key));return (await read()).data.sessions.filter(s=>characterKey(s.scope)===k).map(s=>s.scope)},
  openSession:s=>state(s,undefined,true),getSession:s=>state(s),apply:(s,version,action)=>state(s,{version,action}),
