@@ -1,4 +1,5 @@
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useContext,useEffect,useRef,useState} from "react";
+import {PlayWorkspaceVisibility} from "../../app/play-navigation";
 import {useDMNavigationLock} from "../../app/dm-navigation";
 import {hostLaunchMode,useHostLaunch,HostLaunchPanel} from "../../app/host-launch";
 import {currentNativeGuestRoute} from "../../data/native-host";
@@ -32,7 +33,7 @@ function HostEntry({service,onSession,onActivity,onNew}:{service:LanHostService;
  </div>
 }
 export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspaceProps){
- const launch=useHostLaunch();
+ const launch=useHostLaunch(),visible=useContext(PlayWorkspaceVisibility);
  const [host,setHost]=useState(currentBrowserHost),[activeSession,setActiveSession]=useState(currentActiveBrowserSession),[guest,setGuest]=useState(currentBrowserGuest),[directory,setDirectory]=useState<DirectoryStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[prefill,setPrefill]=useState<string|null>(null),[privateProof,setPrivateProof]=useState<string|null>(null),[joinVersion,setJoinVersion]=useState(0),[childBusy,setChildBusy]=useState(false),[resumeError,setResumeError]=useState(false),[resumeAttempt,setResumeAttempt]=useState(0),[rejoining,setRejoining]=useState(false),[guestClosed,setGuestClosed]=useState(false),[leaving,setLeaving]=useState(false);
  useDMNavigationLock(route.page==="live-entry"&&(busy||childBusy));
  const mounted=useRef(false),active=useRef(false),leavingRef=useRef(false),routeRef=useRef(route);routeRef.current=route;
@@ -45,20 +46,21 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  useEffect(()=>{if(route.page==="live-join"){try{const wasLink=location.hash!=="#/live/join";const privateInvitation=takePrivateReaderFragment();const invitation=privateInvitation?.token??takeTableFragment();if(invitation){setError(null);setPrefill(invitation);setPrivateProof(privateInvitation?.proof??null);setJoinVersion(v=>v+1)}else if(wasLink){setPrefill(null);setPrivateProof(null);setError("Invalid table link. Scan the current QR.")}}catch{setPrefill(null);setPrivateProof(null);setError("Invalid local table link. Scan the current QR.")}}else{setPrefill(null);setPrivateProof(null)}},[route]);
  async function perform(task:()=>Promise<unknown>){if(active.current)return;active.current=true;setBusy(true);setError(null);try{await task()}catch(e){if(mounted.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(message(e))}finally{active.current=false;if(mounted.current)setBusy(false)}}
  useEffect(()=>{
+  if(!visible)return;
   if(guestRoute||!nativeReady||directory?.state!=="ready"){autoStart.current=false;return}
   if(!host&&!busy&&!autoStart.current){autoStart.current=true;void perform(async()=>{await launch.confirmLocalHost();return startBrowserHost()})}
- },[guestRoute,nativeReady,directory?.state,host,busy]);
+ },[visible,guestRoute,nativeReady,directory?.state,host,busy]);
  const navigateSession=useCallback((id:string)=>onNavigate({page:"live-session",sessionId:id,audience:"owner"}),[onNavigate]);
  const join=useCallback((value:LanGuest)=>{retainBrowserGuest(value);rememberRoleHint(value.sessionId,value.capability);onNavigate({page:"live-session",sessionId:value.sessionId,audience:"guest"})},[onNavigate]);
  const exitGuest=useCallback(()=>{if(leavingRef.current)return;setError(null);if(!guestSession||!hasTableResume(guestSession)&&(!guest||guest.isClosed())){onNavigate({page:"live-join"});return;}leavingRef.current=true;setLeaving(true);void leaveBrowserGuest(guestSession).then(()=>{if(mounted.current)onNavigate({page:"live-join"})}).catch(e=>{if(mounted.current)setError(message(e))}).finally(()=>{leavingRef.current=false;if(mounted.current)setLeaving(false)})},[guestSession,guest,onNavigate]);
  useEffect(()=>{autoResume.current=false;ownerResume.current.clear()},[host]);
  const resumeTarget=route.page==="live-session"&&!guestRoute?route.sessionId:null;
  useEffect(()=>{
-  if(guestRoute||!host||busy)return;
+  if(!visible||guestRoute||!host||busy)return;
   if(route.page==="live-entry"&&currentActiveBrowserSession()){navigateSession(currentActiveBrowserSession()!);return}
   if(route.page==="live-entry"&&!autoResume.current){autoResume.current=true;void perform(async()=>{const result=await resumeActiveBrowserSession();if(result&&mounted.current&&routeRef.current.page==="live-entry"&&location.hash==="#/live")navigateSession(result.id)})}
   else if(resumeTarget&&currentActiveBrowserSession()!==resumeTarget&&!ownerResume.current.has(resumeTarget)){ownerResume.current.add(resumeTarget);void perform(async()=>{await resumeBrowserSession(resumeTarget)})}
- },[host,guestRoute,route.page,resumeTarget,navigateSession,busy,activeSession]);
+ },[visible,host,guestRoute,route.page,resumeTarget,navigateSession,busy,activeSession]);
  useEffect(()=>{if(!guest){setGuestClosed(false);return}const check=()=>setGuestClosed(guest.isClosed());check();return guest.subscribeClosed(check)},[guest]);
  useEffect(()=>{
   if(!guestSession||guest?.sessionId===guestSession&&!guestClosed||!hasTableResume(guestSession))return;

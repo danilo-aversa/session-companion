@@ -7,6 +7,7 @@ import {playerSheetV2} from "../domain/character/player.ts";
 import {initialCharacterSession,validateCharacterSession} from "../domain/character/session.ts";
 import {openCharacterStore} from "./character-store.ts";
 import {equalStateValue} from "../domain/character/session-transfer.ts";
+import {characterSourceDigest} from "../domain/character/source-identity.ts";
 import type {AdventureIdentity,CommandResult,LiveCommandReply,LiveRevisionReview,GuestCapability,LiveCommand,LiveSeed,LiveSnapshot,OwnerSnapshot,PairRequest,SessionSummary,SnapshotResult} from "../domain/live/contracts.ts";
 import {LIVE_LIMITS} from "../domain/live/contracts.ts";
 import {validateAdventureIdentity,validateCommand,validateSeed,validateSharedSheet,validateSnapshot,validateSummary,uuid,version,hash} from "../domain/live/validate.ts";
@@ -223,6 +224,25 @@ export async function openLanAuthority(repository?:DirectoryRepository){
   }
   s.version=version(s.version+1);row.playerWrites=advancePlayerWriteFence(row.playerWrites,s.version);checked(row);await save(row);
   return {added:confirmed.length,snapshot:structuredClone(s)};
+ }),
+ /** Owner-only removal keeps an exact archival copy of the current character state before changing the roster. */
+ removeCanonicalMember:(sid:string,expectedVersion:number,identity:AdventureIdentity,slotId:string)=>serial(async()=>{
+  const row=await need(sid),s=row.snapshot;
+  if(!repository||!active(s)||!s.packageReady||s.version!==version(expectedVersion)||JSON.stringify(validateAdventureIdentity(identity))!==JSON.stringify(s.adventure))throw Error("Live session changed; refresh and review the party");
+  const target=s.characters.find(c=>c.id===uuid(slotId)),binding=row.bindings.find(b=>b.slotId===slotId);
+  if(!target?.canonical||!binding)throw Error("Only a current canonical character can be removed safely");
+  const record=await canonicalRecord(binding.state.scope,binding.state.digest),verified=verifyCanonicalSnapshot(record,binding,target.id,target.sheet);
+  const next=structuredClone(s);next.characters=next.characters.filter(c=>c.id!==slotId);
+  // Refuse to orphan initiative or other validated session-tool state. The user can remove the initiative entry first.
+  await verifyRevisionState(repository,next,await storedRevision(s.stateAdventure??s.adventure));
+  const store=await archive();if(!store.saveSessionCopy)throw Error("Character state archive unavailable");
+  const scope={...verified.state.scope,sessionId:"removed-"+slotId+"-"+s.version};
+  const saved=await store.saveSessionCopy({target:scope,expectedVersion:null,state:verified.state,sourceDigest:await characterSourceDigest(record)});
+  if(!equalStateValue(saved,{...verified.state,scope,version:saved.version}))throw Error("Character state copy could not be verified");
+  // A failure before the authoritative commit leaves the old live member and an extra recoverable copy, never lost state.
+  if(!active(s))throw Error("Live session expired; character copy retained");
+  s.characters=next.characters;row.bindings=row.bindings.filter(b=>b.slotId!==slotId);s.version=version(s.version+1);
+  await save(row);return structuredClone(s);
  }),
  resume:(sid:string)=>serial(async()=>{const row=await need(sid),s=row.snapshot;if(s.status!=="active")throw Error("Session ended");await verifyBindings(row);if(s.stateAdventure){const original=await storedRevision(s.stateAdventure),current=await storedRevision(s.adventure);checkLiveRevisionCompatibility(original,current,{allowSame:true});}if(!active(s)){s.expiresAt=new Date(Date.now()+LIVE_LIMITS.sessionHours*3600000).toISOString();s.version=version(s.version+1);for(const m of s.members)if(m.status==="approved"||m.status==="pending")m.status="expired";for(const c of s.characters)c.assignedMemberId=null;row.pending={};row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.projection=blank(s.version);await save(row)}return structuredClone(s)}),
  fenceTableResumes:()=>serial(async()=>{for(const raw of await all()){const row=await need(raw.id);if(!Object.keys(row.resumes).length)continue;const s=row.snapshot;for(const m of s.members)if(row.resumes[m.id])m.status="revoked";for(const c of s.characters)if(c.assignedMemberId&&row.resumes[c.assignedMemberId])c.assignedMemberId=null;row.resumes={};row.tableGeneration=version(row.tableGeneration+1);s.version=version(s.version+1);s.projection=blank(s.version);await save(row)}}),

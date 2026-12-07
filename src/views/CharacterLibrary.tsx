@@ -10,12 +10,14 @@ import { SheetPanel } from "../ui/character/SheetPrimitives";
 import {nativeBytes,parseCharacterJson} from "../domain/character/importer";
 import {digestBytes} from "../domain/adventure/zip";
 import {embedSelectedArtwork} from "../domain/character/import-artwork";
+import {useMasterRepository} from "../app/master-storage";
 
 export interface CharacterLibraryProps {store:CharacterStore;onNavigate:(r:CharacterRoute)=>void;onActivity:(busy:boolean)=>void}
 const keyOf=(item:{id:string;revision:string})=>({id:item.id,revision:item.revision});
 const diagnosticText=(e:unknown)=>e instanceof PackageError?e.diagnostic.code+" · "+e.diagnostic.path+(e.diagnostic.line===undefined?"":":"+e.diagnostic.line)+" — "+e.diagnostic.message:errorText(e);
 type Selection={record:CharacterRecord;sessions:CharacterScope[]};
 export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryProps){
+ const repository=useMasterRepository();
  const [items,setItems]=useState<CharacterSummary[]|null>(null);
  const [selected,setSelected]=useState<Selection|null>(null);
  const [query,setQuery]=useState("");
@@ -128,9 +130,11 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   const target=confirmation;if(!target)return;
   void operate(async()=>{
    if(target.kind==="delete"){
+    if(repository){const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();}
     await store.remove(keyOf(target.record.source),target.record.digest);setNotice("Character revision deleted.");await refresh();
    }else{
     if(target.file.size===0||target.file.size>CHARACTER_LIMITS.backup)throw Error("Backup is empty or exceeds the size limit.");
+    if(repository){const {stopBrowserHost}=await import("../data/browser-host");await stopBrowserHost();}
     await store.restoreBackup(target.file);setNotice("Character backup restored.");await refresh();
    }
   });
@@ -166,7 +170,8 @@ export function CharacterLibrary({store,onNavigate,onActivity}:CharacterLibraryP
   </div>
   {confirmation&&<ConfirmDialog title={confirmation.kind==="delete"?"Delete character revision?":"Restore character backup?"}
     confirmLabel={confirmation.kind==="delete"?"Delete revision":"Restore backup"} pending={busy} onCancel={()=>setConfirmation(null)} onConfirm={confirm}>
-    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {characterRevisionLabel(confirmation.record.source.revision)}</p><p>This removes the revision and its associated session data from this browser if permitted. Keep a backup before deleting.</p></>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
+    {confirmation.kind==="delete"?<><p>{confirmation.record.source.name} · {characterRevisionLabel(confirmation.record.source.revision)}</p><p>This permanently deletes the archive revision and its saved character states if no saved live session references it. To remove a member without deleting their character, use Party in Library or Table in Live Session. Keep a backup before deleting.</p></>:<p>Restore the character archive and session state from this backup. Existing character data may be replaced. Export a backup first.</p>}
+    {repository&&<p>The Master in this tab will stop before the archive changes. Connected devices may need to reconnect. Your saved live sessions are not ended.</p>}
   </ConfirmDialog>}
  </div>;
 }
