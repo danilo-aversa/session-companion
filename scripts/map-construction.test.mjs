@@ -46,9 +46,9 @@ test("reflection, rotation, local z and stable repeat IDs",()=>{
  const b=compileConstruction(next);assert.ok(e(b,"col--west")&&e(b,"col--east")&&e(b,"col--middle"));
 });
 test("radial and matrix repetitions with explicit names",()=>{
- const r=copy(pilot);r.floors[0].elements=r.floors[0].elements.filter(x=>!x.template);r.floors[0].frames.push({id:"center",origin:{x:3000,y:3000,z:0}});
+ const r=copy(pilot);r.floors[0].elements=r.floors[0].elements.filter(x=>!x.template);r.floors[0].frames.push({id:"center",origin:{x:3000,y:3000,z:0}},{id:"matrix-in-b",parent:"east-room",origin:{x:1000,y:1000,z:0}});
  r.floors[0].elements.push({id:"radial",template:"column-template",version:1,label:"Radial",regionId:"a",frame:"center",repeat:{kind:"radial",keys:["a","b","c","d"],radiusMm:1500,startMilliDeg:0,stepMilliDeg:90000}},
- {id:"matrix",template:"column-template",version:1,label:"Matrix",regionId:"b",frame:"east-room",overrides:{geometry:{kind:"circle",center:{x:1000,y:1000},radius:200}},repeat:{kind:"matrix",rows:["r1","r2"],columns:["c1","c2"],rowStep:{x:0,y:2000,z:0},columnStep:{x:2000,y:0,z:0}}});
+ {id:"matrix",template:"column-template",version:1,label:"Matrix",regionId:"b",frame:"matrix-in-b",values:{radiusMm:200},repeat:{kind:"matrix",rows:["r1","r2"],columns:["c1","c2"],rowStep:{x:0,y:2000,z:0},columnStep:{x:2000,y:0,z:0}}});
  const m=compileConstruction(r);assert.deepEqual(e(m,"radial--b").geometry.center,{x:3000,y:4500});assert.deepEqual(e(m,"matrix--r2--c2").geometry.center,{x:9000,y:3000});
 });
 test("invalid inputs rejected by authoring layer and canonical validator",()=>{
@@ -66,4 +66,15 @@ test("invalid inputs rejected by authoring layer and canonical validator",()=>{
  reject(pilot,x=>x.connections=[],"MAP_VALIDATION");
  reject(pilot,x=>x.floors[0].elements[4].height=4000,"MAP_VALIDATION");
  reject(ops,x=>x.profiles[2].geometry={op:"difference",left:{op:"profile",id:"outer"},right:{op:"profile",id:"outer"}},"BOOLEAN_COMPONENTS");
+});
+
+test("typed parameters, local profile transform and placement keys",()=>{
+ const a=compileConstruction(copy(pilot));assert.equal(e(a,"col-upper--east").geometry.radius,200);assert.equal(e(a,"col-upper--east").material,"metal");
+ reject(pilot,x=>x.floors[0].elements[2].values={radiusMm:600},"INTEGER");
+ reject(pilot,x=>x.floors[0].elements[2].values={unknown:12},"UNKNOWN_FIELD");
+ reject(pilot,x=>x.floors[0].elements[2].overrides={geometry:{kind:"circle",center:{x:0,y:0},radius:200}},"PARAMETER_OVERRIDE");
+ reject(pilot,x=>x.templates[0].parameters[0].default=300,"PARAMETER_DEFAULT");
+ reject(pilot,x=>x.floors[0].frames=null,"COLLECTION_LIMIT");
+ const r=copy(pilot);r.floors[0].elements[2].repeat={kind:"placements",instances:[{key:"east",origin:{x:3000,y:0,z:0}},{key:"west",origin:{x:0,y:0,z:0}}]};
+ const m=compileConstruction(r);assert.deepEqual(e(m,"col--east").geometry.center,{x:4500,y:1500});assert.deepEqual(e(m,"col--west").geometry.center,{x:1500,y:1500});
 });

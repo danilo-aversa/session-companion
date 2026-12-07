@@ -11,7 +11,7 @@ const fail=(code,path,message)=>{throw new ConstructionError(code,path,message);
 const ringOrder=(a,b)=>a.x-b.x||a.y-b.y;
 function normalizeRing(r){
  let first=0;for(let i=1;i<r.length;i++)if(ringOrder(r[i],r[first])<0)first=i;
- return [...r.slice(first),...r.slice(0,first)];
+ return [...r.slice(first),...r.slice(0,first)].map(({x,y})=>({x,y}));
 }
 function canonicalPolygon(paths,path){
  let points=0;const outers=[],holes=[];

@@ -10,6 +10,7 @@ export class ConstructionError extends Error{
 }
 const fail=(code,p,m)=>{throw new ConstructionError(code,p,m);};
 const own=(o,k)=>Object.hasOwn(o,k);
+const valueOr=(o,k,d)=>own(o,k)?o[k]:d;
 const plain=(o)=>o!==null&&typeof o==="object"&&!Array.isArray(o)&&(Object.getPrototypeOf(o)===Object.prototype||Object.getPrototypeOf(o)===null);
 function fields(v,required,optional,p){
  if(!plain(v))fail("OBJECT",p,"Expected a plain object");
@@ -27,12 +28,12 @@ function xy(v,p){const a=fields(v,["x","y"],[],p);return {x:int(a.x,p+"/x"),y:in
 function text(v,p){if(typeof v!=="string"||!v.trim()||Array.from(v).length>256||/[\u0000-\u001f<>]/.test(v))fail("LABEL",p,"Invalid label");return v;}
 function index(items,p,max){const out=new Map();for(const [i,item] of list(items,p,max).entries()){if(!plain(item))fail("OBJECT",p+"/"+i,"Expected object");const key=identity(item.id,p+"/"+i+"/id");if(out.has(key))fail("DUPLICATE_ID",p+"/"+key,"Duplicate identity");out.set(key,item);}return out;}
 function checkInput(root){
- const seen=new Set(),stack=[[root,0,"construction"]];let n=0;
+ const seen=new Set(),stack=[[root,0,"construction"]];let n=0,chars=0;
  while(stack.length){const [v,d,p]=stack.pop();if(++n>CONSTRUCTION_LIMITS.nodes||d>CONSTRUCTION_LIMITS.depth)fail("INPUT_LIMIT",p,"Recipe size or nesting limit exceeded");
-  if(v===null||typeof v==="boolean"||typeof v==="string"||typeof v==="number"&&Number.isFinite(v))continue;
+  if(typeof v==="string"){chars+=v.length;if(chars>CONSTRUCTION_LIMITS.bytes)fail("INPUT_LIMIT",p,"Recipe string budget exceeded");continue;}if(v===null||typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v))continue;
   if(!Array.isArray(v)&&!plain(v))fail("INPUT",p,"Only JSON data is accepted");
   if(seen.has(v))fail("INPUT",p,"Cyclic or aliased object; use JSON values");seen.add(v);
-  for(const [k,x] of Object.entries(v)){if(k==="__proto__"||k==="constructor"||k==="prototype")fail("INPUT",p+"/"+k,"Reserved key");stack.push([x,d+1,p+"/"+k]);}
+  for(const [k,x] of Object.entries(v)){chars+=k.length;if(chars>CONSTRUCTION_LIMITS.bytes)fail("INPUT_LIMIT",p,"Recipe string budget exceeded");if(k==="__proto__"||k==="constructor"||k==="prototype")fail("INPUT",p+"/"+k,"Reserved key");stack.push([x,d+1,p+"/"+k]);}
  }
 }
 const clean=n=>Math.abs(n)<1e-10?0:Math.abs(n-1)<1e-10?1:Math.abs(n+1)<1e-10?-1:n;
@@ -68,7 +69,8 @@ function repetitions(v,p){
  if(!plain(v))fail("OBJECT",p,"Expected repeat object");
  const origin={x:0,y:0,z:0};
  if(v.kind==="linear"){fields(v,["kind","keys","step"],[],p);const s=xyz(v.step,p+"/step");return keys(v.keys,p+"/keys").map((key,i)=>({key,m:local({x:s.x*i,y:s.y*i,z:s.z*i})}));}
- if(v.kind==="radial"){fields(v,["kind","keys","radiusMm","startMilliDeg","stepMilliDeg"],["orientation"],p);const radius=int(v.radiusMm,p+"/radiusMm",1),start=angle(v.startMilliDeg,p+"/startMilliDeg"),step=angle(v.stepMilliDeg,p+"/stepMilliDeg"),ori=enumeration(v.orientation??"fixed",["fixed","radial","tangent"],p+"/orientation");return keys(v.keys,p+"/keys").map((key,i)=>{const a=start+i*step;return {key,m:local({...origin,x:radius*Math.cos(a),y:radius*Math.sin(a)},ori==="fixed"?0:a+(ori==="tangent"?Math.PI/2:0))};});}
+ if(v.kind==="radial"){fields(v,["kind","keys","radiusMm","startMilliDeg","stepMilliDeg"],["orientation"],p);const radius=int(v.radiusMm,p+"/radiusMm",1),start=angle(v.startMilliDeg,p+"/startMilliDeg"),step=angle(v.stepMilliDeg,p+"/stepMilliDeg"),ori=enumeration(valueOr(v,"orientation","fixed"),["fixed","radial","tangent"],p+"/orientation");return keys(v.keys,p+"/keys").map((key,i)=>{const a=start+i*step;return {key,m:local({...origin,x:radius*Math.cos(a),y:radius*Math.sin(a)},ori==="fixed"?0:a+(ori==="tangent"?Math.PI/2:0))};});}
+ if(v.kind==="placements"){fields(v,["kind","instances"],[],p);const a=list(v.instances,p+"/instances",CONSTRUCTION_LIMITS.instances,1);const names=keys(a.map((x,i)=>fields(x,["key","origin"],["rotateMilliDeg","mirrorX"],p+"/instances/"+i).key),p+"/keys");return a.map((x,i)=>({key:names[i],m:local(xyz(x.origin,p+"/instances/"+i+"/origin"),own(x,"rotateMilliDeg")?angle(x.rotateMilliDeg,p+"/instances/"+i+"/rotateMilliDeg"):0,own(x,"mirrorX")?flag(x.mirrorX,p+"/instances/"+i+"/mirrorX"):false)}));}
  if(v.kind==="matrix"){fields(v,["kind","rows","columns","rowStep","columnStep"],[],p);const r=keys(v.rows,p+"/rows"),c=keys(v.columns,p+"/columns"),rs=xyz(v.rowStep,p+"/rowStep"),cs=xyz(v.columnStep,p+"/columnStep");if(r.length*c.length>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",p,"Matrix expansion exceeds budget");return r.flatMap((rk,i)=>c.map((ck,j)=>({key:rk+"--"+ck,m:local({x:rs.x*i+cs.x*j,y:rs.y*i+cs.y*j,z:rs.z*i+cs.z*j})}))); }
  fail("REPEAT",p,"Unsupported repeat kind");
 }
@@ -76,13 +78,47 @@ const authoredCount=g=>g.kind==="polygon"?g.outer.length+g.holes.reduce((n,r)=>n
 const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse"];
 const PROTO_FIELDS=["kind","geometry","z","height","material","variant"];
 const optionalCopy=(o,ks)=>Object.fromEntries(ks.filter(k=>own(o,k)).map(k=>[k,o[k]]));
+// Parameter bindings are scalar and point only to a fixed list of declared
+// primitive fields. No executable expressions, arbitrary paths or dynamic keys.
+const PARAM_TARGETS=new Set(["z","height","material","variant","geometry.radius","geometry.center.x","geometry.center.y","geometry.bounds.x","geometry.bounds.y","geometry.bounds.width","geometry.bounds.height"]);
+function getTarget(element,target,path){let v=element;for(const k of target.split(".")){if(!plain(v)||!own(v,k))fail("PARAMETER_TARGET",path,"Target must be present in the primitive prototype: "+target);v=v[k];}return v;}
+function setTarget(element,target,value){const parts=target.split("."),last=parts.pop();let v=element;for(const k of parts)v=v[k];v[last]=value;}
+function parameterValue(def,value,path){
+ if(def.kind==="integer")return int(value,path,def.min,def.max);
+ return enumeration(value,def.values,path);
+}
+function parameters(template,path){
+ const defs=index(valueOr(template,"parameters",[]),path+"/parameters",32),targets=new Set();
+ for(const [key,d] of defs){
+  const pp=path+"/parameters/"+key;fields(d,["id","kind","target","default"],["min","max","values"],pp);
+  if(!PARAM_TARGETS.has(d.target)||targets.has(d.target))fail("PARAMETER_TARGET",pp,"Unsupported or duplicate scalar binding");
+  targets.add(d.target);
+  const original=getTarget(template.element,d.target,pp);
+  if(d.target==="material"||d.target==="variant"){
+   if(d.kind!=="enum"||own(d,"min")||own(d,"max")||!own(d,"values"))fail("PARAMETER_KIND",pp,"Material/variant requires enum values");
+   const values=list(d.values,pp+"/values",32,1);if(values.some(x=>typeof x!=="string"||!x.length||x.length>64)||new Set(values).size!==values.length)fail("PARAMETER_KIND",pp,"Expected distinct enum strings");
+  }else{
+   if(d.kind!=="integer"||own(d,"values")||!own(d,"min")||!own(d,"max"))fail("PARAMETER_KIND",pp,"Numeric field requires integer min/max");
+   int(d.min,pp+"/min",-1000000,2000000);int(d.max,pp+"/max",d.min,2000000);
+  }
+  if(parameterValue(d,d.default,pp+"/default")!==original)fail("PARAMETER_DEFAULT",pp,"Default must equal the explicit prototype value");
+ }
+ return defs;
+}
+function instantiate(template,defs,instance,path){
+ const values=fields(valueOr(instance,"values",{}),[],[...defs.keys()],path+"/values"),over=fields(valueOr(instance,"overrides",{}),[],PROTO_FIELDS.filter(k=>k!=="kind"),path+"/overrides");
+ const element=JSON.parse(JSON.stringify(template.element));
+ for(const [key,d] of defs){if(own(over,d.target.split(".")[0]))fail("PARAMETER_OVERRIDE",path,"Override conflicts with bound parameter "+key);setTarget(element,d.target,parameterValue(d,valueOr(values,key,d.default),path+"/values/"+key));}
+ return {...element,...over,id:instance.id,label:instance.label,regionId:instance.regionId,...optionalCopy(instance,["frame","repeat","locationId"])};
+}
+
 /** Expand into the existing map v2 contract; caller MUST use the real validator. */
 export function expandConstruction(source,services){
  checkInput(source);
  const p="construction",r=fields(source,["format","schemaVersion","id","title","gridMm","floors","connections"],["profiles","templates"],p);
  if(r.format!=="sc-map-construction"||r.schemaVersion!==CONSTRUCTION_VERSION)fail("SCHEMA",p,"Unsupported construction recipe version");
  if(!services||typeof services.primitive!=="function"||typeof services.shape!=="function"||typeof services.boolean!=="function")fail("ENGINE",p,"Geometry services required");
- const profiles=index(r.profiles??[],p+"/profiles",CONSTRUCTION_LIMITS.profiles),templates=index(r.templates??[],p+"/templates",CONSTRUCTION_LIMITS.templates);
+ const profiles=index(valueOr(r,"profiles",[]),p+"/profiles",CONSTRUCTION_LIMITS.profiles),templates=index(valueOr(r,"templates",[]),p+"/templates",CONSTRUCTION_LIMITS.templates),templateParameters=new Map();
  const profileCache=new Map(),resolvingProfiles=new Set();let expressions=0,points=0,instances=0,comparisons=0;
  const usePoints=(g,path)=>{points+=authoredCount(g);if(points>CONSTRUCTION_LIMITS.points)fail("POINT_LIMIT",path,"Expanded point budget exceeded");return g;};
  const charge=path=>{if(++instances>CONSTRUCTION_LIMITS.instances)fail("INSTANCE_LIMIT",path,"Expanded region/element budget exceeded");};
@@ -92,18 +128,19 @@ export function expandConstruction(source,services){
   if(!own(v,"op"))return services.primitive(v,path);
   if(v.op==="profile"){fields(v,["op","id"],[],path);const k=identity(v.id,path+"/id");if(profileCache.has(k))return profileCache.get(k);const prof=profiles.get(k);if(!prof)fail("REFERENCE",path,"Unknown profile "+k);if(resolvingProfiles.has(k))fail("CYCLE",path,"Profile dependency cycle: "+k);fields(prof,["id","geometry"],[],p+"/profiles/"+k);resolvingProfiles.add(k);const result=expression(prof.geometry,p+"/profiles/"+k+"/geometry",depth+1);resolvingProfiles.delete(k);profileCache.set(k,result);return result;}
   if(v.op==="union"||v.op==="intersection"||v.op==="difference"){fields(v,["op","left","right"],[],path);return services.boolean(v.op,[expression(v.left,path+"/left",depth+1),expression(v.right,path+"/right",depth+1)],null,path);}
-  if(v.op==="offset"){fields(v,["op","shape","distanceMm"],["join"],path);return services.boolean("offset",[expression(v.shape,path+"/shape",depth+1)],{distanceMm:int(v.distanceMm,path+"/distanceMm",-100000,100000),join:enumeration(v.join??"miter",["miter","round","bevel"],path+"/join")},path);}
+  if(v.op==="transform"){fields(v,["op","shape","origin"],["rotateMilliDeg","mirrorX"],path);const o=xy(v.origin,path+"/origin"),m=local({...o,z:0},own(v,"rotateMilliDeg")?angle(v.rotateMilliDeg,path+"/rotateMilliDeg"):0,own(v,"mirrorX")?flag(v.mirrorX,path+"/mirrorX"):false);const result=transform(expression(v.shape,path+"/shape",depth+1),m,path);services.shape(result,path+"/result");return result;}
+  if(v.op==="offset"){fields(v,["op","shape","distanceMm"],["join"],path);return services.boolean("offset",[expression(v.shape,path+"/shape",depth+1)],{distanceMm:int(v.distanceMm,path+"/distanceMm",-100000,100000),join:enumeration(valueOr(v,"join","miter"),["miter","round","bevel"],path+"/join")},path);}
   fail("OPERATOR",path,"Unsupported geometry operator");
  }
  for(const k of profiles.keys())expression({op:"profile",id:k},p+"/profiles/"+k);
- for(const [k,v] of templates){fields(v,["id","version","element"],[],p+"/templates/"+k);int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
+ for(const [k,v] of templates){fields(v,["id","version","element"],["parameters"],p+"/templates/"+k);templateParameters.set(k,parameters(v,p+"/templates/"+k));int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
  const floorSources=index(r.floors,p+"/floors",16);if(!floorSources.size)fail("COLLECTION_LIMIT",p+"/floors","At least one floor required");
  const contexts=new Map(),allElements=new Set();
  const floors=[];
  for(const [fid,f] of floorSources){
   const fp=p+"/floor/"+fid;fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints"],fp);
   const elevation=int(f.elevation,fp+"/elevation"),height=int(f.height,fp+"/height",1),base=I(elevation);
-  const frameSources=index(f.frames??[],fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),active=new Set(),elements=new Map();
+  const frameSources=index(valueOr(f,"frames",[]),fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),active=new Set(),elements=new Map();
   function resolving(key,path,fn){if(active.has(key))fail("CYCLE",path,"Frame/region dependency cycle: "+key);if(active.size>=CONSTRUCTION_LIMITS.depth)fail("DEPENDENCY_LIMIT",path,"Dependency nesting limit");active.add(key);try{return fn();}finally{active.delete(key);}}
   function region(k){if(regions.has(k))return regions.get(k);const path=fp+"/region/"+k,v=regionSources.get(k);if(!v)fail("REFERENCE",path,"Unknown region");
    return resolving("region:"+k,path,()=>{fields(v,["id","label","geometry","isolated"],["frame","locationId"],path);const m=frame(v.frame);if(m.z!==elevation)fail("REGION_Z",path,"Region frame must lie at floor elevation; use explicit floor or element z");const g=usePoints(transform(expression(v.geometry,path+"/geometry"),m,path+"/geometry"),path);const s=services.shape(g,path+"/geometry");if(!s.closed)fail("REGION",path,"Region must be closed");charge(path);const out={id:k,label:text(v.label,path+"/label"),geometry:g,isolated:flag(v.isolated,path+"/isolated"),...optionalCopy(v,["locationId"])};regions.set(k,out);regionShapes.set(k,s);return out;});}
@@ -119,7 +156,7 @@ export function expandConstruction(source,services){
   const pending=[];
   for(const [i,raw] of list(f.elements,fp+"/elements").entries()){
    const ep=fp+"/elements/"+i;let v=raw;
-   if(plain(raw)&&own(raw,"template")){const a=fields(raw,["id","template","version","label","regionId"],["overrides","frame","repeat","locationId"],ep),t=templates.get(identity(a.template,ep+"/template"));if(!t||t.version!==a.version)fail("TEMPLATE_VERSION",ep,"Unknown template/version");const over=fields(a.overrides??{},[],PROTO_FIELDS.filter(k=>k!=="kind"),ep+"/overrides");v={...t.element,...over,id:a.id,label:a.label,regionId:a.regionId,...optionalCopy(a,["frame","repeat","locationId"])};}
+   if(plain(raw)&&own(raw,"template")){const a=fields(raw,["id","template","version","label","regionId"],["overrides","values","frame","repeat","locationId"],ep),t=templates.get(identity(a.template,ep+"/template"));if(!t||t.version!==a.version)fail("TEMPLATE_VERSION",ep,"Unknown template/version");v=instantiate(t,templateParameters.get(t.id),a,ep);}
    fields(v,["id","kind","label","regionId","z","height","material"],ELEM_FIELDS.filter(k=>!["id","kind","label","regionId","z","height","material"].includes(k)),ep);
    const id=identity(v.id,ep+"/id"),rid=identity(v.regionId,ep+"/regionId");region(rid);
    if(v.kind==="door"||v.kind==="window"){if(own(v,"geometry")||own(v,"repeat")||own(v,"frame"))fail("OPENING",ep,"Opening uses explicit host and floor-relative z, not geometry/frame/repeat");if(!own(v,"host"))fail("OPENING",ep,"Explicit host interval required");pending.push({v,id,ep});continue;}
@@ -130,16 +167,16 @@ export function expandConstruction(source,services){
    const g=expression(v.geometry,ep+"/geometry"),m=frame(v.frame);
    for(const a of repetitions(v.repeat,ep+"/repeat")){const eid=a.key===null?id:id+"--"+a.key,world=combine(m,a.m);emit({...common(v,eid,world,ep),geometry:transform(g,world,ep+"/geometry")},ep+"/"+eid);}
   }
-  for(const [i,v] of list(f.perimeters??[],fp+"/perimeters").entries()){
+  for(const [i,v] of list(valueOr(f,"perimeters",[]),fp+"/perimeters").entries()){
    const path=fp+"/perimeters/"+i;fields(v,["regionId","z","height","material","edges"],["variant"],path);
    const rid=identity(v.regionId,path+"/regionId"),g=region(rid).geometry;if(g.kind!=="rectangle"&&g.kind!=="polygon")fail("PERIMETER",path,"Opt-in perimeter edges require rectangle/polygon; author analytic curved walls explicitly");
    const rings=g.kind==="rectangle"?[rectRing(g.bounds)]:[g.outer,...g.holes];
-   for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){const epath=path+"/edges/"+j;fields(edge,["id","index"],["ring","label","variant","material","z","height"],epath);const ring=rings[int(edge.ring??0,epath+"/ring",0,rings.length-1)],n=int(edge.index,epath+"/index",0,ring.length-1),id=identity(edge.id,epath+"/id");const meta={kind:"wall",label:edge.label??id,regionId:rid,z:edge.z??v.z,height:edge.height??v.height,material:edge.material??v.material,...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};emit({...common(meta,id,base,epath),geometry:line(ring[n],ring[(n+1)%ring.length])},epath);}
+   for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){const epath=path+"/edges/"+j;fields(edge,["id","index"],["ring","label","variant","material","z","height"],epath);const ring=rings[int(valueOr(edge,"ring",0),epath+"/ring",0,rings.length-1)],n=int(edge.index,epath+"/index",0,ring.length-1),id=identity(edge.id,epath+"/id");const meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};emit({...common(meta,id,base,epath),geometry:line(ring[n],ring[(n+1)%ring.length])},epath);}
   }
   // Reject positive-length collinear duplicate wall segments rather than silently
   // merge different authored identities, material or opening hosts.
-  const walls=[...elements.values()].filter(e=>e.kind==="wall").map(e=>({e,pts:singleLine(e.geometry)})).filter(w=>w.pts).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)})).sort((a,b)=>a.minX-b.minX||stableSort(a.e.id,b.e.id));
-  for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b.minX>a.maxX)break;if(b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
+  const walls=[...elements.values()].filter(e=>e.kind==="wall"&&e.geometry.kind==="path").flatMap(e=>{let start=e.geometry.start;const segments=[];for(const s of e.geometry.segments){if(s.kind==="line"&&!eq(start,s.to))segments.push({e,pts:[start,s.to]});start=s.to;}return segments;}).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)})).sort((a,b)=>a.minX-b.minX||stableSort(a.e.id,b.e.id));
+  for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b.minX>a.maxX)break;if(a.e.id===b.e.id||b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
   for(const {v,id,ep} of pending){
    const h=fields(v.host,["wallId","start","end"],[],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid),pts=wall?.kind==="wall"?singleLine(wall.geometry):null;
    if(!pts||wall.regionId!==v.regionId)fail("HOST",ep,"Opening requires explicit straight wall in the same region");
@@ -147,7 +184,7 @@ export function expandConstruction(source,services){
    const at=n=>({x:round(a.x+(b.x-a.x)*n/length,ep+"/x"),y:round(a.y+(b.y-a.y)*n/length,ep+"/y")}),u=at(start),w=at(end);if(eq(u,w))fail("HOST_INTERVAL",ep,"Rounded opening collapsed");const reverse=own(v,"reverse")?flag(v.reverse,ep+"/reverse"):false;
    emit({...common(v,id,base,ep),geometry:reverse?line(w,u):line(u,w),host:{wallId:wid,start,end}},ep);
   }
-  for(const [i,c] of list(f.constraints??[],fp+"/constraints",512).entries()){
+  for(const [i,c] of list(valueOr(f,"constraints",[]),fp+"/constraints",512).entries()){
    const path=fp+"/constraints/"+i;fields(c,["kind","a","b"],["minMm","maxMm"],path);const a=frame(identity(c.a,path+"/a")),b=frame(identity(c.b,path+"/b"));
    if(c.kind==="distance"){const min=int(c.minMm,path+"/minMm",0,3000000),max=int(c.maxMm,path+"/maxMm",min,3000000),d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);if(d<min-1e-8||d>max+1e-8)fail("CONSTRAINT",path,"Distance "+d.toFixed(3)+" mm outside "+min+".."+max);}
    else{if(own(c,"minMm")||own(c,"maxMm"))fail("CONSTRAINT",path,"Only distance accepts min/max");const k=enumeration(c.kind,["same-x","same-y","same-z"],path+"/kind").at(-1);if(round(a[k],path+"/a")!==round(b[k],path+"/b"))fail("CONSTRAINT",path,"Frame coordinates disagree on "+k);}

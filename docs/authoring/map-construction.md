@@ -30,3 +30,8 @@ A/B/C/F incrementally extend this source contract, canonical model, registry and
 
 ## Examples
 pilot.recipe.json: ordinary two-room map with explicit shared host, door, frame-based column templates and chosen perimeters. operators.recipe.json: boolean hole/union/intersection/offset. The generated kit includes both source and compiled canonical output; kit generation invokes the real compiler. Test runner focused and manual; no automatic workflow triggers.
+
+## Parameter bindings and explicit placements
+- Templates may declare up to 32 typed scalar parameter bindings: {id,kind:"integer",target,min,max,default} or {id,kind:"enum",target,values,default}. Targets are the fixed list z, height, material, variant, geometry.radius, geometry.center.x/y, geometry.bounds.x/y/width/height. The field must exist in the primitive prototype, default must equal the authored value; each target bound once. Instances provide optional values keyed by parameter ID. Unknown, out-of-range or conflicting overrides fail. Overrides of a root field that contains a bound parameter are rejected; choose explicit parameter values instead. This is deliberately not a generic expression language.
+- Geometry expression op:"transform" takes shape, origin:{x,y}, optional rotateMilliDeg/mirrorX. Use named profiles and transforms before boolean operations; a transform emits a canonical primitive and validates it. Each explicit geometry expression boundary quantizes; frame transforms compose before final quantization.
+- Repeat kind:"placements" uses instances:[{key,origin:{x,y,z},rotateMilliDeg?,mirrorX?}]. Explicit unique keys and transforms remain stable even when reordered. Linear/radial/matrix remain compact options. Null is not a synonym for omission.

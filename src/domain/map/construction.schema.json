@@ -784,6 +784,34 @@
               ]
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "shape",
+            "origin"
+          ],
+          "properties": {
+            "op": {
+              "const": "transform"
+            },
+            "shape": {
+              "$ref": "#/$defs/expr"
+            },
+            "origin": {
+              "$ref": "#/$defs/point"
+            },
+            "rotateMilliDeg": {
+              "type": "integer",
+              "minimum": -360000,
+              "maximum": 360000
+            },
+            "mirrorX": {
+              "type": "boolean"
+            }
+          }
         }
       ]
     },
@@ -972,6 +1000,50 @@
             },
             "columnStep": {
               "$ref": "#/$defs/xyz"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "instances"
+          ],
+          "properties": {
+            "kind": {
+              "const": "placements"
+            },
+            "instances": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "origin"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "origin": {
+                    "$ref": "#/$defs/xyz"
+                  },
+                  "rotateMilliDeg": {
+                    "type": "integer",
+                    "minimum": -360000,
+                    "maximum": 360000
+                  },
+                  "mirrorX": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "maxItems": 4096,
+              "minItems": 1
             }
           }
         }
@@ -1334,6 +1406,29 @@
               "type": "string",
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "values": {
+              "type": "object",
+              "maxProperties": 32,
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 2000000
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                ]
+              }
             }
           }
         }
@@ -1439,6 +1534,14 @@
               ]
             }
           }
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          },
+          "maxItems": 32,
+          "minItems": 0
         }
       }
     },
@@ -1807,6 +1910,114 @@
           "minItems": 0
         }
       }
+    },
+    "parameter": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "target",
+            "min",
+            "max",
+            "default"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "const": "integer"
+            },
+            "target": {
+              "enum": [
+                "z",
+                "height",
+                "material",
+                "variant",
+                "geometry.radius",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height"
+              ]
+            },
+            "min": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            },
+            "default": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "target",
+            "values",
+            "default"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "const": "enum"
+            },
+            "target": {
+              "enum": [
+                "z",
+                "height",
+                "material",
+                "variant",
+                "geometry.radius",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "default": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      ]
     }
   }
 }

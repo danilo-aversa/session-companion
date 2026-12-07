@@ -35,7 +35,27 @@
         "z": 0,
         "height": 3000,
         "material": "stone"
-      }
+      },
+      "parameters": [
+        {
+          "id": "radiusMm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 10,
+          "max": 500,
+          "default": 250
+        },
+        {
+          "id": "material",
+          "kind": "enum",
+          "target": "material",
+          "values": [
+            "stone",
+            "metal"
+          ],
+          "default": "stone"
+        }
+      ]
     }
   ],
   "floors": [
@@ -167,6 +187,10 @@
               "y": 0,
               "z": 0
             }
+          },
+          "values": {
+            "radiusMm": 200,
+            "material": "metal"
           }
         },
         {

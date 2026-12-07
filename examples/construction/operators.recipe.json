@@ -59,6 +59,18 @@
         "distanceMm": 100,
         "join": "miter"
       }
+    },
+    {
+      "id": "offset-square",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 4000,
+          "height": 3000
+        }
+      }
     }
   ],
   "floors": [
@@ -118,12 +130,14 @@
               }
             },
             "right": {
-              "kind": "rectangle",
-              "bounds": {
+              "op": "transform",
+              "shape": {
+                "op": "profile",
+                "id": "offset-square"
+              },
+              "origin": {
                 "x": 2000,
-                "y": 1000,
-                "width": 4000,
-                "height": 3000
+                "y": 1000
               }
             }
           }
