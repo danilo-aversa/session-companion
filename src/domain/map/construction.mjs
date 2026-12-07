@@ -230,8 +230,8 @@ function bindDimensions(source,path){
 /** Expand into the existing map v2 contract; caller MUST use the real validator. */
 export function expandConstruction(source,services,trace){
  checkInput(source);
- const p="construction";fields(source,["format","schemaVersion","id","title","gridMm","floors","connections"],["profiles","templates","assemblies","dimensions"],p);const r=bindDimensions(source,p);
- if(r.format!=="sc-map-construction"||r.schemaVersion!==CONSTRUCTION_VERSION)fail("SCHEMA",p,"Unsupported construction recipe version");
+ const p="construction";fields(source,["format","schemaVersion","id","title","gridMm","floors","connections"],["profiles","templates","assemblies","dimensions"],p);
+ if(source.format!=="sc-map-construction"||source.schemaVersion!==CONSTRUCTION_VERSION)fail("SCHEMA",p,"Unsupported construction recipe version");const r=bindDimensions(source,p);
  if(!services||typeof services.primitive!=="function"||typeof services.shape!=="function"||typeof services.boolean!=="function")fail("ENGINE",p,"Geometry services required");
  const profiles=index(valueOr(r,"profiles",[]),p+"/profiles",CONSTRUCTION_LIMITS.profiles),templates=index(valueOr(r,"templates",[]),p+"/templates",CONSTRUCTION_LIMITS.templates),templateParameters=new Map(),assemblySources=index(valueOr(r,"assemblies",[]),p+"/assemblies",CONSTRUCTION_LIMITS.assemblies),assemblyChildren=new Map();
  const profileCache=new Map(),resolvingProfiles=new Set(),guideCache=new Map();let expressions=0,points=0,instances=0,comparisons=0,guidePoints=0;
@@ -243,9 +243,9 @@ export function expandConstruction(source,services,trace){
   if(!plain(v))fail("OBJECT",path,"Expected geometry expression");
   if(!own(v,"op"))return services.primitive(v,path);
   if(v.op==="profile"){fields(v,["op","id"],[],path);const k=identity(v.id,path+"/id");if(profileCache.has(k))return profileCache.get(k);const prof=profiles.get(k);if(!prof)fail("REFERENCE",path,"Unknown profile "+k);if(resolvingProfiles.has(k))fail("CYCLE",path,"Profile dependency cycle: "+k);fields(prof,["id","geometry"],[],p+"/profiles/"+k);resolvingProfiles.add(k);const result=expression(prof.geometry,p+"/profiles/"+k+"/geometry",depth+1);resolvingProfiles.delete(k);profileCache.set(k,result);return result;}
-  if(v.op==="union"||v.op==="intersection"||v.op==="difference"){fields(v,["op","left","right"],[],path);return services.boolean(v.op,[expression(v.left,path+"/left",depth+1),expression(v.right,path+"/right",depth+1)],null,path);}
+  if(v.op==="union"||v.op==="intersection"||v.op==="difference"){fields(v,["op","left","right"],["componentAt"],path);return services.boolean(v.op,[expression(v.left,path+"/left",depth+1),expression(v.right,path+"/right",depth+1)],own(v,"componentAt")?{componentAt:xy(v.componentAt,path+"/componentAt")}:null,path);}
   if(v.op==="transform"){fields(v,["op","shape","origin"],["rotateMilliDeg","mirrorX"],path);const o=xy(v.origin,path+"/origin"),m=local({...o,z:0},own(v,"rotateMilliDeg")?angle(v.rotateMilliDeg,path+"/rotateMilliDeg"):0,own(v,"mirrorX")?flag(v.mirrorX,path+"/mirrorX"):false);const result=transform(expression(v.shape,path+"/shape",depth+1),m,path);services.shape(result,path+"/result");return result;}
-  if(v.op==="offset"){fields(v,["op","shape","distanceMm"],["join"],path);return services.boolean("offset",[expression(v.shape,path+"/shape",depth+1)],{distanceMm:int(v.distanceMm,path+"/distanceMm",-100000,100000),join:enumeration(valueOr(v,"join","miter"),["miter","round","bevel"],path+"/join")},path);}
+  if(v.op==="offset"){fields(v,["op","shape","distanceMm"],["join","componentAt"],path);return services.boolean("offset",[expression(v.shape,path+"/shape",depth+1)],{distanceMm:int(v.distanceMm,path+"/distanceMm",-100000,100000),join:enumeration(valueOr(v,"join","miter"),["miter","round","bevel"],path+"/join"),...(own(v,"componentAt")?{componentAt:xy(v.componentAt,path+"/componentAt")}:{})},path);}
   fail("OPERATOR",path,"Unsupported geometry operator");
  }
  function resolveGuide(raw,path){

@@ -191,3 +191,17 @@ test("path guides reuse canonical curve tessellation and explicit station direct
  const r=copy(recipe);r.floors[0].elements[1].repeat.guide.reverse=true;
  const reversed=compileConstruction(r);assert.deepEqual(e(reversed,"walk-columns--first").geometry.center,{x:5000,y:4000});
 });
+
+test("disconnected result must be explicitly selected by an interior point",async()=>{
+ const recipe=await fixture("components"),m=compileConstruction(recipe);
+ const area=g=>filledArea2(compileGeometry(g,"test",newBudget()))/2;
+ assert.deepEqual(m.floors[0].regions.map(r=>area(r.geometry)),[9_000_000,9_000_000]);
+ reject(recipe,x=>delete x.floors[0].regions[0].geometry.componentAt,"BOOLEAN_COMPONENTS");
+ reject(recipe,x=>x.floors[0].regions[0].geometry.componentAt={x:3000,y:1500},"BOOLEAN_SELECTOR");
+ reject(recipe,x=>x.floors[0].regions[0].geometry.componentAt={x:4000,y:1500},"BOOLEAN_SELECTOR");
+});
+test("opening connection anchor is stable under path reversal",()=>{
+ const a=copy(pilot);a.floors[0].elements[4].host.end=3401;
+ const before=compileConstruction(copy(a));a.floors[0].elements[4].reverse=true;
+ const after=compileConstruction(a);assert.deepEqual(before.connections,after.connections);
+});

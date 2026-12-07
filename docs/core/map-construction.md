@@ -23,3 +23,5 @@ Cycle 2 extends the foundation with stable local boundary selections, deliberate
 E01/E05 refinements: bounded shared dimensions with explicit allowlisted targets and exact affine integer formulas; lazy cross-floor anchors inherit XY orientation with receiving floor-relative Z. Stable source identities are checked before expansion; door endpoint generation is direction-independent.
 
 E01/E02: bounded directed path-guide measurement over canonical compiled points, profile-path anchors and keyed path stations. Same tessellation and orientation conventions; no second curve flattener and no curved-host cut implementation before A02.
+
+E04 supports explicit componentAt selection of disconnected planar operation results with bounded contour/hole checks, no implicit largest-component heuristic. Canonical parse diagnostics with collection indices resolve through the expanded draft to source IDs when unambiguous.
