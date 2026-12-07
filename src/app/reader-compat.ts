@@ -139,7 +139,7 @@ export function mountCompatReader(root:HTMLElement){
    if(!result.snapshot.packageReady){fence("Waiting for the authorized adventure…");return;}
    const changed=!identity||!sameCompatIdentity(identity,result.snapshot.adventure);if(identity&&changed){fence("Opening updated adventure…");target=outline;historyStack=[];}identity=result.snapshot.adventure;leaseUntil=Date.now()+8000;attempt=0;status.textContent="Connected";controls();
    if(changed)void loadPage();
-   if(Date.now()-lastToken>=15000){lastToken=Date.now();void g.currentTableToken().then(token=>{if(token&&guest===g)updateTableResumeToken(g.sessionId,g.memberId,token)}).catch(()=>undefined);}
+   if(Date.now()-lastToken>=15000){lastToken=Date.now();void g.currentTableToken().then(token=>{if(token&&guest===g)return updateTableResumeToken(g.sessionId,g.memberId,token)}).catch(()=>undefined);}
   }catch{if(ticket===connectTicket&&epoch===authEpoch&&guest===g){fence("Reader connection interrupted. Reconnecting…");g.close();scheduleReconnect();}}
   finally{polling=false;schedule();}
  }
@@ -172,7 +172,7 @@ export function mountCompatReader(root:HTMLElement){
  function submit(){const m=parseLink(link.value);link.value="";if(!m){status.textContent="Use the current private Reader link from the Master.";return;}void connect(m[1]!,m[2]!);}
  back.addEventListener("click",()=>{if(!authorized())return;const p=historyStack.pop();if(p){setPanel(null);target=p;void loadPage();}});reconnect.addEventListener("click",()=>{if(!terminal){attempt=0;if(authorized())void loadPage();else wake();}else status.textContent="Access ended. Use the current private Reader link."});
  join.addEventListener("click",submit);link.addEventListener("keydown",event=>{if(event.key==="Enter")submit()});
- leave.addEventListener("click",async()=>{const g=guest;if(!g)return;leave.disabled=true;try{await g.leave();terminal=true;detach?.();detach=null;g.close();guest=null;sessionId=null;pendingInvite=null;clearTableResume();history.replaceState(null,"",location.pathname+"#/live/join");fence("Reader left the table");}catch{status.textContent="Leave not confirmed. Reconnect or ask the Master to remove this device.";}controls();});
+ leave.addEventListener("click",async()=>{const g=guest;if(!g)return;leave.disabled=true;try{await g.leave();terminal=true;detach?.();detach=null;g.close();guest=null;sessionId=null;pendingInvite=null;await clearTableResume();history.replaceState(null,"",location.pathname+"#/live/join");fence("Reader left the table");}catch{status.textContent="Leave not confirmed. Reconnect or ask the Master to remove this device.";}controls();});
  window.addEventListener("online",wake);window.addEventListener("offline",offline);window.addEventListener("pageshow",pageshow);window.addEventListener("pagehide",pagehide);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",hide);
  setInterval(()=>{if(identity&&Date.now()>=leaseUntil)fence("Waiting for confirmed Reader access…");},500);
  function route(){

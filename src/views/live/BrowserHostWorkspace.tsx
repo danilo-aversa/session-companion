@@ -8,7 +8,7 @@ import type {SessionSummary} from "../../domain/live/contracts";
 import {takeTableFragment,takePrivateReaderFragment,inviteLink} from "../../app/live-router";
 import {inviteQrMatrix} from "../../domain/live/qr";
 import {createLiveConnection} from "../../data/live-connection";
-import {configuredSignaling,hasTableResume} from "../../data/lan-signaling";
+import {configuredSignaling,hasTableResume,PlayerResumeUnavailable,TableCredentialRecovery} from "../../data/lan-signaling";
 import {currentBrowserHost,currentBrowserGuest,retainBrowserGuest,ensureBrowserGuest,leaveBrowserGuest,startBrowserHost,subscribeBrowserHost,currentActiveBrowserSession,resumeActiveBrowserSession,resumeBrowserSession} from "../../data/browser-host";
 import {chooseDirectory,directoryStatus,requestDirectoryAccess,subscribeDirectory,type DirectoryStatus} from "../../data/directory-repository";
 import type {LanGuest,LanHostService} from "../../data/lan-service";
@@ -65,8 +65,8 @@ export function BrowserHostWorkspace({route,onNavigate,onBack,theme}:LiveWorkspa
  useEffect(()=>{
   if(!guestSession||guest?.sessionId===guestSession&&!guestClosed||!hasTableResume(guestSession))return;
   let alive=true;
-  setRejoining(true);setResumeError(false);
-  void ensureBrowserGuest(guestSession).then(value=>{if(alive){setGuestClosed(!value);setResumeError(!value)}},()=>{if(alive)setResumeError(true)}).finally(()=>{if(alive)setRejoining(false)});
+  setRejoining(true);setResumeError(false);setError(null);
+  void ensureBrowserGuest(guestSession).then(value=>{if(alive){setGuestClosed(!value);setResumeError(!value)}},e=>{if(alive){setResumeError(true);if(e instanceof PlayerResumeUnavailable||e instanceof TableCredentialRecovery)setError(e.message)}}).finally(()=>{if(alive)setRejoining(false)});
   return()=>{alive=false};
  },[guestSession,guest,guestClosed,resumeAttempt]);
  useEffect(()=>{if(!guestSession||guest?.sessionId===guestSession&&!guestClosed||!hasTableResume(guestSession))return;const retry=()=>{if(document.visibilityState!=="hidden"&&!leavingRef.current)setResumeAttempt(n=>n+1)};window.addEventListener("online",retry);window.addEventListener("focus",retry);return()=>{window.removeEventListener("online",retry);window.removeEventListener("focus",retry)}},[guestSession,guest,guestClosed]);

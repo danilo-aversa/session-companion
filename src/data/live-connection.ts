@@ -56,7 +56,7 @@ export function createLiveConnection(service:LiveService,sessionId:string):LiveC
  if(service.transport==="lan"&&identity.anonymous)pendingScope=pendingKey(sessionId,uid);}
  const expectedUid=uid;
  const result=await service.snapshot(sessionId,full?undefined:state.snapshot?.version,expectedUid);
- if(closed||g!==generation)return;if(!canRead()){invalidate();return;}if(result.kind==="denied"){denied();return;}
+ if(closed||g!==generation)return;if(!canRead()){invalidate();return;}if(result.kind==="denied"){if(service.cloudRelay&&pendingScope)void import("./lan-signaling.ts").then(m=>m.retirePlayerResume(sessionId,expectedUid)).catch(()=>undefined);denied();return;}
  if(result.kind==="snapshot"&&result.snapshot.id!==sessionId){stale();return;}
  // Restore only after this exact identity is authorized by the current
  // authority. Never dispatch from restoration or an online/focus event.

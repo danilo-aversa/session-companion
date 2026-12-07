@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {GuestCapability} from "../../domain/live/contracts";
 import type {LanGuest} from "../../data/lan-service";
-import {joinTableAdmission,configuredSignaling,GuestBuildMismatch,TableCredentialRecovery} from "../../data/lan-signaling";
+import {joinTableAdmission,configuredSignaling,GuestBuildMismatch,TableCredentialRecovery,PlayerResumeUnavailable} from "../../data/lan-signaling";
 import {PUBLIC_APP,privateLanIPv4,clearNativeGuestRoute} from "../../data/native-host";
 import {Button,Field,TextInput,IconButton,Status,Glyph} from "../../ui";
 
@@ -32,7 +32,7 @@ export function TableJoin({prefill,privateProof,onJoined,onInvitation}:{prefill:
    const guest=await joinTableAdmission(token.trim().toLowerCase(),choice,name.trim()||undefined,choice==="reader"?proof.trim().toLowerCase():undefined,configuredSignaling(),abort.signal,undefined,readmit);
    if(!mounted.current||abort.signal.aborted||controller.current!==abort){guest.close();return}
    setProof("");onJoined(guest);
-  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof TableCredentialRecovery){setError(e.message);if(e.canReadmit)setRetired(e);return;}if(e instanceof GuestBuildMismatch){setError(e.message);return;}setError(choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
+  }catch(e){if(mounted.current&&!abort.signal.aborted){if(e instanceof TableCredentialRecovery){setError(e.message);if(e.canReadmit)setRetired(e);return;}if(e instanceof GuestBuildMismatch||e instanceof PlayerResumeUnavailable){setError(e.message);return;}setError(choice==="reader"?"Reader access could not be confirmed. Check the private proof.":"Could not connect. Scan the current table QR and retry.")}}
   finally{if(controller.current===abort){controller.current=null;if(mounted.current)setBusy(false)}}
  }
  return <section className="sc-d-join sc-meridian-pair" data-busy={busy} aria-label="Join table">

@@ -43,17 +43,17 @@ let detachGuest:(()=>void)|null=null,guestTimer:ReturnType<typeof setTimeout>|nu
   detachGuest=value.subscribeClosed(()=>{notify();scheduleRejoin(id)});
   async function refreshToken(){if(guest!==value||value.isClosed()||!hasTableResume(id))return;try{
    if(value.service.cloudRelay&&(typeof document!=="undefined"&&document.visibilityState==="hidden"||typeof navigator!=="undefined"&&navigator.onLine===false))return;
-   const token=await value.currentTableToken();if(token&&guest===value)updateTableResumeToken(id,value.memberId,token)
+   const token=await value.currentTableToken();if(token&&guest===value)await updateTableResumeToken(id,value.memberId,token)
   }catch{/* confirmed peer status is independently fenced */}finally{if(guest===value&&!value.isClosed())guestTimer=setTimeout(()=>void refreshToken(),15000)}}
   void refreshToken();notify();
  }
- export function closeBrowserGuest(){
+ export async function closeBrowserGuest(){
   guestIntent++;guestAbort?.abort();guestAbort=null;detachGuest?.();detachGuest=null;if(guestTimer)clearTimeout(guestTimer);cancelGuestRetry();guestTimer=null;
   const previous=guest;guest=null;terminalResume=null;resumeTarget=null;resumeAttempts=0;
-  if(previous){discardLanGuestPending(previous.sessionId,previous.memberId);previous.close()}clearTableResume();notify()
+  try{if(previous){await clearTableResume(previous.sessionId,previous.memberId);discardLanGuestPending(previous.sessionId,previous.memberId)}else await clearTableResume()}finally{previous?.close();notify()}
  }
  /** Explicit exit confirms release of the character on the local authority before forgetting the device. */
- export async function leaveBrowserGuest(sessionId?:string){const target=sessionId??guest?.sessionId;let current=guest;if(target&&(!current||current.sessionId!==target||current.isClosed())){if(!hasTableResume(target))throw Error("Cannot confirm release. Ask the Director to remove this device.");current=await ensureBrowserGuest(target)}if(!current||current.isClosed()||target&&current.sessionId!==target)throw Error("Reconnect before leaving. Character release is not confirmed.");await current.leave();if(guest===current)closeBrowserGuest()}
+ export async function leaveBrowserGuest(sessionId?:string){const target=sessionId??guest?.sessionId;let current=guest;if(target&&(!current||current.sessionId!==target||current.isClosed())){if(!hasTableResume(target))throw Error("Cannot confirm release. Ask the Director to remove this device.");current=await ensureBrowserGuest(target)}if(!current||current.isClosed()||target&&current.sessionId!==target)throw Error("Reconnect before leaving. Character release is not confirmed.");await current.leave();if(guest===current)await closeBrowserGuest()}
 
  export function ensureBrowserGuest(sessionId:string):Promise<LanGuest|null>{
   if(guest?.sessionId===sessionId&&!guest.isClosed())return Promise.resolve(guest);
