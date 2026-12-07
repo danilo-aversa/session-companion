@@ -1,0 +1,19 @@
+# Map Construction Engine — checkpoint, Studio E
+
+2026-12-07. Mandate [#93 / 7473951551](https://github.com/danilo-aversa/session-companion/issues/93#issuecomment-7473951551). G approved. Scope exception authoring only; preserve pre-game published application and active sessions.
+
+## Candidate
+- Base MAIN df0393f2af963df29ee59dc20dee2db36b847f166d68020332f504bb01e86a50.
+- Branch map/construction-engine-e, production/authoring code candidate 62817585d948c5ab1a84350180d9c0778ce9d91f0772d606a18ce852f6058db3.
+- Four increments: ee1d3a89 initial expander/adapter/pilot; 20b3b674 CLI/schema/kit/tests; 0e8bc450 typed parameters/transforms/placements; 62817585 extent constraints/multilevel fixture/read-only diff.
+- New recipe v1 -> existing canonical map v2; no canonical map schema, runtime renderer, live protocol, DB, migration, CI workflow or dependency changes. Kit generator 1.2.0 includes schema, registry, three compiled examples and missing-host negative case when actual kit build runs.
+- E01 relative XYZ frames/parent/region-bounds anchors, planar rotation/reflection; E02 explicit repeat keys, linear/radial/matrix/placements; E03 chosen polygon/rect perimeter edges and explicit straight host openings, duplicate straight-wall rejection; E04 planar union/intersection/difference/offset via pinned Clipper2 adapter; E05 versioned reusable element templates, typed scalar parameters and named geometry profiles; E06 explicit frame and closed extrusion/envelope checks plus existing canonical validator; E07 CLI check/compile/diff, schema, diagnostics, authoring docs/kit.
+- No claims of complete E: physical wall thickness, curved automatic perimeters/hosts, general 3D CSG, nested composite recipes, complete volumetric collision model and solver remain dependent on future A/B/C/F increments. Existing direct map JSON unchanged. Recipes kept outside strict playable package source; explicit map export and pack. No new UI or renderer.
+
+## Evidence
+Read back exact code candidate and execute its pure JS expander and diff in an isolated JS engine. 45/45 focused checks PASS: 6 syntax parse checks with imports removed; 39 functional/diagnostic/oracle/ref checks covering deterministic 15-element pilot, intentional 1000mm opening, anchor transforms, z, repeats, typed parameters/override conflict, no automatic walls/doors, duplicate wall rejection, cycles, bounds/host/constraint/invalid values, rectangular analytical oracle through adapter for four boolean/offset ops (known areas), disjoint/empty output, internal schema references, two-floor lift coordinates and Z, extrusion/clearance failure, stable-ID revision diff. Stand-in primitive/shape/overlap/boolean/validateMap services used as explicitly appropriate for these isolated checks, not the real installed Clipper2, Flatten.js or canonical validator. Earlier isolated checks repeated on exact final code. No test result fabricated.
+
+NOT_RUN: pinned dependency execution, actual node --test scripts/map-construction.test.mjs, npm build (which runs real kit compile), pack/import and real Master/Projection/browser/physical game acceptance. Environment lacks pinned dependencies, shell DNS unavailable, direct registry/CDN downloads unavailable, connector has no Actions dispatch. No automatic test workflow, no redundant suites, no deployment. MAIN unchanged at readback. Do not equate oracle checks with full geometry qualification.
+
+## Next gate
+On an authorized environment with exact checkout and pinned Node/npm dependencies: npm ci; npm run test:construction; npm run build. Fix concrete failures, inspect actual map/Projection where appropriate, integrate scoped candidate into current MAIN only when verified and after reviewing overlap; publish only with authorization. No structural changes to existing live sessions. No private Forgia content in repository. Keep E and kit updated incrementally alongside A/B/C/F.
