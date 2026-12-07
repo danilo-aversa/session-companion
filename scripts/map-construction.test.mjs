@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFile} from "node:fs/promises";
 import {compileConstruction} from "../src/domain/map/construction-runtime.mjs";
+import {diffConstructionMaps} from "../src/domain/map/construction-diff.mjs";
 import {compileFloor,validateMap} from "../src/domain/map/geometry.ts";
 import {initialMapState,reduceMapState} from "../src/domain/map/state.ts";
 import {projectMap} from "../src/domain/map/projection.ts";
 import {compileGeometry} from "../src/domain/map/curves.ts";
 import {filledArea2,newBudget} from "../src/domain/map/kernel.ts";
 const fixture=async name=>JSON.parse(await readFile(new URL("../examples/construction/"+name+".recipe.json",import.meta.url),"utf8"));
-const pilot=await fixture("pilot"),ops=await fixture("operators");
+const pilot=await fixture("pilot"),ops=await fixture("operators"),vertical=await fixture("vertical");
 const copy=x=>JSON.parse(JSON.stringify(x));
 const e=(m,id)=>m.floors.flatMap(x=>x.elements).find(x=>x.id===id);
 const reject=(source,edit,code)=>{const r=copy(source);edit(r);assert.throws(()=>compileConstruction(r),error=>error?.diagnostic?.code===code);};
@@ -77,4 +78,22 @@ test("typed parameters, local profile transform and placement keys",()=>{
  reject(pilot,x=>x.floors[0].frames=null,"COLLECTION_LIMIT");
  const r=copy(pilot);r.floors[0].elements[2].repeat={kind:"placements",instances:[{key:"east",origin:{x:3000,y:0,z:0}},{key:"west",origin:{x:0,y:0,z:0}}]};
  const m=compileConstruction(r);assert.deepEqual(e(m,"col--east").geometry.center,{x:4500,y:1500});assert.deepEqual(e(m,"col--west").geometry.center,{x:1500,y:1500});
+});
+
+test("multilevel recipe and explicit XYZ constraints",()=>{
+ const m=compileConstruction(copy(vertical));
+ assert.deepEqual(m.floors.map(f=>f.elevation),[0,3000]);
+ assert.equal(e(m,"upper-aperture").z,3000);assert.equal(e(m,"lift").height,3000);
+ assert.deepEqual(m.connections[0].from.point,{x:3000,y:3000});assert.deepEqual(m.connections[0].to.point,{x:3000,y:3000});
+ reject(vertical,x=>x.floors[0].constraints[0].b="lower-room","EXTRUSION_OVERLAP");
+ reject(vertical,x=>x.floors[0].constraints[1].minMm=4001,"CLEARANCE");
+ reject(vertical,x=>x.floors[0].constraints[0].b="unknown","CONSTRAINT_REFERENCE");
+});
+test("read-only revision diff respects stable IDs and order",()=>{
+ const before=compileConstruction(copy(pilot)),r=copy(pilot);r.floors[0].elements[3].values.radiusMm=300;
+ const after=compileConstruction(r),delta=diffConstructionMaps(before,after);
+ assert.equal(delta.changed,true);assert.deepEqual(delta.elements.added,[]);assert.deepEqual(delta.elements.removed,[]);
+ assert.deepEqual(delta.elements.changed.map(x=>x.id),["col-upper--east","col-upper--west"]);assert.ok(delta.elements.changed.every(x=>x.fields.includes("geometry")));
+ assert.equal(diffConstructionMaps(before,before).changed,false);
+ assert.throws(()=>diffConstructionMaps(before,compileConstruction(copy(vertical))),/identities/);
 });

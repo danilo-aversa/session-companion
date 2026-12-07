@@ -1730,6 +1730,60 @@
               "pattern": "^[A-Za-z0-9_-]{1,128}$"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b"
+          ],
+          "properties": {
+            "kind": {
+              "const": "disjoint-extrusions"
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b",
+            "minMm"
+          ],
+          "properties": {
+            "kind": {
+              "const": "minimum-envelope-distance"
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "minMm": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3000000
+            }
+          }
         }
       ]
     },

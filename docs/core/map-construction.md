@@ -9,3 +9,5 @@ Contract and commands: [authoring guide](../authoring/map-construction.md), [sch
 Targeted verification: node --test scripts/map-construction.test.mjs; compile both fixtures and build kit at exact commit. No automatic workflows. Actual browser/physical acceptance separate.
 
 Parameter binding increment: typed bounded integer/enum values on allowlisted prototype fields; local profile transforms; explicit keyed placements. Still no general-purpose script evaluator, arbitrary property paths or nested module language.
+
+E06/E07 increment: explicit declared-extrusion overlap and conservative XYZ envelope-clearance constraints, synthetic two-floor lift connection, deterministic read-only revision diff by stable identity. Does not extend live revision migration or infer physical wall thickness.

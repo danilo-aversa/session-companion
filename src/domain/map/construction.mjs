@@ -185,7 +185,24 @@ export function expandConstruction(source,services){
    emit({...common(v,id,base,ep),geometry:reverse?line(w,u):line(u,w),host:{wallId:wid,start,end}},ep);
   }
   for(const [i,c] of list(valueOr(f,"constraints",[]),fp+"/constraints",512).entries()){
-   const path=fp+"/constraints/"+i;fields(c,["kind","a","b"],["minMm","maxMm"],path);const a=frame(identity(c.a,path+"/a")),b=frame(identity(c.b,path+"/b"));
+   const path=fp+"/constraints/"+i;fields(c,["kind","a","b"],["minMm","maxMm"],path);
+   if(c.kind==="disjoint-extrusions"||c.kind==="minimum-envelope-distance"){
+    const distance=c.kind==="minimum-envelope-distance";if(distance&&!own(c,"minMm")||!distance&&own(c,"minMm")||own(c,"maxMm"))fail("CONSTRAINT",path,"Only minimum-envelope-distance requires minMm");
+    const aid=identity(c.a,path+"/a"),bid=identity(c.b,path+"/b"),a=elements.get(aid),b=elements.get(bid);
+    if(!a||!b||aid===bid)fail("CONSTRAINT_REFERENCE",path,"Two distinct elements on the same floor required");
+    const sa=services.shape(a.geometry,path+"/a"),sb=services.shape(b.geometry,path+"/b");
+    if(!sa.closed||!sb.closed)fail("EXTRUSION_UNSUPPORTED",path,"Closed footprints required; no physical thickness inferred for open paths");
+    const gap=(a0,a1,b0,b1)=>Math.max(0,b0-a1,a0-b1),az=a.z+a.height,bz=b.z+b.height;
+    if(distance){
+     const x=sa.bounds,y=sb.bounds,d=Math.hypot(gap(x.x,x.x+x.width,y.x,y.x+y.width),gap(x.y,x.y+x.height,y.y,y.y+y.height),gap(a.z,az,b.z,bz)),min=int(c.minMm,path+"/minMm",0,3000000);
+     if(d<min-1e-8)fail("CLEARANCE",path,"Envelope distance "+d.toFixed(3)+" mm below "+min+" for "+aid+" and "+bid);
+    }else if(a.z<bz&&b.z<az){
+     if(typeof services.overlap!=="function")fail("ENGINE",path,"Overlap service required");
+     if(services.overlap(sa,sb,path)>0)fail("EXTRUSION_OVERLAP",path,"Declared footprints intersect at overlapping Z intervals: "+aid+" and "+bid);
+    }
+    continue;
+   }
+   const a=frame(identity(c.a,path+"/a")),b=frame(identity(c.b,path+"/b"));
    if(c.kind==="distance"){const min=int(c.minMm,path+"/minMm",0,3000000),max=int(c.maxMm,path+"/maxMm",min,3000000),d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);if(d<min-1e-8||d>max+1e-8)fail("CONSTRAINT",path,"Distance "+d.toFixed(3)+" mm outside "+min+".."+max);}
    else{if(own(c,"minMm")||own(c,"maxMm"))fail("CONSTRAINT",path,"Only distance accepts min/max");const k=enumeration(c.kind,["same-x","same-y","same-z"],path+"/kind").at(-1);if(round(a[k],path+"/a")!==round(b[k],path+"/b"))fail("CONSTRAINT",path,"Frame coordinates disagree on "+k);}
   }

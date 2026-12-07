@@ -1,7 +1,7 @@
 /** Production adapter: same parser, kernel and canonical validator as import. */
 import {intersect,union,difference,inflatePaths,FillRule,JoinType,EndType} from "clipper2-ts";
 import {geometryValue,compileGeometry} from "./curves.ts";
-import {newBudget,consume,signedArea2} from "./kernel.ts";
+import {newBudget,consume,signedArea2,overlapArea2} from "./kernel.ts";
 import {validateMap} from "./geometry.ts";
 import {MAP_LIMITS} from "./contracts.ts";
 import {REGISTRY,MATERIALS} from "./registry.ts";
@@ -40,6 +40,6 @@ export function compileConstruction(source){
   const result=canonicalPolygon(output,path);shape(result,path+"/result");return result;
  }
  function element(e,path){if(!Object.hasOwn(REGISTRY,e.kind))fail("ELEMENT_KIND",path,"Unknown canonical element kind");const reg=REGISTRY[e.kind];if(!reg.geometries.includes(e.geometry.kind))fail("ELEMENT_GEOMETRY",path,"Transformed shape not supported by this element; use a compatible orientation or primitive");if(!MATERIALS.includes(e.material))fail("MATERIAL",path,"Unsupported canonical material");if(Object.hasOwn(e,"variant"))validateVariant(e.kind,e.variant,path+"/variant");}
- return validateMap(expandConstruction(source,{primitive,shape,boolean,element}),"construction/result");
+ return validateMap(expandConstruction(source,{primitive,shape,boolean,element,overlap:(a,b)=>overlapArea2(a,b,budget)}),"construction/result");
 }
 export {CONSTRUCTION_LIMITS,ConstructionError};
