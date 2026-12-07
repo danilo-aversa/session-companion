@@ -2,6 +2,7 @@ import {validId} from "../domain/adventure/contracts";
 import {parseStrictJson} from "../domain/adventure/json";
 import {LIVE_LIMITS} from "../domain/live/contracts";
 import {sameDiskPreimage,type DirectoryRepository,type DiskPreimage} from "./directory-repository";
+import type {CharacterKey} from "../domain/character/contracts.ts";
 
 /** Optional play setup only: the authority's saved character and HP remain canonical.
  * Never persist an owner credential, live assignment or derived sheet here. */
