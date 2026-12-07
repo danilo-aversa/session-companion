@@ -43,7 +43,6 @@ function combine(a,b){return {a:clean(a.a*b.a+a.b*b.c),b:clean(a.a*b.b+a.b*b.d),
 function round(n,p){return int(Math.round(n),p);}
 function apply(f,p,path){return {x:round(f.x+f.a*p.x+f.b*p.y,path+"/x"),y:round(f.y+f.c*p.x+f.d*p.y,path+"/y")};}
 const mirrored=f=>f.a*f.d-f.b*f.c<0;
-const area2=ring=>ring.reduce((s,p,i)=>{const q=ring[(i+1)%ring.length];return s+p.x*q.y-q.x*p.y;},0);
 const rectRing=b=>[{x:b.x,y:b.y},{x:b.x+b.width,y:b.y},{x:b.x+b.width,y:b.y+b.height},{x:b.x,y:b.y+b.height}];
 function reversedPath(g){const starts=[g.start,...g.segments.map(s=>s.to)];return {...g,start:starts.at(-1),segments:g.segments.map((s,i)=>s.kind==="cubic"?{...s,to:starts[i],control1:s.control2,control2:s.control1}:s.kind==="arc"?{...s,to:starts[i],clockwise:!s.clockwise}:{...s,to:starts[i]}).reverse()};}
 function transform(g,f,p){
@@ -63,7 +62,7 @@ const eq=(a,b)=>a.x===b.x&&a.y===b.y;
 const stableSort=(a,b)=>a<b?-1:a>b?1:0;
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const r=a%b;a=b;b=r;}return a;};
 function openingPoint(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=gcd(dx,dy);if(!n)return a;const t=Math.floor(n/2);return {x:a.x+dx/n*t,y:a.y+dy/n*t};}
-function keys(v,p){const a=list(v,p,CONSTRUCTION_LIMITS.instances,1).map((x,i)=>identity(x,p+"/"+i));if(new Set(a).size!==a.length)fail("DUPLICATE_ID",p,"Duplicate repeat key");return a;}
+function keys(v,p){const a=list(v,p,CONSTRUCTION_LIMITS.instances,1).map((x,i)=>identity(x,p+"/"+i));if(new Set(a).size!==a.length)fail("DUPLICATE_ID",p,"Duplicate repeat key");if(a.some(k=>k.includes("--")))fail("IDENTITY",p,"Repeat keys cannot contain reserved -- separator");return a;}
 function repetitions(v,p){
  if(v===undefined)return [{key:null,m:I()}];
  if(!plain(v))fail("OBJECT",p,"Expected repeat object");
@@ -97,7 +96,7 @@ export function expandConstruction(source,services){
   fail("OPERATOR",path,"Unsupported geometry operator");
  }
  for(const k of profiles.keys())expression({op:"profile",id:k},p+"/profiles/"+k);
- for(const [k,v] of templates){fields(v,["id","version","element"],[],p+"/templates/"+k);int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");}
+ for(const [k,v] of templates){fields(v,["id","version","element"],[],p+"/templates/"+k);int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
  const floorSources=index(r.floors,p+"/floors",16);if(!floorSources.size)fail("COLLECTION_LIMIT",p+"/floors","At least one floor required");
  const contexts=new Map(),allElements=new Set();
  const floors=[];
@@ -107,7 +106,7 @@ export function expandConstruction(source,services){
   const frameSources=index(f.frames??[],fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),active=new Set(),elements=new Map();
   function resolving(key,path,fn){if(active.has(key))fail("CYCLE",path,"Frame/region dependency cycle: "+key);if(active.size>=CONSTRUCTION_LIMITS.depth)fail("DEPENDENCY_LIMIT",path,"Dependency nesting limit");active.add(key);try{return fn();}finally{active.delete(key);}}
   function region(k){if(regions.has(k))return regions.get(k);const path=fp+"/region/"+k,v=regionSources.get(k);if(!v)fail("REFERENCE",path,"Unknown region");
-   return resolving("region:"+k,path,()=>{fields(v,["id","label","geometry","isolated"],["frame","locationId"],path);const g=usePoints(transform(expression(v.geometry,path+"/geometry"),frame(v.frame),path+"/geometry"),path);const s=services.shape(g,path+"/geometry");if(!s.closed)fail("REGION",path,"Region must be closed");charge(path);const out={id:k,label:text(v.label,path+"/label"),geometry:g,isolated:flag(v.isolated,path+"/isolated"),...optionalCopy(v,["locationId"])};regions.set(k,out);regionShapes.set(k,s);return out;});}
+   return resolving("region:"+k,path,()=>{fields(v,["id","label","geometry","isolated"],["frame","locationId"],path);const m=frame(v.frame);if(m.z!==elevation)fail("REGION_Z",path,"Region frame must lie at floor elevation; use explicit floor or element z");const g=usePoints(transform(expression(v.geometry,path+"/geometry"),m,path+"/geometry"),path);const s=services.shape(g,path+"/geometry");if(!s.closed)fail("REGION",path,"Region must be closed");charge(path);const out={id:k,label:text(v.label,path+"/label"),geometry:g,isolated:flag(v.isolated,path+"/isolated"),...optionalCopy(v,["locationId"])};regions.set(k,out);regionShapes.set(k,s);return out;});}
   function frame(k){
    if(k===undefined)return base;
    identity(k,fp+"/frame");if(frameCache.has(k))return frameCache.get(k);const path=fp+"/frame/"+k,v=frameSources.get(k);if(!v)fail("REFERENCE",path,"Unknown frame");
@@ -115,7 +114,7 @@ export function expandConstruction(source,services){
     if(own(v,"anchor")){const a=fields(v.anchor,["regionId","at"],[],path+"/anchor"),id=identity(a.regionId,path+"/anchor/regionId");region(id);const b=regionShapes.get(id).bounds,at=enumeration(a.at,["center","north","south","east","west","northwest","northeast","southwest","southeast"],path+"/anchor/at");const x=at.includes("west")?b.x:at.includes("east")?b.x+b.width:b.x+b.width/2,y=at.includes("north")?b.y:at.includes("south")?b.y+b.height:b.y+b.height/2;parent={...base,x,y};}
     const m=combine(parent,local(o,own(v,"rotateMilliDeg")?angle(v.rotateMilliDeg,path+"/rotateMilliDeg"):0,own(v,"mirrorX")?flag(v.mirrorX,path+"/mirrorX"):false));round(m.x,path+"/x");round(m.y,path+"/y");int(m.z,path+"/z");frameCache.set(k,m);return m;});}
   for(const k of frameSources.keys())frame(k);for(const k of regionSources.keys())region(k);
-  function emit(e,path){charge(path);identity(e.id,path+"/id");if(allElements.has(e.id))fail("DUPLICATE_ID",path,"Map-global element ID already used: "+e.id);allElements.add(e.id);usePoints(e.geometry,path);elements.set(e.id,e);}
+  function emit(e,path){charge(path);identity(e.id,path+"/id");services.element?.(e,path);if(allElements.has(e.id))fail("DUPLICATE_ID",path,"Map-global element ID already used: "+e.id);allElements.add(e.id);usePoints(e.geometry,path);elements.set(e.id,e);}
   const common=(v,id,m,path)=>({id,kind:v.kind,label:text(v.label,path+"/label"),regionId:identity(v.regionId,path+"/regionId"),z:int(m.z+int(v.z,path+"/z"),path+"/worldZ"),height:int(v.height,path+"/height",1),material:v.material,...optionalCopy(v,["variant","locationId"])});
   const pending=[];
   for(const [i,raw] of list(f.elements,fp+"/elements").entries()){
@@ -161,6 +160,6 @@ export function expandConstruction(source,services){
   else {if(!own(e,"point"))fail("ENDPOINT",path,"Explicit point or door opening required");pt=apply(ctx.frame(e.frame),xy(e.point,path+"/point"),path);}
   return {floorId:fid,regionId:identity(e.regionId,path+"/regionId"),point:pt};
  }
- const connections=list(r.connections,p+"/connections").map((v,i)=>{const path=p+"/connections/"+i,c=fields(v,["id","kind","from","to","elementId"],[],path);if(c.kind==="door"){for(const k of ["from","to"])if(own(c[k],"opening")&&c[k].opening!==c.elementId)fail("ENDPOINT",path+"/"+k,"Opening must refer to connection element");}return {id:identity(c.id,path+"/id"),kind:c.kind,from:endpoint(c.from,path+"/from"),to:endpoint(c.to,path+"/to"),elementId:identity(c.elementId,path+"/elementId")};});
+ const connections=list(r.connections,p+"/connections").map((v,i)=>{const path=p+"/connections/"+i,c=fields(v,["id","kind","from","to","elementId"],[],path);if(c.kind!=="door"&&[c.from,c.to].some(e=>plain(e)&&own(e,"opening")))fail("ENDPOINT",path,"Opening-derived point is only for a door connection");if(c.kind==="door"){for(const k of ["from","to"])if(plain(c[k])&&own(c[k],"opening")&&c[k].opening!==c.elementId)fail("ENDPOINT",path+"/"+k,"Opening must refer to connection element");}return {id:identity(c.id,path+"/id"),kind:c.kind,from:endpoint(c.from,path+"/from"),to:endpoint(c.to,path+"/to"),elementId:identity(c.elementId,path+"/elementId")};});
  return {schemaVersion:2,id:identity(r.id,p+"/id"),title:text(r.title,p+"/title"),gridMm:int(r.gridMm,p+"/gridMm",100,100000),floors,connections};
 }

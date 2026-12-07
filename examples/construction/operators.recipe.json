@@ -1,0 +1,190 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-operators",
+  "title": "Planar operators",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "outer",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 8000,
+          "height": 8000
+        }
+      }
+    },
+    {
+      "id": "inner",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 2500,
+          "y": 2500,
+          "width": 3000,
+          "height": 3000
+        }
+      }
+    },
+    {
+      "id": "annulus",
+      "geometry": {
+        "op": "difference",
+        "left": {
+          "op": "profile",
+          "id": "outer"
+        },
+        "right": {
+          "op": "profile",
+          "id": "inner"
+        }
+      }
+    },
+    {
+      "id": "expanded",
+      "geometry": {
+        "op": "offset",
+        "shape": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": 1000,
+            "y": 1000,
+            "width": 1000,
+            "height": 1000
+          }
+        },
+        "distanceMm": 100,
+        "join": "miter"
+      }
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 20000,
+        "height": 12000
+      },
+      "frames": [
+        {
+          "id": "second",
+          "origin": {
+            "x": 10000,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "third",
+          "origin": {
+            "x": 10000,
+            "y": 6000,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "ring",
+          "label": "Ring",
+          "isolated": true,
+          "geometry": {
+            "op": "profile",
+            "id": "annulus"
+          }
+        },
+        {
+          "id": "merged",
+          "label": "Union",
+          "isolated": true,
+          "frame": "second",
+          "geometry": {
+            "op": "union",
+            "left": {
+              "kind": "rectangle",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 4000,
+                "height": 3000
+              }
+            },
+            "right": {
+              "kind": "rectangle",
+              "bounds": {
+                "x": 2000,
+                "y": 1000,
+                "width": 4000,
+                "height": 3000
+              }
+            }
+          }
+        },
+        {
+          "id": "clipped",
+          "label": "Intersection",
+          "isolated": true,
+          "frame": "third",
+          "geometry": {
+            "op": "intersection",
+            "left": {
+              "kind": "rectangle",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 4000,
+                "height": 3000
+              }
+            },
+            "right": {
+              "kind": "rectangle",
+              "bounds": {
+                "x": 2000,
+                "y": 1000,
+                "width": 4000,
+                "height": 3000
+              }
+            }
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "ring-room",
+          "kind": "room",
+          "label": "Ring",
+          "regionId": "ring",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "ring"
+          }
+        },
+        {
+          "id": "offset-crate",
+          "kind": "crate",
+          "label": "Expanded footprint",
+          "regionId": "ring",
+          "z": 0,
+          "height": 1000,
+          "material": "wood",
+          "geometry": {
+            "op": "profile",
+            "id": "expanded"
+          }
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

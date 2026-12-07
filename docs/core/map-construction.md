@@ -1,0 +1,9 @@
+# Map Construction Engine — Studio E, first increment
+
+Mandate: [Issue #93](https://github.com/danilo-aversa/session-companion/issues/93#issuecomment-7473951551), 2026-12-07. G approved; E-first, D-last. Explicit authoring-only exception to pre-game freeze; no session/runtime/transport/UI/schema migration or automatic publication.
+
+Spatial-first, renderer-independent, parametric-first and author-controlled. Recipe version 1 compiles to existing map v2; production facade uses existing geometryValue, compileGeometry, Clipper2, validateMap. No new dependencies. The pure expander resolves frames and references, named repeats, explicit straight hosts, selected perimeter edges, versioned element templates and named-frame constraints. Clipper2 operations produce bounded canonical planar polygons (single connected output); unsupported geometry fails diagnostically. Existing canonical source geometry is not silently rewritten. JSON input bounded and non-executable. No runtime execution or duplicate persisted session authority.
+
+Contract and commands: [authoring guide](../authoring/map-construction.md), [schema](../../src/domain/map/construction.schema.json), synthetic examples in examples/construction. AI kit generates compiled examples using production facade. Preserve old package and map format; package validation still verifies location/entity references. Recipe stays outside package source. Version and SHA-256 readout, explicit revision. Full composite DSL, volumetric collision/CSG, curved automatic perimeters and host openings, physical wall thickness, general solver, direct live edits, visual renderer changes deferred. Do not mark E01–E07 complete solely because initial implementation exists.
+
+Targeted verification: node --test scripts/map-construction.test.mjs; compile both fixtures and build kit at exact commit. No automatic workflows. Actual browser/physical acceptance separate.

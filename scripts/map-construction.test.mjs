@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {readFile} from "node:fs/promises";
+import {compileConstruction} from "../src/domain/map/construction-runtime.mjs";
+import {compileFloor,validateMap} from "../src/domain/map/geometry.ts";
+import {initialMapState,reduceMapState} from "../src/domain/map/state.ts";
+import {projectMap} from "../src/domain/map/projection.ts";
+import {compileGeometry} from "../src/domain/map/curves.ts";
+import {filledArea2,newBudget} from "../src/domain/map/kernel.ts";
+const fixture=async name=>JSON.parse(await readFile(new URL("../examples/construction/"+name+".recipe.json",import.meta.url),"utf8"));
+const pilot=await fixture("pilot"),ops=await fixture("operators");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const e=(m,id)=>m.floors.flatMap(x=>x.elements).find(x=>x.id===id);
+const reject=(source,edit,code)=>{const r=copy(source);edit(r);assert.throws(()=>compileConstruction(r),error=>error?.diagnostic?.code===code);};
+test("canonical pilot, deterministic expansion, intentional door and unchanged source",()=>{
+ const before=JSON.stringify(pilot),a=compileConstruction(copy(pilot)),b=compileConstruction(copy(pilot));
+ assert.deepEqual(a,b);assert.equal(JSON.stringify(pilot),before);assert.equal(a.floors[0].elements.length,15);
+ assert.equal(a.floors[0].elements.filter(x=>x.kind==="door").length,1);
+ assert.deepEqual(e(a,"door-a-b").geometry.start,{x:6000,y:2400});assert.deepEqual(a.connections[0].from.point,{x:6000,y:2900});
+ assert.deepEqual(e(a,"col--east").geometry.center,{x:4500,y:1500});
+ assert.deepEqual(e(a,"col-upper--east").geometry.center,{x:4500,y:4500});
+ assert.deepEqual(validateMap(JSON.parse(JSON.stringify(a))),a);
+ assert.ok(compileFloor(a,"ground").elements.some(x=>x.id==="door-a-b"));
+});
+test("private door and other room not disclosed until both ends revealed",()=>{
+ const map=compileConstruction(copy(pilot)),scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"test"};
+ let s=initialMapState(scope,map);s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"a"});s=reduceMapState(s,map,{kind:"blackout",value:false});
+ const first=projectMap(map,s);assert.equal(first.shapes.filter(x=>x.kind==="door").length,0);
+ s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"b"});
+ const second=projectMap(map,s);assert.equal(second.shapes.filter(x=>x.kind==="door").length,1);
+ assert.ok(!JSON.stringify(second).includes("door-a-b"));
+});
+test("boolean operators and offset through actual shared kernel",()=>{
+ const map=compileConstruction(copy(ops)),regions=map.floors[0].regions;
+ const area=g=>filledArea2(compileGeometry(g,"test",newBudget()))/2;
+ assert.equal(area(regions[0].geometry),55_000_000);assert.equal(regions[0].geometry.holes.length,1);
+ assert.equal(area(regions[1].geometry),20_000_000);
+ assert.equal(area(regions[2].geometry),4_000_000);
+ assert.equal(area(e(map,"offset-crate").geometry),1_440_000);
+});
+test("reflection, rotation, local z and stable repeat IDs",()=>{
+ const r=copy(pilot);r.floors[0].frames.push({id:"mirror",origin:{x:5500,y:3500,z:500},mirrorX:true,rotateMilliDeg:90000});
+ r.floors[0].elements.push({id:"rotated",kind:"crate",label:"Rotated",regionId:"a",frame:"mirror",geometry:{kind:"rectangle",bounds:{x:200,y:200,width:300,height:500}},z:0,height:100,material:"wood"});
+ const a=compileConstruction(r);assert.equal(e(a,"rotated").z,500);assert.deepEqual(e(a,"rotated").geometry.bounds,{x:4800,y:3000,width:500,height:300});
+ const next=copy(pilot);next.floors[0].elements[2].repeat={kind:"linear",keys:["west","middle","east"],step:{x:1500,y:0,z:0}};
+ const b=compileConstruction(next);assert.ok(e(b,"col--west")&&e(b,"col--east")&&e(b,"col--middle"));
+});
+test("radial and matrix repetitions with explicit names",()=>{
+ const r=copy(pilot);r.floors[0].elements=r.floors[0].elements.filter(x=>!x.template);r.floors[0].frames.push({id:"center",origin:{x:3000,y:3000,z:0}});
+ r.floors[0].elements.push({id:"radial",template:"column-template",version:1,label:"Radial",regionId:"a",frame:"center",repeat:{kind:"radial",keys:["a","b","c","d"],radiusMm:1500,startMilliDeg:0,stepMilliDeg:90000}},
+ {id:"matrix",template:"column-template",version:1,label:"Matrix",regionId:"b",frame:"east-room",overrides:{geometry:{kind:"circle",center:{x:1000,y:1000},radius:200}},repeat:{kind:"matrix",rows:["r1","r2"],columns:["c1","c2"],rowStep:{x:0,y:2000,z:0},columnStep:{x:2000,y:0,z:0}}});
+ const m=compileConstruction(r);assert.deepEqual(e(m,"radial--b").geometry.center,{x:3000,y:4500});assert.deepEqual(e(m,"matrix--r2--c2").geometry.center,{x:9000,y:3000});
+});
+test("invalid inputs rejected by authoring layer and canonical validator",()=>{
+ reject(pilot,x=>x.floors[0].perimeters[1].edges.push({id:"duplicate",index:3}),"WALL_OVERLAP");
+ reject(pilot,x=>x.floors[0].elements[4].host.wallId="absent","HOST");
+ reject(pilot,x=>x.floors[0].elements[4].host.end=7000,"HOST_INTERVAL");
+ reject(pilot,x=>x.floors[0].frames[0].parent="east-room","CYCLE");
+ reject(pilot,x=>x.floors[0].constraints[1].minMm=3100,"INTEGER");
+ reject(pilot,x=>{x.floors[0].constraints[1].minMm=3100;x.floors[0].constraints[1].maxMm=4000},"CONSTRAINT");
+ reject(pilot,x=>x.extra=true,"UNKNOWN_FIELD");
+ reject(pilot,x=>x.floors[0].elements[2].version=2,"TEMPLATE_VERSION");
+ reject(pilot,x=>x.floors[0].frames[0].origin.z=100,"REGION_Z");
+ reject(pilot,x=>x.profiles[0].geometry={op:"profile",id:"room-profile"},"CYCLE");
+ reject(pilot,x=>x.floors[0].elements[2].repeat.keys=["west","west"],"DUPLICATE_ID");
+ reject(pilot,x=>x.connections=[],"MAP_VALIDATION");
+ reject(pilot,x=>x.floors[0].elements[4].height=4000,"MAP_VALIDATION");
+ reject(ops,x=>x.profiles[2].geometry={op:"difference",left:{op:"profile",id:"outer"},right:{op:"profile",id:"outer"}},"BOOLEAN_COMPONENTS");
+});

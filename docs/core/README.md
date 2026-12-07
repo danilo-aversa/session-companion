@@ -35,3 +35,5 @@ Current implementation mandate: [Foundation](foundation.md). [Direction checkpoi
 
 
 - [Supabase-first transport](supabase-transport.md) — binding current browser-only multiplayer direction; native Host frozen.
+
+- [Map Construction Engine — Studio E](map-construction.md) — E-first authoring-only increment; separate recipe and canonical runtime map, no live schema change.

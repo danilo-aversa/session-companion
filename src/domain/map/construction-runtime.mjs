@@ -4,6 +4,8 @@ import {geometryValue,compileGeometry} from "./curves.ts";
 import {newBudget,consume,signedArea2} from "./kernel.ts";
 import {validateMap} from "./geometry.ts";
 import {MAP_LIMITS} from "./contracts.ts";
+import {REGISTRY,MATERIALS} from "./registry.ts";
+import {validateVariant} from "./variants.ts";
 import {ConstructionError,expandConstruction,CONSTRUCTION_LIMITS} from "./construction.mjs";
 const fail=(code,path,message)=>{throw new ConstructionError(code,path,message);};
 const ringOrder=(a,b)=>a.x-b.x||a.y-b.y;
@@ -26,10 +28,10 @@ export function compileConstruction(source){
  function primitive(g,path){const parsed=geometryValue(g,path);shape(parsed,path);return parsed;}
  function boolean(op,gs,options,path){
   const inputs=gs.map((g,i)=>shape(g,path+"/operand/"+i));if(inputs.some(s=>!s.closed))fail("BOOLEAN_OPEN",path,"Boolean/offset operators require closed surfaces");
-  const rings=inputs.map(s=>[s.outer,...s.holes]);const n=rings.flat().reduce((s,r)=>s+r.length,0);consume(budget,n);if(n>MAP_LIMITS.derived)fail("BOOLEAN_LIMIT",path,"Operand point budget exceeded");
+  const rings=inputs.map(s=>[s.outer,...s.holes]);const n=rings.flat().reduce((s,r)=>s+r.length,0);if(n>4096)fail("BOOLEAN_LIMIT",path,"Boolean operand point budget (4096) exceeded");consume(budget,n+Math.ceil(n*n/8));
   let output;
   try{
-   if(op==="union")output=union([...rings[0],...rings[1]],FillRule.NonZero);
+   if(op==="union")output=union(rings[0],rings[1],FillRule.NonZero);
    else if(op==="intersection")output=intersect(rings[0],rings[1],FillRule.NonZero);
    else if(op==="difference")output=difference(rings[0],rings[1],FillRule.NonZero);
    else if(op==="offset")output=inflatePaths(rings[0],options.distanceMm,{miter:JoinType.Miter,round:JoinType.Round,bevel:JoinType.Bevel}[options.join],EndType.Polygon,2,3);
@@ -37,6 +39,7 @@ export function compileConstruction(source){
   }catch(e){if(e instanceof ConstructionError)throw e;fail("BOOLEAN_KERNEL",path,e instanceof Error?e.message:String(e));}
   const result=canonicalPolygon(output,path);shape(result,path+"/result");return result;
  }
- return validateMap(expandConstruction(source,{primitive,shape,boolean}),"construction/result");
+ function element(e,path){if(!Object.hasOwn(REGISTRY,e.kind))fail("ELEMENT_KIND",path,"Unknown canonical element kind");const reg=REGISTRY[e.kind];if(!reg.geometries.includes(e.geometry.kind))fail("ELEMENT_GEOMETRY",path,"Transformed shape not supported by this element; use a compatible orientation or primitive");if(!MATERIALS.includes(e.material))fail("MATERIAL",path,"Unsupported canonical material");if(Object.hasOwn(e,"variant"))validateVariant(e.kind,e.variant,path+"/variant");}
+ return validateMap(expandConstruction(source,{primitive,shape,boolean,element}),"construction/result");
 }
 export {CONSTRUCTION_LIMITS,ConstructionError};
