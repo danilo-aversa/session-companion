@@ -11,3 +11,5 @@ Targeted verification: node --test scripts/map-construction.test.mjs; compile bo
 Parameter binding increment: typed bounded integer/enum values on allowlisted prototype fields; local profile transforms; explicit keyed placements. Still no general-purpose script evaluator, arbitrary property paths or nested module language.
 
 E06/E07 increment: explicit declared-extrusion overlap and conservative XYZ envelope-clearance constraints, synthetic two-floor lift connection, deterministic read-only revision diff by stable identity. Does not extend live revision migration or infer physical wall thickness.
+
+Hardening: explicit local boundary selections, local-region and oriented edge anchors, intentional relative opening placement. Legacy world perimeter behavior is unchanged; no canonical map or renderer change.

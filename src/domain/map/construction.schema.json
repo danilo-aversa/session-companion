@@ -837,32 +837,99 @@
           "pattern": "^[A-Za-z0-9_-]{1,128}$"
         },
         "anchor": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "regionId",
-            "at"
-          ],
-          "properties": {
-            "regionId": {
-              "type": "string",
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "at"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "at": {
+                  "enum": [
+                    "center",
+                    "north",
+                    "south",
+                    "east",
+                    "west",
+                    "northwest",
+                    "northeast",
+                    "southwest",
+                    "southeast"
+                  ]
+                }
+              }
             },
-            "at": {
-              "enum": [
-                "center",
-                "north",
-                "south",
-                "east",
-                "west",
-                "northwest",
-                "northeast",
-                "southwest",
-                "southeast"
-              ]
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "localPoint"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "localPoint": {
+                  "$ref": "#/$defs/point"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "edge"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "edge": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "segment",
+                    "atMm"
+                  ],
+                  "properties": {
+                    "segment": {
+                      "$ref": "#/$defs/boundarySegment"
+                    },
+                    "atMm": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3000000
+                    },
+                    "ring": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 16
+                    },
+                    "orient": {
+                      "enum": [
+                        "region",
+                        "tangent",
+                        "normal"
+                      ]
+                    }
+                  }
+                }
+              }
             }
-          }
+          ]
         },
         "rotateMilliDeg": {
           "type": "integer",
@@ -1284,30 +1351,76 @@
               ]
             },
             "host": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "wallId",
-                "start",
-                "end"
-              ],
-              "properties": {
-                "wallId": {
-                  "type": "string",
-                  "maxLength": 128,
-                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "wallId",
+                    "start",
+                    "end"
+                  ],
+                  "properties": {
+                    "wallId": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3000000
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3000000
+                    }
+                  }
                 },
-                "start": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 3000000
-                },
-                "end": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 3000000
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "wallId",
+                    "placement"
+                  ],
+                  "properties": {
+                    "wallId": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "placement": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "widthMm",
+                        "from"
+                      ],
+                      "properties": {
+                        "widthMm": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3000000
+                        },
+                        "from": {
+                          "enum": [
+                            "start",
+                            "end",
+                            "center"
+                          ]
+                        },
+                        "offsetMm": {
+                          "type": "integer",
+                          "minimum": -3000000,
+                          "maximum": 3000000
+                        }
+                      }
+                    }
+                  }
                 }
-              }
+              ]
             },
             "reverse": {
               "type": "boolean"
@@ -1597,71 +1710,143 @@
         "edges": {
           "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "id",
-              "index"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "maxLength": 128,
-                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "index"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 511
+                  },
+                  "ring": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 16
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S"
+                  },
+                  "variant": {
+                    "enum": [
+                      "masonry",
+                      "brick",
+                      "rock",
+                      "fence",
+                      "metal",
+                      "hinged",
+                      "bulkhead",
+                      "gate",
+                      "sliding",
+                      "archway"
+                    ]
+                  },
+                  "material": {
+                    "enum": [
+                      "stone",
+                      "wood",
+                      "metal",
+                      "glass",
+                      "neutral"
+                    ]
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  }
+                }
               },
-              "index": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 511
-              },
-              "ring": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 16
-              },
-              "label": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256,
-                "pattern": "\\S"
-              },
-              "variant": {
-                "enum": [
-                  "masonry",
-                  "brick",
-                  "rock",
-                  "fence",
-                  "metal",
-                  "hinged",
-                  "bulkhead",
-                  "gate",
-                  "sliding",
-                  "archway"
-                ]
-              },
-              "material": {
-                "enum": [
-                  "stone",
-                  "wood",
-                  "metal",
-                  "glass",
-                  "neutral"
-                ]
-              },
-              "z": {
-                "type": "integer",
-                "minimum": -1000000,
-                "maximum": 1000000
-              },
-              "height": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1000000
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "segment"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "ring": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 16
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S"
+                  },
+                  "variant": {
+                    "enum": [
+                      "masonry",
+                      "brick",
+                      "rock",
+                      "fence",
+                      "metal",
+                      "hinged",
+                      "bulkhead",
+                      "gate",
+                      "sliding",
+                      "archway"
+                    ]
+                  },
+                  "material": {
+                    "enum": [
+                      "stone",
+                      "wood",
+                      "metal",
+                      "glass",
+                      "neutral"
+                    ]
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "segment": {
+                    "$ref": "#/$defs/boundarySegment"
+                  }
+                }
               }
-            }
+            ]
           },
           "maxItems": 4096,
           "minItems": 1
+        },
+        "space": {
+          "enum": [
+            "world",
+            "local"
+          ]
         }
       }
     },
@@ -2072,6 +2257,22 @@
           }
         }
       ]
+    },
+    "boundarySegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/point"
+        },
+        "end": {
+          "$ref": "#/$defs/point"
+        }
+      }
     }
   }
 }

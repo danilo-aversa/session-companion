@@ -1,0 +1,185 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-oriented",
+  "title": "Oriented local architecture",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 14000,
+        "height": 14000
+      },
+      "frames": [
+        {
+          "id": "room-frame",
+          "origin": {
+            "x": 8000,
+            "y": 1000,
+            "z": 0
+          },
+          "rotateMilliDeg": 90000
+        },
+        {
+          "id": "edge-anchor",
+          "anchor": {
+            "regionId": "hall",
+            "edge": {
+              "segment": {
+                "start": {
+                  "x": 0,
+                  "y": 0
+                },
+                "end": {
+                  "x": 6000,
+                  "y": 0
+                }
+              },
+              "atMm": 3000,
+              "orient": "tangent"
+            }
+          },
+          "origin": {
+            "x": 0,
+            "y": 1000,
+            "z": 0
+          }
+        },
+        {
+          "id": "local-anchor",
+          "anchor": {
+            "regionId": "hall",
+            "localPoint": {
+              "x": 2000,
+              "y": 2000
+            }
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Hall",
+          "isolated": false,
+          "frame": "room-frame",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 4000
+            }
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "hall-room",
+          "kind": "room",
+          "label": "Hall",
+          "regionId": "hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "hall"
+          }
+        },
+        {
+          "id": "edge-column",
+          "kind": "column",
+          "label": "Edge column",
+          "regionId": "hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "frame": "edge-anchor",
+          "geometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radius": 200
+          }
+        },
+        {
+          "id": "local-column",
+          "kind": "column",
+          "label": "Local column",
+          "regionId": "hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "frame": "local-anchor",
+          "geometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radius": 200
+          }
+        },
+        {
+          "id": "window",
+          "kind": "window",
+          "label": "Centered window",
+          "regionId": "hall",
+          "z": 1000,
+          "height": 1000,
+          "material": "glass",
+          "host": {
+            "wallId": "front",
+            "placement": {
+              "widthMm": 1000,
+              "from": "center"
+            }
+          }
+        }
+      ],
+      "perimeters": [
+        {
+          "regionId": "hall",
+          "space": "local",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "edges": [
+            {
+              "id": "front",
+              "index": 0
+            },
+            {
+              "id": "partial",
+              "segment": {
+                "start": {
+                  "x": 6000,
+                  "y": 0
+                },
+                "end": {
+                  "x": 6000,
+                  "y": 2000
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

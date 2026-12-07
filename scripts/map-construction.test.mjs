@@ -97,3 +97,19 @@ test("read-only revision diff respects stable IDs and order",()=>{
  assert.equal(diffConstructionMaps(before,before).changed,false);
  assert.throws(()=>diffConstructionMaps(before,compileConstruction(copy(vertical))),/identities/);
 });
+
+test("authored local edge and oriented anchors survive a region transform",async()=>{
+ const recipe=await fixture("oriented"),map=compileConstruction(copy(recipe));
+ assert.deepEqual(e(map,"front").geometry.start,{x:8000,y:1000});
+ assert.deepEqual(e(map,"front").geometry.segments[0].to,{x:8000,y:7000});
+ assert.deepEqual(e(map,"partial").geometry.segments[0].to,{x:6000,y:7000});
+ assert.deepEqual(e(map,"edge-column").geometry.center,{x:7000,y:4000});
+ assert.deepEqual(e(map,"local-column").geometry.center,{x:6000,y:3000});
+ assert.deepEqual(e(map,"window").host,{wallId:"front",start:2500,end:3500});
+ const changed=copy(recipe);changed.floors[0].frames[0].origin={x:1000,y:1000,z:0};changed.floors[0].frames[0].rotateMilliDeg=0;
+ const after=compileConstruction(changed);assert.deepEqual(e(after,"front").geometry.start,{x:1000,y:1000});assert.deepEqual(e(after,"front").geometry.segments[0].to,{x:7000,y:1000});assert.deepEqual(e(after,"window").host,e(map,"window").host);
+ reject(recipe,x=>x.floors[0].perimeters[0].edges[1].segment.end={x:5000,y:2000},"BOUNDARY_SEGMENT");
+ reject(recipe,x=>x.floors[0].elements[3].host.placement.widthMm=7000,"HOST_INTERVAL");
+ reject(recipe,x=>x.floors[0].frames[1].anchor.edge.atMm=7000,"ANCHOR_DISTANCE");
+ reject(recipe,x=>x.floors[0].frames[1].anchor.at="center","ANCHOR");
+});

@@ -61,6 +61,31 @@ const line=(a,b)=>({kind:"path",start:a,segments:[{kind:"line",to:b}],closed:fal
 const singleLine=g=>g.kind==="path"&&!g.closed&&g.segments.length===1&&g.segments[0].kind==="line"?[g.start,g.segments[0].to]:null;
 const eq=(a,b)=>a.x===b.x&&a.y===b.y;
 const stableSort=(a,b)=>a<b?-1:a>b?1:0;
+// An explicit local segment describes an intentional architectural edge,
+// not a transient index in a clipped or reordered world polygon.
+function boundaryRings(g,path){
+ if(g.kind==="rectangle")return [rectRing(g.bounds)];
+ if(g.kind==="polygon")return [g.outer,...g.holes];
+ fail("PERIMETER",path,"Explicit perimeter selection requires a rectangle or polygon");
+}
+function segmentOnRing(a,b,ring){
+ if(eq(a,b))return false;
+ const dx=b.x-a.x,dy=b.y-a.y,axis=Math.abs(dx)>=Math.abs(dy)?"x":"y",lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis]);
+ const collinear=q=>dx*(q.y-a.y)===dy*(q.x-a.x);
+ const spans=[];
+ for(let i=0;i<ring.length;i++){const u=ring[i],v=ring[(i+1)%ring.length];if(!collinear(u)||!collinear(v))continue;const l=Math.max(lo,Math.min(u[axis],v[axis])),h=Math.min(hi,Math.max(u[axis],v[axis]));if(h>l)spans.push([l,h]);}
+ spans.sort((a,b)=>a[0]-b[0]);let end=lo;for(const [l,h] of spans){if(l>end)return false;end=Math.max(end,h);if(end>=hi)return true;}return false;
+}
+function edgeSelection(g,edge,path){
+ const rings=boundaryRings(g,path),ring=rings[int(valueOr(edge,"ring",0),path+"/ring",0,rings.length-1)];
+ if(own(edge,"segment")){
+  const s=fields(edge.segment,["start","end"],[],path+"/segment"),a=xy(s.start,path+"/segment/start"),b=xy(s.end,path+"/segment/end");
+  if(!segmentOnRing(a,b,ring))fail("BOUNDARY_SEGMENT",path,"Explicit segment is not on the selected region boundary");
+  return [a,b];
+ }
+ const n=int(edge.index,path+"/index",0,ring.length-1);return [ring[n],ring[(n+1)%ring.length]];
+}
+
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const r=a%b;a=b;b=r;}return a;};
 function openingPoint(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=gcd(dx,dy);if(!n)return a;const t=Math.floor(n/2);return {x:a.x+dx/n*t,y:a.y+dy/n*t};}
 function keys(v,p){const a=list(v,p,CONSTRUCTION_LIMITS.instances,1).map((x,i)=>identity(x,p+"/"+i));if(new Set(a).size!==a.length)fail("DUPLICATE_ID",p,"Duplicate repeat key");if(a.some(k=>k.includes("--")))fail("IDENTITY",p,"Repeat keys cannot contain reserved -- separator");return a;}
@@ -140,15 +165,28 @@ export function expandConstruction(source,services){
  for(const [fid,f] of floorSources){
   const fp=p+"/floor/"+fid;fields(f,["id","label","elevation","height","bounds","regions","elements"],["frames","perimeters","constraints"],fp);
   const elevation=int(f.elevation,fp+"/elevation"),height=int(f.height,fp+"/height",1),base=I(elevation);
-  const frameSources=index(valueOr(f,"frames",[]),fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),active=new Set(),elements=new Map();
+  const frameSources=index(valueOr(f,"frames",[]),fp+"/frames",CONSTRUCTION_LIMITS.frames),regionSources=index(f.regions,fp+"/regions",CONSTRUCTION_LIMITS.instances),frameCache=new Map(),regions=new Map(),regionShapes=new Map(),regionLocals=new Map(),active=new Set(),elements=new Map();
   function resolving(key,path,fn){if(active.has(key))fail("CYCLE",path,"Frame/region dependency cycle: "+key);if(active.size>=CONSTRUCTION_LIMITS.depth)fail("DEPENDENCY_LIMIT",path,"Dependency nesting limit");active.add(key);try{return fn();}finally{active.delete(key);}}
   function region(k){if(regions.has(k))return regions.get(k);const path=fp+"/region/"+k,v=regionSources.get(k);if(!v)fail("REFERENCE",path,"Unknown region");
-   return resolving("region:"+k,path,()=>{fields(v,["id","label","geometry","isolated"],["frame","locationId"],path);const m=frame(v.frame);if(m.z!==elevation)fail("REGION_Z",path,"Region frame must lie at floor elevation; use explicit floor or element z");const g=usePoints(transform(expression(v.geometry,path+"/geometry"),m,path+"/geometry"),path);const s=services.shape(g,path+"/geometry");if(!s.closed)fail("REGION",path,"Region must be closed");charge(path);const out={id:k,label:text(v.label,path+"/label"),geometry:g,isolated:flag(v.isolated,path+"/isolated"),...optionalCopy(v,["locationId"])};regions.set(k,out);regionShapes.set(k,s);return out;});}
+   return resolving("region:"+k,path,()=>{fields(v,["id","label","geometry","isolated"],["frame","locationId"],path);const m=frame(v.frame);if(m.z!==elevation)fail("REGION_Z",path,"Region frame must lie at floor elevation; use explicit floor or element z");const localGeometry=expression(v.geometry,path+"/geometry");regionLocals.set(k,{geometry:localGeometry,frame:m});const g=usePoints(transform(localGeometry,m,path+"/geometry"),path);const s=services.shape(g,path+"/geometry");if(!s.closed)fail("REGION",path,"Region must be closed");charge(path);const out={id:k,label:text(v.label,path+"/label"),geometry:g,isolated:flag(v.isolated,path+"/isolated"),...optionalCopy(v,["locationId"])};regions.set(k,out);regionShapes.set(k,s);return out;});}
   function frame(k){
    if(k===undefined)return base;
    identity(k,fp+"/frame");if(frameCache.has(k))return frameCache.get(k);const path=fp+"/frame/"+k,v=frameSources.get(k);if(!v)fail("REFERENCE",path,"Unknown frame");
    return resolving("frame:"+k,path,()=>{fields(v,["id","origin"],["parent","anchor","rotateMilliDeg","mirrorX"],path);if(own(v,"parent")&&own(v,"anchor"))fail("FRAME",path,"Use parent or region anchor, not both");const o=xyz(v.origin,path+"/origin");let parent=frame(v.parent);
-    if(own(v,"anchor")){const a=fields(v.anchor,["regionId","at"],[],path+"/anchor"),id=identity(a.regionId,path+"/anchor/regionId");region(id);const b=regionShapes.get(id).bounds,at=enumeration(a.at,["center","north","south","east","west","northwest","northeast","southwest","southeast"],path+"/anchor/at");const x=at.includes("west")?b.x:at.includes("east")?b.x+b.width:b.x+b.width/2,y=at.includes("north")?b.y:at.includes("south")?b.y+b.height:b.y+b.height/2;parent={...base,x,y};}
+    if(own(v,"anchor")){
+     const ap=path+"/anchor",a=fields(v.anchor,["regionId"],["at","localPoint","edge"],ap),id=identity(a.regionId,ap+"/regionId");region(id);
+     if(["at","localPoint","edge"].filter(k=>own(a,k)).length!==1)fail("ANCHOR",ap,"Choose exactly one anchor form");
+     const ref=regionLocals.get(id);
+     if(own(a,"localPoint")){const pt=xy(a.localPoint,ap+"/localPoint");parent=combine(ref.frame,local({...pt,z:0}));}
+     else if(own(a,"edge")){
+      const ed=fields(a.edge,["segment","atMm"],["ring","orient"],ap+"/edge"),[u,w]=edgeSelection(ref.geometry,ed,ap+"/edge"),dx=w.x-u.x,dy=w.y-u.y,length=Math.hypot(dx,dy),at=int(ed.atMm,ap+"/edge/atMm",0,3000000);
+      if(at>length)fail("ANCHOR_DISTANCE",ap,"Anchor distance exceeds selected segment length");
+      const orient=enumeration(valueOr(ed,"orient","region"),["region","tangent","normal"],ap+"/edge/orient");
+      parent=combine(ref.frame,local({x:u.x+dx*at/length,y:u.y+dy*at/length,z:0},orient==="region"?0:Math.atan2(dy,dx)+(orient==="normal"?Math.PI/2:0)));
+     }else{
+      const b=regionShapes.get(id).bounds,at=enumeration(a.at,["center","north","south","east","west","northwest","northeast","southwest","southeast"],ap+"/at");const x=at.includes("west")?b.x:at.includes("east")?b.x+b.width:b.x+b.width/2,y=at.includes("north")?b.y:at.includes("south")?b.y+b.height:b.y+b.height/2;parent={...base,x,y};
+     }
+    }
     const m=combine(parent,local(o,own(v,"rotateMilliDeg")?angle(v.rotateMilliDeg,path+"/rotateMilliDeg"):0,own(v,"mirrorX")?flag(v.mirrorX,path+"/mirrorX"):false));round(m.x,path+"/x");round(m.y,path+"/y");int(m.z,path+"/z");frameCache.set(k,m);return m;});}
   for(const k of frameSources.keys())frame(k);for(const k of regionSources.keys())region(k);
   function emit(e,path){charge(path);identity(e.id,path+"/id");services.element?.(e,path);if(allElements.has(e.id))fail("DUPLICATE_ID",path,"Map-global element ID already used: "+e.id);allElements.add(e.id);usePoints(e.geometry,path);elements.set(e.id,e);}
@@ -168,19 +206,32 @@ export function expandConstruction(source,services){
    for(const a of repetitions(v.repeat,ep+"/repeat")){const eid=a.key===null?id:id+"--"+a.key,world=combine(m,a.m);emit({...common(v,eid,world,ep),geometry:transform(g,world,ep+"/geometry")},ep+"/"+eid);}
   }
   for(const [i,v] of list(valueOr(f,"perimeters",[]),fp+"/perimeters").entries()){
-   const path=fp+"/perimeters/"+i;fields(v,["regionId","z","height","material","edges"],["variant"],path);
-   const rid=identity(v.regionId,path+"/regionId"),g=region(rid).geometry;if(g.kind!=="rectangle"&&g.kind!=="polygon")fail("PERIMETER",path,"Opt-in perimeter edges require rectangle/polygon; author analytic curved walls explicitly");
-   const rings=g.kind==="rectangle"?[rectRing(g.bounds)]:[g.outer,...g.holes];
-   for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){const epath=path+"/edges/"+j;fields(edge,["id","index"],["ring","label","variant","material","z","height"],epath);const ring=rings[int(valueOr(edge,"ring",0),epath+"/ring",0,rings.length-1)],n=int(edge.index,epath+"/index",0,ring.length-1),id=identity(edge.id,epath+"/id");const meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};emit({...common(meta,id,base,epath),geometry:line(ring[n],ring[(n+1)%ring.length])},epath);}
+   const path=fp+"/perimeters/"+i;fields(v,["regionId","z","height","material","edges"],["variant","space"],path);
+   const rid=identity(v.regionId,path+"/regionId"),resolved=region(rid),ref=regionLocals.get(rid),space=enumeration(valueOr(v,"space","world"),["world","local"],path+"/space"),g=space==="local"?ref.geometry:resolved.geometry,m=space==="local"?ref.frame:base;
+   boundaryRings(g,path);
+   for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){
+    const epath=path+"/edges/"+j;fields(edge,["id"],["index","segment","ring","label","variant","material","z","height"],epath);
+    if(own(edge,"index")===own(edge,"segment"))fail("BOUNDARY_SELECTION",epath,"Choose index or explicit segment");
+    const [a,b]=edgeSelection(g,edge,epath),id=identity(edge.id,epath+"/id"),meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};
+    const wall=line(apply(m,a,epath+"/start"),apply(m,b,epath+"/end"));if(eq(wall.start,wall.segments[0].to))fail("BOUNDARY_SEGMENT",epath,"Rounded segment collapsed");
+    emit({...common(meta,id,base,epath),geometry:wall},epath);
+   }
   }
   // Reject positive-length collinear duplicate wall segments rather than silently
   // merge different authored identities, material or opening hosts.
   const walls=[...elements.values()].filter(e=>e.kind==="wall"&&e.geometry.kind==="path").flatMap(e=>{let start=e.geometry.start;const segments=[];for(const s of e.geometry.segments){if(s.kind==="line"&&!eq(start,s.to))segments.push({e,pts:[start,s.to]});start=s.to;}return segments;}).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)})).sort((a,b)=>a.minX-b.minX||stableSort(a.e.id,b.e.id));
   for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b.minX>a.maxX)break;if(a.e.id===b.e.id||b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
   for(const {v,id,ep} of pending){
-   const h=fields(v.host,["wallId","start","end"],[],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid),pts=wall?.kind==="wall"?singleLine(wall.geometry):null;
+   const h=fields(v.host,["wallId"],["start","end","placement"],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid),pts=wall?.kind==="wall"?singleLine(wall.geometry):null;
    if(!pts||wall.regionId!==v.regionId)fail("HOST",ep,"Opening requires explicit straight wall in the same region");
-   const [a,b]=pts,length=Math.hypot(b.x-a.x,b.y-a.y),start=int(h.start,ep+"/host/start",0,3000000),end=int(h.end,ep+"/host/end",1,3000000);if(start>=end||end>length)fail("HOST_INTERVAL",ep,"Opening outside host span");
+   const [a,b]=pts,length=Math.hypot(b.x-a.x,b.y-a.y);let start,end;
+   if(own(h,"placement")){
+    if(own(h,"start")||own(h,"end"))fail("HOST_PLACEMENT",ep,"Choose interval or explicit placement");
+    const pl=fields(h.placement,["widthMm","from"],["offsetMm"],ep+"/host/placement"),width=int(pl.widthMm,ep+"/host/placement/widthMm",1,3000000),from=enumeration(pl.from,["start","end","center"],ep+"/host/placement/from"),offset=int(valueOr(pl,"offsetMm",0),ep+"/host/placement/offsetMm",-3000000,3000000);
+    // Offset from either end is measured toward the interior; center offset is signed along host.
+    start=from==="start"?offset:from==="end"?Math.floor(length)-offset-width:Math.round((length-width)/2)+offset;end=start+width;
+   }else{start=int(h.start,ep+"/host/start",0,3000000);end=int(h.end,ep+"/host/end",1,3000000);}
+   if(start<0||start>=end||end>length)fail("HOST_INTERVAL",ep,"Opening outside host span");
    const at=n=>({x:round(a.x+(b.x-a.x)*n/length,ep+"/x"),y:round(a.y+(b.y-a.y)*n/length,ep+"/y")}),u=at(start),w=at(end);if(eq(u,w))fail("HOST_INTERVAL",ep,"Rounded opening collapsed");const reverse=own(v,"reverse")?flag(v.reverse,ep+"/reverse"):false;
    emit({...common(v,id,base,ep),geometry:reverse?line(w,u):line(u,w),host:{wallId:wid,start,end}},ep);
   }
