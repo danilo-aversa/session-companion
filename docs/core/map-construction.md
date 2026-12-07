@@ -19,3 +19,5 @@ E05/F05 foundation: bounded version-pinned assembly groups of explicit templates
 E07 hardening: source-map report, canonical diagnostic provenance, inspect CLI, property-order-independent revision diff, bounded file read and canonical schema drift check at kit generation. Reports private to authoring; no projection or package changes.
 
 Cycle 2 extends the foundation with stable local boundary selections, deliberate host placement, bounded assemblies, diagnostic provenance and inspect; kit 1.3.0 generates five synthetic recipe/map/report sets once the actual build succeeds. See checkpoint for verification limits.
+
+E01/E05 refinements: bounded shared dimensions with explicit allowlisted targets and exact affine integer formulas; lazy cross-floor anchors inherit XY orientation with receiving floor-relative Z. Stable source identities are checked before expansion; door endpoint generation is direction-independent.

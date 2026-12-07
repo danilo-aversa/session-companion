@@ -162,3 +162,20 @@ test("duplicate assembly IDs and semantic revision order",async()=>{
  r.floors[0].elements.reverse();
  assert.equal(diffConstructionMaps(m,r).changed,true);
 });
+
+test("shared dimensions and forward cross-floor frame references",async()=>{
+ const recipe=await fixture("parametric"),before=JSON.stringify(recipe),m=compileConstruction(recipe);
+ assert.equal(JSON.stringify(recipe),before);
+ assert.deepEqual(m.floors.map(f=>[f.id,f.elevation,f.height]),[["upper",3600,3600],["lower",0,3600]]);
+ assert.deepEqual(m.connections[0].from.point,{x:3200,y:3000});
+ assert.deepEqual(m.connections[0].to.point,{x:3200,y:3000});
+ assert.equal(e(m,"lift").height,3600);assert.equal(e(m,"upper-aperture").z,3600);
+ reject(recipe,x=>x.dimensions[0].value=6000,"INTEGER");
+ reject(recipe,x=>x.dimensions[0].bindings[0].offset=1,"DIMENSION_DEFAULT");
+ reject(recipe,x=>x.dimensions[0].bindings.push({...x.dimensions[0].bindings[0]}),"DIMENSION_CONFLICT");
+ reject(recipe,x=>x.floors[1].frames[0].anchor={floorId:"upper",frameId:"lift-top"},"CYCLE");
+ reject(recipe,x=>x.floors[0].frames[0].anchor.floorId="missing","FLOOR_ANCHOR");
+});
+test("duplicate authored identities rejected even when repeat keys differ",()=>{
+ reject(pilot,x=>{const a=copy(x.floors[0].elements[2]);a.repeat.keys=["other"];x.floors[0].elements.push(a);},"DUPLICATE_ID");
+});

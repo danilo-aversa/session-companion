@@ -75,6 +75,14 @@
       },
       "maxItems": 128,
       "minItems": 0
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dimension"
+      },
+      "maxItems": 128,
+      "minItems": 0
     }
   },
   "$defs": {
@@ -934,6 +942,26 @@
                       ]
                     }
                   }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "floorId",
+                "frameId"
+              ],
+              "properties": {
+                "floorId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "frameId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
                 }
               }
             }
@@ -2602,6 +2630,376 @@
           "additionalProperties": {
             "$ref": "#/$defs/assemblyChildAmendment"
           }
+        }
+      }
+    },
+    "dimensionBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "floor"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "elevation",
+                "height",
+                "bounds.x",
+                "bounds.y",
+                "bounds.width",
+                "bounds.height"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "frame"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "origin.x",
+                "origin.y",
+                "origin.z",
+                "rotateMilliDeg",
+                "anchor.localPoint.x",
+                "anchor.localPoint.y",
+                "anchor.edge.atMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "profile"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "region"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "element"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "z",
+                "height",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm",
+                "host.start",
+                "host.end",
+                "host.placement.widthMm",
+                "host.placement.offsetMm",
+                "repeat.step.x",
+                "repeat.step.y",
+                "repeat.step.z",
+                "repeat.radiusMm",
+                "repeat.startMilliDeg",
+                "repeat.stepMilliDeg"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "assembly"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "origin.x",
+                "origin.y",
+                "origin.z",
+                "rotateMilliDeg",
+                "repeat.step.x",
+                "repeat.step.y",
+                "repeat.step.z",
+                "repeat.radiusMm",
+                "repeat.startMilliDeg",
+                "repeat.stepMilliDeg"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        }
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "min",
+        "max",
+        "default",
+        "bindings"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "max": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "default": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dimensionBinding"
+          },
+          "maxItems": 256,
+          "minItems": 1
         }
       }
     }
