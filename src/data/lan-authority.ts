@@ -1,6 +1,7 @@
 import {checkLiveRevisionCompatibility,exactRevisionPackage,verifyRevisionState} from "./live-revision.ts";
 import {timingStart,timingEnd} from "./live-timing.ts";
-import type {CharacterRecord,CharacterStore} from "../domain/character/contracts.ts";
+import type {CharacterKey,CharacterRecord,CharacterStore} from "../domain/character/contracts.ts";
+import {openSessionTools} from "./session-tools.ts";
 import {CHARACTER_LIMITS,characterKey} from "../domain/character/contracts.ts";
 import {createCanonicalBinding,verifyCanonicalSnapshot,prepareCanonicalMutation,readCanonicalDetail,canonicalInitiativeTotal,type CanonicalLiveBinding,type CanonicalSeedMember} from "../domain/character/canonical-live.ts";
 import {playerSheetV2} from "../domain/character/player.ts";
@@ -63,6 +64,37 @@ export async function verifyCanonicalRecoveryPair(liveBytes:Uint8Array|null,char
   if(!record||!slot)throw Error("Recovered namespaces do not contain the exact canonical character revision. Restore a compatible complete directory backup.");
   verifyCanonicalSnapshot(record,binding,slot.id,slot.sheet);
  }
+}
+/** Maintenance planning under the exclusive Master lock. No writes or guest access. */
+export async function prepareForcedLiveCharacterRemoval(repository:DirectoryRepository,disk:DiskSnapshot,character:CharacterKey,digest:string){
+ if(disk.recovered)throw Error("Recover the live authority before deleting characters.");
+ const raw=disk.bytes?parseStrictJson(disk.bytes,"live authority character removal"):[];
+ if(!Array.isArray(raw)||raw.length>12)throw Error("Invalid live authority index");
+ const rows=raw.map(checked);
+ if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate live session");
+ const tools:{key:string;expected:DiskSnapshot;bytes:Uint8Array;count:number}[]=[];
+ let liveSessions=0,initiativeEntries=0;
+ for(const row of rows){
+  const s=row.snapshot,bindings=row.bindings.filter(b=>characterKey(b.state.scope)===characterKey(character));
+  if(bindings.some(b=>b.state.digest!==digest))throw Error("Saved character digest differs; recover the archive first");
+  const slots=new Set(bindings.map(b=>b.slotId));
+  const identity=s.stateAdventure??s.adventure,scope={id:identity.id,revision:identity.revision,sessionId:s.id};
+  const toolKey="tools-"+await digestBytes(enc.encode(JSON.stringify(scope))),toolDisk=await repository.read(toolKey);
+  if(toolDisk.recovered)throw Error("Recover the saved session tools before deleting characters");
+  if(toolDisk.bytes){
+   const packageDisk=await repository.read("package-"+identity.digest);
+   if(packageDisk.recovered||!packageDisk.bytes)throw Error("Saved session package unavailable; recover it first");
+   const p=await exactRevisionPackage(packageDisk.bytes,identity);
+   const store=await openSessionTools({adventure:p.adventure,sourceDigest:p.digest,sessionId:s.id},undefined,repository);
+   try{const plan=await store.prepareForcedCharacterRemoval(character,slots);if(plan){tools.push(plan);initiativeEntries+=plan.count;}}finally{store.close();}
+  }
+  if(!slots.size)continue;
+  // Retain every other slot, member, assignment, map, receipt and adventure identity.
+  s.characters=s.characters.filter(c=>!slots.has(c.id));row.bindings=row.bindings.filter(b=>!slots.has(b.slotId));
+  s.version=version(s.version+1);row.playerWrites=advancePlayerWriteFence(row.playerWrites,s.version);
+  checked(row);liveSessions++;
+ }
+ return {bytes:liveSessions?enc.encode(JSON.stringify(rows)):null,tools,liveSessions,initiativeEntries};
 }
 export async function openLanAuthority(repository?:DirectoryRepository){
  if(!navigator.locks)throw Error("Exclusive browser host lock unavailable");

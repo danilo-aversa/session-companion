@@ -9,6 +9,7 @@ import {parseStrictJson} from "../domain/adventure/json.ts";
 import {characterSourceDigest,sameImmutableCharacter,preserveImmutableRevisions} from "../domain/character/source-identity.ts";
 import {prepareSessionCopy,type SessionCopyRequest} from "../domain/character/session-transfer.ts";
 import {readBounded} from "../domain/adventure/zip.ts";
+import {prepareForcedPartyRemoval} from "./campaign-parties.ts";
 const KEY="characters",enc=new TextEncoder();
 const summary=(r:CharacterRecord):CharacterSummary=>({id:r.source.id,revision:r.source.revision,name:r.source.name,digest:r.digest,origin:r.origin,warnings:r.diagnostics.length});
 type Data={clock:number;records:CharacterRecord[];sessions:CharacterSession[]};
@@ -25,10 +26,15 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async function read(){active();const disk=await repo.read(KEY);active();if(cache&&sameDiskPreimage(cache.disk,disk)&&equalBytes(cache.disk.bytes,disk.bytes))return {disk,data:cache.data};const data=await decode(disk.bytes);active();cache={disk,data};return {disk,data}}
  async function mutate<T>(fn:(data:Data)=>Promise<{value:T;changed:boolean}>){const {disk,data:prior}=await read();if(disk.recovered)throw Error("Explicit character recovery required");const data:Data={clock:prior.clock,records:[...prior.records],sessions:[...prior.sessions]};const out=await fn(data);if(out.changed){active();const committed=await repo.commit(KEY,disk,await encode(data));active();cache={disk:committed,data};}return structuredClone(out.value)}
  // Destructive archive edits must not race the exclusive live authority or discard its canonical references.
- async function preservingBindings<T>(work:(refs:{scope:CharacterScope;digest:string}[])=>Promise<T>):Promise<T>{
+ async function withArchiveLock<T>(work:()=>Promise<T>):Promise<T>{
   if(!navigator.locks)throw Error("Exclusive character archive lock unavailable");
   return navigator.locks.request("session-companion-lan-host-v1",{ifAvailable:true,mode:"exclusive"},async lock=>{
    if(!lock)throw Error("The character archive is locked by another Master or a Host operation still finishing. Close other Master tabs and retry; no character data was changed.");
+   active();return work();
+  });
+ }
+ async function preservingBindings<T>(work:(refs:{scope:CharacterScope;digest:string}[])=>Promise<T>):Promise<T>{
+  return withArchiveLock(async()=>{
    const disk=await repo.read("live-authority");if(disk.recovered)throw Error("Recover the live authority before modifying character records.");
    const rows=disk.bytes?parseStrictJson(disk.bytes,"live authority references"):[];
    if(!Array.isArray(rows)||rows.length>12)throw Error("Invalid live authority references");
@@ -47,6 +53,34 @@ export async function openDirectoryCharacterStore(repo:DirectoryRepository):Prom
  async exportCharacter(key){return nativeBytes(required((await read()).data,key).source)},
  async exportOriginal(key){return originalBytes(required((await read()).data,key))},
  async remove(key,digest){await preservingBindings(refs=>mutate(async data=>{const r=required(data,key);if(r.digest!==digest)reject("CHARACTER_CONFLICT","archive","Revision changed");if(refs.some(ref=>characterKey(ref.scope)===characterKey(r.source)))throw Error("This character revision is still referenced by a saved live session. Remove it from the live party if that session is active. Historical session references remain protected; no character data was deleted.");data.records=data.records.filter(x=>x!==r);data.sessions=data.sessions.filter(s=>characterKey(s.scope)!==characterKey(r.source));return {value:undefined,changed:true}}))},
+ async forceRemove(key,digest){return withArchiveLock(async()=>{
+  const {disk,data}=await read();if(disk.recovered)throw Error("Explicit character recovery required");
+  const record=required(data,key);if(record.digest!==digest)reject("CHARACTER_CONFLICT","archive","Revision changed");
+  const live=await repo.read("live-authority");if(live.recovered)throw Error("Recover the live authority before modifying character records.");
+  const {prepareForcedLiveCharacterRemoval,verifyCanonicalRecoveryPair}=await import("./lan-authority.ts");
+  await verifyCanonicalRecoveryPair(live.bytes,disk.bytes);
+  const target=keyValue({id:key.id,revision:key.revision}),targetKey=characterKey(target);
+  const sessions=data.sessions.filter(s=>characterKey(s.scope)!==targetKey),savedStates=data.sessions.length-sessions.length;
+  const next={clock:data.clock,records:data.records.filter(r=>characterKey(r.source)!==targetKey),sessions};
+  const archiveBytes=await encode(next);
+  const plan=await prepareForcedLiveCharacterRemoval(repo,live,target,digest),parties=await prepareForcedPartyRemoval(repo,target);
+  await verifyCanonicalRecoveryPair(plan.bytes??live.bytes,archiveBytes);
+  // All validation completes before the first write. Each commit is guarded by
+  // its reviewed preimage. Delete the archive last: any interrupted prefix
+  // leaves the source available, not an unreadable live authority.
+  const confirmed:{key:string;snapshot:DiskSnapshot}[]=[];
+  let attempted=false;
+  try{
+   for(const tool of plan.tools){active();attempted=true;confirmed.push({key:tool.key,snapshot:await repo.commit(tool.key,tool.expected,tool.bytes)});}
+   if(parties.bytes){active();attempted=true;confirmed.push({key:parties.key,snapshot:await repo.commit(parties.key,parties.expected,parties.bytes)});}
+   let liveHead=live;
+   if(plan.bytes){active();attempted=true;liveHead=await repo.commit("live-authority",live,plan.bytes);}
+   for(const item of confirmed)if(!sameDiskPreimage(item.snapshot,await repo.read(item.key)))throw Error("Saved party or initiative changed; review again.");
+   const current=await repo.read("live-authority");if(!sameDiskPreimage(liveHead,current)||!equalBytes(liveHead.bytes,current.bytes))throw Error("Live authority changed; review again.");
+   active();attempted=true;const committed=await repo.commit(KEY,disk,archiveBytes);cache={disk:committed,data:next};
+   return {liveSessions:plan.liveSessions,parties:parties.count,initiativeEntries:plan.initiativeEntries,savedStates};
+  }catch(e){cache=null;if(!attempted)throw e;throw Error("Forced deletion was interrupted. Some party or initiative references may already have been removed. Reopen Characters and retry if the revision is still present. "+(e instanceof Error?e.message:"Commit not confirmed."));}
+ });},
  async readParty(sessionId){const sid=id(sessionId,"party/sessionId"),data=(await read()).data;return data.sessions.filter(s=>s.scope.sessionId===sid).map(s=>({summary:summary(required(data,s.scope)),state:validateCharacterSession(required(data,s.scope),s,s.scope)})).sort((a,b)=>a.summary.name.localeCompare(b.summary.name)||a.summary.id.localeCompare(b.summary.id)||a.summary.revision.localeCompare(b.summary.revision))},
  async listSessions(key){const k=characterKey(keyValue(key));return (await read()).data.sessions.filter(s=>characterKey(s.scope)===k).map(s=>s.scope)},
  openSession:s=>state(s,undefined,true),getSession:s=>state(s),apply:(s,version,action)=>state(s,{version,action}),

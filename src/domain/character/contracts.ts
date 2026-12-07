@@ -51,6 +51,8 @@ export interface CharacterStore {
  list():Promise<CharacterSummary[]>;importCharacter(file:CharacterFile,options?:FoundryOptions):Promise<{status:"imported"|"unchanged";record:CharacterRecord}>;
  get(key:CharacterKey):Promise<CharacterRecord|undefined>;exportCharacter(key:CharacterKey):Promise<Uint8Array>;exportOriginal(key:CharacterKey):Promise<Uint8Array>;
  remove(key:CharacterKey,expectedDigest:string):Promise<void>;
+ /** Explicit destructive removal, including exact saved live bindings and campaign references. Directory stores only. */
+ forceRemove?(key:CharacterKey,expectedDigest:string):Promise<{liveSessions:number;parties:number;initiativeEntries:number;savedStates:number}>;
  readParty?(sessionId:string):Promise<CharacterPartyMember[]>;
  listSessions(key:CharacterKey):Promise<CharacterScope[]>;openSession(scope:CharacterScope):Promise<CharacterSession>;getSession(scope:CharacterScope):Promise<CharacterSession>;
  apply(scope:CharacterScope,expectedVersion:number,action:CharacterAction):Promise<CharacterSession>;
