@@ -18,3 +18,11 @@ function decode(bytes:Uint8Array|null):Entry[]{if(!bytes)return [];if(bytes.leng
 export async function loadCampaignParty(repo:DirectoryRepository,adventure:Source){const disk=await repo.read(namespace);if(disk.recovered)throw Error("Recover the campaign setup in Preferences");return {characters:decode(disk.bytes).find(e=>key(e.adventure)===key(source(adventure)))?.characters??[],preimage:{generation:disk.generation,token:disk.token,recovered:disk.recovered}}}
 export async function readCampaignParty(repo:DirectoryRepository,adventure:Source){return (await loadCampaignParty(repo,adventure)).characters}
 export async function saveCampaignParty(repo:DirectoryRepository,adventure:Source,characters:readonly CampaignCharacterRef[],expected:DiskPreimage){const disk=await repo.read(namespace);if(disk.recovered)throw Error("Recover the campaign setup in Preferences");if(!sameDiskPreimage(expected,disk))throw Error("Party setup changed. Reopen the party and review before saving.");const exact=source(adventure),refs=roster(characters),entries=decode(disk.bytes).filter(e=>key(e.adventure)!==key(exact));if(refs.length)entries.push({adventure:exact,characters:refs});if(entries.length>maxEntries)throw Error("Campaign setup limit reached");return repo.commit(namespace,disk,new TextEncoder().encode(JSON.stringify({schemaVersion:1,entries})))}
+
+/** Plan only; caller holds the exclusive Master lock and commits before archive deletion. */
+export async function prepareForcedPartyRemoval(repo:DirectoryRepository,characterKey:CharacterKey){
+ const disk=await repo.read(namespace);if(disk.recovered)throw Error("Recover the campaign setup in Preferences");
+ const entries=decode(disk.bytes);let count=0;
+ const next=entries.map(entry=>{const characters=entry.characters.filter(c=>c.id!==characterKey.id||c.revision!==characterKey.revision);if(characters.length!==entry.characters.length)count++;return {...entry,characters};}).filter(e=>e.characters.length>0);
+ return {key:namespace,expected:disk,bytes:count?new TextEncoder().encode(JSON.stringify({schemaVersion:1,entries:next})):null,count};
+}
