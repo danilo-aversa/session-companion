@@ -17,3 +17,5 @@ Hardening: explicit local boundary selections, local-region and oriented edge an
 E05/F05 foundation: bounded version-pinned assembly groups of explicit templates, per-child typed values/overrides/omission, relative XYZ transforms and named repeat keys. No recursive expansion, automatic topology or prefab requirement.
 
 E07 hardening: source-map report, canonical diagnostic provenance, inspect CLI, property-order-independent revision diff, bounded file read and canonical schema drift check at kit generation. Reports private to authoring; no projection or package changes.
+
+Cycle 2 extends the foundation with stable local boundary selections, deliberate host placement, bounded assemblies, diagnostic provenance and inspect; kit 1.3.0 generates five synthetic recipe/map/report sets once the actual build succeeds. See checkpoint for verification limits.

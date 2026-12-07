@@ -139,3 +139,26 @@ test("inspect provides complete stable provenance; canonical errors point back t
  assert.throws(()=>compileConstructionDetailed(r),error=>error.diagnostic?.code==="MAP_VALIDATION"&&error.diagnostic?.canonicalPath?.includes("/element/")&&error.diagnostic?.path?.includes("/assemblies/0/children/"));
  assert.equal(map.id,recipe.id);
 });
+
+test("local perimeter direction and relative window offsets after reflection",async()=>{
+ const recipe=await fixture("oriented");
+ recipe.floors[0].frames[0].origin={x:8000,y:7000,z:0};
+ recipe.floors[0].frames[0].mirrorX=true;
+ const m=compileConstruction(copy(recipe));
+ assert.deepEqual(e(m,"front").geometry.start,{x:8000,y:7000});
+ assert.deepEqual(e(m,"front").geometry.segments[0].to,{x:8000,y:1000});
+ const placement=recipe.floors[0].elements[3].host.placement;
+ placement.from="end";placement.offsetMm=500;
+ assert.deepEqual(e(compileConstruction(copy(recipe)),"window").host,{wallId:"front",start:4500,end:5500});
+ placement.from="start";
+ assert.deepEqual(e(compileConstruction(copy(recipe)),"window").host,{wallId:"front",start:500,end:1500});
+});
+test("duplicate assembly IDs and semantic revision order",async()=>{
+ const a=await fixture("assembly");
+ reject(a,x=>x.floors[0].assemblies[1].id="pair","DUPLICATE_ID");
+ const m=compileConstruction(copy(pilot)),r=copy(m),b=r.floors[0].bounds;
+ r.floors[0].bounds={height:b.height,width:b.width,y:b.y,x:b.x};
+ assert.equal(diffConstructionMaps(m,r).changed,false);
+ r.floors[0].elements.reverse();
+ assert.equal(diffConstructionMaps(m,r).changed,true);
+});
