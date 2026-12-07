@@ -67,7 +67,7 @@ export async function acquirePlayerBrowserLock():Promise<()=>void>{
  let release!:()=>void,granted!:(release:()=>void)=>void,failed!:(e:unknown)=>void;
  const hold=new Promise<void>(r=>{release=r}),ready=new Promise<()=>void>((r,j)=>{granted=r;failed=j});
  requesting=true;
- let job:Promise<void>;try{job=navigator.locks.request(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
+ let job:Promise<void>;try{job=navigator.locks.request<void>(DB,{ifAvailable:true,mode:"exclusive"},async lock=>{
   requesting=false;
   if(!lock){failed(Error("Player already open in another tab. Close that tab before reconnecting."));return}
   held=true;lockTicket++;
