@@ -5,8 +5,8 @@ type ReaderGuestFactory=(token:string,name:string,signal:AbortSignal)=>LanGuest;
 import {CLOUD_ORIGIN,cloudRpc,CloudHttpError} from "./cloud-config.ts";
 import {cloudHash,cloudSecret,type CloudPeer} from "./cloud-channel.ts";
 import {secret} from "./lan-channel.ts";
-import {hasStoredLanPending,promoteStoredLanPending} from "./lan-pending.ts";
-import {acquirePlayerBrowserLock,clearPlayerVault,loadPlayerVault,playerVaultLoaded,playerVaultValue,playerResumeLifetime,savePlayerVault} from "./player-resume-store.ts";
+import {hasStoredLanPending,promoteStoredLanPending,clearStoredLanPending} from "./lan-pending.ts";
+import {acquirePlayerBrowserLock,clearPlayerVault,loadPlayerVault,playerVaultLoaded,playerVaultValue,playerResumeLifetime,savePlayerVault,retirePlayerVault,playerBrowserLockTicket} from "./player-resume-store.ts";
 import {digestBytes} from "../domain/adventure/zip.ts";
 import {exact,text} from "../domain/character/validate.ts";
 import {uuid} from "../domain/live/validate.ts";
@@ -300,13 +300,24 @@ export async function updateTableResumeToken(sessionId:string,memberId:string,to
  * the scoped recovery record until explicit leave, reviewed new-device
  * admission, or bounded expiry. Never discard an ambiguous command receipt. */
 export async function retirePlayerResume(sessionId:string,memberId:string){
- const value=playerVaultValue(),saved=durableResume();
- if(value&&saved?.sessionId===sessionId&&saved.memberId===memberId&&!value.retired)await savePlayerVault({...value,retired:true},value);
+ await retirePlayerVault(value=>{const saved=parseResume(value.record);return saved?.role==="player"&&saved.sessionId===sessionId&&saved.memberId===memberId});
 }
 export async function clearTableResume(sessionId?:string,memberId?:string){
  activeJoin?.abort();activeJoin=null;clearNativeGuestRoute();
  const saved=readResume();if(sessionId&&(!saved||saved.sessionId!==sessionId||saved.memberId!==memberId))return;
- if(saved?.role==="player"&&durableResume()?.memberId===saved.memberId)await clearPlayerVault(value=>{const current=parseResume(value.record);return current?.role==="player"&&current.sessionId===saved.sessionId&&current.memberId===saved.memberId&&current.secret===saved.secret});
+ if(saved?.role==="player"&&durableResume()?.memberId===saved.memberId){
+  // Confirmed leave may close the wire before its caller finishes. Acquire
+  // the same browser lock if needed, then compare the exact member identity.
+  const release=playerBrowserLockTicket()===null?await acquirePlayerBrowserLock():undefined;
+  try{
+   if(release)await loadPlayerVault();
+   const current=durableResume();
+   if(current?.sessionId===saved.sessionId&&current.memberId===saved.memberId&&current.secret===saved.secret){
+    await clearPlayerVault(value=>{const candidate=parseResume(value.record);return candidate?.role==="player"&&candidate.sessionId===saved.sessionId&&candidate.memberId===saved.memberId&&candidate.secret===saved.secret});
+    clearStoredLanPending(saved.sessionId,saved.memberId,undefined,true);
+   }
+  }finally{release?.()}
+ }
  try{sessionStorage.removeItem(RESUME_KEY)}catch{/* No durable guest game state. */}
 }
 export function hasTableResume(sessionId:string){
@@ -344,7 +355,7 @@ export async function joinTableAdmission(token:string,role:GuestCapability,rawNa
   controller.signal.throwIfAborted();const auth=await guestAuth(key);controller.signal.throwIfAborted();const rawTable=await rpc(endpoint,base,auth,"GET",undefined,controller.signal),candidate=import.meta.env.VITE_SC_BUILD_CANDIDATE as string|undefined;if(local)requireNativeGuestCandidate(rawTable,candidate);const table=exact(rawTable,["publicKey","tag","expires",...(local?["candidate"]:cloud?["hostProof"]:[])],"table");expiry(table.expires);fromHex(table.tag,32);if(cloud&&(typeof table.publicKey!=="string"||table.hostProof!==await qrProof(key,"host:"+room+":"+table.tag,table.publicKey)))throw Error("Cloud table identity proof differs");if(local&&(typeof table.publicKey!=="string"||await digestBytes(enc.encode(table.publicKey))!==local.pin))throw Error("Host identity differs; scan the current table QR");
   const keys=await tableKeys(),shared=await claimKey(keys.privateKey,table.publicKey,scope),saved=readResume(role);
   const matched=saved!==null&&saved.tag===table.tag&&saved.role===role?saved:null;
-  if(cloud&&role==="player"&&saved?.role==="player"&&!matched)throw new PlayerResumeUnavailable("A saved Player belongs to another table. Reconnect and leave that table before joining another.");
+  if(cloud&&role==="player"&&saved?.role==="player"&&!matched&&!playerVaultValue()?.retired)throw new PlayerResumeUnavailable("A saved Player belongs to another table. Reconnect and leave that table before joining another.");
   if(saved?.previous&&!matched)throw Error("A pending device admission must be resolved at its original table and role");
   if(cloud&&saved&&!matched&&hasStoredLanPending(saved.sessionId,saved.memberId))throw Error("Resolve the outstanding change with the Master before joining another table or role");
   if(readmit&&(!(local||cloud)||requiredResume||!readmit.canReadmit||readmit.token!==token||!matched||matched.token===token||matched.memberId!==readmit.memberId||readmit.mode==="pending-device"&&!matched.pending))throw Error("Scan the current rotated QR and confirm device recovery");
