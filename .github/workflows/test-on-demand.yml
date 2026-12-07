@@ -3,72 +3,107 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Exact trusted repository commit SHA
+        description: Exact approved Engine v2 candidate SHA
         required: true
+        default: 'fda266fd1c5935af2c67fb66c95efbd828311360f582e7a9f36c04f26f4a42cd'
         type: string
       suite:
-        description: Run only the selected check
+        description: Run the isolated Studio E qualification only
         required: true
         type: choice
-        options: [unit, static, browser]
-      browser_config:
-        description: Playwright config path (browser only)
-        required: false
-        default: playwright.config.ts
-        type: string
-      browser_project:
-        description: Playwright project (browser only, optional)
-        required: false
-        type: string
-      browser_grep:
-        description: Optional test name filter
-        required: false
-        type: string
+        options: [construction]
+        default: construction
 permissions:
   contents: read
 jobs:
-  selected:
-    if: github.ref == 'refs/heads/main'
+  construction:
+    if: github.ref == 'refs/heads/qa/map-engine-v2' && inputs.suite == 'construction'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       CANDIDATE: ${{ inputs.candidate }}
-      SUITE: ${{ inputs.suite }}
-      CONFIG: ${{ inputs.browser_config }}
-      PROJECT: ${{ inputs.browser_project }}
-      GREP: ${{ inputs.browser_grep }}
+      EXPECTED: 'fda266fd1c5935af2c67fb66c95efbd828311360f582e7a9f36c04f26f4a42cd'
       REPO: ${{ github.repository }}
     steps:
-      - name: Checkout exact candidate
+      - name: Checkout exact isolated candidate
         run: |
           set -euo pipefail
+          test "$CANDIDATE" = "$EXPECTED"
           if [[ "$CANDIDATE" =~ ^[a-f0-9]{64}$ ]]; then format=sha256; elif [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]; then format=sha1; else exit 1; fi
           git init --object-format="$format" .
           git remote add origin "https://github.com/$REPO.git"
           git fetch --no-tags --depth=1 origin "$CANDIDATE"
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: npm ci
-      - name: Explicit unit test request
-        if: inputs.suite == 'unit'
-        run: npm test
-      - name: Explicit static check request
-        if: inputs.suite == 'static'
-        run: |
-          npm run lint
-          npm run typecheck
-      - name: Explicit browser test request
-        if: inputs.suite == 'browser'
+      - name: Install locked production and build dependencies
         run: |
           set -euo pipefail
-          [[ "$CONFIG" =~ ^(playwright[A-Za-z0-9._-]*\.config\.(ts|mjs)|tests/[A-Za-z0-9_/-]+/[A-Za-z0-9._-]+\.config\.(ts|mjs))$ ]]
-          test -f "$CONFIG"
-          npm run build
-          npx playwright install --with-deps chromium firefox webkit
-          args=(--config "$CONFIG")
-          if [[ -n "$PROJECT" ]]; then args+=(--project "$PROJECT"); fi
-          if [[ -n "$GREP" ]]; then args+=(--grep "$GREP"); fi
-          npx playwright test "${args[@]}"
+          test "$(node --version)" = "v$(tr -d '\r\n' < .nvmrc)"
+          npm ci
+          npm ls clipper2-ts @flatten-js/core --depth=0
+      - name: Run real Construction Engine tests
+        run: npm run test:construction
+      - name: Verify authoring CLI roundtrip
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          node scripts/map-construction.mjs check examples/construction/parametric.recipe.json
+          node scripts/map-construction.mjs inspect examples/construction/assembly.recipe.json > "$scratch/inspect.json"
+          node scripts/map-construction.mjs compile examples/construction/pilot.recipe.json "$scratch/pilot.map.json"
+          node scripts/map-construction.mjs from-map "$scratch/pilot.map.json" "$scratch/explicit.recipe.json" > "$scratch/from-map.json"
+          node scripts/map-construction.mjs diff examples/construction/pilot.recipe.json "$scratch/explicit.recipe.json" > "$scratch/diff.json"
+          node --input-type=module - "$scratch" <<'JS'
+          import assert from "node:assert/strict";
+          import {readFileSync} from "node:fs";
+          const p=process.argv[2],read=n=>JSON.parse(readFileSync(p+"/"+n+".json","utf8"));
+          const i=read("inspect"),c=read("from-map"),d=read("diff");
+          assert.equal(i.ok,true);
+          assert.equal(i.report.counts.elements,6);
+          assert.equal(i.report.sourceMap.length,8);
+          assert.equal(c.ok,true);
+          assert.equal(c.roundtripEqual,true);
+          assert.equal(d.ok,true);
+          assert.equal(d.review.changed,false);
+          console.log("CLI roundtrip and inspect: PASS");
+          JS
+      - name: Build exact candidate without publishing
+        run: npm run build
+      - name: Verify generated kit and production artifact
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          git diff --exit-code
+          test -f dist/index.html
+          cmp public/authoring-kit.zip dist/authoring-kit.zip
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          names = ["pilot", "operators", "vertical", "oriented", "assembly", "parametric", "path-guides", "components"]
+          with zipfile.ZipFile("public/authoring-kit.zip") as z:
+              assert z.testzip() is None
+              assert len(z.namelist()) == len(set(z.namelist()))
+              m = json.loads(z.read("kit-manifest.json"))
+              assert m["commit"] == os.environ["EXPECTED"]
+              assert m["kitVersion"] == "1.4.0"
+              assert m["schemas"]["construction"] == [1]
+              entries = {row["path"]: row for row in m["files"]}
+              assert len(entries) == len(m["files"])
+              assert set(entries) | {"kit-manifest.json"} == set(z.namelist())
+              for path, row in entries.items():
+                  data = z.read(path)
+                  assert len(data) == row["bytes"]
+                  assert hashlib.sha256(data).hexdigest() == row["sha256"]
+              for name in names:
+                  for suffix in ("recipe.json", "map.json", "report.json"):
+                      assert "construction/" + name + "." + suffix in entries
+              assert "construction/pilot.explicit.recipe.json" in entries
+              assert "negative/construction/missing-host.recipe.json" in entries
+              print("Authoring kit integrity PASS:", len(entries), "entries; eight recipe/map/report sets")
+          PY
+      - name: Record isolated qualification
+        run: |
+          echo "QUALIFIED: $EXPECTED — pinned kernel, focused tests, CLI, build and kit."
+          echo "No merge, no deployment, no production or session changes."
