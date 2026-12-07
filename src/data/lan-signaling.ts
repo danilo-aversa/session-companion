@@ -286,7 +286,7 @@ async function saveResume(record:ResumeRecord,requireStored=false,durable=false)
    await savePlayerVault({record,expiresAt:prior?.sessionId===record.sessionId?old!.expiresAt:playerResumeLifetime(),retired:false});
    // The new durable secret is never written to sessionStorage. Remove only
    // the migrated Player record; leave Reader/Projection on their tab path.
-   if(readTabResume()?.role==="player")sessionStorage.removeItem(RESUME_KEY);
+   sessionStorage.removeItem(RESUME_KEY);
    return;
   }catch{throw new PlayerResumeUnavailable("Cannot safely save Player recovery credentials. Enable browser site storage and retry the same device.")}
  }
