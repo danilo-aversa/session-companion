@@ -287,3 +287,20 @@ test("eight authored floor finishes compile, preserve topology, and disclose onl
  reject(recipe,x=>x.floors[0].elements[0].surface.pattern="url(evil)","MAP_VALIDATION");
  const invalid=copy(map);invalid.schemaVersion=1;assert.throws(()=>validateMap(invalid),/floor finish require map schema 2/);
 });
+
+test("straight stair flight compiles through local frames, binds vertical endpoints and roundtrips",async()=>{
+ const recipe=await fixture("straight-stair"),map=compileConstruction(recipe),stair=e(map,"lift");
+ assert.deepEqual(stair.stair,{start:{x:3000,y:1500},end:{x:3000,y:4500},widthMm:1200,steps:12});
+ assert.equal(stair.z,0);assert.equal(stair.height,3000);assert.deepEqual(map.connections[0].from.point,stair.stair.start);assert.deepEqual(map.connections[0].to.point,stair.stair.end);
+ const {flightGeometry}=await import("../src/domain/map/stair-flight.ts");assert.equal(flightGeometry(stair.stair).length,3000);
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"stair-test"};let state=initialMapState(scope,map);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"lower",regionId:"lower-hall"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ assert.ok(!projectMap(map,state).shapes.some(x=>x.stair));state=reduceMapState(state,map,{kind:"reveal",floorId:"upper",regionId:"upper-hall"});
+ assert.deepEqual(projectMap(map,state).shapes.find(x=>x.kind==="stairs").stair,stair.stair);
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.id==="lift").stair.widthMm=1500,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.id==="lift").stair.steps=257,"MAP_VALIDATION");
+ reject(recipe,x=>x.connections[0].from.point.y=-1400,"MAP_VALIDATION");
+ const rotated=copy(recipe);rotated.floors[0].frames[0].rotateMilliDeg=90000;rotated.floors[1].frames[0].rotateMilliDeg=90000;
+ const rotatedMap=compileConstruction(rotated);assert.deepEqual(e(rotatedMap,"lift").stair.start,{x:4500,y:3000});assert.deepEqual(e(rotatedMap,"lift").stair.end,{x:1500,y:3000});
+});

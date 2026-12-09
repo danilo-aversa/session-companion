@@ -48,3 +48,6 @@ Canonical wall host intervals accept exact directed subchains of existing curve 
 
 ## A02/A03 follow-up
 Construction checks coincident segments of canonical curved tessellations, including reversed duplicates, and refuses implicit shared hosts. Wall network uses density-selected sweep axis and stable sorted output, retaining bounded miter and paint limits. Different tessellations of geometrically equivalent arbitrary curves are not yet a full equivalence solver. A03 room-only world-anchored semantic floor finish supports eight patterns, scale/orientation/intensity, pattern sharing, evenodd holes, pixel LOD and filtered Projection. Legacy absence preserves existing rendering. Local overlays and dynamic conditions deferred; no material-based collision inference.
+
+## A04 first straight-flight increment
+Stair metadata is independent of the authored footprint and shares its local/world transform. Validate the flight rectangle inside the footprint and require lower/upper connection points to match declared ends. Existing rise and upper aperture validation remain authoritative. The renderer derives directed ascent and tread positions; no physical simulation or automatic topology. L/U/helical stairs and intermediate landing structures remain open.

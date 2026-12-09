@@ -1,5 +1,6 @@
 import {memo,useMemo,useId,useLayoutEffect,useRef} from "react";
 import type {ProjectionShape} from "../../domain/map/contracts";
+import {flightGeometry} from "../../domain/map/stair-flight";
 import {doorLeaves} from "../../domain/map/door-swing";
 import {resolveDoorVariant} from "../../domain/map/variants";
 import {buildWallNetwork,wallSection} from "./wall-network";
@@ -80,9 +81,18 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
   {item.selected&&<rect x={0} y={-h} width={d} height={width} fill="none" stroke={accent} strokeWidth={border*.6}/>}
  </g>;
 });
-export function InfrastructureMark({item,palette,detail}:{item:Item;palette:Paint;detail:boolean}){
+export function InfrastructureMark({item,palette,detail,stepDetail=detail}:{item:Item;palette:Paint;detail:boolean;stepDetail?:boolean}){
  const clip="sc-infra-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
- if(!detail)return null;const {x,y,width:w,height:h}=item.shape.bounds;
+ if(!detail)return null;
+ if(item.kind==="stairs"&&item.stair){
+  const flight=item.stair,{at,length,ux,uy,nx,ny}=flightGeometry(flight),fmt=(p:{x:number;y:number})=>p.x.toFixed(3)+" "+p.y.toFixed(3),h=flight.widthMm/2;
+  const treads=stepDetail?Array.from({length:Math.max(0,flight.steps-1)},(_,i)=>"M"+fmt(at((i+1)/flight.steps,-h))+"L"+fmt(at((i+1)/flight.steps,h))).join(""):"";
+  const tip=at(.85,0),tail=at(.15,0),head=Math.min(length*.18,h*.6),a={x:tip.x-ux*head+nx*head*.55,y:tip.y-uy*head+ny*head*.55},b={x:tip.x-ux*head-nx*head*.55,y:tip.y-uy*head-ny*head*.55};
+  const arrow="M"+fmt(tail)+"L"+fmt(tip)+"M"+fmt(a)+"L"+fmt(tip)+"L"+fmt(b);
+  const rings=[item.shape.outer,...item.shape.holes].map(r=>r.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join("")+"Z").join("");
+  return <g pointerEvents="none" data-stair-flight="straight"><defs><clipPath id={clip}><path d={rings} clipRule="evenodd"/></clipPath></defs><g clipPath={"url(#"+clip+")"} fill="none" stroke={palette.ink}>{treads&&<path data-stair-treads={flight.steps} d={treads} strokeWidth=".9" vectorEffect="non-scaling-stroke" opacity=".65"/>}<path data-stair-ascent="" d={arrow} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/></g></g>;
+ }
+ const {x,y,width:w,height:h}=item.shape.bounds;
  const size=Math.min(w,h),cx=x+w/2,cy=y+h/2;
  if(size<=0)return null;
  const t=size*.18,s=size*.26;

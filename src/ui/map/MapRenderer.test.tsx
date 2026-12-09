@@ -119,3 +119,12 @@ it("world-anchored room finishes share one pattern and suppress fine detail at d
  expect(near).toContain('patternUnits="userSpaceOnUse"');expect(near).toContain('patternTransform="rotate(45)"');
  expect(near).toContain('fill-rule="evenodd"');expect(far).not.toContain('data-floor-pattern="brick"');
 });
+
+it("renders explicit directed flight and bounded tread geometry instead of a generic floor hatch",()=>{
+ const shape:CompiledShape={closed:true,outer:[{x:1000,y:1000},{x:2200,y:1000},{x:2200,y:4000},{x:1000,y:4000}],holes:[],bounds:{x:1000,y:1000,width:1200,height:3000}};
+ const item:ProjectionShape={kind:"stairs",layer:"infrastructure",material:"stone",shape,stair:{start:{x:1600,y:4000},end:{x:1600,y:1000},widthMm:1200,steps:12}};
+ const render=(size:number)=>renderToStaticMarkup(<MapRenderer items={[item]} view={{x:0,y:0,width:5000,height:5000}} theme="basalt" gridMm={1000} grid={false} width={size} height={size} projection/>);
+ const near=render(1000),far=render(80);
+ expect(near).toContain('data-stair-flight="straight"');expect(near).toContain('data-stair-treads="12"');expect(near).toContain('data-stair-ascent=""');
+ expect(far).not.toContain('data-stair-treads=');
+});
