@@ -52,3 +52,27 @@ describe("B06 bound moving bridges",()=>{
   const visible=projectMap(map,view.state);expect(visible.shapes.some(s=>s.kind==="bridge"&&s.bridgeStowed)).toBe(true);expect(JSON.stringify(visible)).not.toContain("bridge-deployed");expect(JSON.stringify(visible)).not.toContain("draw-deck");
  });
 });
+
+
+import {resolveMapBindings,isBoundMapAction} from "../../src/domain/map/map-binding";
+import {validateMapState,reduceMapState} from "../../src/domain/map/state";
+import type {MapDocument} from "../../src/domain/map/contracts";
+// @ts-expect-error JavaScript authoring facade has no TS declaration.
+import {compileConstruction} from "../../src/domain/map/construction-runtime.mjs";
+const dynamicMaps:MapDocument[]=["moving-barriers","hatch","moving-lift"].map(name=>compileConstruction(JSON.parse(readFileSync("examples/construction/"+name+".recipe.json","utf8"))));
+const dynamicRaw=JSON.parse(readFileSync("examples/construction/dynamic-map.interactions.json","utf8"));
+const dynamicAdventure:Adventure={manifest,maps:dynamicMaps,chapters:[],entities:[],assets:[]};dynamicAdventure.interactions=validateInteractionDocument(dynamicRaw,dynamicAdventure);
+const dynContext:ToolContext={adventure:dynamicAdventure,sourceDigest:c.sourceDigest,sessionId:c.sessionId};
+describe("B06 map bindings",()=>{
+ it("rejects mismatched target or variable and duplicate authority",()=>{for(const patch of [{elementId:"missing"},{property:"hatch-open"},{variableId:"lift-stop"}]){const bad=structuredClone(dynamicRaw);Object.assign(bad.mapBindings[0],patch);expect(()=>validateInteractionDocument(bad,dynamicAdventure)).toThrow();}const bad=structuredClone(dynamicRaw);bad.mapBindings.push(bad.mapBindings[0]);expect(()=>validateInteractionDocument(bad,dynamicAdventure)).toThrow();});
+ it("atomically derives door lock/open, hatch and lift from a single confirmed tool commit",()=>{
+  const before=initialToolSession(dynContext),cmd=validateCommand({schemaVersion:1,requestId:"req-dynamic",expectedVersion:0,action:{kind:"trigger",actionId:"unlock-all",override:false}},dynamicAdventure),next=transition(dynContext,before,cmd,null,1000);expect(next.kind).toBe("applied");
+  const bindings=dynamicAdventure.interactions!.mapBindings!;
+  for(const [i,map] of dynamicMaps.entries()){let draft=initialMapState({...scope,mapId:map.id},map);for(const floor of map.floors)for(const region of floor.regions)draft=reduceMapState(draft,map,{kind:"reveal",floorId:floor.id,regionId:region.id});draft=reduceMapState(draft,map,{kind:"blackout",value:false});const original=JSON.stringify(draft),initial=resolveMapBindings(map,draft,[],bindings,before,c.sourceDigest),resolved=resolveMapBindings(map,draft,[],bindings,next.state,c.sourceDigest);expect(initial.ready&&resolved.ready).toBe(true);expect(JSON.stringify(draft)).toBe(original);expect(()=>validateMapState(resolved.state,draft.scope,map)).not.toThrow();const missing=resolveMapBindings(map,draft,[],bindings,null,c.sourceDigest);expect(missing.ready).toBe(false);expect(projectMap(map,{...missing.state,blackout:true}).shapes).toEqual([]);
+   if(i===0){expect(resolved.state.openDoors).toContain("door-a-b");expect(resolved.state.lockOverrides).toContain("door-a-b");expect(isBoundMapAction({kind:"set-door-lock",doorId:"door-a-b",locked:true},resolved.boundIds)).toBe(true);expect(isBoundMapAction({kind:"set-door-discovery",doorId:"door-a-b",discovered:true},resolved.boundIds)).toBe(false);expect(projectMap(map,resolved.state).shapes.some(x=>x.variant==="sliding-wall")).toBe(false);}
+   if(i===1){expect(resolved.state.hatchOverrides).toEqual(["upper-aperture"]);expect(isBoundMapAction({kind:"set-hatch",hatchId:"upper-aperture",open:false},resolved.boundIds)).toBe(true);}
+   if(i===2){expect(resolved.state.liftOverrides).toEqual(["lift"]);expect(isBoundMapAction({kind:"set-lift",liftId:"lift",stop:"lower"},resolved.boundIds)).toBe(true);}
+   expect(JSON.stringify(projectMap(map,resolved.state))).not.toContain("mapBindings");
+  }
+ });
+});

@@ -242,7 +242,7 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWork
       const maps=adventure?.maps??[];
       const map=maps.find(m=>m.id===mapId);
       if(!map)throw Error("Map or adventure revision not found.");
-      setLoaded({map:validateMap(map),maps,title:adventure!.manifest.title,digest:after.digest,boundBridges:!!adventure?.interactions?.bridgeBindings?.some(b=>b.mapId===map.id)});
+      setLoaded({map:validateMap(map),maps,title:adventure!.manifest.title,digest:after.digest,boundBridges:!![...(adventure?.interactions?.bridgeBindings??[]),...(adventure?.interactions?.mapBindings??[])].some(b=>b.mapId===map.id)});
     })().catch(reason=>{if(live)setError(errorText(reason));});
     return()=>{live=false;};
   },[store,id,revision,mapId,retry]);
@@ -254,7 +254,7 @@ function MapWorkspaceContent({store,storageError,route,onNavigate,theme}:MapWork
       {storageError?<Status tone="error"><p>{storageError}</p><Button onClick={()=>window.location.reload()}>Retry storage connection</Button></Status>
         :error?<Status tone="error"><p>{error}</p><Button onClick={()=>setRetry(value=>value+1)}>Retry map load</Button></Status>
         :!loaded||!store?<Status>Opening map…</Status>
-        :routing?<Status>Opening map…</Status>:loaded.boundBridges?<Status>Open this map in a live Director session to resolve its linked bridge interactions.</Status>:<MapSession key={JSON.stringify([id,revision,mapId,"local"])} map={loaded.map} maps={loaded.maps} route={route} session="local" onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}/>} 
+        :routing?<Status>Opening map…</Status>:loaded.boundBridges?<Status>Open this map in a live Director session to resolve its linked map interactions.</Status>:<MapSession key={JSON.stringify([id,revision,mapId,"local"])} map={loaded.map} maps={loaded.maps} route={route} session="local" onNavigate={onNavigate} nativeStore={store} digest={loaded.digest}/>} 
     </main>
   </div>;
 }

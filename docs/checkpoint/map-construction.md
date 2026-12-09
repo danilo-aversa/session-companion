@@ -107,3 +107,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `544145628ae1fe7814a3c2b6f747ab7a5217e8f1b488982f739ab543a7150aa0`: explicit open-path pipes, channels, ventilation ducts and cables, absolute Z and physical section, optional typed endpoint links to a same-floor conduit or mechanism, separate private adjacency graph. No implicit links at crossings, no automatic state or traversal, public DTO excludes link IDs. Shared renderer and standalone view updated, compiler/roundtrip/schema/catalog/kit included.
 - [Run 48291482423](https://github.com/danilo-aversa/session-companion/actions/runs/48291482423): 37/37 construction, 53/53 targeted, build and kit 1.20.0 (245 files, 19 types) PASS. Cross-floor networks, typed machine ports, dynamic network behavior and browser/device verification remain open.
+
+### 2026-12-09 — B06 generalized map bindings
+
+- Candidate `a6e547aab6ab2b9601c35c8438366fe1aa3faa7e3fc2090940c2515a0f8e8ca1`: optional typed mapBindings for atomic door open/locked/closed state, hatch boolean and two-stop lift enum. Confirmed tools state is sole authority, draft writes blocked, discovery separate, unresolved or stale authority blackouts projection; existing bridge bindings preserved. Directory-backed standalone binding bypass corrected. Standalone bound maps require Director. Private binding metadata not projected.
+- [Run 48292284539](https://github.com/danilo-aversa/session-companion/actions/runs/48292284539): 37/37 construction, 55/55 targeted, TypeScript, build and kit 1.21.0 (246 files) PASS. Live transport and physical devices not exercised by these tests.
