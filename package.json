@@ -16,7 +16,13 @@
     "test:browser": "playwright test",
     "test:unit": "vitest run",
     "predev": "node scripts/authoring-kit.mjs",
-    "kit": "node scripts/authoring-kit.mjs"
+    "kit": "node scripts/authoring-kit.mjs",
+    "map:check": "node scripts/map-construction.mjs check",
+    "map:compile": "node scripts/map-construction.mjs compile",
+    "test:construction": "node --test scripts/map-construction.test.mjs",
+    "map:diff": "node scripts/map-construction.mjs diff",
+    "map:inspect": "node scripts/map-construction.mjs inspect",
+    "map:from-map": "node scripts/map-construction.mjs from-map"
   },
   "dependencies": {
     "@flatten-js/core": "1.6.14",

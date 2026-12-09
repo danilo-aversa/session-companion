@@ -1,0 +1,91 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-components",
+  "title": "Explicit disconnected surface selection",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "left",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 3000,
+          "height": 3000
+        }
+      }
+    },
+    {
+      "id": "right",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 5000,
+          "y": 0,
+          "width": 3000,
+          "height": 3000
+        }
+      }
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 10000,
+        "height": 5000
+      },
+      "regions": [
+        {
+          "id": "left",
+          "label": "Left selected component",
+          "isolated": true,
+          "geometry": {
+            "op": "union",
+            "left": {
+              "op": "profile",
+              "id": "left"
+            },
+            "right": {
+              "op": "profile",
+              "id": "right"
+            },
+            "componentAt": {
+              "x": 1500,
+              "y": 1500
+            }
+          }
+        },
+        {
+          "id": "right",
+          "label": "Right selected component",
+          "isolated": true,
+          "geometry": {
+            "op": "union",
+            "left": {
+              "op": "profile",
+              "id": "left"
+            },
+            "right": {
+              "op": "profile",
+              "id": "right"
+            },
+            "componentAt": {
+              "x": 6500,
+              "y": 1500
+            }
+          }
+        }
+      ],
+      "elements": []
+    }
+  ],
+  "connections": []
+}

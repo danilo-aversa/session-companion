@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {readFile} from "node:fs/promises";
+import {compileConstruction,compileConstructionDetailed} from "../src/domain/map/construction-runtime.mjs";
+import {diffConstructionMaps} from "../src/domain/map/construction-diff.mjs";
+import {compileFloor,validateMap} from "../src/domain/map/geometry.ts";
+import {initialMapState,reduceMapState} from "../src/domain/map/state.ts";
+import {projectMap} from "../src/domain/map/projection.ts";
+import {compileGeometry} from "../src/domain/map/curves.ts";
+import {filledArea2,newBudget} from "../src/domain/map/kernel.ts";
+const fixture=async name=>JSON.parse(await readFile(new URL("../examples/construction/"+name+".recipe.json",import.meta.url),"utf8"));
+const pilot=await fixture("pilot"),ops=await fixture("operators"),vertical=await fixture("vertical");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const e=(m,id)=>m.floors.flatMap(x=>x.elements).find(x=>x.id===id);
+const reject=(source,edit,code)=>{const r=copy(source);edit(r);assert.throws(()=>compileConstruction(r),error=>error?.diagnostic?.code===code);};
+test("canonical pilot, deterministic expansion, intentional door and unchanged source",()=>{
+ const before=JSON.stringify(pilot),a=compileConstruction(copy(pilot)),b=compileConstruction(copy(pilot));
+ assert.deepEqual(a,b);assert.equal(JSON.stringify(pilot),before);assert.equal(a.floors[0].elements.length,15);
+ assert.equal(a.floors[0].elements.filter(x=>x.kind==="door").length,1);
+ assert.deepEqual(e(a,"door-a-b").geometry.start,{x:6000,y:2400});assert.deepEqual(a.connections[0].from.point,{x:6000,y:2900});
+ assert.deepEqual(e(a,"col--east").geometry.center,{x:4500,y:1500});
+ assert.deepEqual(e(a,"col-upper--east").geometry.center,{x:4500,y:4500});
+ assert.deepEqual(validateMap(JSON.parse(JSON.stringify(a))),a);
+ assert.ok(compileFloor(a,"ground").elements.some(x=>x.id==="door-a-b"));
+});
+test("private door and other room not disclosed until both ends revealed",()=>{
+ const map=compileConstruction(copy(pilot)),scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"test"};
+ let s=initialMapState(scope,map);s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"a"});s=reduceMapState(s,map,{kind:"blackout",value:false});
+ const first=projectMap(map,s);assert.equal(first.shapes.filter(x=>x.kind==="door").length,0);
+ s=reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"b"});
+ const second=projectMap(map,s);assert.equal(second.shapes.filter(x=>x.kind==="door").length,1);
+ assert.ok(!JSON.stringify(second).includes("door-a-b"));
+});
+test("boolean operators and offset through actual shared kernel",()=>{
+ const map=compileConstruction(copy(ops)),regions=map.floors[0].regions;
+ const area=g=>filledArea2(compileGeometry(g,"test",newBudget()))/2;
+ assert.equal(area(regions[0].geometry),55_000_000);assert.equal(regions[0].geometry.holes.length,1);
+ assert.equal(area(regions[1].geometry),20_000_000);
+ assert.equal(area(regions[2].geometry),4_000_000);
+ assert.equal(area(e(map,"offset-crate").geometry),1_440_000);
+});
+test("reflection, rotation, local z and stable repeat IDs",()=>{
+ const r=copy(pilot);r.floors[0].frames.push({id:"mirror",origin:{x:5500,y:3500,z:500},mirrorX:true,rotateMilliDeg:90000});
+ r.floors[0].elements.push({id:"rotated",kind:"crate",label:"Rotated",regionId:"a",frame:"mirror",geometry:{kind:"rectangle",bounds:{x:200,y:200,width:300,height:500}},z:0,height:100,material:"wood"});
+ const a=compileConstruction(r);assert.equal(e(a,"rotated").z,500);assert.deepEqual(e(a,"rotated").geometry.bounds,{x:4800,y:3000,width:500,height:300});
+ const next=copy(pilot);next.floors[0].elements[2].repeat={kind:"linear",keys:["west","middle","east"],step:{x:1500,y:0,z:0}};
+ const b=compileConstruction(next);assert.ok(e(b,"col--west")&&e(b,"col--east")&&e(b,"col--middle"));
+});
+test("radial and matrix repetitions with explicit names",()=>{
+ const r=copy(pilot);r.floors[0].elements=r.floors[0].elements.filter(x=>!x.template);r.floors[0].frames.push({id:"center",origin:{x:3000,y:3000,z:0}},{id:"matrix-in-b",parent:"east-room",origin:{x:1000,y:1000,z:0}});
+ r.floors[0].elements.push({id:"radial",template:"column-template",version:1,label:"Radial",regionId:"a",frame:"center",repeat:{kind:"radial",keys:["a","b","c","d"],radiusMm:1500,startMilliDeg:0,stepMilliDeg:90000}},
+ {id:"matrix",template:"column-template",version:1,label:"Matrix",regionId:"b",frame:"matrix-in-b",values:{radiusMm:200},repeat:{kind:"matrix",rows:["r1","r2"],columns:["c1","c2"],rowStep:{x:0,y:2000,z:0},columnStep:{x:2000,y:0,z:0}}});
+ const m=compileConstruction(r);assert.deepEqual(e(m,"radial--b").geometry.center,{x:3000,y:4500});assert.deepEqual(e(m,"matrix--r2--c2").geometry.center,{x:9000,y:3000});
+});
+test("invalid inputs rejected by authoring layer and canonical validator",()=>{
+ reject(pilot,x=>x.floors[0].perimeters[1].edges.push({id:"duplicate",index:3}),"WALL_OVERLAP");
+ reject(pilot,x=>x.floors[0].elements[4].host.wallId="absent","HOST");
+ reject(pilot,x=>x.floors[0].elements[4].host.end=7000,"HOST_INTERVAL");
+ reject(pilot,x=>x.floors[0].frames[0].parent="east-room","CYCLE");
+ reject(pilot,x=>x.floors[0].constraints[1].minMm=3100,"INTEGER");
+ reject(pilot,x=>{x.floors[0].constraints[1].minMm=3100;x.floors[0].constraints[1].maxMm=4000},"CONSTRAINT");
+ reject(pilot,x=>x.extra=true,"UNKNOWN_FIELD");
+ reject(pilot,x=>x.floors[0].elements[2].version=2,"TEMPLATE_VERSION");
+ reject(pilot,x=>x.floors[0].frames[0].origin.z=100,"REGION_Z");
+ reject(pilot,x=>x.profiles[0].geometry={op:"profile",id:"room-profile"},"CYCLE");
+ reject(pilot,x=>x.floors[0].elements[2].repeat.keys=["west","west"],"DUPLICATE_ID");
+ reject(pilot,x=>x.connections=[],"MAP_VALIDATION");
+ reject(pilot,x=>x.floors[0].elements[4].height=4000,"MAP_VALIDATION");
+ reject(ops,x=>x.profiles[2].geometry={op:"difference",left:{op:"profile",id:"outer"},right:{op:"profile",id:"outer"}},"BOOLEAN_COMPONENTS");
+});
+
+test("typed parameters, local profile transform and placement keys",()=>{
+ const a=compileConstruction(copy(pilot));assert.equal(e(a,"col-upper--east").geometry.radius,200);assert.equal(e(a,"col-upper--east").material,"metal");
+ reject(pilot,x=>x.floors[0].elements[2].values={radiusMm:600},"INTEGER");
+ reject(pilot,x=>x.floors[0].elements[2].values={unknown:12},"UNKNOWN_FIELD");
+ reject(pilot,x=>x.floors[0].elements[2].overrides={geometry:{kind:"circle",center:{x:0,y:0},radius:200}},"PARAMETER_OVERRIDE");
+ reject(pilot,x=>x.templates[0].parameters[0].default=300,"PARAMETER_DEFAULT");
+ reject(pilot,x=>x.floors[0].frames=null,"COLLECTION_LIMIT");
+ const r=copy(pilot);r.floors[0].elements[2].repeat={kind:"placements",instances:[{key:"east",origin:{x:3000,y:0,z:0}},{key:"west",origin:{x:0,y:0,z:0}}]};
+ const m=compileConstruction(r);assert.deepEqual(e(m,"col--east").geometry.center,{x:4500,y:1500});assert.deepEqual(e(m,"col--west").geometry.center,{x:1500,y:1500});
+});
+
+test("multilevel recipe and explicit XYZ constraints",()=>{
+ const m=compileConstruction(copy(vertical));
+ assert.deepEqual(m.floors.map(f=>f.elevation),[0,3000]);
+ assert.equal(e(m,"upper-aperture").z,3000);assert.equal(e(m,"lift").height,3000);
+ assert.deepEqual(m.connections[0].from.point,{x:3000,y:3000});assert.deepEqual(m.connections[0].to.point,{x:3000,y:3000});
+ reject(vertical,x=>x.floors[0].constraints[0].b="lower-room","EXTRUSION_OVERLAP");
+ reject(vertical,x=>x.floors[0].constraints[1].minMm=4001,"CLEARANCE");
+ reject(vertical,x=>x.floors[0].constraints[0].b="unknown","CONSTRAINT_REFERENCE");
+});
+test("read-only revision diff respects stable IDs and order",()=>{
+ const before=compileConstruction(copy(pilot)),r=copy(pilot);r.floors[0].elements[3].values.radiusMm=300;
+ const after=compileConstruction(r),delta=diffConstructionMaps(before,after);
+ assert.equal(delta.changed,true);assert.deepEqual(delta.elements.added,[]);assert.deepEqual(delta.elements.removed,[]);
+ assert.deepEqual(delta.elements.changed.map(x=>x.id),["col-upper--east","col-upper--west"]);assert.ok(delta.elements.changed.every(x=>x.fields.includes("geometry")));
+ assert.equal(diffConstructionMaps(before,before).changed,false);
+ assert.throws(()=>diffConstructionMaps(before,compileConstruction(copy(vertical))),/identities/);
+});
+
+test("authored local edge and oriented anchors survive a region transform",async()=>{
+ const recipe=await fixture("oriented"),map=compileConstruction(copy(recipe));
+ assert.deepEqual(e(map,"front").geometry.start,{x:8000,y:1000});
+ assert.deepEqual(e(map,"front").geometry.segments[0].to,{x:8000,y:7000});
+ assert.deepEqual(e(map,"partial").geometry.segments[0].to,{x:6000,y:7000});
+ assert.deepEqual(e(map,"edge-column").geometry.center,{x:7000,y:4000});
+ assert.deepEqual(e(map,"local-column").geometry.center,{x:6000,y:3000});
+ assert.deepEqual(e(map,"window").host,{wallId:"front",start:2500,end:3500});
+ const changed=copy(recipe);changed.floors[0].frames[0].origin={x:1000,y:1000,z:0};changed.floors[0].frames[0].rotateMilliDeg=0;
+ const after=compileConstruction(changed);assert.deepEqual(e(after,"front").geometry.start,{x:1000,y:1000});assert.deepEqual(e(after,"front").geometry.segments[0].to,{x:7000,y:1000});assert.deepEqual(e(after,"window").host,e(map,"window").host);
+ reject(recipe,x=>x.floors[0].perimeters[0].edges[1].segment.end={x:5000,y:2000},"BOUNDARY_SEGMENT");
+ reject(recipe,x=>x.floors[0].elements[3].host.placement.widthMm=7000,"HOST_INTERVAL");
+ reject(recipe,x=>x.floors[0].frames[1].anchor.edge.atMm=7000,"ANCHOR_DISTANCE");
+ reject(recipe,x=>x.floors[0].frames[1].anchor.at="center","ANCHOR");
+});
+
+test("version-pinned reusable assemblies with named children and explicit omissions",async()=>{
+ const recipe=await fixture("assembly"),map=compileConstruction(copy(recipe));
+ assert.equal(map.floors[0].elements.length,6);
+ assert.deepEqual(e(map,"pair--north--left").geometry.center,{x:2000,y:2000});
+ assert.deepEqual(e(map,"pair--south--right").geometry.center,{x:4000,y:6000});
+ assert.equal(e(map,"pair--south--right").geometry.radius,350);
+ assert.equal(e(map,"pair--south--right").material,"metal");
+ assert.deepEqual(e(map,"single--right").geometry.center,{x:9000,y:5000});
+ assert.equal(e(map,"single--left"),undefined);
+ reject(recipe,x=>x.floors[0].assemblies[0].version=2,"ASSEMBLY_VERSION");
+ reject(recipe,x=>x.floors[0].assemblies[0].omit=["missing"],"ASSEMBLY_CHILD");
+ reject(recipe,x=>x.floors[0].assemblies[0].omit=["right"],"ASSEMBLY_CHILD");
+ reject(recipe,x=>x.floors[0].assemblies[0].children.right.values.radiusMm=600,"INTEGER");
+ reject(recipe,x=>x.floors[0].assemblies[1].omit=["left","right"],"ASSEMBLY_EMPTY");
+ reject(recipe,x=>x.assemblies[0].children[0].version=2,"TEMPLATE_VERSION");
+});
+
+test("inspect provides complete stable provenance; canonical errors point back to authored source",async()=>{
+ const recipe=await fixture("assembly"),{map,report}=compileConstructionDetailed(copy(recipe));
+ assert.equal(report.counts.elements,6);assert.equal(report.sourceMap.length,8);
+ assert.equal(report.sourceMap.find(x=>x.id==="pair--south--right").sourcePath,"construction/floor/ground/assemblies/0/children/right");
+ const r=copy(recipe);r.floors[0].assemblies[0].origin={x:-4000,y:1000,z:0};
+ assert.throws(()=>compileConstructionDetailed(r),error=>error.diagnostic?.code==="MAP_VALIDATION"&&error.diagnostic?.canonicalPath?.includes("/element/")&&error.diagnostic?.path?.includes("/assemblies/0/children/"));
+ assert.equal(map.id,recipe.id);
+});
+
+test("local perimeter direction and relative window offsets after reflection",async()=>{
+ const recipe=await fixture("oriented");
+ recipe.floors[0].frames[0].origin={x:8000,y:7000,z:0};
+ recipe.floors[0].frames[0].mirrorX=true;
+ const m=compileConstruction(copy(recipe));
+ assert.deepEqual(e(m,"front").geometry.start,{x:8000,y:7000});
+ assert.deepEqual(e(m,"front").geometry.segments[0].to,{x:8000,y:1000});
+ const placement=recipe.floors[0].elements[3].host.placement;
+ placement.from="end";placement.offsetMm=500;
+ assert.deepEqual(e(compileConstruction(copy(recipe)),"window").host,{wallId:"front",start:4500,end:5500});
+ placement.from="start";
+ assert.deepEqual(e(compileConstruction(copy(recipe)),"window").host,{wallId:"front",start:500,end:1500});
+});
+test("duplicate assembly IDs and semantic revision order",async()=>{
+ const a=await fixture("assembly");
+ reject(a,x=>x.floors[0].assemblies[1].id="pair","DUPLICATE_ID");
+ const m=compileConstruction(copy(pilot)),r=copy(m),b=r.floors[0].bounds;
+ r.floors[0].bounds={height:b.height,width:b.width,y:b.y,x:b.x};
+ assert.equal(diffConstructionMaps(m,r).changed,false);
+ r.floors[0].elements.reverse();
+ assert.equal(diffConstructionMaps(m,r).changed,true);
+});
+
+test("shared dimensions and forward cross-floor frame references",async()=>{
+ const recipe=await fixture("parametric"),before=JSON.stringify(recipe),m=compileConstruction(recipe);
+ assert.equal(JSON.stringify(recipe),before);
+ assert.deepEqual(m.floors.map(f=>[f.id,f.elevation,f.height]),[["upper",3600,3600],["lower",0,3600]]);
+ assert.deepEqual(m.connections[0].from.point,{x:3200,y:3000});
+ assert.deepEqual(m.connections[0].to.point,{x:3200,y:3000});
+ assert.equal(e(m,"lift").height,3600);assert.equal(e(m,"upper-aperture").z,3600);
+ reject(recipe,x=>x.dimensions[0].value=6000,"INTEGER");
+ reject(recipe,x=>x.dimensions[0].bindings[0].offset=1,"DIMENSION_DEFAULT");
+ reject(recipe,x=>x.dimensions[0].bindings.push({...x.dimensions[0].bindings[0]}),"DIMENSION_CONFLICT");
+ reject(recipe,x=>x.floors[1].frames[0].anchor={floorId:"upper",frameId:"lift-top"},"CYCLE");
+ reject(recipe,x=>x.floors[0].frames[0].anchor.floorId="missing","FLOOR_ANCHOR");
+});
+test("duplicate authored identities rejected even when repeat keys differ",()=>{
+ reject(pilot,x=>{const a=copy(x.floors[0].elements[2]);a.repeat.keys=["other"];x.floors[0].elements.push(a);},"DUPLICATE_ID");
+});
+
+test("path guides reuse canonical curve tessellation and explicit station direction",async()=>{
+ const recipe=await fixture("path-guides"),m=compileConstruction(recipe);
+ assert.deepEqual(e(m,"walk-columns--first").geometry.center,{x:2000,y:1000});
+ assert.deepEqual(e(m,"walk-columns--corner").geometry.center,{x:4500,y:1000});
+ assert.deepEqual(e(m,"walk-columns--last").geometry.center,{x:5000,y:4000});
+ assert.deepEqual(e(m,"curve-column").geometry.center,{x:12000,y:4000});
+ reject(recipe,x=>x.floors[0].elements[1].repeat.stations[0].distanceMm=8001,"PATH_DISTANCE");
+ reject(recipe,x=>x.floors[0].elements[1].repeat.guide.ring=1,"PATH_RING");
+ const r=copy(recipe);r.floors[0].elements[1].repeat.guide.reverse=true;
+ const reversed=compileConstruction(r);assert.deepEqual(e(reversed,"walk-columns--first").geometry.center,{x:5000,y:4000});
+});
+
+test("disconnected result must be explicitly selected by an interior point",async()=>{
+ const recipe=await fixture("components"),m=compileConstruction(recipe);
+ const area=g=>filledArea2(compileGeometry(g,"test",newBudget()))/2;
+ assert.deepEqual(m.floors[0].regions.map(r=>area(r.geometry)),[9_000_000,9_000_000]);
+ reject(recipe,x=>delete x.floors[0].regions[0].geometry.componentAt,"BOOLEAN_COMPONENTS");
+ reject(recipe,x=>x.floors[0].regions[0].geometry.componentAt={x:3000,y:1500},"BOOLEAN_SELECTOR");
+ reject(recipe,x=>x.floors[0].regions[0].geometry.componentAt={x:4000,y:1500},"BOOLEAN_SELECTOR");
+});
+test("opening connection anchor is stable under path reversal",()=>{
+ const a=copy(pilot);a.floors[0].elements[4].host.end=3401;
+ const before=compileConstruction(copy(a));a.floors[0].elements[4].reverse=true;
+ const after=compileConstruction(a);assert.deepEqual(before.connections,after.connections);
+});
+
+test("canonical maps convert to explicit recipes with exact stable geometry, IDs and order",async()=>{
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ for(const name of ["pilot","operators","vertical","oriented","assembly","parametric","path-guides","components"]){
+  const map=compileConstruction(await fixture(name)),before=JSON.stringify(map),{recipe,comparison}=decompileConstructionMap(map);
+  assert.equal(comparison.changed,false);assert.equal(JSON.stringify(map),before);
+  assert.equal(diffConstructionMaps(map,compileConstruction(recipe)).changed,false);
+ }
+ const map=compileConstruction(copy(pilot)),legacy=copy(map);legacy.schemaVersion=1;for(const f of legacy.floors)for(const e of f.elements)delete e.variant;
+ const result=decompileConstructionMap(legacy);assert.equal(result.sourceMapSchemaVersion,1);assert.equal(result.outputMapSchemaVersion,2);assert.equal(result.comparison.changed,false);
+});
+test("explicit element ordering preserves early hosted openings",async()=>{
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ const map=compileConstruction(copy(pilot)),r=copy(map),f=r.floors[0],door=f.elements.splice(f.elements.findIndex(e=>e.id==="door-a-b"),1)[0];f.elements.unshift(door);
+ const result=decompileConstructionMap(r);assert.equal(result.map.floors[0].elements[0].id,"door-a-b");assert.equal(result.comparison.changed,false);
+ reject(result.recipe,x=>x.floors[0].elementOrder.pop(),"ELEMENT_ORDER");
+});

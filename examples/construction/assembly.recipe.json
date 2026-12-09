@@ -1,0 +1,171 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-assembly",
+  "title": "Reusable column pairs",
+  "gridMm": 1000,
+  "templates": [
+    {
+      "id": "column-template",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 250
+        },
+        "z": 0,
+        "height": 3000,
+        "material": "stone"
+      },
+      "parameters": [
+        {
+          "id": "radiusMm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 10,
+          "max": 500,
+          "default": 250
+        },
+        {
+          "id": "material",
+          "kind": "enum",
+          "target": "material",
+          "values": [
+            "stone",
+            "metal"
+          ],
+          "default": "stone"
+        }
+      ]
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "column-pair",
+      "version": 1,
+      "children": [
+        {
+          "id": "left",
+          "template": "column-template",
+          "version": 1,
+          "label": "Left column",
+          "origin": {
+            "x": -1000,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "right",
+          "template": "column-template",
+          "version": 1,
+          "label": "Right column",
+          "origin": {
+            "x": 1000,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 14000,
+        "height": 10000
+      },
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Hall",
+          "isolated": false,
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 12000,
+              "height": 8000
+            }
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "hall-room",
+          "kind": "room",
+          "label": "Hall",
+          "regionId": "hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "hall"
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "pair",
+          "assembly": "column-pair",
+          "version": 1,
+          "regionId": "hall",
+          "origin": {
+            "x": 3000,
+            "y": 2000,
+            "z": 0
+          },
+          "repeat": {
+            "kind": "linear",
+            "keys": [
+              "north",
+              "south"
+            ],
+            "step": {
+              "x": 0,
+              "y": 4000,
+              "z": 0
+            }
+          },
+          "children": {
+            "right": {
+              "values": {
+                "radiusMm": 350,
+                "material": "metal"
+              }
+            }
+          }
+        },
+        {
+          "id": "single",
+          "assembly": "column-pair",
+          "version": 1,
+          "regionId": "hall",
+          "origin": {
+            "x": 9000,
+            "y": 4000,
+            "z": 0
+          },
+          "rotateMilliDeg": 90000,
+          "omit": [
+            "left"
+          ]
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

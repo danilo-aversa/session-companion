@@ -1,0 +1,323 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-parametric",
+  "title": "Parametric multilevel layout",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "hall",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 6000,
+          "height": 6000
+        }
+      }
+    },
+    {
+      "id": "lift-footprint",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": -1000,
+          "y": -1000,
+          "width": 2000,
+          "height": 2000
+        }
+      }
+    }
+  ],
+  "floors": [
+    {
+      "id": "upper",
+      "label": "Upper",
+      "elevation": 3000,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 8000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "lift-top",
+          "anchor": {
+            "floorId": "lower",
+            "frameId": "lift-base"
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "upper-hall",
+          "label": "Upper hall",
+          "isolated": false,
+          "geometry": {
+            "op": "profile",
+            "id": "hall"
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "upper-room",
+          "kind": "room",
+          "label": "Upper room",
+          "regionId": "upper-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "upper-hall"
+          }
+        },
+        {
+          "id": "upper-aperture",
+          "kind": "vertical-opening",
+          "label": "Upper aperture",
+          "regionId": "upper-hall",
+          "frame": "lift-top",
+          "z": 0,
+          "height": 100,
+          "material": "neutral",
+          "geometry": {
+            "op": "profile",
+            "id": "lift-footprint"
+          }
+        }
+      ]
+    },
+    {
+      "id": "lower",
+      "label": "Lower",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 8000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "lift-base",
+          "anchor": {
+            "regionId": "lower-hall",
+            "at": "center"
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "lower-hall",
+          "label": "Lower hall",
+          "isolated": false,
+          "geometry": {
+            "op": "profile",
+            "id": "hall"
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "lower-room",
+          "kind": "room",
+          "label": "Lower room",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "lower-hall"
+          }
+        },
+        {
+          "id": "lift",
+          "kind": "lift",
+          "label": "Lift",
+          "regionId": "lower-hall",
+          "frame": "lift-base",
+          "z": 0,
+          "height": 3000,
+          "material": "metal",
+          "geometry": {
+            "op": "profile",
+            "id": "lift-footprint"
+          }
+        },
+        {
+          "id": "column-left",
+          "kind": "column",
+          "label": "Column",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 500,
+              "width": 500,
+              "height": 500
+            }
+          }
+        },
+        {
+          "id": "column-right",
+          "kind": "column",
+          "label": "Column",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 5000,
+              "y": 500,
+              "width": 500,
+              "height": 500
+            }
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "disjoint-extrusions",
+          "a": "lift",
+          "b": "column-left"
+        },
+        {
+          "kind": "minimum-envelope-distance",
+          "a": "column-left",
+          "b": "column-right",
+          "minMm": 4000
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "vertical-link",
+      "kind": "lift",
+      "elementId": "lift",
+      "from": {
+        "floorId": "lower",
+        "regionId": "lower-hall",
+        "frame": "lift-base",
+        "point": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "to": {
+        "floorId": "upper",
+        "regionId": "upper-hall",
+        "frame": "lift-top",
+        "point": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "story-height",
+      "min": 2400,
+      "max": 5000,
+      "default": 3000,
+      "value": 3600,
+      "bindings": [
+        {
+          "kind": "floor",
+          "id": "lower",
+          "field": "height"
+        },
+        {
+          "kind": "floor",
+          "id": "upper",
+          "field": "elevation"
+        },
+        {
+          "kind": "floor",
+          "id": "upper",
+          "field": "height"
+        },
+        {
+          "kind": "element",
+          "floorId": "lower",
+          "id": "lower-room",
+          "field": "height"
+        },
+        {
+          "kind": "element",
+          "floorId": "lower",
+          "id": "lift",
+          "field": "height"
+        },
+        {
+          "kind": "element",
+          "floorId": "lower",
+          "id": "column-left",
+          "field": "height"
+        },
+        {
+          "kind": "element",
+          "floorId": "lower",
+          "id": "column-right",
+          "field": "height"
+        },
+        {
+          "kind": "element",
+          "floorId": "upper",
+          "id": "upper-room",
+          "field": "height"
+        }
+      ]
+    },
+    {
+      "id": "hall-width",
+      "min": 6000,
+      "max": 7000,
+      "default": 6000,
+      "value": 6400,
+      "bindings": [
+        {
+          "kind": "profile",
+          "id": "hall",
+          "field": "geometry.bounds.width"
+        },
+        {
+          "kind": "floor",
+          "id": "lower",
+          "field": "bounds.width",
+          "offset": 2000
+        },
+        {
+          "kind": "floor",
+          "id": "upper",
+          "field": "bounds.width",
+          "offset": 2000
+        }
+      ]
+    }
+  ]
+}

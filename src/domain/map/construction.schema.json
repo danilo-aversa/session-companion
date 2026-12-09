@@ -1,0 +1,3164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Session Companion construction recipe v1 (authoring only)",
+  "description": "Declarative input compiled into canonical map schema v2; semantic, resource and geometry checks additionally enforced by compileConstruction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "id",
+    "title",
+    "gridMm",
+    "floors",
+    "connections"
+  ],
+  "properties": {
+    "format": {
+      "const": "sc-map-construction"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "\\S"
+    },
+    "gridMm": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 100000
+    },
+    "floors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recipeFloor"
+      },
+      "maxItems": 16,
+      "minItems": 1
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recipeConnection"
+      },
+      "maxItems": 4096,
+      "minItems": 0
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile"
+      },
+      "maxItems": 256,
+      "minItems": 0
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/template"
+      },
+      "maxItems": 256,
+      "minItems": 0
+    },
+    "assemblies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assembly"
+      },
+      "maxItems": 128,
+      "minItems": 0
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dimension"
+      },
+      "maxItems": 128,
+      "minItems": 0
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        }
+      }
+    },
+    "segment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "to"
+          ],
+          "properties": {
+            "kind": {
+              "const": "line"
+            },
+            "to": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "control",
+            "to"
+          ],
+          "properties": {
+            "kind": {
+              "const": "quadratic"
+            },
+            "control": {
+              "$ref": "#/$defs/point"
+            },
+            "to": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "control1",
+            "control2",
+            "to"
+          ],
+          "properties": {
+            "kind": {
+              "const": "cubic"
+            },
+            "control1": {
+              "$ref": "#/$defs/point"
+            },
+            "control2": {
+              "$ref": "#/$defs/point"
+            },
+            "to": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "center",
+            "to",
+            "clockwise"
+          ],
+          "properties": {
+            "kind": {
+              "const": "arc"
+            },
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "to": {
+              "$ref": "#/$defs/point"
+            },
+            "clockwise": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "bounds"
+          ],
+          "properties": {
+            "kind": {
+              "const": "rectangle"
+            },
+            "bounds": {
+              "$ref": "#/$defs/bounds"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "outer",
+            "holes"
+          ],
+          "properties": {
+            "kind": {
+              "const": "polygon"
+            },
+            "outer": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/point"
+              },
+              "maxItems": 512,
+              "minItems": 3
+            },
+            "holes": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/point"
+                },
+                "maxItems": 512,
+                "minItems": 3
+              },
+              "maxItems": 16,
+              "minItems": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "center",
+            "radius"
+          ],
+          "properties": {
+            "kind": {
+              "const": "circle"
+            },
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "radius": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 1000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "start",
+            "center",
+            "end",
+            "clockwise"
+          ],
+          "properties": {
+            "kind": {
+              "const": "arc"
+            },
+            "start": {
+              "$ref": "#/$defs/point"
+            },
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "end": {
+              "$ref": "#/$defs/point"
+            },
+            "clockwise": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "start",
+            "segments",
+            "closed"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "start": {
+              "$ref": "#/$defs/point"
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/segment"
+              },
+              "maxItems": 128,
+              "minItems": 1
+            },
+            "closed": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "geometry",
+        "isolated"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "regionId",
+        "geometry",
+        "z",
+        "height",
+        "material"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "kind": {
+          "enum": [
+            "room",
+            "wall",
+            "door",
+            "window",
+            "column",
+            "table",
+            "crate",
+            "bed",
+            "stairs",
+            "ramp",
+            "bridge",
+            "shaft",
+            "lift",
+            "vertical-opening"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "regionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        },
+        "z": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "material": {
+          "enum": [
+            "stone",
+            "wood",
+            "metal",
+            "glass",
+            "neutral"
+          ]
+        },
+        "host": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "wallId",
+            "start",
+            "end"
+          ],
+          "properties": {
+            "wallId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3000000
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3000000
+            }
+          }
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "variant": {
+          "enum": [
+            "masonry",
+            "brick",
+            "rock",
+            "fence",
+            "metal",
+            "hinged",
+            "bulkhead",
+            "gate",
+            "sliding",
+            "archway"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "wall"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "masonry",
+                  "brick",
+                  "rock",
+                  "fence",
+                  "metal"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "door"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "hinged",
+                  "bulkhead",
+                  "gate",
+                  "sliding",
+                  "archway"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wall",
+                  "door"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "floorId",
+        "regionId",
+        "point"
+      ],
+      "properties": {
+        "floorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "regionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "point": {
+          "$ref": "#/$defs/point"
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "from",
+        "to",
+        "elementId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "kind": {
+          "enum": [
+            "door",
+            "passage",
+            "stairs",
+            "ramp",
+            "bridge",
+            "shaft",
+            "lift"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "to": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "elementId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "floor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "elevation",
+        "height",
+        "bounds",
+        "regions",
+        "elements"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "elevation": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "bounds": {
+          "$ref": "#/$defs/bounds"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          },
+          "maxItems": 4096,
+          "minItems": 1
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        }
+      }
+    },
+    "xyz": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      }
+    },
+    "expr": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/geometry"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "id"
+          ],
+          "properties": {
+            "op": {
+              "const": "profile"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "left",
+            "right"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "union",
+                "intersection",
+                "difference"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/expr"
+            },
+            "right": {
+              "$ref": "#/$defs/expr"
+            },
+            "componentAt": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "shape",
+            "distanceMm"
+          ],
+          "properties": {
+            "op": {
+              "const": "offset"
+            },
+            "shape": {
+              "$ref": "#/$defs/expr"
+            },
+            "distanceMm": {
+              "type": "integer",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            "join": {
+              "enum": [
+                "miter",
+                "round",
+                "bevel"
+              ]
+            },
+            "componentAt": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "shape",
+            "origin"
+          ],
+          "properties": {
+            "op": {
+              "const": "transform"
+            },
+            "shape": {
+              "$ref": "#/$defs/expr"
+            },
+            "origin": {
+              "$ref": "#/$defs/point"
+            },
+            "rotateMilliDeg": {
+              "type": "integer",
+              "minimum": -360000,
+              "maximum": 360000
+            },
+            "mirrorX": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "origin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "anchor": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "at"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "at": {
+                  "enum": [
+                    "center",
+                    "north",
+                    "south",
+                    "east",
+                    "west",
+                    "northwest",
+                    "northeast",
+                    "southwest",
+                    "southeast"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "localPoint"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "localPoint": {
+                  "$ref": "#/$defs/point"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "regionId",
+                "edge"
+              ],
+              "properties": {
+                "regionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "edge": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "segment",
+                    "atMm"
+                  ],
+                  "properties": {
+                    "segment": {
+                      "$ref": "#/$defs/boundarySegment"
+                    },
+                    "atMm": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3000000
+                    },
+                    "ring": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 16
+                    },
+                    "orient": {
+                      "enum": [
+                        "region",
+                        "tangent",
+                        "normal"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "floorId",
+                "frameId"
+              ],
+              "properties": {
+                "floorId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "frameId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "guide",
+                "distanceMm"
+              ],
+              "properties": {
+                "guide": {
+                  "$ref": "#/$defs/pathGuide"
+                },
+                "frameId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "distanceMm": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3000000
+                },
+                "from": {
+                  "enum": [
+                    "start",
+                    "end"
+                  ]
+                },
+                "orient": {
+                  "enum": [
+                    "frame",
+                    "tangent",
+                    "normal"
+                  ]
+                },
+                "offsetMm": {
+                  "type": "integer",
+                  "minimum": -100000,
+                  "maximum": 100000
+                }
+              }
+            }
+          ]
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        }
+      },
+      "not": {
+        "required": [
+          "parent",
+          "anchor"
+        ]
+      }
+    },
+    "repeat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "keys",
+            "step"
+          ],
+          "properties": {
+            "kind": {
+              "const": "linear"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+              },
+              "maxItems": 4096,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "step": {
+              "$ref": "#/$defs/xyz"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "keys",
+            "radiusMm",
+            "startMilliDeg",
+            "stepMilliDeg"
+          ],
+          "properties": {
+            "kind": {
+              "const": "radial"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+              },
+              "maxItems": 4096,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "radiusMm": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "startMilliDeg": {
+              "type": "integer",
+              "minimum": -360000,
+              "maximum": 360000
+            },
+            "stepMilliDeg": {
+              "type": "integer",
+              "minimum": -360000,
+              "maximum": 360000
+            },
+            "orientation": {
+              "enum": [
+                "fixed",
+                "radial",
+                "tangent"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rows",
+            "columns",
+            "rowStep",
+            "columnStep"
+          ],
+          "properties": {
+            "kind": {
+              "const": "matrix"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+              },
+              "maxItems": 4096,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+              },
+              "maxItems": 4096,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "rowStep": {
+              "$ref": "#/$defs/xyz"
+            },
+            "columnStep": {
+              "$ref": "#/$defs/xyz"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "instances"
+          ],
+          "properties": {
+            "kind": {
+              "const": "placements"
+            },
+            "instances": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "origin"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "origin": {
+                    "$ref": "#/$defs/xyz"
+                  },
+                  "rotateMilliDeg": {
+                    "type": "integer",
+                    "minimum": -360000,
+                    "maximum": 360000
+                  },
+                  "mirrorX": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "maxItems": 4096,
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "guide",
+            "stations"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "guide": {
+              "$ref": "#/$defs/pathGuide"
+            },
+            "stations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "distanceMm"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "distanceMm": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3000000
+                  },
+                  "from": {
+                    "enum": [
+                      "start",
+                      "end"
+                    ]
+                  },
+                  "orient": {
+                    "enum": [
+                      "frame",
+                      "tangent",
+                      "normal"
+                    ]
+                  },
+                  "offsetMm": {
+                    "type": "integer",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  }
+                }
+              },
+              "maxItems": 4096,
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "recipeRegion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "geometry",
+        "isolated"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "geometry": {
+          "$ref": "#/$defs/expr"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "frame": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "recipeElement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "label",
+            "regionId",
+            "z",
+            "height",
+            "material",
+            "geometry"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "regionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            },
+            "locationId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "enum": [
+                "room",
+                "wall",
+                "column",
+                "table",
+                "crate",
+                "bed",
+                "stairs",
+                "ramp",
+                "bridge",
+                "shaft",
+                "lift",
+                "vertical-opening"
+              ]
+            },
+            "geometry": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/expr"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "id"
+                  ],
+                  "properties": {
+                    "op": {
+                      "const": "region"
+                    },
+                    "id": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    }
+                  }
+                }
+              ]
+            },
+            "frame": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "repeat": {
+              "$ref": "#/$defs/repeat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "label",
+            "regionId",
+            "z",
+            "height",
+            "material",
+            "host"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "regionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            },
+            "locationId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "enum": [
+                "door",
+                "window"
+              ]
+            },
+            "host": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "wallId",
+                    "start",
+                    "end"
+                  ],
+                  "properties": {
+                    "wallId": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3000000
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3000000
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "wallId",
+                    "placement"
+                  ],
+                  "properties": {
+                    "wallId": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    },
+                    "placement": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "widthMm",
+                        "from"
+                      ],
+                      "properties": {
+                        "widthMm": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3000000
+                        },
+                        "from": {
+                          "enum": [
+                            "start",
+                            "end",
+                            "center"
+                          ]
+                        },
+                        "offsetMm": {
+                          "type": "integer",
+                          "minimum": -3000000,
+                          "maximum": 3000000
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "reverse": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "template",
+            "version",
+            "label",
+            "regionId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "template": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            "regionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "overrides": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "geometry": {
+                  "$ref": "#/$defs/expr"
+                },
+                "z": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "material": {
+                  "enum": [
+                    "stone",
+                    "wood",
+                    "metal",
+                    "glass",
+                    "neutral"
+                  ]
+                },
+                "variant": {
+                  "enum": [
+                    "masonry",
+                    "brick",
+                    "rock",
+                    "fence",
+                    "metal",
+                    "hinged",
+                    "bulkhead",
+                    "gate",
+                    "sliding",
+                    "archway"
+                  ]
+                }
+              }
+            },
+            "frame": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "repeat": {
+              "$ref": "#/$defs/repeat"
+            },
+            "locationId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "values": {
+              "type": "object",
+              "maxProperties": 32,
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 2000000
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "geometry"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "geometry": {
+          "$ref": "#/$defs/expr"
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "element"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "element": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "geometry",
+            "z",
+            "height",
+            "material"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "wall",
+                "column",
+                "table",
+                "crate",
+                "bed",
+                "stairs",
+                "ramp",
+                "bridge",
+                "shaft",
+                "lift",
+                "vertical-opening"
+              ]
+            },
+            "geometry": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            }
+          }
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          },
+          "maxItems": 32,
+          "minItems": 0
+        }
+      }
+    },
+    "perimeter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "regionId",
+        "z",
+        "height",
+        "material",
+        "edges"
+      ],
+      "properties": {
+        "regionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "z": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "material": {
+          "enum": [
+            "stone",
+            "wood",
+            "metal",
+            "glass",
+            "neutral"
+          ]
+        },
+        "variant": {
+          "enum": [
+            "masonry",
+            "brick",
+            "rock",
+            "fence",
+            "metal",
+            "hinged",
+            "bulkhead",
+            "gate",
+            "sliding",
+            "archway"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "index"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 511
+                  },
+                  "ring": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 16
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S"
+                  },
+                  "variant": {
+                    "enum": [
+                      "masonry",
+                      "brick",
+                      "rock",
+                      "fence",
+                      "metal",
+                      "hinged",
+                      "bulkhead",
+                      "gate",
+                      "sliding",
+                      "archway"
+                    ]
+                  },
+                  "material": {
+                    "enum": [
+                      "stone",
+                      "wood",
+                      "metal",
+                      "glass",
+                      "neutral"
+                    ]
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "segment"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "ring": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 16
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S"
+                  },
+                  "variant": {
+                    "enum": [
+                      "masonry",
+                      "brick",
+                      "rock",
+                      "fence",
+                      "metal",
+                      "hinged",
+                      "bulkhead",
+                      "gate",
+                      "sliding",
+                      "archway"
+                    ]
+                  },
+                  "material": {
+                    "enum": [
+                      "stone",
+                      "wood",
+                      "metal",
+                      "glass",
+                      "neutral"
+                    ]
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "segment": {
+                    "$ref": "#/$defs/boundarySegment"
+                  }
+                }
+              }
+            ]
+          },
+          "maxItems": 4096,
+          "minItems": 1
+        },
+        "space": {
+          "enum": [
+            "world",
+            "local"
+          ]
+        }
+      }
+    },
+    "constraint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b",
+            "minMm",
+            "maxMm"
+          ],
+          "properties": {
+            "kind": {
+              "const": "distance"
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "minMm": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3000000
+            },
+            "maxMm": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "same-x",
+                "same-y",
+                "same-z"
+              ]
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b"
+          ],
+          "properties": {
+            "kind": {
+              "const": "disjoint-extrusions"
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "a",
+            "b",
+            "minMm"
+          ],
+          "properties": {
+            "kind": {
+              "const": "minimum-envelope-distance"
+            },
+            "a": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "b": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "minMm": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3000000
+            }
+          }
+        }
+      ]
+    },
+    "recipeEndpoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "floorId",
+            "regionId",
+            "point"
+          ],
+          "properties": {
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "regionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "frame": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "floorId",
+            "regionId",
+            "opening"
+          ],
+          "properties": {
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "regionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "opening": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        }
+      ]
+    },
+    "recipeConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "from",
+        "to",
+        "elementId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "kind": {
+          "enum": [
+            "door",
+            "passage",
+            "stairs",
+            "ramp",
+            "bridge",
+            "shaft",
+            "lift"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/recipeEndpoint"
+        },
+        "to": {
+          "$ref": "#/$defs/recipeEndpoint"
+        },
+        "elementId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "recipeFloor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "elevation",
+        "height",
+        "bounds",
+        "regions",
+        "elements"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "elevation": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "bounds": {
+          "$ref": "#/$defs/bounds"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/recipeRegion"
+          },
+          "maxItems": 4096,
+          "minItems": 1
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/recipeElement"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frame"
+          },
+          "maxItems": 512,
+          "minItems": 0
+        },
+        "perimeters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/perimeter"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/constraint"
+          },
+          "maxItems": 512,
+          "minItems": 0
+        },
+        "assemblies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assemblyInstance"
+          },
+          "maxItems": 4096,
+          "minItems": 0
+        },
+        "elementOrder": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "maxItems": 4096,
+          "uniqueItems": true
+        }
+      }
+    },
+    "parameter": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "target",
+            "min",
+            "max",
+            "default"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "const": "integer"
+            },
+            "target": {
+              "enum": [
+                "z",
+                "height",
+                "material",
+                "variant",
+                "geometry.radius",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height"
+              ]
+            },
+            "min": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            },
+            "default": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 2000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "target",
+            "values",
+            "default"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "kind": {
+              "const": "enum"
+            },
+            "target": {
+              "enum": [
+                "z",
+                "height",
+                "material",
+                "variant",
+                "geometry.radius",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "default": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      ]
+    },
+    "boundarySegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/point"
+        },
+        "end": {
+          "$ref": "#/$defs/point"
+        }
+      }
+    },
+    "assemblyChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "template",
+        "version",
+        "label",
+        "origin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 2000000
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          }
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "geometry": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            }
+          }
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "assembly": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assemblyChild"
+          },
+          "maxItems": 128,
+          "minItems": 1
+        }
+      }
+    },
+    "assemblyChildAmendment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 2000000
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          }
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "geometry": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "material": {
+              "enum": [
+                "stone",
+                "wood",
+                "metal",
+                "glass",
+                "neutral"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "masonry",
+                "brick",
+                "rock",
+                "fence",
+                "metal",
+                "hinged",
+                "bulkhead",
+                "gate",
+                "sliding",
+                "archway"
+              ]
+            }
+          }
+        },
+        "locationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      }
+    },
+    "assemblyInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "assembly",
+        "version",
+        "regionId",
+        "origin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+        },
+        "assembly": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "regionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "origin": {
+          "$ref": "#/$defs/xyz"
+        },
+        "frame": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "rotateMilliDeg": {
+          "type": "integer",
+          "minimum": -360000,
+          "maximum": 360000
+        },
+        "mirrorX": {
+          "type": "boolean"
+        },
+        "repeat": {
+          "$ref": "#/$defs/repeat"
+        },
+        "omit": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+          },
+          "maxItems": 128,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "children": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^(?!.*--)[A-Za-z0-9_-]{1,128}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/assemblyChildAmendment"
+          }
+        }
+      }
+    },
+    "dimensionBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "floor"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "elevation",
+                "height",
+                "bounds.x",
+                "bounds.y",
+                "bounds.width",
+                "bounds.height"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "frame"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "origin.x",
+                "origin.y",
+                "origin.z",
+                "rotateMilliDeg",
+                "anchor.localPoint.x",
+                "anchor.localPoint.y",
+                "anchor.edge.atMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "profile"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "region"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "element"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "z",
+                "height",
+                "geometry.bounds.x",
+                "geometry.bounds.y",
+                "geometry.bounds.width",
+                "geometry.bounds.height",
+                "geometry.center.x",
+                "geometry.center.y",
+                "geometry.radius",
+                "geometry.origin.x",
+                "geometry.origin.y",
+                "geometry.rotateMilliDeg",
+                "geometry.distanceMm",
+                "host.start",
+                "host.end",
+                "host.placement.widthMm",
+                "host.placement.offsetMm",
+                "repeat.step.x",
+                "repeat.step.y",
+                "repeat.step.z",
+                "repeat.radiusMm",
+                "repeat.startMilliDeg",
+                "repeat.stepMilliDeg"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "floorId",
+            "field"
+          ],
+          "properties": {
+            "kind": {
+              "const": "assembly"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "floorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "field": {
+              "enum": [
+                "origin.x",
+                "origin.y",
+                "origin.z",
+                "rotateMilliDeg",
+                "repeat.step.x",
+                "repeat.step.y",
+                "repeat.step.z",
+                "repeat.radiusMm",
+                "repeat.startMilliDeg",
+                "repeat.stepMilliDeg"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000,
+              "not": {
+                "const": 0
+              }
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": -3000000,
+              "maximum": 3000000
+            }
+          }
+        }
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "min",
+        "max",
+        "default",
+        "bindings"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "max": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "default": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -3000000,
+          "maximum": 3000000
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dimensionBinding"
+          },
+          "maxItems": 256,
+          "minItems": 1
+        }
+      }
+    },
+    "pathGuide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profileId"
+      ],
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "ring": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "reverse": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
