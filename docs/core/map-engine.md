@@ -45,3 +45,6 @@ Map schema 2 adds optional validated `swing` metadata for hinged doors (start/en
 
 ## A02 measured curved hosts (2026-12-09)
 Canonical wall host intervals accept exact directed subchains of existing curve tessellation. The same measurement supports validation, construction, floor cuts and reverse conversion. Vertex stations use cumulative length rounded to integer mm; non-lattice positions reject. Opening path retains the boundary while rigid leaf uses its chord; shared renderer cuts only actual opening segments. Public filtering unchanged. This is a bounded initial A02 increment, not a complete tangent-continuity/analytic-arc or arbitrary shared-boundary solver.
+
+## A02/A03 follow-up
+Construction checks coincident segments of canonical curved tessellations, including reversed duplicates, and refuses implicit shared hosts. Wall network uses density-selected sweep axis and stable sorted output, retaining bounded miter and paint limits. Different tessellations of geometrically equivalent arbitrary curves are not yet a full equivalence solver. A03 room-only world-anchored semantic floor finish supports eight patterns, scale/orientation/intensity, pattern sharing, evenodd holes, pixel LOD and filtered Projection. Legacy absence preserves existing rendering. Local overlays and dynamic conditions deferred; no material-based collision inference.

@@ -270,3 +270,20 @@ test("construction rejects duplicate curved host geometry rather than creating a
  recipe.floors[0].elements.push(reversed);
  reject(recipe,()=>{},"WALL_OVERLAP");
 });
+
+test("eight authored floor finishes compile, preserve topology, and disclose only the selected surface",async()=>{
+ const recipe=await fixture("floor-surfaces"),map=compileConstruction(recipe),floor=map.floors[0];
+ assert.equal(floor.elements.length,8);assert.equal(new Set(floor.elements.map(e=>e.surface.pattern)).size,8);
+ assert.deepEqual(map.connections,[]);assert.deepEqual(compileFloor(map,"ground").elements.map(e=>e.surface),floor.elements.map(e=>e.surface));
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"floor-finish-test"};let state=initialMapState(scope,map);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"brick"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ const publicMap=projectMap(map,state);assert.equal(publicMap.schemaVersion,2);assert.equal(publicMap.shapes.length,1);assert.deepEqual(publicMap.shapes[0].surface,floor.elements[1].surface);
+ assert.ok(!JSON.stringify(publicMap).includes("parquet"));
+ reject(recipe,x=>x.floors[0].elements[0].surface.moduleMm=99,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements[0].surface.angleDeg=360,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements[0].surface.intensityPermille=501,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements[0].surface.pattern="url(evil)","MAP_VALIDATION");
+ const invalid=copy(map);invalid.schemaVersion=1;assert.throws(()=>validateMap(invalid),/floor finish require map schema 2/);
+});

@@ -1,5 +1,7 @@
 import { memo, useId, useMemo,type MouseEvent,type ReactNode } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
+import {floorSurfaceKey} from "../../domain/map/floor-surface";
+import {FloorPatternDefinition,visibleFloorSurfaces} from "./FloorPatterns";
 import { scaleBar } from "./camera";
 import {WallNetworkLayer,OpeningSymbol,InfrastructureMark} from "./ArchitecturalSymbols";
 
@@ -56,7 +58,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail }: {item:Rende
   const vertical=verticalKinds.has(kind);
   const fill=!shape.closed ? "none" : vertical ? palette.void : materialPaint(palette,material);
   const stroke=kind==="room"&&item.outline===false?"none":item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
-  const symbol=kind==="stairs" || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
+  const symbol=kind==="room"&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:kind==="stairs" || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
   const hatch=useMemo(()=>kind==="crate"?crateHatch(shape):null,[kind,shape]);
   const decoration=shape.closed&&symbol;
@@ -70,7 +72,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail }: {item:Rende
     {infrastructure&&<InfrastructureMark item={item} palette={palette} detail={detail}/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
-},(before,after)=>before.detail===after.detail&&before.item.variant===after.item.variant&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
+},(before,after)=>before.detail===after.detail&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
 type RegionItem={id?:string;explicitArchitecture?:boolean;shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
@@ -122,12 +124,12 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const p=useMemo<Palette>(()=>ambient&&!projection&&(theme==="blueprint"||theme==="obsidian")?{...palettes[theme],ink:"var(--sc-text)",grid:"var(--sc-control-line)",accent:"var(--sc-accent)",muted:"var(--sc-muted)",stone:"var(--sc-map-stone,"+palettes[theme].stone+")",wood:"var(--sc-map-wood,"+palettes[theme].wood+")",metal:"var(--sc-map-metal,"+palettes[theme].metal+")",glass:"var(--sc-map-glass,"+palettes[theme].glass+")",neutral:"var(--sc-map-neutral,"+palettes[theme].neutral+")",void:"var(--sc-map-void,"+palettes[theme].void+")"}:palettes[theme],[ambient,projection,theme]);
   const uid=useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const prefix="sc-map-"+uid;
-  const symbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
+  const baseSymbols=useMemo(()=>({steps:prefix+"steps",void:prefix+"void",bridge:prefix+"bridge",crate:prefix+"crate",bed:prefix+"bed",table:prefix+"table"}),[prefix]);
   // Broadcast/remote snapshots may carry a new array for an unchanged public
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
   const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
@@ -147,6 +149,9 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   const worldPerPixel=view.width/Math.max(1,Math.min(width,height*view.width/view.height));
   const physicalStep=gridMm/worldPerPixel;
   const detail=physicalStep>=14;
+  const surfaceDefs=useMemo(()=>visibleFloorSurfaces(ordinary,worldPerPixel),[ordinary,worldPerPixel]);
+  const surfaceIds=[...surfaceDefs.keys()].sort().join("|");
+  const symbols=useMemo(()=>({...baseSymbols,...Object.fromEntries(surfaceIds.split("|").filter(Boolean).map(key=>["surface:"+key,prefix+"surface-"+key]))}),[baseSymbols,prefix,surfaceIds]);
   // Use integer multiples of the authored grid when zoomed out; never draw an unrelated screen-space grid.
   const displayGrid=privateAmbient&&gridMm>0?gridMm*Math.max(1,Math.ceil(18/Math.max(.00001,physicalStep))):gridMm;
   const gridStep=fixedGrid?gridMm:displayGrid;
@@ -160,6 +165,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   return <div className="sc-map-renderer" data-map-theme={theme} style={{background:ambient&&!projection&&(theme==="blueprint"||theme==="obsidian")?"transparent":p.canvas,color:p.ink}}>
     <svg role="img" aria-label={projection?"Projected map":"Map plan"} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
+        {[...surfaceDefs.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,surface])=><FloorPatternDefinition key={key} id={prefix+"surface-"+key} surface={surface} ink={p.ink}/>)}
         <pattern id={prefix+"grid"} patternUnits="userSpaceOnUse" width={gridStep||1} height={gridStep||1}><path d={`M${gridStep||1} 0H0V${gridStep||1}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={privateAmbient?worldPerPixel:1} {...(privateAmbient?{}:{vectorEffect:"non-scaling-stroke" as const})}/></pattern>
         {majorVisible&&<pattern id={prefix+"grid-major"} patternUnits="userSpaceOnUse" width={majorStep} height={majorStep}><path d={`M${majorStep} 0H0V${majorStep}`} fill="none" stroke={privateAmbient?gridColor:p.grid} strokeWidth={worldPerPixel} /></pattern>}
         {privateAmbient&&<pattern id={prefix+"stone"} patternUnits="userSpaceOnUse" width={displayGrid||Math.max(1,18*worldPerPixel)} height={displayGrid||Math.max(1,18*worldPerPixel)}><path d={`M0 0H${displayGrid||18*worldPerPixel}M0 ${(displayGrid||18*worldPerPixel)/2}H${displayGrid||18*worldPerPixel}M${(displayGrid||18*worldPerPixel)/2} 0V${(displayGrid||18*worldPerPixel)/2}M0 ${(displayGrid||18*worldPerPixel)/2}V${displayGrid||18*worldPerPixel}`} fill="none" stroke="#92a5d9" strokeWidth={.65*worldPerPixel}/></pattern>}

@@ -1,0 +1,290 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-floor-surfaces",
+  "title": "Floor finish gallery",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 16000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "slabs",
+          "label": "slabs",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "brick",
+          "label": "brick",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 0,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "parquet",
+          "label": "parquet",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 8000,
+              "y": 0,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "grating",
+          "label": "grating",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 12000,
+              "y": 0,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "earth",
+          "label": "earth",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 4000,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "sand",
+          "label": "sand",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 4000,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "rock",
+          "label": "rock",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 8000,
+              "y": 4000,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "mosaic",
+          "label": "mosaic",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 12000,
+              "y": 4000,
+              "width": 3800,
+              "height": 3800
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "room-slabs",
+          "kind": "room",
+          "regionId": "slabs",
+          "label": "slabs",
+          "geometry": {
+            "op": "region",
+            "id": "slabs"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "slabs",
+            "moduleMm": 600,
+            "angleDeg": 0,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-brick",
+          "kind": "room",
+          "regionId": "brick",
+          "label": "brick",
+          "geometry": {
+            "op": "region",
+            "id": "brick"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "brick",
+            "moduleMm": 700,
+            "angleDeg": 45,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-parquet",
+          "kind": "room",
+          "regionId": "parquet",
+          "label": "parquet",
+          "geometry": {
+            "op": "region",
+            "id": "parquet"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "wood",
+          "surface": {
+            "pattern": "parquet",
+            "moduleMm": 800,
+            "angleDeg": 0,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-grating",
+          "kind": "room",
+          "regionId": "grating",
+          "label": "grating",
+          "geometry": {
+            "op": "region",
+            "id": "grating"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "metal",
+          "surface": {
+            "pattern": "grating",
+            "moduleMm": 900,
+            "angleDeg": 45,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-earth",
+          "kind": "room",
+          "regionId": "earth",
+          "label": "earth",
+          "geometry": {
+            "op": "region",
+            "id": "earth"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "earth",
+            "moduleMm": 1000,
+            "angleDeg": 0,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-sand",
+          "kind": "room",
+          "regionId": "sand",
+          "label": "sand",
+          "geometry": {
+            "op": "region",
+            "id": "sand"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "sand",
+            "moduleMm": 1100,
+            "angleDeg": 45,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-rock",
+          "kind": "room",
+          "regionId": "rock",
+          "label": "rock",
+          "geometry": {
+            "op": "region",
+            "id": "rock"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "rock",
+            "moduleMm": 1200,
+            "angleDeg": 0,
+            "intensityPermille": 220
+          }
+        },
+        {
+          "id": "room-mosaic",
+          "kind": "room",
+          "regionId": "mosaic",
+          "label": "mosaic",
+          "geometry": {
+            "op": "region",
+            "id": "mosaic"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "mosaic",
+            "moduleMm": 1300,
+            "angleDeg": 45,
+            "intensityPermille": 220
+          }
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

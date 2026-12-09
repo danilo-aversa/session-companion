@@ -108,3 +108,14 @@ it("composes identical ordered wall footprints for reversed shared curves and sh
  expect(paint([a,b,c])).toEqual(paint([c,make([...curve].reverse()),b,a]));
  expect(paint([a,b,c]).outer).not.toMatch(/NaN|Infinity/);
 });
+
+it("world-anchored room finishes share one pattern and suppress fine detail at distant zoom",()=>{
+ const surface={pattern:"brick" as const,moduleMm:600,angleDeg:45,intensityPermille:220};
+ const shape:CompiledShape={closed:true,outer:[{x:0,y:0},{x:4000,y:0},{x:4000,y:4000},{x:0,y:4000}],holes:[[{x:1000,y:1000},{x:1000,y:2000},{x:2000,y:2000},{x:2000,y:1000}]],bounds:{x:0,y:0,width:4000,height:4000}};
+ const item:ProjectionShape={kind:"room",layer:"architecture",material:"stone",shape,surface};
+ const render=(size:number)=>renderToStaticMarkup(<MapRenderer items={[item,item]} view={shape.bounds} theme="basalt" gridMm={1000} grid={false} width={size} height={size} projection/>);
+ const near=render(800),far=render(40);
+ expect(near.match(/data-floor-pattern="brick"/g)).toHaveLength(1);
+ expect(near).toContain('patternUnits="userSpaceOnUse"');expect(near).toContain('patternTransform="rotate(45)"');
+ expect(near).toContain('fill-rule="evenodd"');expect(far).not.toContain('data-floor-pattern="brick"');
+});
