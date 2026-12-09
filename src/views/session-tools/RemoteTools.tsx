@@ -23,7 +23,7 @@ function contextLabel(a:Adventure,c:ContextRef):string{
 }
 const foreground=(service:LiveService)=>liveNetworkAvailable(service)&&document.visibilityState!=="hidden";
 /** Owner-only RPC store. No local fallback, and no inferred successful writes. */
-export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party,intent,onOperationState,initiativeTarget,onProjectHandout}:{initiativeTarget?:HTMLElement|null;onProjectHandout?:((handout:ProjectionHandout|null)=>void)|undefined;service:LiveService;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party;intent?:PlayToolsIntent|null;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
+export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disabled,party,intent,onOperationState,initiativeTarget,onProjectHandout,onConfirmedState}:{onConfirmedState?:((state:ToolSession|null)=>void)|undefined;initiativeTarget?:HTMLElement|null;onProjectHandout?:((handout:ProjectionHandout|null)=>void)|undefined;service:LiveService;adventure:Adventure;sourceDigest:string;sessionId:string;disabled:boolean;party:Party;intent?:PlayToolsIntent|null;onOperationState?:(status:"idle"|"busy"|"unknown")=>void}){
  const ownerForeground=useCallback(()=>document.visibilityState!=="hidden"&&liveNetworkAvailable(service),[service]);
  const context=useMemo<ToolContext>(()=>({adventure,sourceDigest,sessionId}),[adventure,sourceDigest,sessionId]);
  const [store,setStore]=useState<RemoteToolsStore|null>(null),[state,setState]=useState<ToolSession|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null),[unknown,setUnknown]=useState<ToolCommand|null>(null),[file,setFile]=useState<File|null>(null),[selection,setSelection]=useState(""),[fresh,setFresh]=useState(false);
@@ -32,6 +32,9 @@ export function RemoteOwnerTools({service,adventure,sourceDigest,sessionId,disab
  const [initiativeId,setInitiativeId]=useState(""),[initiativeFold,setInitiativeFold]=useState(false),[shownHandout,setShownHandout]=useState(""),[imageId,setImageId]=useState(""),[loadedImage,setLoadedImage]=useState<{id:string;blob:Blob}|null>(null),[imageError,setImageError]=useState(false);
  const operationState=busy?"busy":unknown?"unknown":"idle";
  useEffect(()=>{onOperationState?.(operationState);},[operationState,onOperationState]);
+ // Retain a confirmed read during a temporary parent write lock; never expose an unresolved command as confirmed.
+ useEffect(()=>{if(unknown||!store)onConfirmedState?.(null);else if(fresh)onConfirmedState?.(state);else if(!disabled&&!busy)onConfirmedState?.(null);},[fresh,unknown,state,onConfirmedState,disabled,busy,store]);
+ useEffect(()=>()=>onConfirmedState?.(null),[onConfirmedState,context,service]);
  const targets=useMemo(()=>{const rows=new Map(definition(adventure).actions.flatMap(a=>a.context?[[contextKey(a.context),a.context] as const]:[]));if(intent?.context)rows.set(contextKey(intent.context),intent.context);return Array.from(rows.entries())},[adventure,intent?.context]);
  useEffect(()=>{if(intent)setSelection(intent.context?contextKey(intent.context):"")},[intent]);
  const locationContext=targets.find(([key])=>key===selection)?.[1];

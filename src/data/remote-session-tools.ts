@@ -17,7 +17,8 @@ export function remoteToolSource(raw:ToolContext):RemoteToolSource{
  for(const e of a.entities)contexts.push({kind:"entity",ref:{id:e.id,type:e.type}});
  for(const m of a.maps??[])for(const f of m.floors){for(const reg of f.regions)contexts.push({kind:"region",ref:{mapId:m.id,floorId:f.id,regionId:reg.id}});for(const el of f.elements)contexts.push({kind:"element",mapId:m.id,floorId:f.id,elementId:el.id});}
  const handouts=a.entities.filter(e=>e.type==="handout"&&e.visibility==="public").map(e=>{const h=publicHandout(a,e.id,"remote/handout");return {id:h.id,title:h.title,text:h.description};});
- const source:RemoteToolSource={schemaVersion:1,sourceDigest:c.sourceDigest,definition:definition(a),handouts,contexts};
+ const {variables,actions,utilities}=definition(a);
+ const source:RemoteToolSource={schemaVersion:1,sourceDigest:c.sourceDigest,definition:{schemaVersion:1,variables,actions,utilities},handouts,contexts};
  if(handouts.length>32||contexts.length>4096||enc.encode(JSON.stringify(source)).length>250000)fail("remote","Source exceeds live quota");
  return source;
 }

@@ -35,6 +35,38 @@
       },
       "minItems": 0,
       "maxItems": 32
+    },
+    "bridgeBindings": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mapId",
+          "floorId",
+          "elementId",
+          "variableId",
+          "stowedWhen"
+        ],
+        "properties": {
+          "mapId": {
+            "$ref": "#/$defs/id"
+          },
+          "floorId": {
+            "$ref": "#/$defs/id"
+          },
+          "elementId": {
+            "$ref": "#/$defs/id"
+          },
+          "variableId": {
+            "$ref": "#/$defs/id"
+          },
+          "stowedWhen": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   },
   "$defs": {
