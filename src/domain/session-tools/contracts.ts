@@ -8,7 +8,9 @@ export type Predicate={op:"eq";variableId:string;value:Value}|{op:"lt"|"lte"|"gt
 export type Effect={op:"set";variableId:string;value:Value}|{op:"increment";variableId:string;delta:number}|{op:"request-disclosure";handoutId:string};
 export interface Interaction {id:string;label:string;context?:ContextRef;condition?:Predicate;effects:Effect[]}
 export type ToolConfig={kind:"initiative";id:string;label:string}|{kind:"clock";id:string;label:string;segments:number}|{kind:"timer";id:string;label:string;durationMs:number}|{kind:"journal"|"handout"|"party";id:string;label:string};
-export interface InteractionDocument {schemaVersion:1;variables:Variable[];actions:Interaction[];utilities:ToolConfig[]}
+/** Private authored bridge binding; the boolean interaction variable is the only authority. */
+export interface BridgeBinding {mapId:string;floorId:string;elementId:string;variableId:string;stowedWhen:boolean}
+export interface InteractionDocument {schemaVersion:1;variables:Variable[];actions:Interaction[];utilities:ToolConfig[];bridgeBindings?:BridgeBinding[]}
 export interface SessionScope extends RevisionKey {sessionId:string}
 export interface InitiativeEntry {id:string;label:string;initiative:number;notes:string;character?:RevisionKey;entity?:EntityRef;liveSlotId?:string}
 export interface JournalEntry {id:string;text:string;createdAt:number;updatedAt:number;context?:ContextRef}

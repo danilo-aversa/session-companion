@@ -38,7 +38,7 @@ export interface NativeStore {
  importPackage(file:PackageFile):Promise<{status:"imported"|"unchanged";revision:RevisionSummary}>;
  get(key:RevisionKey):Promise<Adventure|undefined>;
  /** Read-only validated map references avoid a second geometry compile after cloning. */
- getMapWorkspace?(key:RevisionKey):Promise<{title:string;digest:string;maps:readonly MapDocument[]}|undefined>;
+ getMapWorkspace?(key:RevisionKey):Promise<{title:string;digest:string;maps:readonly MapDocument[];boundBridgeMapIds?:readonly string[]}|undefined>;
  exportPackage(key:RevisionKey):Promise<Uint8Array>;
  remove(key:RevisionKey,expectedDigest:string):Promise<void>;
  getAsset(key:RevisionKey,assetId:string):Promise<Blob>;
