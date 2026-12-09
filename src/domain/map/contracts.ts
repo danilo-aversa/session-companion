@@ -4,10 +4,10 @@ export type Point={x:number;y:number};
 export type Bounds={x:number;y:number;width:number;height:number};
 export type CurveSegment={kind:"line";to:Point}|{kind:"quadratic";control:Point;to:Point}|{kind:"cubic";control1:Point;control2:Point;to:Point}|{kind:"arc";center:Point;to:Point;clockwise:boolean};
 export type Geometry={kind:"rectangle";bounds:Bounds}|{kind:"polygon";outer:Point[];holes:Point[][]}|{kind:"circle";center:Point;radius:number}|{kind:"arc";start:Point;center:Point;end:Point;clockwise:boolean}|{kind:"path";start:Point;segments:CurveSegment[];closed:boolean};
-export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"bed"|"stairs"|"ramp"|"bridge"|"shaft"|"lift"|"vertical-opening"|"platform";
+export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"bed"|"stairs"|"ramp"|"bridge"|"shaft"|"lift"|"vertical-opening"|"platform"|"barrier";
 export type Layer="architecture"|"openings"|"infrastructure"|"furnishing";
 export type Material="stone"|"wood"|"metal"|"glass"|"neutral";
-export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"archway";
+export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"archway"|"parapet"|"balustrade"|"railing";
 /** Relative to the directed opening path, independent of host traversal. */
 export interface DoorSwing {hinge:"start"|"end"|"both";side:"positive"|"negative";angleDeg:number;splitPermille?:number}
 export type FloorPattern="slabs"|"brick"|"parquet"|"grating"|"earth"|"sand"|"rock"|"mosaic";
@@ -17,7 +17,7 @@ export interface FloorSurface {pattern:FloorPattern;moduleMm:number;angleDeg:num
 export interface StairFlight {start:Point;end:Point;widthMm:number;steps:number}
 /** Ordered flights and explicit intermediate landings; rises sum to element height. */
 export interface StairRoute {flights:(StairFlight&{riseMm:number})[];landings:{outer:Point[]}[]}
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;host?:{wallId:string;start:number;end:number};locationId?:string}
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}
@@ -28,15 +28,17 @@ export interface MapLink {mapId:string;floorId:string;regionId:string}
 export interface CompiledShape {closed:boolean;outer:Point[];holes:Point[][];bounds:Bounds}
 /** Derived absolute occupied extrusion, only for declared solid element kinds. */
 export interface SolidExtent {z:number;height:number}
-export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent}
+/** Centerline-referenced physical section; never a screen-space paint width. */
+export interface PhysicalSection extends SolidExtent {thicknessMm:number}
+export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection}
 export interface CompiledFloor {id:string;label:string;elevation:number;bounds:Bounds;regions:{id:string;label:string;shape:CompiledShape}[];elements:CompiledElement[]}
 export interface MapScope {id:string;revision:string;mapId:string;sessionId:string}
 export interface Camera {bounds:Bounds}
 export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
 export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
-export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;outline?:false;doorOpen?:true}
+export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection;outline?:false;doorOpen?:true}
 export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolean;bounds:Bounds|null;gridMm:number;shapes:ProjectionShape[]}
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}
 export const regionKey=(floorId:string,regionId:string)=>JSON.stringify([floorId,regionId]);
 export const scopeKey=(scope:MapScope)=>JSON.stringify([scope.id,scope.revision,scope.mapId,scope.sessionId]);
-export const LAYERS:Record<ElementKind,Layer>={room:"architecture",wall:"architecture",door:"openings",window:"openings",column:"architecture",table:"furnishing",crate:"furnishing",bed:"furnishing",stairs:"infrastructure",ramp:"infrastructure",bridge:"infrastructure",shaft:"infrastructure",lift:"infrastructure","vertical-opening":"infrastructure",platform:"architecture"};
+export const LAYERS:Record<ElementKind,Layer>={room:"architecture",wall:"architecture",door:"openings",window:"openings",column:"architecture",table:"furnishing",crate:"furnishing",bed:"furnishing",stairs:"infrastructure",ramp:"infrastructure",bridge:"infrastructure",shaft:"infrastructure",lift:"infrastructure","vertical-opening":"infrastructure",platform:"architecture",barrier:"architecture"};

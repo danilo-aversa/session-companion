@@ -429,7 +429,8 @@
             "shaft",
             "lift",
             "vertical-opening",
-            "platform"
+            "platform",
+            "barrier"
           ]
         },
         "label": {
@@ -507,7 +508,10 @@
             "bulkhead",
             "gate",
             "sliding",
-            "archway"
+            "archway",
+            "parapet",
+            "balustrade",
+            "railing"
           ]
         },
         "swing": {
@@ -781,6 +785,11 @@
               }
             }
           }
+        },
+        "thicknessMm": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
         }
       },
       "allOf": [
@@ -828,7 +837,10 @@
                   "bulkhead",
                   "gate",
                   "sliding",
-                  "archway"
+                  "archway",
+                  "parapet",
+                  "balustrade",
+                  "railing"
                 ]
               }
             }
@@ -845,7 +857,8 @@
               "kind": {
                 "enum": [
                   "wall",
-                  "door"
+                  "door",
+                  "barrier"
                 ]
               }
             }
@@ -939,6 +952,60 @@
                 "stair"
               ]
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "barrier"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "parapet",
+                  "balustrade",
+                  "railing"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "thicknessMm"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wall",
+                  "barrier"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "barrier"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "thicknessMm"
+            ]
           }
         }
       ]
@@ -1723,7 +1790,10 @@
                 "bulkhead",
                 "gate",
                 "sliding",
-                "archway"
+                "archway",
+                "parapet",
+                "balustrade",
+                "railing"
               ]
             },
             "locationId": {
@@ -1745,7 +1815,8 @@
                 "shaft",
                 "lift",
                 "vertical-opening",
-                "platform"
+                "platform",
+                "barrier"
               ]
             },
             "geometry": {
@@ -2002,6 +2073,11 @@
                   }
                 }
               }
+            },
+            "thicknessMm": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 10000
             }
           },
           "allOf": [
@@ -2053,6 +2129,60 @@
                     "stair"
                   ]
                 }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "barrier"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "variant": {
+                    "enum": [
+                      "parapet",
+                      "balustrade",
+                      "railing"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "thicknessMm"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "wall",
+                      "barrier"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "barrier"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "thicknessMm"
+                ]
               }
             }
           ]
@@ -2117,7 +2247,10 @@
                 "bulkhead",
                 "gate",
                 "sliding",
-                "archway"
+                "archway",
+                "parapet",
+                "balustrade",
+                "railing"
               ]
             },
             "locationId": {
@@ -2375,7 +2508,10 @@
                     "bulkhead",
                     "gate",
                     "sliding",
-                    "archway"
+                    "archway",
+                    "parapet",
+                    "balustrade",
+                    "railing"
                   ]
                 },
                 "surface": {
@@ -2415,6 +2551,11 @@
                       "maximum": 500
                     }
                   }
+                },
+                "thicknessMm": {
+                  "type": "integer",
+                  "minimum": 20,
+                  "maximum": 10000
                 }
               }
             },
@@ -2519,7 +2660,8 @@
                 "shaft",
                 "lift",
                 "vertical-opening",
-                "platform"
+                "platform",
+                "barrier"
               ]
             },
             "geometry": {
@@ -2555,7 +2697,10 @@
                 "bulkhead",
                 "gate",
                 "sliding",
-                "archway"
+                "archway",
+                "parapet",
+                "balustrade",
+                "railing"
               ]
             },
             "surface": {
@@ -2595,6 +2740,11 @@
                   "maximum": 500
                 }
               }
+            },
+            "thicknessMm": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 10000
             }
           }
         },
@@ -2654,7 +2804,10 @@
             "bulkhead",
             "gate",
             "sliding",
-            "archway"
+            "archway",
+            "parapet",
+            "balustrade",
+            "railing"
           ]
         },
         "edges": {
@@ -2701,7 +2854,10 @@
                       "bulkhead",
                       "gate",
                       "sliding",
-                      "archway"
+                      "archway",
+                      "parapet",
+                      "balustrade",
+                      "railing"
                     ]
                   },
                   "material": {
@@ -2722,6 +2878,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
                   }
                 }
               },
@@ -2760,7 +2921,10 @@
                       "bulkhead",
                       "gate",
                       "sliding",
-                      "archway"
+                      "archway",
+                      "parapet",
+                      "balustrade",
+                      "railing"
                     ]
                   },
                   "material": {
@@ -2784,6 +2948,11 @@
                   },
                   "segment": {
                     "$ref": "#/$defs/boundarySegment"
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
                   }
                 }
               }
@@ -2797,6 +2966,11 @@
             "world",
             "local"
           ]
+        },
+        "thicknessMm": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
         }
       }
     },
@@ -3346,7 +3520,10 @@
                 "bulkhead",
                 "gate",
                 "sliding",
-                "archway"
+                "archway",
+                "parapet",
+                "balustrade",
+                "railing"
               ]
             },
             "surface": {
@@ -3386,6 +3563,11 @@
                   "maximum": 500
                 }
               }
+            },
+            "thicknessMm": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 10000
             }
           }
         },
@@ -3508,7 +3690,10 @@
                 "bulkhead",
                 "gate",
                 "sliding",
-                "archway"
+                "archway",
+                "parapet",
+                "balustrade",
+                "railing"
               ]
             },
             "surface": {
@@ -3548,6 +3733,11 @@
                   "maximum": 500
                 }
               }
+            },
+            "thicknessMm": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 10000
             }
           }
         },
@@ -3904,7 +4094,8 @@
                 "stair.start.x",
                 "stair.start.y",
                 "stair.end.x",
-                "stair.end.y"
+                "stair.end.y",
+                "thicknessMm"
               ]
             },
             "numerator": {

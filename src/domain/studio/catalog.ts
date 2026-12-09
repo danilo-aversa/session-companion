@@ -1,11 +1,12 @@
 import {LAYERS,MAP_LIMITS,type MapDocument,type MapElement,type Geometry,type ElementKind} from "../map/contracts.ts";
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "../map/registry.ts";
+import {SECTION_LIMITS} from "../map/physical-section.ts";
 import {SOLID_KINDS} from "../map/spatial-volume.ts";
 import {STAIR_LIMITS} from "../map/stair-flight.ts";
 import {FLOOR_PATTERNS,FLOOR_SURFACE_LIMITS} from "../map/floor-surface.ts";
 import {MAP_VARIANTS} from "../map/variants.ts";
 import {ENTITY_TYPES,SEMANTICS,LIMITS} from "../adventure/contracts.ts";
-export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},spatialSolids:{kinds:SOLID_KINDS,source:"geometry+z+height",schema:2},units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
+export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},spatialSolids:{kinds:SOLID_KINDS,source:"geometry+z+height",schema:2},physicalSections:SECTION_LIMITS,units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
 const rect=(x:number,y:number,width:number,height:number):Geometry=>({kind:"rectangle",bounds:{x,y,width,height}});
 const line=(x:number,y:number,X:number,Y:number):Geometry=>({kind:"path",start:{x,y},segments:[{kind:"line",to:{x:X,y:Y}}],closed:false});
 const element=(id:string,kind:ElementKind,geometry:Geometry,regionId="a",z=0,height=1000):MapElement=>({id,kind,label:id,regionId,geometry,z,height,material:"stone"});
@@ -14,6 +15,7 @@ export function componentExample(kind:ElementKind):MapDocument{
  const geom=rect(0,0,6000,6000),floor={id:"ground",label:"Ground",elevation:0,height:3000,bounds:{x:-1000,y:-1000,width:14000,height:8000},regions:[{id:"a",label:"Room A",geometry:geom,isolated:true}],elements:[] as MapElement[]};
  const m:MapDocument={schemaVersion:1,id:"example-"+kind,title:"Example "+kind,gridMm:1000,floors:[floor],connections:[]};
  if(kind==="room")floor.elements.push(element("example",kind,geom,"a",0,3000));
+ else if(kind==="barrier"){m.schemaVersion=2;floor.elements.push({...element("example",kind,line(1000,1000,5000,1000),"a",0,1100),thicknessMm:100,variant:"railing"});}
  else if(kind==="wall")floor.elements.push(element("example",kind,line(0,0,6000,0),"a",0,3000));
  else if(kind==="door"||kind==="window"){
   floor.elements.push(element("host","wall",line(6000,0,6000,6000),"a",0,3000),{...element("example",kind,line(6000,2000,6000,3000),"a",kind==="window"?1500:0,kind==="window"?1000:2200),host:{wallId:"host",start:2000,end:3000}});

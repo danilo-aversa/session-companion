@@ -337,3 +337,23 @@ test("raised platform permits vertically separate solids but rejects actual volu
  reject(recipe,x=>{x.floors[0].constraints=[];x.floors[0].elements.find(e=>e.id==="under-crate").height=1801},"MAP_VALIDATION");
  const legacy=copy(map);legacy.schemaVersion=1;assert.throws(()=>validateMap(legacy),/schema 2|positive-area overlap/);
 });
+
+test("physical sections survive authoring, host cuts and disclosure without changing plan geometry",async()=>{
+ const recipe=await fixture("architectural-sections"),map=compileConstruction(recipe),door=e(map,"door-a-b"),compiled=compileFloor(map,"ground");
+ assert.equal(e(map,"shared-wall").thicknessMm,450);assert.equal(e(map,"north-a").thicknessMm,250);
+ assert.deepEqual(compiled.elements.find(e=>e.id===door.id).section,{z:door.z,height:door.height,thicknessMm:450});
+ assert.ok(compiled.elements.filter(e=>e.id.startsWith("shared-wall:")).every(e=>e.section.thicknessMm===450));
+ assert.equal(compiled.elements.filter(e=>e.kind==="barrier").length,3);
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"physical-section-test"};let state=initialMapState(scope,map);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"a"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ assert.ok(!projectMap(map,state).shapes.some(x=>x.kind==="door"));assert.equal(projectMap(map,state).shapes.filter(x=>x.kind==="barrier").length,3);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"b"});
+ assert.equal(projectMap(map,state).shapes.find(x=>x.kind==="door").section.thicknessMm,450);
+ reject(recipe,x=>delete x.floors[0].elements.find(e=>e.kind==="barrier").thicknessMm,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="barrier").thicknessMm=19,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").thicknessMm=300,"MAP_VALIDATION");
+ const changed=copy(recipe);changed.floors[0].perimeters.flatMap(p=>p.edges).find(e=>e.id==="shared-wall").thicknessMm=900;
+ assert.deepEqual(compileFloor(compileConstruction(changed),"ground").elements.map(e=>e.shape),compiled.elements.map(e=>e.shape));
+});

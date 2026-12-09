@@ -97,7 +97,8 @@
               "shaft",
               "lift",
               "vertical-opening",
-              "platform"
+              "platform",
+              "barrier"
             ]
           },
           "layer": {
@@ -230,7 +231,10 @@
               "bulkhead",
               "gate",
               "sliding",
-              "archway"
+              "archway",
+              "parapet",
+              "balustrade",
+              "railing"
             ]
           },
           "outline": {
@@ -530,6 +534,32 @@
                 "maximum": 1000000
               }
             }
+          },
+          "section": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "z",
+              "height",
+              "thicknessMm"
+            ],
+            "properties": {
+              "z": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "thicknessMm": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 10000
+              }
+            }
           }
         },
         "allOf": [
@@ -577,7 +607,10 @@
                     "bulkhead",
                     "gate",
                     "sliding",
-                    "archway"
+                    "archway",
+                    "parapet",
+                    "balustrade",
+                    "railing"
                   ]
                 }
               }
@@ -594,7 +627,8 @@
                 "kind": {
                   "enum": [
                     "wall",
-                    "door"
+                    "door",
+                    "barrier"
                   ]
                 }
               }
@@ -756,6 +790,62 @@
                 "volume"
               ]
             }
+          },
+          {
+            "if": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "barrier"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "parapet",
+                    "balustrade",
+                    "railing"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "section"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "wall",
+                    "door",
+                    "window",
+                    "barrier"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "barrier"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "section"
+              ]
+            }
           }
         ]
       },
@@ -822,6 +912,18 @@
                     "properties": {
                       "kind": {
                         "const": "platform"
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "section"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "barrier"
                       }
                     }
                   }

@@ -1,5 +1,6 @@
 import { memo, useId, useMemo,type MouseEvent,type ReactNode } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
+import {BarrierSymbol} from "./BarrierSymbol";
 import {isSolidKind} from "../../domain/map/spatial-volume";
 import {floorSurfaceKey} from "../../domain/map/floor-surface";
 import {FloorPatternDefinition,visibleFloorSurfaces} from "./FloorPatterns";
@@ -140,11 +141,12 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute,volume})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(volume?{volume}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute,volume,section})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(volume?{volume}:{}),...(section?{section}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
   const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort(compareMapPaint),[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort(compareMapPaint),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
-  const ordinary=useMemo(()=>ordered.filter(i=>!lineKinds.has(i.kind)),[ordered]);
+  const ordinary=useMemo(()=>ordered.filter(i=>!lineKinds.has(i.kind)&&i.kind!=="barrier"),[ordered]);
+  const barriers=useMemo(()=>ordered.filter(i=>i.kind==="barrier"),[ordered]);
   const architectural=useMemo(()=>ordered.filter(i=>lineKinds.has(i.kind)),[ordered]);
   const openings=useMemo(()=>architectural.filter(i=>i.kind!=="wall"),[architectural]);
   // Public shapes have no private IDs. Stable geometry keys prevent a newly
@@ -197,6 +199,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
       <ElementLayer items={ordinary} palette={p} symbols={symbols} gap={gap} detail={detail} dimUndisclosed={privateAmbient}/>
       {gridVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid)`} pointerEvents="none" opacity={gridPaint(minorAlpha)}/>}
       {majorVisible&&<rect x={view.x} y={view.y} width={view.width} height={view.height} fill={`url(#${prefix}grid-major)`} pointerEvents="none" opacity={gridPaint(majorAlpha)}/>}
+      {barriers.map((item,i)=><BarrierSymbol key={item.id??i} item={item} gridMm={gridMm} ink={p.ink} muted={p.muted} accent={p.accent} detail={detail}/>)}
       <WallNetworkLayer items={architectural} palette={p} gridMm={gridMm} detail={detail}/>
       {openings.map((item,i)=><OpeningSymbol key={openingKeys[i]} item={item} palette={p} gridMm={gridMm} detail={detail}/>)}
       {!projection && regions && <SelectionLayer regions={regions} palette={p}/>}
