@@ -796,6 +796,27 @@
                 "end"
               ]
             }
+          },
+          "mechanismState": {
+            "enum": [
+              "rest",
+              "engaged",
+              "closed",
+              "partial",
+              "open",
+              "released",
+              "pressed",
+              "armed",
+              "triggered",
+              "disarmed",
+              "off",
+              "on",
+              "fault",
+              "idle",
+              "active",
+              "empty",
+              "full"
+            ]
           }
         },
         "allOf": [
@@ -1297,6 +1318,183 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "mechanismState"
+              ]
+            },
+            "then": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "mechanism"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "lever"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "rest",
+                          "engaged"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "valve"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "closed",
+                          "partial",
+                          "open"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "pressure-plate"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "released",
+                          "pressed"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "trap"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "armed",
+                          "triggered",
+                          "disarmed"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "generator"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "off",
+                          "on",
+                          "fault"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "pump"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "off",
+                          "on",
+                          "fault"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "panel"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "idle",
+                          "active",
+                          "fault"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "variant": {
+                        "const": "container"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mechanismState": {
+                        "enum": [
+                          "empty",
+                          "partial",
+                          "full"
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
           }
         ]
       },
@@ -1406,6 +1604,11 @@
                   {
                     "required": [
                       "riserEnds"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "mechanismState"
                     ]
                   }
                 ]

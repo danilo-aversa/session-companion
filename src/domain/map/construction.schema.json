@@ -1347,6 +1347,27 @@
               }
             }
           }
+        },
+        "mechanismInitial": {
+          "enum": [
+            "rest",
+            "engaged",
+            "closed",
+            "partial",
+            "open",
+            "released",
+            "pressed",
+            "armed",
+            "triggered",
+            "disarmed",
+            "off",
+            "on",
+            "fault",
+            "idle",
+            "active",
+            "empty",
+            "full"
+          ]
         }
       },
       "allOf": [
@@ -1819,6 +1840,183 @@
                 "const": "mechanism"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "mechanismInitial"
+            ]
+          },
+          "then": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "mechanism"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "lever"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "rest",
+                        "engaged"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "valve"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "closed",
+                        "partial",
+                        "open"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "pressure-plate"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "released",
+                        "pressed"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "trap"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "armed",
+                        "triggered",
+                        "disarmed"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "generator"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "off",
+                        "on",
+                        "fault"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "pump"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "off",
+                        "on",
+                        "fault"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "panel"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "idle",
+                        "active",
+                        "fault"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "variant": {
+                      "const": "container"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mechanismInitial": {
+                      "enum": [
+                        "empty",
+                        "partial",
+                        "full"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       ]
@@ -3442,6 +3640,27 @@
                   }
                 }
               }
+            },
+            "mechanismInitial": {
+              "enum": [
+                "rest",
+                "engaged",
+                "closed",
+                "partial",
+                "open",
+                "released",
+                "pressed",
+                "armed",
+                "triggered",
+                "disarmed",
+                "off",
+                "on",
+                "fault",
+                "idle",
+                "active",
+                "empty",
+                "full"
+              ]
             }
           },
           "allOf": [
@@ -3783,6 +4002,183 @@
                     "const": "mechanism"
                   }
                 }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismInitial"
+                ]
+              },
+              "then": {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "lever"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "rest",
+                            "engaged"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "valve"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "closed",
+                            "partial",
+                            "open"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "pressure-plate"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "released",
+                            "pressed"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "trap"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "armed",
+                            "triggered",
+                            "disarmed"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "generator"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "off",
+                            "on",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "pump"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "off",
+                            "on",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "panel"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "idle",
+                            "active",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "container"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "empty",
+                            "partial",
+                            "full"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           ]
@@ -4297,6 +4693,27 @@
                       }
                     }
                   }
+                },
+                "mechanismInitial": {
+                  "enum": [
+                    "rest",
+                    "engaged",
+                    "closed",
+                    "partial",
+                    "open",
+                    "released",
+                    "pressed",
+                    "armed",
+                    "triggered",
+                    "disarmed",
+                    "off",
+                    "on",
+                    "fault",
+                    "idle",
+                    "active",
+                    "empty",
+                    "full"
+                  ]
                 }
               }
             },
@@ -4568,6 +4985,27 @@
                   }
                 }
               }
+            },
+            "mechanismInitial": {
+              "enum": [
+                "rest",
+                "engaged",
+                "closed",
+                "partial",
+                "open",
+                "released",
+                "pressed",
+                "armed",
+                "triggered",
+                "disarmed",
+                "off",
+                "on",
+                "fault",
+                "idle",
+                "active",
+                "empty",
+                "full"
+              ]
             }
           },
           "allOf": [
@@ -4673,6 +5111,183 @@
                     "const": "mechanism"
                   }
                 }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismInitial"
+                ]
+              },
+              "then": {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "lever"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "rest",
+                            "engaged"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "valve"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "closed",
+                            "partial",
+                            "open"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "pressure-plate"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "released",
+                            "pressed"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "trap"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "armed",
+                            "triggered",
+                            "disarmed"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "generator"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "off",
+                            "on",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "pump"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "off",
+                            "on",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "panel"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "idle",
+                            "active",
+                            "fault"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "variant": {
+                          "const": "container"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "mechanismInitial": {
+                          "enum": [
+                            "empty",
+                            "partial",
+                            "full"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           ]
@@ -5576,6 +6191,27 @@
                   }
                 }
               }
+            },
+            "mechanismInitial": {
+              "enum": [
+                "rest",
+                "engaged",
+                "closed",
+                "partial",
+                "open",
+                "released",
+                "pressed",
+                "armed",
+                "triggered",
+                "disarmed",
+                "off",
+                "on",
+                "fault",
+                "idle",
+                "active",
+                "empty",
+                "full"
+              ]
             }
           }
         },
@@ -5825,6 +6461,27 @@
                   }
                 }
               }
+            },
+            "mechanismInitial": {
+              "enum": [
+                "rest",
+                "engaged",
+                "closed",
+                "partial",
+                "open",
+                "released",
+                "pressed",
+                "armed",
+                "triggered",
+                "disarmed",
+                "off",
+                "on",
+                "fault",
+                "idle",
+                "active",
+                "empty",
+                "full"
+              ]
             }
           }
         },

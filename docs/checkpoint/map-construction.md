@@ -141,3 +141,7 @@ Implemented versioned, namespaced, self-contained module attachment without impl
 
 - Candidate 0c6a4928f4dac6df9f67cf69a555b05edf62ef9b4cdbee7aaa07c023821c1779: explicit lower-to-upper industrial connections across floors, aligned endpoints and matching medium/section, ordered full-section apertures, unique riser endpoints and solid-clearance checks. No change to traversal graph, no inferred connections or openings. Local endpoint rings only after all endpoint and aperture regions have been disclosed. Source graph and aperture IDs remain private.
 - Qualification 48306634937 PASS, followed by 48307029895 PASS with targeted real Chromium/WebKit projection revocation and reload checks. Kit 1.27.0, 278 files. Angled risers, flow simulation and wall/door collision are not implemented. Intermediate sleeves use the existing opening renderer. No physical device or complete Master UI journey claimed.
+
+### B05 — Stateful mechanisms (2026-12-09)
+
+- Candidate c5b32d994fa17d4cee5c0a40f877c651d2012de7de06afdf0711677a44189bf5: eight optional typed mechanism-state families, explicit authored defaults, sparse durable overrides, private/visible split, state-specific vector glyphs, Director and standalone controls, template support and enum-based single-authority binding. Compound valve/pump example and no automatic trap or flow inference. Initial expansion defect found by qualification 48308221463, fixed and requalified in 48308493849 (PASS including Chromium/WebKit). No physical device or complete Master UI journey claimed.

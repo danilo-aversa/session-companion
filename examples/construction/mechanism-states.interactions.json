@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "id": "valve-position",
+      "label": "Valve position",
+      "kind": "enum",
+      "values": [
+        "closed",
+        "partial",
+        "open"
+      ],
+      "initial": "closed"
+    },
+    {
+      "id": "pump-mode",
+      "label": "Pump mode",
+      "kind": "enum",
+      "values": [
+        "off",
+        "on",
+        "fault"
+      ],
+      "initial": "off"
+    }
+  ],
+  "actions": [
+    {
+      "id": "start-flow",
+      "label": "Start flow",
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "valve-position",
+          "value": "open"
+        },
+        {
+          "op": "set",
+          "variableId": "pump-mode",
+          "value": "on"
+        }
+      ]
+    }
+  ],
+  "utilities": [],
+  "mapBindings": [
+    {
+      "mapId": "construction-mechanism-states",
+      "floorId": "ground",
+      "elementId": "device-valve",
+      "variableId": "valve-position",
+      "property": "mechanism-state"
+    },
+    {
+      "mapId": "construction-mechanism-states",
+      "floorId": "ground",
+      "elementId": "device-pump",
+      "variableId": "pump-mode",
+      "property": "mechanism-state"
+    }
+  ]
+}
