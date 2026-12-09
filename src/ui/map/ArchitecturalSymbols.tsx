@@ -62,12 +62,15 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
  const d=Math.hypot(b.x-a.x,b.y-a.y);if(d<=0)return null;
  const {width,border}=wallSection(gridMm),j=Math.min(border,d*.18),h=width/2,angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
  const v=resolveDoorVariant(item.variant,item.material),ink=palette.ink,accent=palette.accent,open=item.doorOpen===true,leaf=d-2*j;
+ const curved=item.shape.outer.length>2,first=item.shape.outer[1]!,last=item.shape.outer.at(-2)!;
+ const startTangent=Math.atan2(first.y-a.y,first.x-a.x)*180/Math.PI-angle,endTangent=Math.atan2(b.y-last.y,b.x-last.x)*180/Math.PI-angle;
+ const rad=-angle*Math.PI/180,curvePath=item.shape.outer.map((p,i)=>{const x=p.x-a.x,y=p.y-a.y;return (i?"L":"M")+(x*Math.cos(rad)-y*Math.sin(rad))+" "+(x*Math.sin(rad)+y*Math.cos(rad));}).join("");
  const line=(x1:number,y1:number,x2:number,y2:number,key?:number)=><line key={key} x1={x1} y1={y1} x2={x2} y2={y2}/>;
  const ticks=Array.from({length:Math.min(96,Math.max(0,Math.floor((d-2*j)/(width*.85))))},(_,i)=>j+(i+1)*(d-2*j)/(Math.min(96,Math.max(0,Math.floor((d-2*j)/(width*.85))))+1));
  return <g data-opening-variant={item.kind==="window"?"window":v} data-door-state={item.kind==="door"&&v!=="archway"?(open?"open":"closed"):undefined} transform={`translate(${a.x} ${a.y}) rotate(${angle})`} onClick={item.onSelect} className={item.onSelect?"sc-map-selectable":undefined} opacity={item.undisclosed?.78:1}>
-  <g fill={ink}><rect x={0} y={-h} width={j} height={width}/><rect x={d-j} y={-h} width={j} height={width}/></g>
+  <g fill={ink}><g transform={curved?`rotate(${startTangent})`:undefined}><rect x={0} y={-h} width={j} height={width}/></g><g transform={curved?`rotate(${endTangent} ${d} 0)`:undefined}><rect x={d-j} y={-h} width={j} height={width}/></g></g>
   <g fill="none" stroke={accent} strokeWidth={Math.min(border*.8,d*.12)} strokeLinecap="butt">
-   {item.kind==="window"?<>{line(j,-h*.4,d-j,-h*.4)}{line(j,h*.4,d-j,h*.4)}</>:
+   {item.kind==="window"?(curved?<path data-curved-glazing="" d={curvePath}/>:<>{line(j,-h*.4,d-j,-h*.4)}{line(j,h*.4,d-j,h*.4)}</>):
     v==="hinged"?doorLeaves(j,d-j,item.swing).map((part,i)=><HingedLeaf key={i+":"+part.angle+":"+part.direction+":"+part.length} open={open} detail={detail} {...part} border={border} palette={palette}/>): 
     open&&v!=="archway"?<>{line(j,-h*.5,j+Math.min(leaf*.18,width*.45),-h*.5)}{line(d-j-Math.min(leaf*.18,width*.45),h*.5,d-j,h*.5)}</>:
     v==="bulkhead"?<><rect x={j} y={-h+border*.55} width={d-2*j} height={width-border*1.1} fill={palette.metal} stroke={ink}/>{line(d/2,-h+border*.55,d/2,h-border*.55)}</>:

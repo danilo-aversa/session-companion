@@ -42,3 +42,6 @@ Hinged door presentation (approved polish): 220 ms hinge-local rotation and dash
 
 ## A01 hinged openings (2026-12-09)
 Map schema 2 adds optional validated `swing` metadata for hinged doors (start/end/both, side, angle, asymmetric split). Shared renderer uses the same leaf geometry in Master and sanitized Projection. Existing state and old maps retain defaults. Authoring compiler, schema, converter, kit and targeted tests extended together. No new state authority, auto-generated doors, or collision simulation.
+
+## A02 measured curved hosts (2026-12-09)
+Canonical wall host intervals accept exact directed subchains of existing curve tessellation. The same measurement supports validation, construction, floor cuts and reverse conversion. Vertex stations use cumulative length rounded to integer mm; non-lattice positions reject. Opening path retains the boundary while rigid leaf uses its chord; shared renderer cuts only actual opening segments. Public filtering unchanged. This is a bounded initial A02 increment, not a complete tangent-continuity/analytic-arc or arbitrary shared-boundary solver.
