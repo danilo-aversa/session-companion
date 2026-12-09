@@ -51,3 +51,5 @@ Construction checks coincident segments of canonical curved tessellations, inclu
 
 ## A04 first straight-flight increment
 Stair metadata is independent of the authored footprint and shares its local/world transform. Validate the flight rectangle inside the footprint and require lower/upper connection points to match declared ends. Existing rise and upper aperture validation remain authoritative. The renderer derives directed ascent and tread positions; no physical simulation or automatic topology. L/U/helical stairs and intermediate landing structures remain open.
+
+A04 composite stair routes support L/U or other non-overlapping straight flights with explicit landings and cumulative rise, through the same map schema, construction transforms, sanitized Projection and shared renderer. Bounded geometry, exact footprint coverage, full edge contacts and endpoint constraints. Spiral/winder and vertically overlapping flights remain separate capabilities.

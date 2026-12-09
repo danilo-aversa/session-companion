@@ -304,3 +304,21 @@ test("straight stair flight compiles through local frames, binds vertical endpoi
  const rotated=copy(recipe);rotated.floors[0].frames[0].rotateMilliDeg=90000;rotated.floors[1].frames[0].rotateMilliDeg=90000;
  const rotatedMap=compileConstruction(rotated);assert.deepEqual(e(rotatedMap,"lift").stair.start,{x:4500,y:3000});assert.deepEqual(e(rotatedMap,"lift").stair.end,{x:1500,y:3000});
 });
+
+test("L and U stairs preserve explicit landings, ordered rise and stable topology",async()=>{
+ for(const name of ["l-stair","u-stair"]){
+  const recipe=await fixture(name),map=compileConstruction(recipe),stair=e(map,"lift"),route=stair.stairRoute;
+  assert.equal(route.flights.length,2);assert.equal(route.landings.length,1);assert.equal(route.flights.reduce((n,f)=>n+f.riseMm,0),stair.height);
+  assert.deepEqual(map.connections[0].from.point,route.flights[0].start);assert.deepEqual(map.connections[0].to.point,route.flights[1].end);
+  const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+  assert.equal(decompileConstructionMap(map).comparison.changed,false);
+  const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"composite-stair-test"};let state=initialMapState(scope,map);
+  state=reduceMapState(state,map,{kind:"reveal",floorId:"lower",regionId:"lower-hall"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+  assert.ok(!projectMap(map,state).shapes.some(x=>x.stairRoute));state=reduceMapState(state,map,{kind:"reveal",floorId:"upper",regionId:"upper-hall"});
+  assert.deepEqual(projectMap(map,state).shapes.find(x=>x.kind==="stairs").stairRoute,route);
+  reject(recipe,x=>x.floors[0].elements.find(e=>e.id==="lift").stairRoute.flights[0].riseMm=1499,"MAP_VALIDATION");
+  reject(recipe,x=>x.floors[0].elements.find(e=>e.id==="lift").stairRoute.flights[0].widthMm=1300,"MAP_VALIDATION");
+  reject(recipe,x=>x.floors[0].elements.find(e=>e.id==="lift").stairRoute.landings[0].outer[0].x+=100,"MAP_VALIDATION");
+  reject(recipe,x=>x.connections[0].to.point.y-=100,"MAP_VALIDATION");
+ }
+});
