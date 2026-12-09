@@ -30,3 +30,51 @@ test("real v2 import, map state CAS and two-window sanitized channel",async({pag
  await expect.poll(()=>screen.evaluate(()=>{const w=window as unknown as {received:unknown[]};return w.received.at(-1);})).toBeNull();
  await screen.close();
 });
+
+
+import type {MapAction,MapDocument,MapSessionState,ProjectionDTO} from "../../src/domain/map/contracts";
+type DynamicsHarness={publish:(index:number)=>Promise<ProjectionDTO>;apply:(index:number,action:MapAction)=>Promise<{dto:ProjectionDTO;state:MapSessionState;stale:boolean}>;close:()=>void};
+test("dynamic architecture persists through store reopen and projection reconnect",async({page,context})=>{
+ const recipes=await Promise.all(["hatch","moving-lift","moving-barriers"].map(async name=>JSON.parse(await readFile("examples/construction/"+name+".recipe.json","utf8"))));
+ const base="/session-companion/src/";
+ const paths={construction:base+"domain/map/construction-runtime.mjs",state:base+"data/map-state.ts",projection:base+"domain/map/projection.ts",channel:base+"app/projection-channel.ts"};
+ await page.goto("./");
+ const channel=await page.evaluate(async({recipes,paths})=>{
+  const {compileConstruction}=await import(paths.construction) as {compileConstruction:(recipe:unknown)=>MapDocument};
+  const {openMapStateStore}=await import(paths.state) as typeof import("../../src/data/map-state");
+  const {projectMap}=await import(paths.projection) as typeof import("../../src/domain/map/projection");
+  const {openProjectionPublisher}=await import(paths.channel) as typeof import("../../src/app/projection-channel");
+  const maps=recipes.map(compileConstruction),scopes=maps.map(map=>({id:"dynamic-browser",revision:"r1",mapId:map.id,sessionId:"test"}));
+  const store=await openMapStateStore();
+  try{for(const [i,map] of maps.entries()){
+   const scope=scopes[i]!;let state=await store.get(scope,map);
+   for(const floor of map.floors)for(const region of floor.regions)state=await store.apply(scope,map,state.version,{kind:"reveal",floorId:floor.id,regionId:region.id});
+   state=await store.apply(scope,map,state.version,{kind:"send",floorId:i===0?"upper":map.floors[0]!.id,camera:null});
+   await store.apply(scope,map,state.version,{kind:"blackout",value:false});
+  }}finally{store.close();}
+  const channel=crypto.randomUUID(),publisher=openProjectionPublisher(channel);
+  const publish=async(index:number)=>{const s=await openMapStateStore();try{const map=maps[index]!,state=await s.get(scopes[index]!,map),dto=projectMap(map,state);publisher.publish(dto);return dto;}finally{s.close();}};
+  const apply: DynamicsHarness["apply"]=async(index,action)=>{const map=maps[index]!,scope=scopes[index]!,s=await openMapStateStore();let stale=false;try{const before=await s.get(scope,map);await s.apply(scope,map,before.version,action);try{await s.apply(scope,map,before.version,action);}catch{stale=true;}}finally{s.close();}
+   const reopened=await openMapStateStore();try{const state=await reopened.get(scope,map),dto=projectMap(map,state);publisher.publish(dto);return {dto,state,stale};}finally{reopened.close();}};
+  (window as unknown as {testDynamics:DynamicsHarness}).testDynamics={publish,apply,close:()=>publisher.close()};
+  await publish(0);return channel;
+ },{recipes,paths});
+ const screen=await context.newPage();await screen.goto("./#/projection/"+channel);
+ const hatch=screen.locator("[data-hatch-state]");
+ const apply=(index:number,action:MapAction)=>page.evaluate(({index,action})=>(window as unknown as {testDynamics:DynamicsHarness}).testDynamics.apply(index,action),{index,action});
+ const publish=(index:number)=>page.evaluate(index=>(window as unknown as {testDynamics:DynamicsHarness}).testDynamics.publish(index),index);
+ try{
+  await expect(hatch).toHaveAttribute("data-hatch-state","closed");
+  const opened=await apply(0,{kind:"set-hatch",hatchId:"upper-aperture",open:true});expect(opened.stale).toBe(true);expect(opened.state.hatchOverrides).toEqual(["upper-aperture"]);expect(JSON.stringify(opened.dto)).not.toContain("vertical-link");
+  await expect(hatch).toHaveAttribute("data-hatch-state","open");await screen.reload();await expect(hatch).toHaveAttribute("data-hatch-state","open");
+  await apply(0,{kind:"hide",floorId:"lower",regionId:"lower-hall"});await expect(hatch).toHaveCount(0);
+  const lower=await publish(1);expect(lower.shapes.some(x=>x.kind==="lift")).toBe(true);
+  const lifted=await apply(1,{kind:"set-lift",liftId:"lift",stop:"upper"});expect(lifted.stale).toBe(true);expect(lifted.state.liftOverrides).toEqual(["lift"]);expect(lifted.dto.shapes.some(x=>x.kind==="shaft")).toBe(true);expect(lifted.dto.shapes.some(x=>x.kind==="lift")).toBe(false);
+  const upper=await apply(1,{kind:"send",floorId:"upper",camera:null});expect(upper.dto.shapes.some(x=>x.kind==="lift")).toBe(true);expect(JSON.stringify(upper.dto)).not.toContain("liftInitial");
+  await publish(2);const gate=screen.locator('[data-moving-barrier="portcullis"]');await expect(gate).toHaveAttribute("opacity","1");
+  const gateOpen=await apply(2,{kind:"set-door",doorId:"portcullis",open:true});expect(gateOpen.stale).toBe(true);await expect(gate).toHaveAttribute("opacity","0");
+  expect(gateOpen.dto.shapes.some(x=>x.variant==="sliding-wall")).toBe(false);
+  await apply(2,{kind:"set-door-discovery",doorId:"door-a-b",discovered:true});const wall=screen.locator('[data-moving-barrier="sliding-wall"]');await expect(wall).toHaveAttribute("transform","scale(1 1)");
+  await apply(2,{kind:"set-door-lock",doorId:"door-a-b",locked:false});await apply(2,{kind:"set-door",doorId:"door-a-b",open:true});await expect(wall).toHaveAttribute("transform","scale(0 1)");
+ }finally{await page.evaluate(()=>(window as unknown as {testDynamics:DynamicsHarness}).testDynamics.close());await screen.close();}
+});

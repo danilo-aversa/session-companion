@@ -92,3 +92,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `ac7d5477786ed460e164e27262f3421b468c00576d7fd7f101cb072d01568633`: explicit upper aperture hatch policy referencing one shaft/stairs/ramp connection, persistent open/closed state, mechanical availability, Director contextual control and standalone session control, filtered public state with no connection ID. No continuous hinge movement; lift-associated hatches and arbitrary translated wall structures not supported.
 - Construction 35/35, targeted map/renderer/tools 51/51; build, TypeScript, offline shell, kit 1.18.0 (231 files) passed in [run 48288036606](https://github.com/danilo-aversa/session-companion/actions/runs/48288036606). Browser and physical-device tests not run.
+
+### 2026-12-09 — B02/B03 real-browser qualification
+
+- Candidate `06e06b41e0384f3e1eca4ff53127d8985242815dfc85b03821abdc1b54460845`, Actions run `48288493973`, Chromium: 1/1 PASS, build PASS.
+- Actual IndexedDB CAS/reopen and projection reconnection exercise lift, hatch, gate state, animation and hidden-region filtering. Test retained on MAIN. No hosted-relay, physical-device or multi-browser certification.
