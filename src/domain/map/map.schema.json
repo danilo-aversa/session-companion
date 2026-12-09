@@ -393,7 +393,8 @@
             "bridge",
             "shaft",
             "lift",
-            "vertical-opening"
+            "vertical-opening",
+            "platform"
           ]
         },
         "label": {
@@ -864,7 +865,10 @@
           "then": {
             "properties": {
               "kind": {
-                "const": "room"
+                "enum": [
+                  "room",
+                  "platform"
+                ]
               }
             }
           }
@@ -1066,6 +1070,13 @@
                           "required": [
                             "stairRoute"
                           ]
+                        },
+                        {
+                          "properties": {
+                            "kind": {
+                              "const": "platform"
+                            }
+                          }
                         }
                       ]
                     }

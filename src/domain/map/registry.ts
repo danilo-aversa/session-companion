@@ -18,5 +18,6 @@ export const REGISTRY:Record<ElementKind,RegistryEntry>={
  bridge:{layer:"infrastructure",closed:true,geometries:["rectangle","polygon"]},
  shaft:{layer:"infrastructure",closed:true,geometries:["rectangle","polygon","circle"]},
  lift:{layer:"infrastructure",closed:true,geometries:["rectangle","polygon"]},
- "vertical-opening":{layer:"infrastructure",closed:true,geometries:area}
+ "vertical-opening":{layer:"infrastructure",closed:true,geometries:area},
+ platform:{layer:"architecture",closed:true,geometries:area}
 };

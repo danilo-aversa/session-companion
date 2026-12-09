@@ -1,10 +1,11 @@
 import {LAYERS,MAP_LIMITS,type MapDocument,type MapElement,type Geometry,type ElementKind} from "../map/contracts.ts";
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "../map/registry.ts";
+import {SOLID_KINDS} from "../map/spatial-volume.ts";
 import {STAIR_LIMITS} from "../map/stair-flight.ts";
 import {FLOOR_PATTERNS,FLOOR_SURFACE_LIMITS} from "../map/floor-surface.ts";
 import {MAP_VARIANTS} from "../map/variants.ts";
 import {ENTITY_TYPES,SEMANTICS,LIMITS} from "../adventure/contracts.ts";
-export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
+export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},spatialSolids:{kinds:SOLID_KINDS,source:"geometry+z+height",schema:2},units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
 const rect=(x:number,y:number,width:number,height:number):Geometry=>({kind:"rectangle",bounds:{x,y,width,height}});
 const line=(x:number,y:number,X:number,Y:number):Geometry=>({kind:"path",start:{x,y},segments:[{kind:"line",to:{x:X,y:Y}}],closed:false});
 const element=(id:string,kind:ElementKind,geometry:Geometry,regionId="a",z=0,height=1000):MapElement=>({id,kind,label:id,regionId,geometry,z,height,material:"stone"});
@@ -23,7 +24,8 @@ export function componentExample(kind:ElementKind):MapDocument{
   floor.regions[0]!.isolated=false;const footprint=rect(2000,2000,2000,2000);floor.elements.push(element("example",kind,footprint,"a",0,3000));
   m.floors.push({id:"upper",label:"Upper",elevation:3000,height:3000,bounds:floor.bounds,regions:[{id:"b",label:"Upper room",geometry:geom,isolated:false}],elements:[element("aperture","vertical-opening",footprint,"b",3000,100)]});
   m.connections.push({id:"link",kind,from:{floorId:"ground",regionId:"a",point:{x:3000,y:3000}},to:{floorId:"upper",regionId:"b",point:{x:3000,y:3000}},elementId:"example"});
- }else floor.elements.push(element("example",kind,rect(1000,1000,1500,1000)));
+ }else if(kind==="platform"){m.schemaVersion=2;floor.elements.push({...element("example",kind,rect(1000,1000,3000,3000),"a",1800,200),surface:{pattern:"grating",moduleMm:500,angleDeg:0}});}
+ else floor.elements.push(element("example",kind,rect(1000,1000,1500,1000)));
  return m;
 }
 export function geometryExamples():Record<Geometry["kind"],Geometry>{

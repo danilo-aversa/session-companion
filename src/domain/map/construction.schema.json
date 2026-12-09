@@ -428,7 +428,8 @@
             "bridge",
             "shaft",
             "lift",
-            "vertical-opening"
+            "vertical-opening",
+            "platform"
           ]
         },
         "label": {
@@ -899,7 +900,10 @@
           "then": {
             "properties": {
               "kind": {
-                "const": "room"
+                "enum": [
+                  "room",
+                  "platform"
+                ]
               }
             }
           }
@@ -1740,7 +1744,8 @@
                 "bridge",
                 "shaft",
                 "lift",
-                "vertical-opening"
+                "vertical-opening",
+                "platform"
               ]
             },
             "geometry": {
@@ -2009,7 +2014,10 @@
               "then": {
                 "properties": {
                   "kind": {
-                    "const": "room"
+                    "enum": [
+                      "room",
+                      "platform"
+                    ]
                   }
                 }
               }
@@ -2472,7 +2480,8 @@
                 "bridge",
                 "shaft",
                 "lift",
-                "vertical-opening"
+                "vertical-opening",
+                "platform"
               ]
             },
             "geometry": {
