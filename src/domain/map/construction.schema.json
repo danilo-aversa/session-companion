@@ -430,7 +430,8 @@
             "lift",
             "vertical-opening",
             "platform",
-            "barrier"
+            "barrier",
+            "mechanism"
           ]
         },
         "label": {
@@ -511,7 +512,15 @@
             "archway",
             "parapet",
             "balustrade",
-            "railing"
+            "railing",
+            "lever",
+            "valve",
+            "pressure-plate",
+            "trap",
+            "generator",
+            "pump",
+            "panel",
+            "container"
           ]
         },
         "swing": {
@@ -942,6 +951,9 @@
               }
             }
           ]
+        },
+        "mechanismPublic": {
+          "type": "boolean"
         }
       },
       "allOf": [
@@ -1010,7 +1022,8 @@
                 "enum": [
                   "wall",
                   "door",
-                  "barrier"
+                  "barrier",
+                  "mechanism"
                 ]
               }
             }
@@ -1189,6 +1202,51 @@
             "properties": {
               "kind": {
                 "const": "bridge"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "mechanism"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "variant": {
+                "enum": [
+                  "lever",
+                  "valve",
+                  "pressure-plate",
+                  "trap",
+                  "generator",
+                  "pump",
+                  "panel",
+                  "container"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "mechanismPublic"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "mechanism"
               }
             }
           }
@@ -1978,7 +2036,15 @@
                 "archway",
                 "parapet",
                 "balustrade",
-                "railing"
+                "railing",
+                "lever",
+                "valve",
+                "pressure-plate",
+                "trap",
+                "generator",
+                "pump",
+                "panel",
+                "container"
               ]
             },
             "locationId": {
@@ -2001,7 +2067,8 @@
                 "lift",
                 "vertical-opening",
                 "platform",
-                "barrier"
+                "barrier",
+                "mechanism"
               ]
             },
             "geometry": {
@@ -2399,6 +2466,9 @@
                   }
                 }
               ]
+            },
+            "mechanismPublic": {
+              "type": "boolean"
             }
           },
           "allOf": [
@@ -2516,6 +2586,51 @@
                 "properties": {
                   "kind": {
                     "const": "bridge"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "variant": {
+                    "enum": [
+                      "lever",
+                      "valve",
+                      "pressure-plate",
+                      "trap",
+                      "generator",
+                      "pump",
+                      "panel",
+                      "container"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismPublic"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
                   }
                 }
               }
@@ -2881,7 +2996,15 @@
                     "archway",
                     "parapet",
                     "balustrade",
-                    "railing"
+                    "railing",
+                    "lever",
+                    "valve",
+                    "pressure-plate",
+                    "trap",
+                    "generator",
+                    "pump",
+                    "panel",
+                    "container"
                   ]
                 },
                 "surface": {
@@ -2926,6 +3049,9 @@
                   "type": "integer",
                   "minimum": 20,
                   "maximum": 10000
+                },
+                "mechanismPublic": {
+                  "type": "boolean"
                 }
               }
             },
@@ -3031,7 +3157,8 @@
                 "lift",
                 "vertical-opening",
                 "platform",
-                "barrier"
+                "barrier",
+                "mechanism"
               ]
             },
             "geometry": {
@@ -3070,7 +3197,15 @@
                 "archway",
                 "parapet",
                 "balustrade",
-                "railing"
+                "railing",
+                "lever",
+                "valve",
+                "pressure-plate",
+                "trap",
+                "generator",
+                "pump",
+                "panel",
+                "container"
               ]
             },
             "surface": {
@@ -3115,8 +3250,58 @@
               "type": "integer",
               "minimum": 20,
               "maximum": 10000
+            },
+            "mechanismPublic": {
+              "type": "boolean"
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "variant": {
+                    "enum": [
+                      "lever",
+                      "valve",
+                      "pressure-plate",
+                      "trap",
+                      "generator",
+                      "pump",
+                      "panel",
+                      "container"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismPublic"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
+                  }
+                }
+              }
+            }
+          ]
         },
         "parameters": {
           "type": "array",
@@ -3893,7 +4078,15 @@
                 "archway",
                 "parapet",
                 "balustrade",
-                "railing"
+                "railing",
+                "lever",
+                "valve",
+                "pressure-plate",
+                "trap",
+                "generator",
+                "pump",
+                "panel",
+                "container"
               ]
             },
             "surface": {
@@ -3938,6 +4131,9 @@
               "type": "integer",
               "minimum": 20,
               "maximum": 10000
+            },
+            "mechanismPublic": {
+              "type": "boolean"
             }
           }
         },
@@ -4063,7 +4259,15 @@
                 "archway",
                 "parapet",
                 "balustrade",
-                "railing"
+                "railing",
+                "lever",
+                "valve",
+                "pressure-plate",
+                "trap",
+                "generator",
+                "pump",
+                "panel",
+                "container"
               ]
             },
             "surface": {
@@ -4108,6 +4312,9 @@
               "type": "integer",
               "minimum": 20,
               "maximum": 10000
+            },
+            "mechanismPublic": {
+              "type": "boolean"
             }
           }
         },

@@ -1,0 +1,332 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-mechanisms",
+  "title": "Mechanisms and linked drawbridge",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 5000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 12000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "west",
+          "label": "West",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 8000
+            }
+          },
+          "isolated": false
+        },
+        {
+          "id": "east-north",
+          "label": "North east",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 0,
+              "width": 6000,
+              "height": 4000
+            }
+          },
+          "isolated": false
+        },
+        {
+          "id": "east-south",
+          "label": "South east",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 4000,
+              "width": 6000,
+              "height": 4000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "retract-deck",
+          "kind": "bridge",
+          "label": "retract-deck",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 1400,
+              "width": 4000,
+              "height": 1200
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "wood",
+          "bridgeMotion": {
+            "kind": "retract",
+            "start": {
+              "x": 2000,
+              "y": 2000
+            },
+            "end": {
+              "x": 6000,
+              "y": 2000
+            },
+            "widthMm": 1200,
+            "stowedPermille": 250
+          }
+        },
+        {
+          "id": "draw-deck",
+          "kind": "bridge",
+          "label": "draw-deck",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 5400,
+              "width": 4000,
+              "height": 1200
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "wood",
+          "bridgeMotion": {
+            "kind": "drawbridge",
+            "start": {
+              "x": 2000,
+              "y": 6000
+            },
+            "end": {
+              "x": 6000,
+              "y": 6000
+            },
+            "widthMm": 1200,
+            "raisedAngleDeg": 75
+          }
+        },
+        {
+          "id": "control-lever",
+          "kind": "mechanism",
+          "label": "lever",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 200,
+              "y": 3000,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "lever",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-valve",
+          "kind": "mechanism",
+          "label": "valve",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1400,
+              "y": 3000,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "valve",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-pressure-plate",
+          "kind": "mechanism",
+          "label": "pressure-plate",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2600,
+              "y": 3000,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "pressure-plate",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-trap",
+          "kind": "mechanism",
+          "label": "trap",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 3800,
+              "y": 3000,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "trap"
+        },
+        {
+          "id": "control-generator",
+          "kind": "mechanism",
+          "label": "generator",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 200,
+              "y": 3900,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "generator",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-pump",
+          "kind": "mechanism",
+          "label": "pump",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1400,
+              "y": 3900,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "pump",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-panel",
+          "kind": "mechanism",
+          "label": "panel",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2600,
+              "y": 3900,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "panel",
+          "mechanismPublic": true
+        },
+        {
+          "id": "control-container",
+          "kind": "mechanism",
+          "label": "container",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 3800,
+              "y": 3900,
+              "width": 700,
+              "height": 700
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "metal",
+          "variant": "container",
+          "mechanismPublic": true
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "link-retract-deck",
+      "kind": "bridge",
+      "elementId": "retract-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 2000,
+          "y": 2000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east-north",
+        "point": {
+          "x": 6000,
+          "y": 2000
+        }
+      }
+    },
+    {
+      "id": "link-draw-deck",
+      "kind": "bridge",
+      "elementId": "draw-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 2000,
+          "y": 6000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east-south",
+        "point": {
+          "x": 6000,
+          "y": 6000
+        }
+      }
+    }
+  ]
+}

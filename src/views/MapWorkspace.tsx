@@ -103,7 +103,7 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
 
   const selectRegion=useMemo(()=>new Map(compiled?.regions.map(region=>[region.id,()=>setSelected(region.id)])??[]),[compiled]);
   const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
-    kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,
+    kind:element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),
     undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),...(selectRegion.get(element.regionId)?{onSelect:selectRegion.get(element.regionId)!}:{})
   }))??[],[compiled,visibleLayers,revealed,selectRegion]);
   const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:selectRegion.get(region.id)!}))??[],[compiled,selected,revealed,selectRegion]);

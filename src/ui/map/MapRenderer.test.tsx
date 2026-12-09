@@ -165,3 +165,5 @@ it("renders moving bridge endpoints, stowed deck fraction and fixed hinge withou
  const deployed={...bridge};delete deployed.bridgeStowed;expect(render(deployed)).toContain('transform="scale(1 1)"');
  expect(render({...bridge,bridgeMotion:{kind:"drawbridge",start:{x:0,y:1600},end:{x:4000,y:1600},widthMm:1200,raisedAngleDeg:90}})).toContain('transform="scale(0 1)"');
 });
+
+it("renders all mechanism variants without public interactive affordances",()=>{for(const variant of ["lever","valve","pressure-plate","trap","generator","pump","panel","container"] as const){const item:ProjectionShape={kind:"mechanism",layer:"infrastructure",shape,material:"metal",variant};const html=renderToStaticMarkup(<MapRenderer items={[item]} view={shape.bounds} theme="blueprint" gridMm={1000} grid width={600} height={600} projection/>);expect(html).toContain('data-mechanism="'+variant+'"');expect(html).not.toContain('role="button"');}});

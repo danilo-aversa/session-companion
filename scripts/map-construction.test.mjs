@@ -406,3 +406,5 @@ test("retractable and drawbridge motion preserves authored topology and filters 
  reject(recipe,x=>x.connections[0].from.point.x+=100,"MAP_VALIDATION");
  reject(recipe,x=>x.floors[0].elements[1].bridgeMotion.raisedAngleDeg=91,"MAP_VALIDATION");
 });
+
+test("mechanisms are explicit, private by default, and survive construction",async()=>{const recipe=await fixture("mechanisms"),map=compileConstruction(recipe);assert.deepEqual(validateMap(copy(map)),map);const privateFloor=compileFloor(map,"ground"),publicFloor=compileFloor(map,"ground",new Set([JSON.stringify(["ground","west"])]));assert.equal(privateFloor.elements.filter(e=>e.kind==="mechanism").length,8);assert.equal(publicFloor.elements.filter(e=>e.kind==="mechanism").length,7);assert.ok(!publicFloor.elements.some(e=>e.variant==="trap"));assert.equal(compileFloor(map,"ground",new Set()).elements.filter(e=>e.kind==="mechanism").length,0);const malformed=copy(map);delete malformed.floors[0].elements.find(e=>e.kind==="mechanism").variant;assert.throws(()=>validateMap(malformed));});

@@ -5,13 +5,15 @@ import {fail} from "./values.ts";
 export const WALL_VARIANTS=["masonry","brick","rock","fence","metal"] as const;
 export const DOOR_VARIANTS=["hinged","bulkhead","gate","sliding","archway"] as const;
 export const BARRIER_VARIANTS=["parapet","balustrade","railing"] as const;
+export const MECHANISM_VARIANTS=["lever","valve","pressure-plate","trap","generator","pump","panel","container"] as const;
 export const MAP_VARIANTS={
  wall:{masonry:"Regular masonry / neutral continuous wall",brick:"Brickwork, repeated joints",rock:"Bare natural rock, restrained irregular interior mark",fence:"Fence, rail and posts within the common section",metal:"Metal panel, rail and panel joints"},
  door:{hinged:"Single hinged leaf, conventional plan arc",bulkhead:"Industrial double panel or fire bulkhead",gate:"Grated gate",sliding:"Sliding double panel",archway:"Open architectural arch; does not change game accessibility"},
- barrier:{parapet:"Low continuous protective wall",balustrade:"Repeated balusters on a continuous line",railing:"Open rail and posts"}
+ barrier:{parapet:"Low continuous protective wall",balustrade:"Repeated balusters on a continuous line",railing:"Open rail and posts"},
+ mechanism:{lever:"Lever",valve:"Valve","pressure-plate":"Pressure plate",trap:"Trap",generator:"Generator",pump:"Pump",panel:"Control panel",container:"Container"}
 } as const;
 export function validateVariant(kind:ElementKind,value:unknown,path:string):MapVariant{
- const allowed:readonly string[]=kind==="wall"?WALL_VARIANTS:kind==="door"?DOOR_VARIANTS:kind==="barrier"?BARRIER_VARIANTS:[];
+ const allowed:readonly string[]=kind==="wall"?WALL_VARIANTS:kind==="door"?DOOR_VARIANTS:kind==="barrier"?BARRIER_VARIANTS:kind==="mechanism"?MECHANISM_VARIANTS:[];
  if(typeof value!=="string"||!allowed.includes(value))fail(path,"Unsupported variant for component");
  return value as MapVariant;
 }
