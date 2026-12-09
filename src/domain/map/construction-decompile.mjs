@@ -16,7 +16,7 @@ export function explicitConstructionRecipe(map){
  return {format:"sc-map-construction",schemaVersion:1,id:source.id,title:source.title,gridMm:source.gridMm,floors:source.floors.map(f=>{
   const byId=new Map(f.elements.map(e=>[e.id,e]));
   const elements=f.elements.map(e=>{
-   const out={...e,z:e.z-f.elevation};
+   const out={...e,z:e.z-f.elevation,...(e.mechanismPorts?{mechanismPorts:e.mechanismPorts.map(port=>({...port,z:port.z-f.elevation}))}:{})};
    if(!e.host)return out;
    const path="map/floor/"+f.id+"/element/"+e.id,w=byId.get(e.host.wallId),line=e.geometry;
    if(!w||line.kind!=="path"||line.closed)unsupported(path,"Opening/host must be a canonical directed path");

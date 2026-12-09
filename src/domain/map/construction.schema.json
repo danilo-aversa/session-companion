@@ -1015,10 +1015,39 @@
                   "enum": [
                     "start",
                     "end",
-                    "body"
+                    "body",
+                    "machine"
                   ]
+                },
+                "portId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "maxLength": 128
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "port": {
+                        "const": "machine"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "portId"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "portId"
+                      ]
+                    }
+                  }
+                }
+              ]
             },
             "end": {
               "type": "object",
@@ -1037,10 +1066,39 @@
                   "enum": [
                     "start",
                     "end",
-                    "body"
+                    "body",
+                    "machine"
                   ]
+                },
+                "portId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "maxLength": 128
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "port": {
+                        "const": "machine"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "portId"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "portId"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           }
         },
@@ -1172,6 +1230,64 @@
                     "$ref": "#/$defs/geometry"
                   }
                 }
+              }
+            }
+          }
+        },
+        "mechanismPorts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "point",
+              "z",
+              "height",
+              "thicknessMm",
+              "medium",
+              "role"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 128
+              },
+              "point": {
+                "$ref": "#/$defs/point"
+              },
+              "z": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "thicknessMm": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 10000
+              },
+              "medium": {
+                "enum": [
+                  "pipe",
+                  "channel",
+                  "duct",
+                  "cable"
+                ]
+              },
+              "role": {
+                "enum": [
+                  "input",
+                  "output",
+                  "bidirectional"
+                ]
               }
             }
           }
@@ -1631,6 +1747,20 @@
                     ]
                   }
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "mechanismPorts"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "mechanism"
               }
             }
           }
@@ -2924,10 +3054,39 @@
                       "enum": [
                         "start",
                         "end",
-                        "body"
+                        "body",
+                        "machine"
                       ]
+                    },
+                    "portId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "maxLength": 128
                     }
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "port": {
+                            "const": "machine"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "portId"
+                        ]
+                      },
+                      "else": {
+                        "not": {
+                          "required": [
+                            "portId"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 },
                 "end": {
                   "type": "object",
@@ -2946,10 +3105,39 @@
                       "enum": [
                         "start",
                         "end",
-                        "body"
+                        "body",
+                        "machine"
                       ]
+                    },
+                    "portId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "maxLength": 128
                     }
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "port": {
+                            "const": "machine"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "portId"
+                        ]
+                      },
+                      "else": {
+                        "not": {
+                          "required": [
+                            "portId"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             },
@@ -3081,6 +3269,64 @@
                         "$ref": "#/$defs/geometry"
                       }
                     }
+                  }
+                }
+              }
+            },
+            "mechanismPorts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "point",
+                  "z",
+                  "height",
+                  "thicknessMm",
+                  "medium",
+                  "role"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  },
+                  "point": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
+                  },
+                  "medium": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  },
+                  "role": {
+                    "enum": [
+                      "input",
+                      "output",
+                      "bidirectional"
+                    ]
                   }
                 }
               }
@@ -3409,6 +3655,20 @@
                         ]
                       }
                     }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismPorts"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
                   }
                 }
               }
@@ -3867,6 +4127,64 @@
                 },
                 "mechanismPublic": {
                   "type": "boolean"
+                },
+                "mechanismPorts": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 32,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "point",
+                      "z",
+                      "height",
+                      "thicknessMm",
+                      "medium",
+                      "role"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "maxLength": 128
+                      },
+                      "point": {
+                        "$ref": "#/$defs/point"
+                      },
+                      "z": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "thicknessMm": {
+                        "type": "integer",
+                        "minimum": 20,
+                        "maximum": 10000
+                      },
+                      "medium": {
+                        "enum": [
+                          "pipe",
+                          "channel",
+                          "duct",
+                          "cable"
+                        ]
+                      },
+                      "role": {
+                        "enum": [
+                          "input",
+                          "output",
+                          "bidirectional"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -4080,6 +4398,64 @@
             },
             "mechanismPublic": {
               "type": "boolean"
+            },
+            "mechanismPorts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "point",
+                  "z",
+                  "height",
+                  "thicknessMm",
+                  "medium",
+                  "role"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  },
+                  "point": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
+                  },
+                  "medium": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  },
+                  "role": {
+                    "enum": [
+                      "input",
+                      "output",
+                      "bidirectional"
+                    ]
+                  }
+                }
+              }
             }
           },
           "allOf": [
@@ -4169,6 +4545,20 @@
                       "duct",
                       "cable"
                     ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mechanismPorts"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "mechanism"
                   }
                 }
               }
@@ -5016,6 +5406,64 @@
             },
             "mechanismPublic": {
               "type": "boolean"
+            },
+            "mechanismPorts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "point",
+                  "z",
+                  "height",
+                  "thicknessMm",
+                  "medium",
+                  "role"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  },
+                  "point": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
+                  },
+                  "medium": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  },
+                  "role": {
+                    "enum": [
+                      "input",
+                      "output",
+                      "bidirectional"
+                    ]
+                  }
+                }
+              }
             }
           }
         },
@@ -5207,6 +5655,64 @@
             },
             "mechanismPublic": {
               "type": "boolean"
+            },
+            "mechanismPorts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "point",
+                  "z",
+                  "height",
+                  "thicknessMm",
+                  "medium",
+                  "role"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  },
+                  "point": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "z": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
+                  },
+                  "medium": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  },
+                  "role": {
+                    "enum": [
+                      "input",
+                      "output",
+                      "bidirectional"
+                    ]
+                  }
+                }
+              }
             }
           }
         },
