@@ -128,3 +128,10 @@ it("renders explicit directed flight and bounded tread geometry instead of a gen
  expect(near).toContain('data-stair-flight="straight"');expect(near).toContain('data-stair-treads="12"');expect(near).toContain('data-stair-ascent=""');
  expect(far).not.toContain('data-stair-treads=');
 });
+
+it("renders composite stairs with two directed flights and a visible landing",()=>{
+ const shape:CompiledShape={closed:true,outer:[{x:0,y:0},{x:3000,y:0},{x:3000,y:3000},{x:2000,y:3000},{x:2000,y:1000},{x:1000,y:1000},{x:1000,y:3000},{x:0,y:3000}],holes:[],bounds:{x:0,y:0,width:3000,height:3000}};
+ const item:ProjectionShape={kind:"stairs",layer:"infrastructure",material:"stone",shape,stairRoute:{flights:[{start:{x:500,y:3000},end:{x:500,y:1000},widthMm:1000,steps:8,riseMm:1500},{start:{x:2500,y:1000},end:{x:2500,y:3000},widthMm:1000,steps:8,riseMm:1500}],landings:[{outer:[{x:0,y:0},{x:3000,y:0},{x:3000,y:1000},{x:0,y:1000}]}]}};
+ const html=renderToStaticMarkup(<MapRenderer items={[item]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid={false} width={1000} height={1000} projection/>);
+ expect(html).toContain('data-stair-flight="composite"');expect(html.match(/data-stair-ascent=""/g)).toHaveLength(2);expect(html.match(/data-stair-treads="8"/g)).toHaveLength(2);expect(html).toContain('data-stair-landing=""');
+});

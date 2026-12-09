@@ -1,0 +1,310 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-u-stair",
+  "title": "U-shaped stairs with explicit landing",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "hall",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 6000,
+          "height": 6000
+        }
+      }
+    },
+    {
+      "id": "lift-footprint",
+      "geometry": {
+        "kind": "polygon",
+        "outer": [
+          {
+            "x": -1500,
+            "y": -2000
+          },
+          {
+            "x": 1500,
+            "y": -2000
+          },
+          {
+            "x": 1500,
+            "y": 1000
+          },
+          {
+            "x": 500,
+            "y": 1000
+          },
+          {
+            "x": 500,
+            "y": -1000
+          },
+          {
+            "x": -500,
+            "y": -1000
+          },
+          {
+            "x": -500,
+            "y": 1000
+          },
+          {
+            "x": -1500,
+            "y": 1000
+          }
+        ],
+        "holes": []
+      }
+    }
+  ],
+  "floors": [
+    {
+      "id": "lower",
+      "label": "Lower",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 8000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "lift-base",
+          "anchor": {
+            "regionId": "lower-hall",
+            "at": "center"
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "lower-hall",
+          "label": "Lower hall",
+          "isolated": false,
+          "geometry": {
+            "op": "profile",
+            "id": "hall"
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "lower-room",
+          "kind": "room",
+          "label": "Lower room",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "lower-hall"
+          }
+        },
+        {
+          "id": "lift",
+          "kind": "stairs",
+          "label": "U-shaped stairs with explicit landing",
+          "regionId": "lower-hall",
+          "frame": "lift-base",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "profile",
+            "id": "lift-footprint"
+          },
+          "stairRoute": {
+            "flights": [
+              {
+                "start": {
+                  "x": -1000,
+                  "y": 1000
+                },
+                "end": {
+                  "x": -1000,
+                  "y": -1000
+                },
+                "widthMm": 1000,
+                "steps": 8,
+                "riseMm": 1500
+              },
+              {
+                "start": {
+                  "x": 1000,
+                  "y": -1000
+                },
+                "end": {
+                  "x": 1000,
+                  "y": 1000
+                },
+                "widthMm": 1000,
+                "steps": 8,
+                "riseMm": 1500
+              }
+            ],
+            "landings": [
+              {
+                "outer": [
+                  {
+                    "x": -1500,
+                    "y": -2000
+                  },
+                  {
+                    "x": 1500,
+                    "y": -2000
+                  },
+                  {
+                    "x": 1500,
+                    "y": -1000
+                  },
+                  {
+                    "x": -1500,
+                    "y": -1000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "column-left",
+          "kind": "column",
+          "label": "Column",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 500,
+              "width": 500,
+              "height": 500
+            }
+          }
+        },
+        {
+          "id": "column-right",
+          "kind": "column",
+          "label": "Column",
+          "regionId": "lower-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 5000,
+              "y": 500,
+              "width": 500,
+              "height": 500
+            }
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "id": "upper",
+      "label": "Upper",
+      "elevation": 3000,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 8000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "lift-top",
+          "anchor": {
+            "regionId": "upper-hall",
+            "at": "center"
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "upper-hall",
+          "label": "Upper hall",
+          "isolated": false,
+          "geometry": {
+            "op": "profile",
+            "id": "hall"
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "upper-room",
+          "kind": "room",
+          "label": "Upper room",
+          "regionId": "upper-hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "upper-hall"
+          }
+        },
+        {
+          "id": "upper-aperture",
+          "kind": "vertical-opening",
+          "label": "Upper aperture",
+          "regionId": "upper-hall",
+          "frame": "lift-top",
+          "z": 0,
+          "height": 100,
+          "material": "neutral",
+          "geometry": {
+            "op": "profile",
+            "id": "lift-footprint"
+          }
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "vertical-link",
+      "kind": "stairs",
+      "elementId": "lift",
+      "from": {
+        "floorId": "lower",
+        "regionId": "lower-hall",
+        "frame": "lift-base",
+        "point": {
+          "x": -1000,
+          "y": 1000
+        }
+      },
+      "to": {
+        "floorId": "upper",
+        "regionId": "upper-hall",
+        "frame": "lift-top",
+        "point": {
+          "x": 1000,
+          "y": 1000
+        }
+      }
+    }
+  ]
+}

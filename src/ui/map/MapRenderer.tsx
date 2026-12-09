@@ -58,7 +58,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
   const vertical=verticalKinds.has(kind);
   const fill=!shape.closed ? "none" : vertical ? palette.void : materialPaint(palette,material);
   const stroke=kind==="room"&&item.outline===false?"none":item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
-  const symbol=kind==="room"&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
+  const symbol=kind==="room"&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair&&!item.stairRoute) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
   const hatch=useMemo(()=>kind==="crate"?crateHatch(shape):null,[kind,shape]);
   const decoration=shape.closed&&symbol;
@@ -72,7 +72,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
     {infrastructure&&<InfrastructureMark item={item} palette={palette} detail={detail} stepDetail={stepDetail}/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
-},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.stair===after.item.stair&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
+},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.stair===after.item.stair&&before.item.stairRoute===after.item.stairRoute&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
 type RegionItem={id?:string;explicitArchitecture?:boolean;shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
@@ -99,7 +99,7 @@ const CrateBase=memo(function CrateBase({item,palette}:{item:RenderItem;palette:
 });
 const ElementLayer=memo(function ElementLayer({items,palette,symbols,gap,detail,dimUndisclosed=false}:{items:readonly RenderItem[];palette:Palette;symbols:Record<string,string>;gap:number;detail:boolean;dimUndisclosed?:boolean}){
  const batches=useMemo(()=>crateBatches(items,gap),[items,gap]);
- return <>{batches.map((batch,index)=>{const painted=batch.hatch!==null?<g key={batch.items[0]?.id??index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={batch.items[0]?.id??index} item={batch.items[0]!} palette={palette} symbols={symbols} detail={detail} stepDetail={!batch.items[0]!.stair||Math.hypot(batch.items[0]!.stair!.end.x-batch.items[0]!.stair!.start.x,batch.items[0]!.stair!.end.y-batch.items[0]!.stair!.start.y)/batch.items[0]!.stair!.steps>=gap*2}/>;return dimUndisclosed?<g key={batch.items[0]?.id??index} className="sc-map-visibility-geometry" data-undisclosed={!!batch.items[0]?.undisclosed}>{painted}</g>:painted;})}</>;
+ return <>{batches.map((batch,index)=>{const painted=batch.hatch!==null?<g key={batch.items[0]?.id??index}>{batch.items.map((item,i)=><CrateBase key={i} item={item} palette={palette}/>)}<path d={batch.hatch} fill="none" stroke={palette.ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" opacity={batch.items[0]?.undisclosed?.5:1} pointerEvents="none"/></g>:<Shape key={batch.items[0]?.id??index} item={batch.items[0]!} palette={palette} symbols={symbols} detail={detail} stepDetail={(batch.items[0]!.stairRoute?.flights??(batch.items[0]!.stair?[batch.items[0]!.stair!]:[])).every(f=>Math.hypot(f.end.x-f.start.x,f.end.y-f.start.y)/f.steps>=gap*2)}/>;return dimUndisclosed?<g key={batch.items[0]?.id??index} className="sc-map-visibility-geometry" data-undisclosed={!!batch.items[0]?.undisclosed}>{painted}</g>:painted;})}</>;
 });
 const RegionLayer=memo(function RegionLayer({regions,palette}:{regions:readonly RegionItem[];palette:Palette}){
  return <>{regions.map((region,index)=><path key={index} d={shapePath(region.shape)} fill={palette.neutral} fillRule="evenodd" opacity={region.revealed?.28:.12} pointerEvents="none"/>)}</>;
@@ -129,7 +129,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
   const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
