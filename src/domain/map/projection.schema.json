@@ -779,6 +779,11 @@
                 "maximum": 128
               }
             }
+          },
+          "liquidSurfaceZ": {
+            "type": "integer",
+            "minimum": -1000000,
+            "maximum": 1000000
           }
         },
         "allOf": [
@@ -1239,6 +1244,33 @@
                 ]
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "liquidSurfaceZ"
+              ]
+            },
+            "then": {
+              "required": [
+                "surface"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "terrain"
+                },
+                "surface": {
+                  "properties": {
+                    "pattern": {
+                      "enum": [
+                        "water",
+                        "magma"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       },
@@ -1338,6 +1370,11 @@
                   {
                     "required": [
                       "spiralStair"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "liquidSurfaceZ"
                     ]
                   }
                 ]

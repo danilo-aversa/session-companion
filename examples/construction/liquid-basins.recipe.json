@@ -1,0 +1,163 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-liquid-basins",
+  "title": "Declared reservoir and lava pool",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": -1000,
+      "height": 4000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 12000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 12000,
+              "height": 8000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "reservoir",
+          "kind": "terrain",
+          "label": "reservoir",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1000,
+              "y": 2000,
+              "width": 4000,
+              "height": 3000
+            }
+          },
+          "z": 0,
+          "height": 1500,
+          "material": "stone",
+          "surface": {
+            "pattern": "water",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "basin": {
+            "initialDepthMm": 250,
+            "drySurface": {
+              "pattern": "rock",
+              "moduleMm": 500,
+              "angleDeg": 0
+            },
+            "profiles": [
+              {
+                "depthMm": 1,
+                "geometry": {
+                  "kind": "rectangle",
+                  "bounds": {
+                    "x": 2000,
+                    "y": 3000,
+                    "width": 2000,
+                    "height": 1000
+                  }
+                }
+              },
+              {
+                "depthMm": 750,
+                "geometry": {
+                  "kind": "rectangle",
+                  "bounds": {
+                    "x": 1500,
+                    "y": 2500,
+                    "width": 3000,
+                    "height": 2000
+                  }
+                }
+              },
+              {
+                "depthMm": 1500,
+                "geometry": {
+                  "kind": "rectangle",
+                  "bounds": {
+                    "x": 1000,
+                    "y": 2000,
+                    "width": 4000,
+                    "height": 3000
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "lava-pool",
+          "kind": "terrain",
+          "label": "lava-pool",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 7000,
+              "y": 2000,
+              "width": 4000,
+              "height": 3000
+            }
+          },
+          "z": 0,
+          "height": 1500,
+          "material": "stone",
+          "surface": {
+            "pattern": "magma",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "basin": {
+            "initialDepthMm": 1000,
+            "drySurface": {
+              "pattern": "rock",
+              "moduleMm": 500,
+              "angleDeg": 0
+            }
+          }
+        },
+        {
+          "id": "raised-deck",
+          "kind": "platform",
+          "label": "Raised deck",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 3000,
+              "width": 5000,
+              "height": 1000
+            }
+          },
+          "z": 2000,
+          "height": 200,
+          "material": "metal",
+          "surface": {
+            "pattern": "grating",
+            "moduleMm": 500,
+            "angleDeg": 0
+          }
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

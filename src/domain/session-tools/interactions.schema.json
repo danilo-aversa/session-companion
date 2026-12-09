@@ -99,7 +99,8 @@
               "door-state",
               "hatch-open",
               "lift-stop",
-              "lift-floor"
+              "lift-floor",
+              "basin-depth"
             ]
           }
         }
