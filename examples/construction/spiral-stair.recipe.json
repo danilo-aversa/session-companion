@@ -1,0 +1,132 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-spiral-stair",
+  "title": "Explicit spiral stair",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "lower",
+      "label": "Lower",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "lower-hall",
+          "label": "Lower hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "spiral",
+          "label": "spiral",
+          "regionId": "lower-hall",
+          "kind": "stairs",
+          "geometry": {
+            "op": "spiral-footprint"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "spiralStair": {
+            "center": {
+              "x": 3000,
+              "y": 3000
+            },
+            "innerRadiusMm": 500,
+            "outerRadiusMm": 1900,
+            "startMilliDeg": 0,
+            "sweepMilliDeg": 270000,
+            "steps": 24
+          }
+        }
+      ]
+    },
+    {
+      "id": "upper",
+      "label": "Upper",
+      "elevation": 3000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "upper-hall",
+          "label": "Upper hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "aperture",
+          "label": "aperture",
+          "regionId": "upper-hall",
+          "kind": "vertical-opening",
+          "geometry": {
+            "kind": "circle",
+            "center": {
+              "x": 3000,
+              "y": 3000
+            },
+            "radius": 1950
+          },
+          "z": 0,
+          "height": 100,
+          "material": "stone"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "spiral-link",
+      "kind": "stairs",
+      "elementId": "spiral",
+      "from": {
+        "floorId": "lower",
+        "regionId": "lower-hall",
+        "point": {
+          "x": 4194,
+          "y": 3118
+        }
+      },
+      "to": {
+        "floorId": "upper",
+        "regionId": "upper-hall",
+        "point": {
+          "x": 2882,
+          "y": 1806
+        }
+      }
+    }
+  ]
+}

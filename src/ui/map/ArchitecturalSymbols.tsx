@@ -1,5 +1,6 @@
 import {memo,useMemo,useId,useLayoutEffect,useRef} from "react";
 import type {ProjectionShape} from "../../domain/map/contracts";
+import {spiralPoint} from "../../domain/map/spiral-stair";
 import {flightGeometry} from "../../domain/map/stair-flight";
 import {doorLeaves} from "../../domain/map/door-swing";
 import {resolveDoorVariant} from "../../domain/map/variants";
@@ -101,6 +102,14 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
 export function InfrastructureMark({item,palette,detail,stepDetail=detail}:{item:Item;palette:Paint;detail:boolean;stepDetail?:boolean}){
  const clip="sc-infra-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
  if(!detail)return null;
+ if(item.kind==="stairs"&&item.spiralStair){
+  const s=item.spiralStair,r=(s.innerRadiusMm+s.outerRadiusMm)/2,fmt=(p:{x:number;y:number})=>p.x+" "+p.y;
+  const rings=[item.shape.outer,...item.shape.holes].map(r=>r.map((p,i)=>(i?"L":"M")+fmt(p)).join("")+"Z").join("");
+  const treads=stepDetail?Array.from({length:s.steps-1},(_,i)=>"M"+fmt(spiralPoint(s,(i+1)/s.steps,s.innerRadiusMm))+"L"+fmt(spiralPoint(s,(i+1)/s.steps,s.outerRadiusMm))).join(""):"";
+  const points=Array.from({length:33},(_,i)=>spiralPoint(s,.08+.82*i/32,r)),tip=points.at(-1)!,prev=points.at(-2)!,len=Math.max(1,Math.hypot(tip.x-prev.x,tip.y-prev.y)),ux=(tip.x-prev.x)/len,uy=(tip.y-prev.y)/len,head=(s.outerRadiusMm-s.innerRadiusMm)*.24;
+  const arrow=points.map((p,i)=>(i?"L":"M")+fmt(p)).join("")+"M"+fmt({x:tip.x-ux*head-uy*head*.6,y:tip.y-uy*head+ux*head*.6})+"L"+fmt(tip)+"L"+fmt({x:tip.x-ux*head+uy*head*.6,y:tip.y-uy*head-ux*head*.6});
+  return <g pointerEvents="none" data-stair-flight="spiral"><defs><clipPath id={clip}><path d={rings} clipRule="evenodd"/></clipPath></defs><g clipPath={"url(#"+clip+")"} fill="none" stroke={palette.ink}>{treads&&<path data-stair-treads={s.steps} d={treads} strokeWidth=".9" vectorEffect="non-scaling-stroke" opacity=".65"/>}<path data-stair-ascent="" d={arrow} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/></g></g>;
+ }
  if(item.kind==="stairs"&&(item.stair||item.stairRoute)){
   const flights=item.stairRoute?.flights??[item.stair!];
   const rings=[item.shape.outer,...item.shape.holes].map(r=>r.map((p,i)=>(i?"L":"M")+p.x+" "+p.y).join("")+"Z").join("");
