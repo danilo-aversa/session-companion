@@ -28,7 +28,7 @@ export type LiftStop="lower"|"upper";
 export type ConduitPort="start"|"end"|"body"|"machine";
 export type ConduitMedium="pipe"|"channel"|"duct"|"cable";
 export interface MechanismPort {id:string;point:Point;z:number;height:number;thicknessMm:number;medium:ConduitMedium;role:"input"|"output"|"bidirectional"}
-export type ConduitLink={elementId:string;port:"start"|"end"|"body"}|{elementId:string;port:"machine";portId:string};
+export type ConduitLink={elementId:string;port:"start"|"end"|"body";riserApertures?:string[]}|{elementId:string;port:"machine";portId:string};
 export type ConduitLinks=Partial<Record<"start"|"end",ConduitLink>>;
 export interface HatchPolicy {connectionId:string;initiallyOpen:boolean}
 /** The authored initial cabin stop; absent means the legacy static lift. */
@@ -45,13 +45,13 @@ export interface CompiledShape {closed:boolean;outer:Point[];holes:Point[][];bou
 export interface SolidExtent {z:number;height:number}
 /** Centerline-referenced physical section; never a screen-space paint width. */
 export interface PhysicalSection extends SolidExtent {thicknessMm:number}
-export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;liftInitial?:LiftStop;liftStop?:LiftStop;liftInitialFloorId?:string;liftLandingFloorId?:string;hatchPolicy?:HatchPolicy;basin?:CompiledBasin;liquidSurfaceZ?:number}
+export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;liftInitial?:LiftStop;liftStop?:LiftStop;liftInitialFloorId?:string;liftLandingFloorId?:string;hatchPolicy?:HatchPolicy;basin?:CompiledBasin;liquidSurfaceZ?:number;riserEnds?:("start"|"end")[]}
 export interface CompiledFloor {id:string;label:string;elevation:number;bounds:Bounds;regions:{id:string;label:string;shape:CompiledShape}[];elements:CompiledElement[]}
 export interface MapScope {id:string;revision:string;mapId:string;sessionId:string}
 export interface Camera {bounds:Bounds}
 export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];lockOverrides?:string[];discoveredDoors?:string[];stowedBridges?:string[];liftOverrides?:string[];liftFloorOverrides?:{liftId:string;floorId:string}[];hatchOverrides?:string[];basinDepthOverrides?:{basinId:string;depthMm:number}[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
 export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"set-door-lock";doorId:string;locked:boolean}|{kind:"set-door-discovery";doorId:string;discovered:boolean}|{kind:"set-bridge";bridgeId:string;stowed:boolean}|{kind:"set-lift";liftId:string;stop:LiftStop}|{kind:"set-lift-floor";liftId:string;floorId:string}|{kind:"set-hatch";hatchId:string;open:boolean}|{kind:"set-basin-depth";basinId:string;depthMm:number}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
-export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;bridgeStowed?:true;hatchState?:"open"|"closed";liquidSurfaceZ?:number;outline?:false;doorOpen?:true}
+export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;bridgeStowed?:true;hatchState?:"open"|"closed";liquidSurfaceZ?:number;riserEnds?:("start"|"end")[];outline?:false;doorOpen?:true}
 export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolean;bounds:Bounds|null;gridMm:number;shapes:ProjectionShape[]}
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}
 export const regionKey=(floorId:string,regionId:string)=>JSON.stringify([floorId,regionId]);
