@@ -1,0 +1,154 @@
+{
+  "format": "sc-map-module",
+  "schemaVersion": 1,
+  "id": "forge",
+  "version": 1,
+  "profiles": [],
+  "templates": [
+    {
+      "id": "pump",
+      "version": 1,
+      "element": {
+        "kind": "mechanism",
+        "geometry": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": -400,
+            "y": -400,
+            "width": 800,
+            "height": 800
+          }
+        },
+        "z": 0,
+        "height": 1000,
+        "material": "metal",
+        "variant": "pump",
+        "mechanismPublic": true
+      }
+    },
+    {
+      "id": "bench",
+      "version": 1,
+      "element": {
+        "kind": "table",
+        "geometry": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": -650,
+            "y": -400,
+            "width": 1300,
+            "height": 800
+          }
+        },
+        "z": 0,
+        "height": 800,
+        "material": "wood"
+      }
+    },
+    {
+      "id": "pipe",
+      "version": 1,
+      "element": {
+        "kind": "conduit",
+        "geometry": {
+          "kind": "path",
+          "start": {
+            "x": 0,
+            "y": 0
+          },
+          "segments": [
+            {
+              "kind": "line",
+              "to": {
+                "x": 1600,
+                "y": 0
+              }
+            }
+          ],
+          "closed": false
+        },
+        "z": 500,
+        "height": 200,
+        "material": "metal",
+        "variant": "pipe",
+        "thicknessMm": 200
+      }
+    },
+    {
+      "id": "magma",
+      "version": 1,
+      "element": {
+        "kind": "terrain",
+        "geometry": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": -500,
+            "y": -600,
+            "width": 1000,
+            "height": 1200
+          }
+        },
+        "z": 0,
+        "height": 1,
+        "material": "neutral",
+        "surface": {
+          "pattern": "magma",
+          "moduleMm": 400,
+          "angleDeg": 0
+        }
+      }
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "bay",
+      "version": 1,
+      "children": [
+        {
+          "id": "pump",
+          "template": "pump",
+          "version": 1,
+          "label": "pump",
+          "origin": {
+            "x": -1800,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "bench",
+          "template": "bench",
+          "version": 1,
+          "label": "bench",
+          "origin": {
+            "x": 0,
+            "y": 1200,
+            "z": 0
+          }
+        },
+        {
+          "id": "pipe",
+          "template": "pipe",
+          "version": 1,
+          "label": "pipe",
+          "origin": {
+            "x": -1400,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "magma",
+          "template": "magma",
+          "version": 1,
+          "label": "magma",
+          "origin": {
+            "x": 1700,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ]
+}

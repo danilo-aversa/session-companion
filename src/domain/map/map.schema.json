@@ -1338,11 +1338,7 @@
                   "generator",
                   "pump",
                   "panel",
-                  "container",
-                  "pipe",
-                  "channel",
-                  "duct",
-                  "cable"
+                  "container"
                 ]
               }
             }

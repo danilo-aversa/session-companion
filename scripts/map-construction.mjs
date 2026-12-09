@@ -4,6 +4,7 @@ import {resolve} from "node:path";
 import {createHash} from "node:crypto";
 import {compileConstructionDetailed,CONSTRUCTION_LIMITS} from "../src/domain/map/construction-runtime.mjs";
 import {diffConstructionMaps} from "../src/domain/map/construction-diff.mjs";
+import {attachConstructionModule} from "../src/domain/map/construction-module.mjs";
 import {decompileConstructionMap} from "../src/domain/map/construction-decompile.mjs";
 const [command,input,output,...rest]=process.argv.slice(2);
 const digest=b=>createHash("sha256").update(b).digest("hex");
@@ -22,6 +23,10 @@ async function load(path){
  return {source,map,report,result,recipeDigest:digest(bytes),mapDigest:digest(result)};
 }
 try{
+ if(command==="attach-module"){
+  const [alias,expectedDigest,target]=rest;if(!input||!output||rest.length!==3||! /^[a-f0-9]{64}$/.test(expectedDigest))throw Error("Usage: attach-module recipe.json module.json alias expected-sha256 new-recipe.json");
+  const a=await readJson(input),b=await readJson(output);if(digest(b.bytes)!==expectedDigest)throw Error("Module digest mismatch");const attached=attachConstructionModule(a.source,b.source,alias),result=Buffer.from(JSON.stringify(attached.recipe,null,2)+"\n","utf8");if(result.length>CONSTRUCTION_LIMITS.bytes)throw Error("Recipe exceeds 4 MiB output limit");await writeFile(resolve(target),result,{flag:"wx"});console.log(JSON.stringify({ok:true,moduleId:attached.moduleId,version:attached.version,alias,moduleDigest:expectedDigest,imported:attached.imported,recipeDigest:digest(result),output:target},null,2));
+ }else{
  if(rest.length||!input||!((command==="check"||command==="inspect")&&!output||(command==="compile"||command==="diff"||command==="from-map")&&output))throw Error("Usage: node scripts/map-construction.mjs check recipe.json | inspect recipe.json | compile recipe.json new-map.json | diff before.recipe.json after.recipe.json | from-map source-map.json new-recipe.json");
  if(command==="from-map"){
   const {source,bytes}=await readJson(input),{recipe,sourceMapSchemaVersion,outputMapSchemaVersion,comparison}=decompileConstructionMap(source);
@@ -37,6 +42,7 @@ try{
   if(output)await writeFile(resolve(output),a.result,{flag:"wx"});
   const map=a.map;
   console.log(JSON.stringify({ok:true,id:map.id,recipeVersion:a.source.schemaVersion,mapSchemaVersion:map.schemaVersion,recipeDigest:a.recipeDigest,mapDigest:a.mapDigest,...a.report.counts,...(command==="inspect"?{report:a.report}:{}),...(output?{output}: {})},null,2));
+ }
  }
  }
 }catch(error){console.error(JSON.stringify({ok:false,diagnostic:error?.diagnostic??{code:"CONSTRUCTION_CLI",path:input??"",message:error instanceof Error?error.message:String(error)}},null,2));process.exitCode=1;}

@@ -1,0 +1,102 @@
+{
+  "format": "sc-map-module",
+  "schemaVersion": 1,
+  "id": "temple",
+  "version": 1,
+  "profiles": [],
+  "templates": [
+    {
+      "id": "column",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 250
+        },
+        "z": 0,
+        "height": 2800,
+        "material": "stone"
+      },
+      "parameters": [
+        {
+          "id": "radius-mm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 150,
+          "max": 500,
+          "default": 250
+        }
+      ]
+    },
+    {
+      "id": "altar",
+      "version": 1,
+      "element": {
+        "kind": "platform",
+        "geometry": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": -650,
+            "y": -400,
+            "width": 1300,
+            "height": 800
+          }
+        },
+        "z": 0,
+        "height": 350,
+        "material": "stone",
+        "surface": {
+          "pattern": "mosaic",
+          "moduleMm": 300,
+          "angleDeg": 0
+        }
+      }
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "bay",
+      "version": 1,
+      "children": [
+        {
+          "id": "left-column",
+          "template": "column",
+          "version": 1,
+          "label": "left-column",
+          "origin": {
+            "x": -1800,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "right-column",
+          "template": "column",
+          "version": 1,
+          "label": "right-column",
+          "origin": {
+            "x": 1800,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "altar",
+          "template": "altar",
+          "version": 1,
+          "label": "altar",
+          "origin": {
+            "x": 0,
+            "y": 1000,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ]
+}

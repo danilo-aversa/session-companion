@@ -117,3 +117,7 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `aa76ecc7ae3e89821c51f8c35a8e9eee018607fcf9e0a617912963c035d48143`: explicit radial stair parameters, signed sweep up to one revolution, canonical annular geometry with hole on full turns, first/last tread-center topology, world transforms and mirror direction, public disclosure and shared adaptive renderer. Authoring recipe footprint operator, roundtrip, catalog/schema/kit support. Multiple revolutions and overlapping winder routes remain open.
 - [Run 48293323002](https://github.com/danilo-aversa/session-companion/actions/runs/48293323002): 38/38 construction, 56/56 targeted, build and kit 1.22.0 (249 files) PASS. Physical and browser-specific spiral tests not run.
+
+### F05 — Portable composite modules (2026-12-09)
+
+Implemented versioned, namespaced, self-contained module attachment without implicit placement; explicit assembly instances and deterministic catalog exports. Four initial libraries: fortification, temple, bridge, forge. Offline CLI requires exact SHA-256 and exclusive output. First qualification 48294086320 rejected an aliased demo object; corrected generator without weakening input validation. Candidate 0f9d48699e2d4698651b2b0e647a9b72489f8cac9f79a108bc7e3fc291689304; qualification 48294298951: 39/39 construction, 56/56 targeted tests, production build and authoring kit 1.23.0 (266 files), all passed. Full multi-floor structures, typed module interfaces, and live browser qualification remain open.
