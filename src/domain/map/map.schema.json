@@ -1008,6 +1008,57 @@
               }
             }
           }
+        },
+        "spiralStair": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "center",
+            "innerRadiusMm",
+            "outerRadiusMm",
+            "startMilliDeg",
+            "sweepMilliDeg",
+            "steps"
+          ],
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "innerRadiusMm": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 19800
+            },
+            "outerRadiusMm": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 20000
+            },
+            "startMilliDeg": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 359999
+            },
+            "sweepMilliDeg": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 30000,
+                  "maximum": 360000
+                },
+                {
+                  "type": "integer",
+                  "minimum": -360000,
+                  "maximum": -30000
+                }
+              ]
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 128
+            }
+          }
         }
       },
       "allOf": [
@@ -1397,6 +1448,34 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "spiralStair"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "stairs"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "stair"
+                  ]
+                },
+                {
+                  "required": [
+                    "stairRoute"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -1600,6 +1679,11 @@
                         {
                           "required": [
                             "hatchPolicy"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "spiralStair"
                           ]
                         }
                       ]
