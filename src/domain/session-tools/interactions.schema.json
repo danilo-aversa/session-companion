@@ -101,7 +101,8 @@
               "lift-stop",
               "lift-floor",
               "basin-depth",
-              "mechanism-state"
+              "mechanism-state",
+              "arcane-state"
             ]
           }
         }

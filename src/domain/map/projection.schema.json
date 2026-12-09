@@ -1044,6 +1044,91 @@
                 "maximum": 1000000
               }
             }
+          },
+          "arcaneMotif": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "center",
+              "radiusMm",
+              "angleMilliDeg",
+              "spokes"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "circle",
+                  "seal",
+                  "rune",
+                  "portal",
+                  "field"
+                ]
+              },
+              "center": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "radiusMm": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 100000
+              },
+              "angleMilliDeg": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 359999
+              },
+              "spokes": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 16
+              }
+            }
+          },
+          "arcaneEffect": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "z",
+              "height"
+            ],
+            "properties": {
+              "state": {
+                "enum": [
+                  "latent",
+                  "active",
+                  "exhausted"
+                ]
+              },
+              "z": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
           }
         },
         "allOf": [
@@ -1789,6 +1874,50 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "arcaneMotif"
+              ]
+            },
+            "then": {
+              "required": [
+                "surface"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "terrain",
+                    "platform"
+                  ]
+                },
+                "surface": {
+                  "properties": {
+                    "pattern": {
+                      "const": "arcane"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "arcaneEffect"
+              ]
+            },
+            "then": {
+              "required": [
+                "arcaneMotif"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "terrain"
+                }
+              }
+            }
           }
         ]
       },
@@ -1908,6 +2037,16 @@
                   {
                     "required": [
                       "terrainSlope"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "arcaneMotif"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "arcaneEffect"
                     ]
                   }
                 ]
