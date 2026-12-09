@@ -431,7 +431,8 @@
             "vertical-opening",
             "platform",
             "barrier",
-            "mechanism"
+            "mechanism",
+            "terrain"
           ]
         },
         "label": {
@@ -593,7 +594,13 @@
                 "earth",
                 "sand",
                 "rock",
-                "mosaic"
+                "mosaic",
+                "water",
+                "magma",
+                "mud",
+                "rubble",
+                "arcane",
+                "chasm"
               ]
             },
             "moduleMm": {
@@ -1105,7 +1112,8 @@
               "kind": {
                 "enum": [
                   "room",
-                  "platform"
+                  "platform",
+                  "terrain"
                 ]
               }
             }
@@ -1302,6 +1310,23 @@
                 "const": "vertical-opening"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "terrain"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "surface"
+            ]
           }
         }
       ]
@@ -2121,7 +2146,8 @@
                 "vertical-opening",
                 "platform",
                 "barrier",
-                "mechanism"
+                "mechanism",
+                "terrain"
               ]
             },
             "geometry": {
@@ -2175,7 +2201,13 @@
                     "earth",
                     "sand",
                     "rock",
-                    "mosaic"
+                    "mosaic",
+                    "water",
+                    "magma",
+                    "mud",
+                    "rubble",
+                    "arcane",
+                    "chasm"
                   ]
                 },
                 "moduleMm": {
@@ -2560,7 +2592,8 @@
                   "kind": {
                     "enum": [
                       "room",
-                      "platform"
+                      "platform",
+                      "terrain"
                     ]
                   }
                 }
@@ -2738,6 +2771,23 @@
                     "const": "vertical-opening"
                   }
                 }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "terrain"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "surface"
+                ]
               }
             }
           ]
@@ -3157,7 +3207,13 @@
                         "earth",
                         "sand",
                         "rock",
-                        "mosaic"
+                        "mosaic",
+                        "water",
+                        "magma",
+                        "mud",
+                        "rubble",
+                        "arcane",
+                        "chasm"
                       ]
                     },
                     "moduleMm": {
@@ -3290,7 +3346,8 @@
                 "vertical-opening",
                 "platform",
                 "barrier",
-                "mechanism"
+                "mechanism",
+                "terrain"
               ]
             },
             "geometry": {
@@ -3358,7 +3415,13 @@
                     "earth",
                     "sand",
                     "rock",
-                    "mosaic"
+                    "mosaic",
+                    "water",
+                    "magma",
+                    "mud",
+                    "rubble",
+                    "arcane",
+                    "chasm"
                   ]
                 },
                 "moduleMm": {
@@ -3431,6 +3494,23 @@
                     "const": "mechanism"
                   }
                 }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "terrain"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "surface"
+                ]
               }
             }
           ]
@@ -4239,7 +4319,13 @@
                     "earth",
                     "sand",
                     "rock",
-                    "mosaic"
+                    "mosaic",
+                    "water",
+                    "magma",
+                    "mud",
+                    "rubble",
+                    "arcane",
+                    "chasm"
                   ]
                 },
                 "moduleMm": {
@@ -4420,7 +4506,13 @@
                     "earth",
                     "sand",
                     "rock",
-                    "mosaic"
+                    "mosaic",
+                    "water",
+                    "magma",
+                    "mud",
+                    "rubble",
+                    "arcane",
+                    "chasm"
                   ]
                 },
                 "moduleMm": {

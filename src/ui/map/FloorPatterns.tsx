@@ -18,6 +18,12 @@ export function FloorPatternDefinition({id,surface:s,ink}:{id:string;surface:Flo
  s.pattern==="earth"?"M11 19l9 3M57 12l10 -2M32 58l12 -4M79 72l9 5M8 88l7 -2":
  s.pattern==="sand"?"M0 24Q25 12 50 24T100 24M0 74Q25 62 50 74T100 74":
  s.pattern==="rock"?"M0 0L40 0 58 22 100 0M0 64L28 48 58 22 70 76 100 64M28 48L0 0M70 76L40 100M100 64L100 100":
+ s.pattern==="water"?"M0 25Q25 12 50 25T100 25M0 75Q25 62 50 75T100 75":
+ s.pattern==="magma"?"M0 15L28 35 48 20 75 55 100 35M28 35L17 78 44 100M75 55L65 86 100 95":
+ s.pattern==="mud"?"M9 15q12 -8 24 0M55 38q12 8 24 0M25 67q14 -9 28 0M77 84h9":
+ s.pattern==="rubble"?"M12 16l18 -5 11 15 -12 14Z M62 12l18 13 -8 19 -19 -8Z M28 65l20 -8 17 20 -28 12Z":
+ s.pattern==="arcane"?"M50 0L100 50 50 100 0 50ZM50 25L75 50 50 75 25 50Z":
+ s.pattern==="chasm"?"M0 0L100 100M-50 0L50 100M50 0L150 100":
  "M0 0H100V100H0ZM0 50H100M50 0V100M0 0L50 50 100 0M0 100L50 50 100 100";
  return <pattern id={id} data-floor-pattern={s.pattern} patternUnits="userSpaceOnUse" x={0} y={0} width={m} height={m} viewBox="0 0 100 100" patternTransform={`rotate(${s.angleDeg})`}>
   <path d={path} fill="none" stroke={ink} strokeWidth={strokeWidth} opacity={opacity} strokeLinejoin="round"/>
