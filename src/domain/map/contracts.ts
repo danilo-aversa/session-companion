@@ -23,7 +23,7 @@ export interface StairRoute {flights:(StairFlight&{riseMm:number})[];landings:{o
 /** Immutable private door policy. Omission means unlocked and ordinary disclosure. */
 export interface DoorPolicy {initiallyLocked:boolean;concealed:boolean}
 /** Immutable motion geometry. Start is the fixed end of the deployed deck. */
-export type BridgeMotion={start:Point;end:Point;widthMm:number}&({kind:"retract";stowedPermille:number}|{kind:"drawbridge";raisedAngleDeg:number});
+export type BridgeMotion={start:Point;end:Point;widthMm:number}&({kind:"retract";stowedPermille:number}|{kind:"drawbridge";raisedAngleDeg:number}|{kind:"rotate";angleDeg:number}|{kind:"translate";stowedStart:Point});
 export type MechanismState="rest"|"engaged"|"closed"|"partial"|"open"|"released"|"pressed"|"armed"|"triggered"|"disarmed"|"off"|"on"|"fault"|"idle"|"active"|"empty"|"full";
 export type LiftStop="lower"|"upper";
 export type ConduitPort="start"|"end"|"body"|"machine";
@@ -33,7 +33,7 @@ export type ConduitLink={elementId:string;port:"start"|"end"|"body";riserApertur
 export type ConduitLinks=Partial<Record<"start"|"end",ConduitLink>>;
 export interface HatchPolicy {connectionId:string;initiallyOpen:boolean}
 /** The authored initial cabin stop; absent means the legacy static lift. */
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;mechanismPublic?:boolean;mechanismInitial?:MechanismState;liftInitial?:LiftStop;liftInitialFloorId?:string;hatchPolicy?:HatchPolicy;conduitLinks?:ConduitLinks;mechanismPorts?:MechanismPort[];basin?:BasinPolicy;host?:{wallId:string;start:number;end:number};locationId?:string}
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;spiralStair?:SpiralStair;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;bridgeClearance?:Geometry;mechanismPublic?:boolean;mechanismInitial?:MechanismState;liftInitial?:LiftStop;liftInitialFloorId?:string;hatchPolicy?:HatchPolicy;conduitLinks?:ConduitLinks;mechanismPorts?:MechanismPort[];basin?:BasinPolicy;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}

@@ -928,6 +928,157 @@
                   "maximum": 90
                 }
               }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "start",
+                "end",
+                "widthMm",
+                "angleDeg"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "rotate"
+                },
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "end": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "widthMm": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 20000
+                },
+                "angleDeg": {
+                  "type": "integer",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "not": {
+                    "minimum": -14,
+                    "maximum": 14
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "start",
+                "end",
+                "widthMm",
+                "stowedStart"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "translate"
+                },
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "end": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "widthMm": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 20000
+                },
+                "stowedStart": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
             }
           ]
         },
@@ -1333,6 +1484,9 @@
             "empty",
             "full"
           ]
+        },
+        "bridgeClearance": {
+          "$ref": "#/$defs/geometry"
         }
       },
       "allOf": [
@@ -1983,6 +2137,37 @@
               }
             ]
           }
+        },
+        {
+          "if": {
+            "required": [
+              "bridgeMotion"
+            ],
+            "properties": {
+              "bridgeMotion": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "rotate",
+                      "translate"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bridgeClearance"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "bridgeClearance"
+              ]
+            }
+          }
         }
       ]
     },
@@ -2211,6 +2396,11 @@
                         {
                           "required": [
                             "mechanismInitial"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "bridgeClearance"
                           ]
                         }
                       ]
