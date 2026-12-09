@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 0f9d48699e2d4698651b2b0e647a9b72489f8cac9f79a108bc7e3fc291689304
+  CANDIDATE_SHA: 0087ac63e9b828f46d17052686cbcbb05b23b70055c61f436a014f828cc1e6d0
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -38,6 +38,7 @@ jobs:
         run: |
           npm ci
           if [[ "$CANDIDATE_SHA" == "703cf00dea8226055e0f826c1303c8bb7940a93f91c32283f38d6dc488c9eae1" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
+          if [[ "$CANDIDATE_SHA" == "0087ac63e9b828f46d17052686cbcbb05b23b70055c61f436a014f828cc1e6d0" ]]; then npm run test:construction; npx vitest run src/ui/map/MapRenderer.test.tsx tests/development/map.test.ts tests/development/session-tools.test.ts tests/development/bridge-binding.test.ts; fi
           npm run build
           if [[ "$CANDIDATE_SHA" == "703cf00dea8226055e0f826c1303c8bb7940a93f91c32283f38d6dc488c9eae1" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
@@ -71,7 +72,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/pages-site
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: false # One-shot candidate qualification
     needs: build
     permissions:
       pages: write
