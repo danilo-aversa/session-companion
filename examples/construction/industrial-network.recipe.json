@@ -1,0 +1,236 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "industrial-network",
+  "title": "Explicit industrial network",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 9000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "workshop",
+          "label": "Workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 9000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "pump",
+          "kind": "mechanism",
+          "label": "pump",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 2000,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 500,
+          "height": 600,
+          "variant": "pump",
+          "material": "metal",
+          "mechanismPublic": true
+        },
+        {
+          "id": "pipe-a",
+          "kind": "conduit",
+          "label": "pipe-a",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 1500,
+              "y": 2500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 4000,
+                  "y": 2500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 700,
+          "height": 200,
+          "variant": "pipe",
+          "material": "metal",
+          "thicknessMm": 200,
+          "conduitLinks": {
+            "start": {
+              "elementId": "pump",
+              "port": "body"
+            },
+            "end": {
+              "elementId": "pipe-b",
+              "port": "start"
+            }
+          }
+        },
+        {
+          "id": "pipe-b",
+          "kind": "conduit",
+          "label": "pipe-b",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 4000,
+              "y": 2500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 7500,
+                  "y": 2500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 700,
+          "height": 200,
+          "variant": "pipe",
+          "material": "metal",
+          "thicknessMm": 200,
+          "conduitLinks": {
+            "end": {
+              "elementId": "tank",
+              "port": "body"
+            }
+          }
+        },
+        {
+          "id": "tank",
+          "kind": "mechanism",
+          "label": "tank",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 7500,
+              "y": 2000,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 500,
+          "height": 1000,
+          "variant": "container",
+          "material": "metal",
+          "mechanismPublic": false
+        },
+        {
+          "id": "crossing",
+          "kind": "conduit",
+          "label": "crossing",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 4000,
+              "y": 500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 4000,
+                  "y": 5500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 1400,
+          "height": 300,
+          "variant": "duct",
+          "material": "metal",
+          "thicknessMm": 300
+        },
+        {
+          "id": "channel",
+          "kind": "conduit",
+          "label": "channel",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 1000,
+              "y": 4500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 4500
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 0,
+          "height": 100,
+          "variant": "channel",
+          "material": "metal",
+          "thicknessMm": 500
+        },
+        {
+          "id": "cable",
+          "kind": "conduit",
+          "label": "cable",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 1000,
+              "y": 1000
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 8000,
+                  "y": 1000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 2500,
+          "height": 50,
+          "variant": "cable",
+          "material": "metal",
+          "thicknessMm": 50
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

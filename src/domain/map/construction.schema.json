@@ -432,7 +432,8 @@
             "platform",
             "barrier",
             "mechanism",
-            "terrain"
+            "terrain",
+            "conduit"
           ]
         },
         "label": {
@@ -523,7 +524,11 @@
             "panel",
             "container",
             "portcullis",
-            "sliding-wall"
+            "sliding-wall",
+            "pipe",
+            "channel",
+            "duct",
+            "cable"
           ]
         },
         "swing": {
@@ -987,6 +992,57 @@
               "type": "boolean"
             }
           }
+        },
+        "conduitLinks": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "start": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "elementId",
+                "port"
+              ],
+              "properties": {
+                "elementId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "maxLength": 128
+                },
+                "port": {
+                  "enum": [
+                    "start",
+                    "end",
+                    "body"
+                  ]
+                }
+              }
+            },
+            "end": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "elementId",
+                "port"
+              ],
+              "properties": {
+                "elementId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "maxLength": 128
+                },
+                "port": {
+                  "enum": [
+                    "start",
+                    "end",
+                    "body"
+                  ]
+                }
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -1055,7 +1111,8 @@
                   "wall",
                   "door",
                   "barrier",
-                  "mechanism"
+                  "mechanism",
+                  "conduit"
                 ]
               }
             }
@@ -1186,7 +1243,8 @@
               "kind": {
                 "enum": [
                   "wall",
-                  "barrier"
+                  "barrier",
+                  "conduit"
                 ]
               }
             }
@@ -1264,7 +1322,11 @@
                   "generator",
                   "pump",
                   "panel",
-                  "container"
+                  "container",
+                  "pipe",
+                  "channel",
+                  "duct",
+                  "cable"
                 ]
               }
             }
@@ -1327,6 +1389,48 @@
             "required": [
               "surface"
             ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "conduit"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variant",
+              "thicknessMm"
+            ],
+            "properties": {
+              "variant": {
+                "enum": [
+                  "pipe",
+                  "channel",
+                  "duct",
+                  "cable"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "conduitLinks"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "conduit"
+              }
+            }
           }
         }
       ]
@@ -2122,7 +2226,11 @@
                 "generator",
                 "pump",
                 "panel",
-                "container"
+                "container",
+                "pipe",
+                "channel",
+                "duct",
+                "cable"
               ]
             },
             "locationId": {
@@ -2147,7 +2255,8 @@
                 "platform",
                 "barrier",
                 "mechanism",
-                "terrain"
+                "terrain",
+                "conduit"
               ]
             },
             "geometry": {
@@ -2578,6 +2687,57 @@
                   "type": "boolean"
                 }
               }
+            },
+            "conduitLinks": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "elementId",
+                    "port"
+                  ],
+                  "properties": {
+                    "elementId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "maxLength": 128
+                    },
+                    "port": {
+                      "enum": [
+                        "start",
+                        "end",
+                        "body"
+                      ]
+                    }
+                  }
+                },
+                "end": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "elementId",
+                    "port"
+                  ],
+                  "properties": {
+                    "elementId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "maxLength": 128
+                    },
+                    "port": {
+                      "enum": [
+                        "start",
+                        "end",
+                        "body"
+                      ]
+                    }
+                  }
+                }
+              }
             }
           },
           "allOf": [
@@ -2666,7 +2826,8 @@
                   "kind": {
                     "enum": [
                       "wall",
-                      "barrier"
+                      "barrier",
+                      "conduit"
                     ]
                   }
                 }
@@ -2725,7 +2886,11 @@
                       "generator",
                       "pump",
                       "panel",
-                      "container"
+                      "container",
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
                     ]
                   }
                 }
@@ -2788,6 +2953,48 @@
                 "required": [
                   "surface"
                 ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "conduit"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "variant",
+                  "thicknessMm"
+                ],
+                "properties": {
+                  "variant": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "conduitLinks"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "conduit"
+                  }
+                }
               }
             }
           ]
@@ -3186,7 +3393,11 @@
                     "generator",
                     "pump",
                     "panel",
-                    "container"
+                    "container",
+                    "pipe",
+                    "channel",
+                    "duct",
+                    "cable"
                   ]
                 },
                 "surface": {
@@ -3347,7 +3558,8 @@
                 "platform",
                 "barrier",
                 "mechanism",
-                "terrain"
+                "terrain",
+                "conduit"
               ]
             },
             "geometry": {
@@ -3394,7 +3606,11 @@
                 "generator",
                 "pump",
                 "panel",
-                "container"
+                "container",
+                "pipe",
+                "channel",
+                "duct",
+                "cable"
               ]
             },
             "surface": {
@@ -3476,7 +3692,11 @@
                       "generator",
                       "pump",
                       "panel",
-                      "container"
+                      "container",
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
                     ]
                   }
                 }
@@ -3511,6 +3731,34 @@
                 "required": [
                   "surface"
                 ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "conduit"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "variant",
+                  "thicknessMm"
+                ],
+                "properties": {
+                  "variant": {
+                    "enum": [
+                      "pipe",
+                      "channel",
+                      "duct",
+                      "cable"
+                    ]
+                  }
+                }
               }
             }
           ]
@@ -4298,7 +4546,11 @@
                 "generator",
                 "pump",
                 "panel",
-                "container"
+                "container",
+                "pipe",
+                "channel",
+                "duct",
+                "cable"
               ]
             },
             "surface": {
@@ -4485,7 +4737,11 @@
                 "generator",
                 "pump",
                 "panel",
-                "container"
+                "container",
+                "pipe",
+                "channel",
+                "duct",
+                "cable"
               ]
             },
             "surface": {

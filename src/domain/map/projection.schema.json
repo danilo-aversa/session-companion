@@ -100,7 +100,8 @@
               "platform",
               "barrier",
               "mechanism",
-              "terrain"
+              "terrain",
+              "conduit"
             ]
           },
           "layer": {
@@ -246,7 +247,11 @@
               "panel",
               "container",
               "portcullis",
-              "sliding-wall"
+              "sliding-wall",
+              "pipe",
+              "channel",
+              "duct",
+              "cable"
             ]
           },
           "outline": {
@@ -791,7 +796,8 @@
                     "wall",
                     "door",
                     "barrier",
-                    "mechanism"
+                    "mechanism",
+                    "conduit"
                   ]
                 }
               }
@@ -991,7 +997,8 @@
                     "wall",
                     "door",
                     "window",
-                    "barrier"
+                    "barrier",
+                    "conduit"
                   ]
                 }
               }
@@ -1062,7 +1069,11 @@
                     "generator",
                     "pump",
                     "panel",
-                    "container"
+                    "container",
+                    "pipe",
+                    "channel",
+                    "duct",
+                    "cable"
                   ]
                 }
               }
@@ -1124,6 +1135,34 @@
               "required": [
                 "surface"
               ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "conduit"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "variant",
+                "section"
+              ],
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "pipe",
+                    "channel",
+                    "duct",
+                    "cable"
+                  ]
+                }
+              }
             }
           }
         ]
