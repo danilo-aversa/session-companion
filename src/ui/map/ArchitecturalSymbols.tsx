@@ -58,6 +58,22 @@ function HingedLeaf({open,detail,pivot,direction,length,angle:maximum,border,pal
   <circle cx={pivot} cy={0} r={Math.min(border*.48,length*.09)} fill={palette.ink} stroke="none"/>
  </>;
 }
+/** The portcullis rises out of the plan; a sliding wall retreats toward its authored start.
+ * The persistent door state is the target; animation is purely presentational. */
+function MovingBarrier({open,variant,length,j,h,border,ticks,detail,palette}:{open:boolean;variant:"portcullis"|"sliding-wall";length:number;j:number;h:number;border:number;ticks:number[];detail:boolean;palette:Paint}){
+ const ref=useRef<SVGGElement>(null),progress=useRef(open?1:0);
+ useLayoutEffect(()=>{
+  let frame=0;const start=progress.current,target=open?1:0;
+  const paint=(v:number)=>{progress.current=v;const node=ref.current;if(!node)return;node.setAttribute("opacity",String(variant==="portcullis"?1-v:1));node.setAttribute("transform",variant==="sliding-wall"?"scale("+Math.max(0,1-v)+" 1)":"scale(1 1)");};
+  if(start===target||window.matchMedia("(prefers-reduced-motion: reduce)").matches){paint(target);return;}
+  const began=performance.now(),duration=240*Math.abs(target-start);paint(start);
+  const tick=(now:number)=>{const t=Math.max(0,Math.min(1,(now-began)/duration)),ease=t*t*(3-2*t);paint(t===1?target:start+(target-start)*ease);if(t<1)frame=requestAnimationFrame(tick);};
+  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
+ },[open,variant]);
+ return <g transform={`translate(${j} 0)`} pointerEvents="none"><g ref={ref} data-moving-barrier={variant} opacity={variant==="portcullis"&&open?0:1} transform={variant==="sliding-wall"&&open?"scale(0 1)":"scale(1 1)"}>
+  {variant==="portcullis"?<><path d={`M0 0H${length}`} stroke={palette.ink} strokeWidth={border}/>{detail&&ticks.map((x,i)=><line key={i} x1={x-j} x2={x-j} y1={-h*.82} y2={h*.82} stroke={palette.ink} strokeWidth={border*.65}/>)}</>:<><rect x={0} y={-h} width={length} height={h*2} fill={palette.ink} stroke="none"/><rect x={0} y={-h+border} width={length} height={Math.max(0,h*2-border*2)} fill={palette.stone} stroke="none"/>{detail&&<path d={`M0 0H${length}`} stroke={palette.muted} strokeWidth={border*.45}/>}</>}
+ </g></g>;
+}
 export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,detail}:{item:Item;palette:Paint;gridMm:number;detail:boolean}){
  const a=item.shape.outer[0],b=item.shape.outer.at(-1);if(!a||!b)return null;
  const d=Math.hypot(b.x-a.x,b.y-a.y);if(d<=0)return null;
@@ -73,6 +89,7 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
   <g fill="none" stroke={accent} strokeWidth={Math.min(border*.8,d*.12)} strokeLinecap="butt">
    {item.kind==="window"?(curved?<path data-curved-glazing="" d={curvePath}/>:<>{line(j,-h*.4,d-j,-h*.4)}{line(j,h*.4,d-j,h*.4)}</>):
     v==="hinged"?doorLeaves(j,d-j,item.swing).map((part,i)=><HingedLeaf key={i+":"+part.angle+":"+part.direction+":"+part.length} open={open} detail={detail} {...part} border={border} palette={palette}/>): 
+    v==="portcullis"||v==="sliding-wall"?<MovingBarrier open={open} variant={v} length={leaf} j={j} h={h} border={border} ticks={ticks} detail={detail} palette={palette}/>:
     open&&v!=="archway"?<>{line(j,-h*.5,j+Math.min(leaf*.18,width*.45),-h*.5)}{line(d-j-Math.min(leaf*.18,width*.45),h*.5,d-j,h*.5)}</>:
     v==="bulkhead"?<><rect x={j} y={-h+border*.55} width={d-2*j} height={width-border*1.1} fill={palette.metal} stroke={ink}/>{line(d/2,-h+border*.55,d/2,h-border*.55)}</>:
     v==="gate"?<>{line(j,0,d-j,0)}{detail&&ticks.map((x,i)=>line(x,-h*.75,x,h*.75,i))}</>:

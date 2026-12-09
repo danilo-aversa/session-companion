@@ -485,7 +485,9 @@
             "generator",
             "pump",
             "panel",
-            "container"
+            "container",
+            "portcullis",
+            "sliding-wall"
           ]
         },
         "swing": {
@@ -973,9 +975,8 @@
                   "gate",
                   "sliding",
                   "archway",
-                  "parapet",
-                  "balustrade",
-                  "railing"
+                  "portcullis",
+                  "sliding-wall"
                 ]
               }
             }

@@ -1,0 +1,357 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-moving-barriers",
+  "title": "Portcullis and secret sliding wall",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "room-profile",
+      "geometry": {
+        "kind": "rectangle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 6000,
+          "height": 6000
+        }
+      }
+    }
+  ],
+  "templates": [
+    {
+      "id": "column-template",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 250
+        },
+        "z": 0,
+        "height": 3000,
+        "material": "stone"
+      },
+      "parameters": [
+        {
+          "id": "radiusMm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 10,
+          "max": 500,
+          "default": 250
+        },
+        {
+          "id": "material",
+          "kind": "enum",
+          "target": "material",
+          "values": [
+            "stone",
+            "metal"
+          ],
+          "default": "stone"
+        }
+      ]
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 14000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "east-room",
+          "origin": {
+            "x": 6000,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "column-row",
+          "anchor": {
+            "regionId": "a",
+            "at": "northwest"
+          },
+          "origin": {
+            "x": 1500,
+            "y": 1500,
+            "z": 0
+          }
+        },
+        {
+          "id": "upper-row",
+          "parent": "column-row",
+          "origin": {
+            "x": 0,
+            "y": 3000,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "a",
+          "label": "Hall",
+          "geometry": {
+            "op": "profile",
+            "id": "room-profile"
+          },
+          "isolated": false
+        },
+        {
+          "id": "b",
+          "label": "Annex",
+          "frame": "east-room",
+          "geometry": {
+            "op": "profile",
+            "id": "room-profile"
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "room-a",
+          "kind": "room",
+          "label": "Hall",
+          "regionId": "a",
+          "geometry": {
+            "op": "region",
+            "id": "a"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone"
+        },
+        {
+          "id": "room-b",
+          "kind": "room",
+          "label": "Annex",
+          "regionId": "b",
+          "geometry": {
+            "op": "region",
+            "id": "b"
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone"
+        },
+        {
+          "id": "col",
+          "template": "column-template",
+          "version": 1,
+          "label": "Column",
+          "regionId": "a",
+          "frame": "column-row",
+          "repeat": {
+            "kind": "linear",
+            "keys": [
+              "west",
+              "east"
+            ],
+            "step": {
+              "x": 3000,
+              "y": 0,
+              "z": 0
+            }
+          }
+        },
+        {
+          "id": "col-upper",
+          "template": "column-template",
+          "version": 1,
+          "label": "Column",
+          "regionId": "a",
+          "frame": "upper-row",
+          "repeat": {
+            "kind": "linear",
+            "keys": [
+              "west",
+              "east"
+            ],
+            "step": {
+              "x": 3000,
+              "y": 0,
+              "z": 0
+            }
+          },
+          "values": {
+            "radiusMm": 200,
+            "material": "metal"
+          }
+        },
+        {
+          "id": "door-a-b",
+          "kind": "door",
+          "label": "Secret retractable stone panel",
+          "regionId": "a",
+          "z": 0,
+          "height": 2200,
+          "material": "stone",
+          "variant": "sliding-wall",
+          "host": {
+            "wallId": "shared-wall",
+            "start": 2400,
+            "end": 3400
+          },
+          "doorPolicy": {
+            "initiallyLocked": true,
+            "concealed": true
+          }
+        },
+        {
+          "id": "internal-wall",
+          "kind": "wall",
+          "label": "Explicit divider",
+          "regionId": "b",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "frame": "east-room",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 0,
+              "y": 4500
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 2000,
+                  "y": 4500
+                }
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "id": "portcullis",
+          "kind": "door",
+          "label": "Raised iron portcullis",
+          "regionId": "a",
+          "z": 0,
+          "height": 2200,
+          "material": "metal",
+          "variant": "portcullis",
+          "host": {
+            "wallId": "shared-wall",
+            "start": 4000,
+            "end": 5000
+          },
+          "doorPolicy": {
+            "initiallyLocked": false,
+            "concealed": false
+          }
+        }
+      ],
+      "perimeters": [
+        {
+          "regionId": "a",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "variant": "masonry",
+          "edges": [
+            {
+              "id": "north-a",
+              "index": 0
+            },
+            {
+              "id": "shared-wall",
+              "index": 1
+            },
+            {
+              "id": "south-a",
+              "index": 2
+            },
+            {
+              "id": "west-a",
+              "index": 3
+            }
+          ]
+        },
+        {
+          "regionId": "b",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "edges": [
+            {
+              "id": "north-b",
+              "index": 0
+            },
+            {
+              "id": "east-b",
+              "index": 1
+            },
+            {
+              "id": "south-b",
+              "index": 2
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "same-x",
+          "a": "column-row",
+          "b": "upper-row"
+        },
+        {
+          "kind": "distance",
+          "a": "column-row",
+          "b": "upper-row",
+          "minMm": 3000,
+          "maxMm": 3000
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "a-b",
+      "kind": "door",
+      "elementId": "door-a-b",
+      "from": {
+        "floorId": "ground",
+        "regionId": "a",
+        "opening": "door-a-b"
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "b",
+        "opening": "door-a-b"
+      }
+    },
+    {
+      "id": "gate-link",
+      "kind": "door",
+      "elementId": "portcullis",
+      "from": {
+        "floorId": "ground",
+        "regionId": "a",
+        "opening": "portcullis"
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "b",
+        "opening": "portcullis"
+      }
+    }
+  ]
+}
