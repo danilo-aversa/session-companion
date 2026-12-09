@@ -3,7 +3,7 @@ import {obj,array,id,label,integer,bool,choice,point,bounds,unique,insideBounds,
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "./registry.ts";
 import {validateVariant} from "./variants.ts";
 import {measureHostPath} from "./host-path.ts";
-import {validateStairFlight,validateFlightEnvelope,flightGeometry} from "./stair-flight.ts";
+import {validateStairFlight,validateFlightEnvelope,flightGeometry,checkStairBudget} from "./stair-flight.ts";
 import {validateFloorSurface,checkFloorSurfaceBudget} from "./floor-surface.ts";
 import {validateDoorSwing} from "./door-swing.ts";
 import {geometryValue,compileGeometry,authoredPoints,derivedPoints} from "./curves.ts";
@@ -61,7 +61,7 @@ export function validateMap(value:unknown,path="map",locations?:ReadonlySet<stri
   noOverlap(regions.map(value=>({value,shape:rs.get(value.id)!})),p+"/regions",budget);
   const elementsById=new Map(elements.map(e=>[e.id,e]));
   for(const e of elements){const ep=p+"/element/"+e.id,s=compile(e.geometry,ep),entry=REGISTRY[e.kind],reg=rs.get(e.regionId);if(!reg||s.closed!==entry.closed||!entry.geometries.includes(e.geometry.kind))fail(ep,"Invalid registry geometry or region");if(!contains(reg,s,budget))fail(ep,"Element outside assigned region");if(e.z<elevation||e.z+e.height>elevation+height)fail(ep,"Element outside floor vertical extent");if(e.kind==="room"&&(outsideArea2(reg,s,budget)>0||filledArea2(reg)!==filledArea2(s)))fail(ep,"Room footprint must equal assigned region");if(e.stair){validateFlightEnvelope(e.stair,s,ep+"/stair");const flight=compileGeometry({kind:"polygon",outer:flightGeometry(e.stair).outer,holes:[]},ep+"/stair",budget);if(!contains(s,flight,budget))fail(ep+"/stair","Flight must fit the authored stair footprint");}es.set(e.id,s);}
-  checkFloorSurfaceBudget(elements.map(e=>e.surface),p+"/surface");
+  checkFloorSurfaceBudget(elements.map(e=>e.surface),p+"/surface");checkStairBudget(elements.map(e=>e.stair),p+"/stairs");
   const roomIds=elements.filter(e=>e.kind==="room").map(e=>e.regionId);if(new Set(roomIds).size!==roomIds.length)fail(p,"Duplicate room for region");
   // Furniture and columns are solid footprints, room boundaries and connectivity are not.
   for(const reg of regions)noOverlap(elements.filter(e=>e.regionId===reg.id&&(REGISTRY[e.kind].layer==="furnishing"||e.kind==="column")).map(value=>({value,shape:es.get(value.id)!})),p+"/region/"+reg.id+"/solid-footprints",budget);
