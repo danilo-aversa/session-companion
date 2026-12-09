@@ -135,3 +135,13 @@ it("renders composite stairs with two directed flights and a visible landing",()
  const html=renderToStaticMarkup(<MapRenderer items={[item]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid={false} width={1000} height={1000} projection/>);
  expect(html).toContain('data-stair-flight="composite"');expect(html.match(/data-stair-ascent=""/g)).toHaveLength(2);expect(html.match(/data-stair-treads="8"/g)).toHaveLength(2);expect(html).toContain('data-stair-landing=""');
 });
+
+it("paints occupied solid volumes from lower to higher and renders raised deck finish",()=>{
+ const shape:CompiledShape={closed:true,outer:[{x:0,y:0},{x:2000,y:0},{x:2000,y:2000},{x:0,y:2000}],holes:[],bounds:{x:0,y:0,width:2000,height:2000}};
+ const deck:ProjectionShape={kind:"platform",layer:"architecture",material:"metal",shape,volume:{z:1800,height:200},surface:{pattern:"grating",moduleMm:500,angleDeg:0}};
+ const low:ProjectionShape={kind:"crate",layer:"furnishing",material:"wood",shape,volume:{z:0,height:1000}},high:ProjectionShape={kind:"crate",layer:"furnishing",material:"stone",shape,volume:{z:2000,height:800}};
+ const html=renderToStaticMarkup(<MapRenderer items={[high,deck,low]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid={false} width={1000} height={1000} projection/>);
+ expect(html).toContain('data-platform-top="2000"');expect(html).toContain('data-floor-pattern="grating"');
+ expect(html.indexOf('fill="#bca080"')).toBeLessThan(html.indexOf('data-platform-top="2000"'));
+ expect(html.indexOf('data-platform-top="2000"')).toBeLessThan(html.indexOf('fill="#30363a"'));
+});

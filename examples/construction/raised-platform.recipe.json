@@ -1,0 +1,161 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-raised-platform",
+  "title": "Raised deck with separated occupied volumes",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 5000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 9000,
+        "height": 7000
+      },
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "private",
+          "label": "Undisclosed area",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 7000,
+              "y": 0,
+              "width": 2000,
+              "height": 2000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "deck",
+          "kind": "platform",
+          "label": "deck",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1000,
+              "y": 1000,
+              "width": 4000,
+              "height": 4000
+            }
+          },
+          "z": 1800,
+          "height": 200,
+          "material": "metal",
+          "surface": {
+            "pattern": "grating",
+            "moduleMm": 500,
+            "angleDeg": 0
+          }
+        },
+        {
+          "id": "under-crate",
+          "kind": "crate",
+          "label": "under-crate",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "wood"
+        },
+        {
+          "id": "above-crate",
+          "kind": "crate",
+          "label": "above-crate",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 2000,
+          "height": 800,
+          "material": "wood"
+        },
+        {
+          "id": "support",
+          "kind": "column",
+          "label": "support",
+          "regionId": "hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1000,
+              "y": 1000,
+              "width": 400,
+              "height": 400
+            }
+          },
+          "z": 0,
+          "height": 1800,
+          "material": "stone"
+        },
+        {
+          "id": "private-deck",
+          "kind": "platform",
+          "label": "private-deck",
+          "regionId": "private",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 7300,
+              "y": 300,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 3000,
+          "height": 300,
+          "material": "stone"
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "disjoint-extrusions",
+          "a": "deck",
+          "b": "under-crate"
+        },
+        {
+          "kind": "disjoint-extrusions",
+          "a": "deck",
+          "b": "above-crate"
+        }
+      ]
+    }
+  ],
+  "connections": []
+}

@@ -1,5 +1,6 @@
 import { memo, useId, useMemo,type MouseEvent,type ReactNode } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
+import {isSolidKind} from "../../domain/map/spatial-volume";
 import {floorSurfaceKey} from "../../domain/map/floor-surface";
 import {FloorPatternDefinition,visibleFloorSurfaces} from "./FloorPatterns";
 import { scaleBar } from "./camera";
@@ -48,6 +49,16 @@ export function crateHatch(shape:CompiledShape):string|null{
 }
 function materialPaint(p:Palette,material:Material):string { return p[material] ?? p.neutral; }
 const paintOrder=(kind:ElementKind)=>kind==="room"?0:kind==="shaft"||kind==="vertical-opening"?1:kind==="lift"?2:kind==="wall"?6:kind==="door"||kind==="window"?7:kind==="column"?5:kind==="table"||kind==="crate"||kind==="bed"?4:3;
+/** Solid top surfaces are painted in ascending absolute Z; preserve legacy layer order otherwise. */
+export function compareMapPaint(a:ProjectionShape,b:ProjectionShape){
+ const group=(s:ProjectionShape)=>isSolidKind(s.kind)?4:paintOrder(s.kind);
+ const byGroup=group(a)-group(b);if(byGroup)return byGroup;
+ if(isSolidKind(a.kind)&&isSolidKind(b.kind)){
+  const top=(s:ProjectionShape)=>s.volume?s.volume.z+s.volume.height:0;
+  return top(a)-top(b)||paintOrder(a.kind)-paintOrder(b.kind);
+ }
+ return paintOrder(a.kind)-paintOrder(b.kind);
+}
 const lineKinds = new Set<ElementKind>(["wall","door","window"]);
 const verticalKinds = new Set<ElementKind>(["shaft","lift","vertical-opening"]);
 /** The symbol registry is paint-only. Decorations are clipped to compiled footprints. */
@@ -57,13 +68,13 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
   const line=lineKinds.has(kind);
   const vertical=verticalKinds.has(kind);
   const fill=!shape.closed ? "none" : vertical ? palette.void : materialPaint(palette,material);
-  const stroke=kind==="room"&&item.outline===false?"none":item.undisclosed ? palette.muted : kind==="window" ? palette.accent : palette.ink;
-  const symbol=kind==="room"&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair&&!item.stairRoute) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
+  const stroke=kind==="room"&&item.outline===false?"none":item.undisclosed ? palette.muted : kind==="window"||kind==="platform" ? palette.accent : palette.ink;
+  const symbol=(kind==="room"||kind==="platform")&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair&&!item.stairRoute) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
   const hatch=useMemo(()=>kind==="crate"?crateHatch(shape):null,[kind,shape]);
   const decoration=shape.closed&&symbol;
   const infrastructure=kind==="lift"||kind==="shaft"||kind==="stairs"||kind==="ramp";
-  const base=<path d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
+  const base=<path {...(kind==="platform"?{"data-platform-top":item.volume?item.volume.z+item.volume.height:undefined}:{})} d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : kind==="platform"?2:line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
       {...(!decoration&&!active&&item.onSelect?{onClick:item.onSelect,className:"sc-map-selectable"}:{})}/>;
   if(!decoration&&!active&&!infrastructure)return base;
   return <g onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
@@ -72,7 +83,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
     {infrastructure&&<InfrastructureMark item={item} palette={palette} detail={detail} stepDetail={stepDetail}/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
-},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.stair===after.item.stair&&before.item.stairRoute===after.item.stairRoute&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
+},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.stair===after.item.stair&&before.item.stairRoute===after.item.stairRoute&&before.item.volume===after.item.volume&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
 type RegionItem={id?:string;explicitArchitecture?:boolean;shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
@@ -129,9 +140,9 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
-  const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
-  const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute,volume})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(volume?{volume}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort(compareMapPaint),[sceneKey]);
+  const privateScene=useMemo(()=>projection?[]:[...items].sort(compareMapPaint),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
   const ordinary=useMemo(()=>ordered.filter(i=>!lineKinds.has(i.kind)),[ordered]);
   const architectural=useMemo(()=>ordered.filter(i=>lineKinds.has(i.kind)),[ordered]);
