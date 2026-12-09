@@ -35,7 +35,7 @@ test("real v2 import, map state CAS and two-window sanitized channel",async({pag
 import type {MapAction,MapDocument,MapSessionState,ProjectionDTO} from "../../src/domain/map/contracts";
 type DynamicsHarness={publish:(index:number)=>Promise<ProjectionDTO>;apply:(index:number,action:MapAction)=>Promise<{dto:ProjectionDTO;state:MapSessionState;stale:boolean}>;close:()=>void};
 test("dynamic architecture persists through store reopen and projection reconnect",async({page,context})=>{
- const recipes=await Promise.all(["hatch","moving-lift","moving-barriers","multi-stop-lift"].map(async name=>JSON.parse(await readFile("examples/construction/"+name+".recipe.json","utf8"))));
+ const recipes=await Promise.all(["hatch","moving-lift","moving-barriers","multi-stop-lift","liquid-basins"].map(async name=>JSON.parse(await readFile("examples/construction/"+name+".recipe.json","utf8"))));
  const base="/session-companion/src/";
  const paths={construction:base+"domain/map/construction-runtime.mjs",state:base+"data/map-state.ts",projection:base+"domain/map/projection.ts",channel:base+"app/projection-channel.ts"};
  await page.goto("./");
@@ -83,5 +83,6 @@ test("dynamic architecture persists through store reopen and projection reconnec
   const received=await screen.evaluate(async({id,path})=>{const {subscribeProjection}=await import(path) as typeof import("../../src/app/projection-channel");return await new Promise<ProjectionDTO|null>(resolve=>{let stop:()=>void=()=>{};stop=subscribeProjection(id,d=>{if(d?.shapes.some(x=>x.kind==="lift")){resolve(d);queueMicrotask(stop);}});});},{id:channel,path:base+"app/projection-channel.ts"});expect(received?.shapes.some(x=>x.kind==="lift")).toBe(true);
   await screen.reload();await expect(screen.getByRole("img",{name:"Projected map"})).toBeVisible();const resumed=await publish(3);expect(resumed.shapes.some(x=>x.kind==="lift")).toBe(true);
   await apply(3,{kind:"hide",floorId:"basement",regionId:"basement-hall"});const hidden=await publish(3);expect(hidden.shapes.some(x=>x.kind==="lift"||x.kind==="shaft")).toBe(false);
+  await publish(4);const water=screen.locator('[data-terrain-pattern="water"][data-liquid-surface-z]');await expect(water).toHaveAttribute("data-liquid-surface-z","-750");const flooded=await apply(4,{kind:"set-basin-depth",basinId:"reservoir",depthMm:1000});expect(flooded.stale).toBe(true);expect(flooded.state.basinDepthOverrides).toEqual([{basinId:"reservoir",depthMm:1000}]);await expect(water).toHaveAttribute("data-liquid-surface-z","0");expect(flooded.dto.shapes.find(x=>x.surface?.pattern==="water")?.shape.bounds.width).toBe(3000);await screen.reload();await expect(water).toHaveAttribute("data-liquid-surface-z","0");const drained=await apply(4,{kind:"set-basin-depth",basinId:"reservoir",depthMm:0});expect(drained.dto.shapes.some(x=>x.surface?.pattern==="water")).toBe(false);await expect(water).toHaveCount(0);await expect(screen.locator('[data-terrain-pattern="magma"][data-liquid-surface-z]')).toHaveCount(1);
  }finally{await page.evaluate(()=>(window as unknown as {testDynamics:DynamicsHarness}).testDynamics.close());await screen.close();}
 });
