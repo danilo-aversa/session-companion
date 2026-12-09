@@ -76,7 +76,7 @@ export async function openNativeLibrary(repository?:import("./directory-reposito
    }));
   },
   async get(key){const loaded=await load(key);return loaded?structuredClone(loaded.adventure):undefined;},
-  async getMapWorkspace(key){const loaded=await load(key);if(!loaded)return undefined;return {title:loaded.adventure.manifest.title,digest:loaded.digest,maps:Object.freeze([...(loaded.adventure.maps??[])])};},
+  async getMapWorkspace(key){const loaded=await load(key);if(!loaded)return undefined;return {title:loaded.adventure.manifest.title,digest:loaded.digest,maps:Object.freeze([...(loaded.adventure.maps??[])]),boundBridgeMapIds:Object.freeze([...new Set((loaded.adventure.interactions?.bridgeBindings??[]).map(b=>b.mapId))])};},
   async exportPackage(key){
    const result=await tx<{meta:Meta;bytes:Uint8Array}>(db,"readonly",(m,r,finish,fail)=>request(m.get(revisionKey(key)),fail,v=>{
     const meta=required(v as Meta|undefined);request(r.get(meta.key),fail,p=>finish({meta,bytes:payload(p as Raw|undefined,meta)}));

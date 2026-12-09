@@ -49,5 +49,6 @@ describe("B06 bound moving bridges",()=>{
   const view=resolveBridgeBindings(draft,bindings,initialToolSession(c),c.sourceDigest);
   const dto=projectMap(map,{...view.state,revealed:[],blackout:false});
   expect(dto.shapes).toEqual([]);expect(JSON.stringify(dto)).not.toContain("bridge-deployed");
+  const visible=projectMap(map,view.state);expect(visible.shapes.some(s=>s.kind==="bridge"&&s.bridgeStowed)).toBe(true);expect(JSON.stringify(visible)).not.toContain("bridge-deployed");expect(JSON.stringify(visible)).not.toContain("draw-deck");
  });
 });
