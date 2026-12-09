@@ -658,6 +658,128 @@
               "maximum": 256
             }
           }
+        },
+        "stairRoute": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "flights",
+            "landings"
+          ],
+          "properties": {
+            "flights": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "start",
+                  "end",
+                  "widthMm",
+                  "steps",
+                  "riseMm"
+                ],
+                "properties": {
+                  "start": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      }
+                    }
+                  },
+                  "end": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      }
+                    }
+                  },
+                  "widthMm": {
+                    "type": "integer",
+                    "minimum": 200,
+                    "maximum": 20000
+                  },
+                  "steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 256
+                  },
+                  "riseMm": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  }
+                }
+              }
+            },
+            "landings": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "outer"
+                ],
+                "properties": {
+                  "outer": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 16,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -793,6 +915,25 @@
               "kind": {
                 "const": "stairs"
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "stairRoute"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "stairs"
+              }
+            },
+            "not": {
+              "required": [
+                "stair"
+              ]
             }
           }
         }
@@ -1734,6 +1875,128 @@
                   "maximum": 256
                 }
               }
+            },
+            "stairRoute": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "flights",
+                "landings"
+              ],
+              "properties": {
+                "flights": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "start",
+                      "end",
+                      "widthMm",
+                      "steps",
+                      "riseMm"
+                    ],
+                    "properties": {
+                      "start": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "integer",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          },
+                          "y": {
+                            "type": "integer",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          }
+                        }
+                      },
+                      "end": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "integer",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          },
+                          "y": {
+                            "type": "integer",
+                            "minimum": -1000000,
+                            "maximum": 1000000
+                          }
+                        }
+                      },
+                      "widthMm": {
+                        "type": "integer",
+                        "minimum": 200,
+                        "maximum": 20000
+                      },
+                      "steps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 256
+                      },
+                      "riseMm": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      }
+                    }
+                  }
+                },
+                "landings": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 7,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "outer"
+                    ],
+                    "properties": {
+                      "outer": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 16,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "properties": {
+                            "x": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            "y": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           },
           "allOf": [
@@ -1762,6 +2025,25 @@
                   "kind": {
                     "const": "stairs"
                   }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "stairRoute"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "stairs"
+                  }
+                },
+                "not": {
+                  "required": [
+                    "stair"
+                  ]
                 }
               }
             }
