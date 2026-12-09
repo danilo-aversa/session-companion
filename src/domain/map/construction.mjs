@@ -132,8 +132,8 @@ function pathTransform(guide,station,path){
 }
 
 const authoredCount=g=>g.kind==="polygon"?g.outer.length+g.holes.reduce((n,r)=>n+r.length,0):g.kind==="path"?1+g.segments.reduce((n,s)=>n+(s.kind==="cubic"?3:s.kind==="line"?1:2),0):g.kind==="rectangle"?4:g.kind==="arc"?3:1;
-const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse","swing","surface","stair","stairRoute","spiralStair","thicknessMm","doorPolicy","bridgeMotion","mechanismPublic","liftInitial","liftInitialFloorId","hatchPolicy","conduitLinks","basin","mechanismPorts"];
-const PROTO_FIELDS=["kind","geometry","z","height","material","variant","surface","thicknessMm","mechanismPublic","mechanismPorts"];
+const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse","swing","surface","stair","stairRoute","spiralStair","thicknessMm","doorPolicy","bridgeMotion","mechanismPublic","mechanismInitial","liftInitial","liftInitialFloorId","hatchPolicy","conduitLinks","basin","mechanismPorts","mechanismInitial"];
+const PROTO_FIELDS=["kind","geometry","z","height","material","variant","surface","thicknessMm","mechanismPublic","mechanismPorts","mechanismInitial"];
 const optionalCopy=(o,ks)=>Object.fromEntries(ks.filter(k=>own(o,k)).map(k=>[k,o[k]]));
 // Parameter bindings are scalar and point only to a fixed list of declared
 // primitive fields. No executable expressions, arbitrary paths or dynamic keys.
@@ -256,7 +256,7 @@ export function expandConstruction(source,services,trace){
   const result=measureConstructionPath(shape,ring,reverse,path,work(path));guideCache.set(key,result);return result;
  }
  for(const k of profiles.keys())expression({op:"profile",id:k},p+"/profiles/"+k);
- for(const [k,v] of templates){fields(v,["id","version","element"],["parameters"],p+"/templates/"+k);templateParameters.set(k,parameters(v,p+"/templates/"+k));int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant","surface","thicknessMm","mechanismPublic","mechanismPorts"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
+ for(const [k,v] of templates){fields(v,["id","version","element"],["parameters"],p+"/templates/"+k);templateParameters.set(k,parameters(v,p+"/templates/"+k));int(v.version,p+"/templates/"+k+"/version",1,1000000);fields(v.element,["kind","geometry","z","height","material"],["variant","surface","thicknessMm","mechanismPublic","mechanismPorts","mechanismInitial"],p+"/templates/"+k+"/element");if(["door","window","room"].includes(v.element.kind))fail("TEMPLATE",p+"/templates/"+k,"Host openings and region rooms must be explicit");const g=expression(v.element.geometry,p+"/templates/"+k+"/element/geometry");int(v.element.z,p+"/templates/"+k+"/element/z");int(v.element.height,p+"/templates/"+k+"/element/height",1);services.element?.({...v.element,geometry:g},p+"/templates/"+k+"/element");}
  for(const [k,a] of assemblySources){
   const path=p+"/assemblies/"+k;fields(a,["id","version","children"],[],path);assemblyId(k,path+"/id");int(a.version,path+"/version",1,1000000);
   const children=index(a.children,path+"/children",CONSTRUCTION_LIMITS.assemblyChildren);if(!children.size)fail("COLLECTION_LIMIT",path,"Assembly requires at least one child");

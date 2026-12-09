@@ -100,7 +100,8 @@
               "hatch-open",
               "lift-stop",
               "lift-floor",
-              "basin-depth"
+              "basin-depth",
+              "mechanism-state"
             ]
           }
         }
