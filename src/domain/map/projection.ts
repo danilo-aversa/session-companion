@@ -8,7 +8,7 @@ export const blackoutProjection=(version=0):ProjectionDTO=>({schemaVersion:1,ver
 /** Only disclosed regions and registry geometry; no source ids/labels/bounds/metadata. */
 export function projectMap(source:MapDocument,state:MapSessionState):ProjectionDTO{
  const map=validateMap(source),s=validateMapState(state,state.scope,map);if(s.blackout)return blackoutProjection(s.version);
- const floor=compileFloor(map,s.projectedFloorId,new Set(s.revealed));if(!floor.regions.length)return blackoutProjection(s.version);
+ const floor=compileFloor(map,s.projectedFloorId,new Set(s.revealed),new Set(s.discoveredDoors??[]));if(!floor.regions.length)return blackoutProjection(s.version);
  const shapes:ProjectionShape[]=[];const openDoors=new Set(s.openDoors??[]);
  const roomRegions=new Set(floor.elements.filter(e=>e.kind==="room").map(e=>e.regionId));
  // Only visible, compiled architecture may influence the public surface. No secret ids or labels.

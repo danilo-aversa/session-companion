@@ -17,7 +17,9 @@ export interface FloorSurface {pattern:FloorPattern;moduleMm:number;angleDeg:num
 export interface StairFlight {start:Point;end:Point;widthMm:number;steps:number}
 /** Ordered flights and explicit intermediate landings; rises sum to element height. */
 export interface StairRoute {flights:(StairFlight&{riseMm:number})[];landings:{outer:Point[]}[]}
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;host?:{wallId:string;start:number;end:number};locationId?:string}
+/** Immutable private door policy. Omission means unlocked and ordinary disclosure. */
+export interface DoorPolicy {initiallyLocked:boolean;concealed:boolean}
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;doorPolicy?:DoorPolicy;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}
@@ -34,8 +36,8 @@ export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:s
 export interface CompiledFloor {id:string;label:string;elevation:number;bounds:Bounds;regions:{id:string;label:string;shape:CompiledShape}[];elements:CompiledElement[]}
 export interface MapScope {id:string;revision:string;mapId:string;sessionId:string}
 export interface Camera {bounds:Bounds}
-export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
-export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
+export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];lockOverrides?:string[];discoveredDoors?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
+export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"set-door-lock";doorId:string;locked:boolean}|{kind:"set-door-discovery";doorId:string;discovered:boolean}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
 export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection;outline?:false;doorOpen?:true}
 export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolean;bounds:Bounds|null;gridMm:number;shapes:ProjectionShape[]}
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}
