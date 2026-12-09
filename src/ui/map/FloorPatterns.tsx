@@ -23,6 +23,10 @@ export function FloorPatternDefinition({id,surface:s,ink}:{id:string;surface:Flo
  s.pattern==="mud"?"M9 15q12 -8 24 0M55 38q12 8 24 0M25 67q14 -9 28 0M77 84h9":
  s.pattern==="rubble"?"M12 16l18 -5 11 15 -12 14Z M62 12l18 13 -8 19 -19 -8Z M28 65l20 -8 17 20 -28 12Z":
  s.pattern==="arcane"?"M50 0L100 50 50 100 0 50ZM50 25L75 50 50 75 25 50Z":
+ s.pattern==="ice"?"M15 20L45 20 60 45 90 45M45 20L55 0M60 45L40 80 50 100M40 80L0 75":
+ s.pattern==="obsidian"?"M5 10L45 0 62 32 30 55 5 10M62 32L100 50 65 100 30 55M30 55L0 75":
+ s.pattern==="vegetation"?"M20 30V12M20 23L12 16M20 24L28 17M70 70V50M70 62L60 55M70 62L81 53M35 85L41 77":
+ s.pattern==="ash"?"M12 16l2 1M45 25l4 -1M81 12h3M20 55l5 2M65 70l3 2M12 88l4 -1M85 92h3":
  s.pattern==="chasm"?"M0 0L100 100M-50 0L50 100M50 0L150 100":
  "M0 0H100V100H0ZM0 50H100M50 0V100M0 0L50 50 100 0M0 100L50 50 100 100";
  return <pattern id={id} data-floor-pattern={s.pattern} patternUnits="userSpaceOnUse" x={0} y={0} width={m} height={m} viewBox="0 0 100 100" patternTransform={`rotate(${s.angleDeg})`}>
