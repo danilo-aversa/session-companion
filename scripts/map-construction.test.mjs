@@ -322,3 +322,18 @@ test("L and U stairs preserve explicit landings, ordered rise and stable topolog
   reject(recipe,x=>x.connections[0].to.point.y-=100,"MAP_VALIDATION");
  }
 });
+
+test("raised platform permits vertically separate solids but rejects actual volume intersection",async()=>{
+ const recipe=await fixture("raised-platform"),map=compileConstruction(recipe),floor=compileFloor(map,"ground");
+ assert.deepEqual(floor.elements.find(x=>x.id==="deck").volume,{z:1800,height:200});
+ assert.deepEqual(floor.elements.find(x=>x.id==="above-crate").volume,{z:2000,height:800});
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"raised-platform-test"};let state=initialMapState(scope,map);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"hall"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ const pub=projectMap(map,state);assert.equal(pub.schemaVersion,2);assert.equal(pub.shapes.filter(x=>x.kind==="platform").length,1);assert.deepEqual(pub.shapes.find(x=>x.kind==="platform").volume,{z:1800,height:200});
+ assert.ok(!JSON.stringify(pub).includes("private-deck"));
+ reject(recipe,x=>{x.floors[0].constraints=[];x.floors[0].elements.find(e=>e.id==="above-crate").z=1999},"MAP_VALIDATION");
+ reject(recipe,x=>{x.floors[0].constraints=[];x.floors[0].elements.find(e=>e.id==="under-crate").height=1801},"MAP_VALIDATION");
+ const legacy=copy(map);legacy.schemaVersion=1;assert.throws(()=>validateMap(legacy),/schema 2|positive-area overlap/);
+});

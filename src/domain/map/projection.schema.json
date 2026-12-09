@@ -96,7 +96,8 @@
               "bridge",
               "shaft",
               "lift",
-              "vertical-opening"
+              "vertical-opening",
+              "platform"
             ]
           },
           "layer": {
@@ -509,6 +510,26 @@
                 }
               }
             }
+          },
+          "volume": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "z",
+              "height"
+            ],
+            "properties": {
+              "z": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
           }
         },
         "allOf": [
@@ -661,7 +682,10 @@
             "then": {
               "properties": {
                 "kind": {
-                  "const": "room"
+                  "enum": [
+                    "room",
+                    "platform"
+                  ]
                 }
               }
             }
@@ -697,6 +721,40 @@
                   "stair"
                 ]
               }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "volume"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "column",
+                    "table",
+                    "crate",
+                    "bed",
+                    "platform"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "platform"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "volume"
+              ]
             }
           }
         ]
@@ -754,6 +812,18 @@
                     "required": [
                       "stairRoute"
                     ]
+                  },
+                  {
+                    "required": [
+                      "volume"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "platform"
+                      }
+                    }
                   }
                 ]
               },

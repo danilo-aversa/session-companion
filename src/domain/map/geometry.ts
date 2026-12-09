@@ -4,6 +4,7 @@ import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "./registry.ts";
 import {validateVariant} from "./variants.ts";
 import {measureHostPath} from "./host-path.ts";
 import {validateStairFlight,validateFlightEnvelope,flightGeometry,checkStairBudget,validateStairRoute,validateStairRouteEnvelope,stairEnds} from "./stair-flight.ts";
+import {isSolidKind,overlapZ} from "./spatial-volume.ts";
 import {validateFloorSurface,checkFloorSurfaceBudget} from "./floor-surface.ts";
 import {validateDoorSwing} from "./door-swing.ts";
 import {geometryValue,compileGeometry,authoredPoints,derivedPoints} from "./curves.ts";
@@ -27,7 +28,7 @@ function contains(container:CompiledShape,shape:CompiledShape,budget:WorkBudget)
  for(const ring of [shape.outer,...shape.holes])for(let i=0;i<ring.length-(shape.closed?0:1);i++){consume(budget,container.outer.length+container.holes.reduce((n,h)=>n+h.length,0));if(!containsLine(container,ring[i]!,ring[(i+1)%ring.length]!))return false;}
  return !shape.closed||outsideArea2(shape,container,budget)===0;
 }
-function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:WorkBudget){
+function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:WorkBudget,mayOverlap:(a:T,b:T)=>boolean=()=>true){
  if(items.length<2)return;
  // Choose the sweep with the lower total active interval density. This avoids
  // quadratic scans of tall corridors or aligned rows while retaining bounded work.
@@ -35,7 +36,7 @@ function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:Work
  for(const {shape:{bounds:b}} of items){minX=Math.min(minX,b.x);minY=Math.min(minY,b.y);maxX=Math.max(maxX,b.x+b.width);maxY=Math.max(maxY,b.y+b.height);sumX+=b.width;sumY+=b.height;}
  const axis=sumX/Math.max(1,maxX-minX)<=sumY/Math.max(1,maxY-minY)?"x":"y",extent=axis==="x"?"width":"height";
  const sorted=[...items].sort((a,b)=>a.shape.bounds[axis]-b.shape.bounds[axis]);
- for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;consume(budget);if(b.shape.bounds[axis]>=a.shape.bounds[axis]+a.shape.bounds[extent])break;if(boxesOverlap(a.shape.bounds,b.shape.bounds)&&(axisRectangle(a.shape)&&axisRectangle(b.shape)||overlapArea2(a.shape,b.shape,budget)>0))fail(p,"Unintended positive-area overlap");}}
+ for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;consume(budget);if(b.shape.bounds[axis]>=a.shape.bounds[axis]+a.shape.bounds[extent])break;if(mayOverlap(a.value,b.value)&&boxesOverlap(a.shape.bounds,b.shape.bounds)&&(axisRectangle(a.shape)&&axisRectangle(b.shape)||overlapArea2(a.shape,b.shape,budget)>0))fail(p,"Unintended positive-area overlap");}}
 }
 function hostLine(e:MapElement,wall:MapElement,shapes:Map<string,CompiledShape>,p:string,budget:WorkBudget,cache:Map<string,ReturnType<typeof measureHostPath>>){
  const w=shapes.get(wall.id)!,d=shapes.get(e.id)!,h=e.host!;
@@ -63,8 +64,9 @@ export function validateMap(value:unknown,path="map",locations?:ReadonlySet<stri
   for(const e of elements){const ep=p+"/element/"+e.id,s=compile(e.geometry,ep),entry=REGISTRY[e.kind],reg=rs.get(e.regionId);if(!reg||s.closed!==entry.closed||!entry.geometries.includes(e.geometry.kind))fail(ep,"Invalid registry geometry or region");if(!contains(reg,s,budget))fail(ep,"Element outside assigned region");if(e.z<elevation||e.z+e.height>elevation+height)fail(ep,"Element outside floor vertical extent");if(e.kind==="room"&&(outsideArea2(reg,s,budget)>0||filledArea2(reg)!==filledArea2(s)))fail(ep,"Room footprint must equal assigned region");if(e.stair){validateFlightEnvelope(e.stair,s,ep+"/stair");const flight=compileGeometry({kind:"polygon",outer:flightGeometry(e.stair).outer,holes:[]},ep+"/stair",budget);if(!contains(s,flight,budget))fail(ep+"/stair","Flight must fit the authored stair footprint");}if(e.stairRoute){const route=e.stairRoute,rp=ep+"/stairRoute";validateStairRouteEnvelope(route,s,rp);if(route.flights.reduce((n,f)=>n+f.riseMm,0)!==e.height)fail(rp,"Flight rises must sum to connector height");const flights=route.flights.map((f,i)=>compile({kind:"polygon",outer:flightGeometry(f).outer,holes:[]},rp+"/flight/"+i)),landings=route.landings.map((l,i)=>compile({kind:"polygon",outer:l.outer,holes:[]},rp+"/landing/"+i)),parts=[...flights,...landings];for(const part of parts)if(!contains(s,part,budget))fail(rp,"Flight or landing outside authored footprint");noOverlap(parts.map((shape,i)=>({value:i,shape})),rp,budget);if(parts.reduce((n,part)=>n+filledArea2(part),0)!==filledArea2(s))fail(rp,"Stair footprint must equal the union of flights and landings");for(let i=0;i<landings.length;i++){const a=flightGeometry(route.flights[i]!).outer,b=flightGeometry(route.flights[i+1]!).outer,l=landings[i]!;if(!containsLine(l,a[1]!,a[2]!)||!containsLine(l,b[0]!,b[3]!))fail(rp+"/landing/"+i,"Landing must meet full exit and entrance edges of consecutive flights");}}es.set(e.id,s);}
   checkFloorSurfaceBudget(elements.map(e=>e.surface),p+"/surface");checkStairBudget(elements.map(e=>e.stairRoute??e.stair),p+"/stairs");
   const roomIds=elements.filter(e=>e.kind==="room").map(e=>e.regionId);if(new Set(roomIds).size!==roomIds.length)fail(p,"Duplicate room for region");
-  // Furniture and columns are solid footprints, room boundaries and connectivity are not.
-  for(const reg of regions)noOverlap(elements.filter(e=>e.regionId===reg.id&&(REGISTRY[e.kind].layer==="furnishing"||e.kind==="column")).map(value=>({value,shape:es.get(value.id)!})),p+"/region/"+reg.id+"/solid-footprints",budget);
+  // Schema 2 solid footprints are occupied extrusions; Z-separated objects may overlap in XY.
+  // Region and floor overlap rules remain unchanged. Legacy schema 1 keeps its planar restriction.
+  for(const reg of regions)noOverlap(elements.filter(e=>e.regionId===reg.id&&isSolidKind(e.kind)).map(value=>({value,shape:es.get(value.id)!})),p+"/region/"+reg.id+"/solid-footprints",budget,(a,b)=>schemaVersion===1||overlapZ(a,b));
   const openings=new Map<string,MapElement[]>(),hostMeasures=new Map<string,ReturnType<typeof measureHostPath>>();for(const e of elements)if(e.host){const wall=elementsById.get(e.host.wallId);if(!wall||wall.kind!=="wall")fail(p+"/element/"+e.id,"Unknown host wall");if(schemaVersion===1&&(wall.geometry.kind!=="path"||wall.geometry.segments.length!==1||wall.geometry.segments[0]?.kind!=="line"))fail(p+"/element/"+e.id,"Map schema 1 requires a single straight host wall");hostLine(e,wall,es,p+"/element/"+e.id,budget,hostMeasures);const list=openings.get(wall.id)??[];list.push(e);openings.set(wall.id,list);}
   for(const [wall,open] of openings){open.sort((a,b)=>a.host!.start-b.host!.start);for(let i=1;i<open.length;i++)if(open[i]!.host!.start<open[i-1]!.host!.end)fail(p+"/wall/"+wall,"Overlapping host openings");}
   const floor={id:fid,label:label(f.label,p+"/label"),elevation,height,bounds:box,regions,elements};data.set(fid,{floor,regions:rs,elements:es});return floor;
@@ -82,7 +84,7 @@ export function validateMap(value:unknown,path="map",locations?:ReadonlySet<stri
  }
  for(const f of floors)for(const e of f.elements)if(["door","stairs","ramp","bridge","shaft","lift"].includes(e.kind)&&!connectedElements.has(e.id))fail(path+"/element/"+e.id,"Missing topology connection");
  const reachable=floors.flatMap(f=>f.regions.filter(r=>!r.isolated).map(r=>regionKey(f.id,r.id)));if(reachable.length){const visited=new Set<string>(),queue=[reachable[0]!];for(let i=0;i<queue.length;i++){const k=queue[i]!;if(visited.has(k))continue;visited.add(k);for(const n of adjacency.get(k)??[])if(!visited.has(n))queue.push(n);}if(visited.size!==reachable.length)fail(path+"/connections","Disconnected non-isolated region");}
- if(schemaVersion===1&&floors.some(f=>f.elements.some(e=>e.variant!==undefined||e.swing!==undefined||e.surface!==undefined||e.stair!==undefined||e.stairRoute!==undefined)))fail(path+"/schemaVersion","Variants, swing, stair flight and floor finish require map schema 2");
+ if(schemaVersion===1&&floors.some(f=>f.elements.some(e=>e.variant!==undefined||e.swing!==undefined||e.surface!==undefined||e.stair!==undefined||e.stairRoute!==undefined||e.kind==="platform")))fail(path+"/schemaVersion","Variants, swing, stair flight and floor finish require map schema 2 (also platforms)");
  const map:MapDocument={schemaVersion,id:id(o.id,path+"/id"),title:label(o.title,path+"/title"),gridMm:integer(o.gridMm,path+"/gridMm",100,100000),floors,connections};deepFreeze(map);prepared.set(map,{map,floors:data});return map;
 }
 function getPrepared(map:MapDocument):Prepared{const validated=validateMap(map);return prepared.get(validated)!;}
@@ -92,7 +94,7 @@ export function compileFloor(map:MapDocument,floorId:string,disclosed?:ReadonlyS
  const byConnection=disclosed?new Map(p.map.connections.map(c=>[c.elementId,c])):null;
  const canRender=(e:MapElement)=>{if(!allowed(e.regionId))return false;if(!disclosed)return true;const c=byConnection?.get(e.id);return !c||disclosed.has(regionKey(c.from.floorId,c.from.regionId))&&disclosed.has(regionKey(c.to.floorId,c.to.regionId));};
  const visible=f.elements.filter(canRender),out:CompiledElement[]=[],byHost=new Map<string,MapElement[]>();for(const e of visible){if(e.host){const a=byHost.get(e.host.wallId)??[];a.push(e);byHost.set(e.host.wallId,a);}}
- const emit=(e:MapElement,shape:CompiledShape,derivedId=e.id)=>out.push({id:derivedId,kind:e.kind,layer:LAYERS[e.kind],label:e.label,regionId:e.regionId,shape,material:e.material,...(e.variant?{variant:e.variant}:{}),...(e.swing?{swing:e.swing}:{}),...(e.surface?{surface:e.surface}:{}),...(e.stair?{stair:e.stair}:{}),...(e.stairRoute?{stairRoute:e.stairRoute}:{})});
+ const emit=(e:MapElement,shape:CompiledShape,derivedId=e.id)=>out.push({id:derivedId,kind:e.kind,layer:LAYERS[e.kind],label:e.label,regionId:e.regionId,shape,material:e.material,...(e.variant?{variant:e.variant}:{}),...(e.swing?{swing:e.swing}:{}),...(e.surface?{surface:e.surface}:{}),...(e.stair?{stair:e.stair}:{}),...(e.stairRoute?{stairRoute:e.stairRoute}:{}),...(p.map.schemaVersion===2&&isSolidKind(e.kind)?{volume:{z:e.z,height:e.height}}:{})});
  const cutBudget=newBudget();
  for(const e of visible){const shape=data.elements.get(e.id)!;const openings=e.kind==="wall"?(byHost.get(e.id)??[]).sort((a,b)=>a.host!.start-b.host!.start):[];if(!openings.length){emit(e,shape);continue;}
   const host=measureHostPath(shape,"map/host/"+e.id,cutBudget);let start=host.first,part=0;
