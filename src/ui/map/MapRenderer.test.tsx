@@ -145,3 +145,14 @@ it("paints occupied solid volumes from lower to higher and renders raised deck f
  expect(html.indexOf('fill="#bca080"')).toBeLessThan(html.indexOf('data-platform-top="2000"'));
  expect(html.indexOf('data-platform-top="2000"')).toBeLessThan(html.indexOf('fill="#30363a"'));
 });
+
+it("renders each barrier independently and keeps physical thickness out of paint widths",()=>{
+ const shape:CompiledShape={closed:false,outer:[{x:0,y:1000},{x:3000,y:1000}],holes:[],bounds:{x:0,y:1000,width:3000,height:0}};
+ const item:ProjectionShape={kind:"barrier",layer:"architecture",material:"stone",shape,variant:"parapet",section:{z:0,height:1100,thicknessMm:100}};
+ const render=(i:ProjectionShape)=>renderToStaticMarkup(<MapRenderer items={[i]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid={false} width={1000} height={1000} projection/>);
+ expect(render(item)).toContain('data-barrier-variant="parapet"');
+ expect(render({...item,variant:"balustrade"})).toContain('data-barrier-variant="balustrade"');
+ expect(render({...item,variant:"railing"})).toContain('data-barrier-variant="railing"');
+ const strokes=(html:string)=>html.match(/stroke-width="[^"]+"/g);
+ expect(strokes(render(item))).toEqual(strokes(render({...item,section:{z:0,height:1100,thicknessMm:900}})));
+});

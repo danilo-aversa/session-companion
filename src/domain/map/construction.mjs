@@ -348,13 +348,13 @@ export function expandConstruction(source,services,trace){
    }
   }
   for(const [i,v] of list(valueOr(f,"perimeters",[]),fp+"/perimeters").entries()){
-   const path=fp+"/perimeters/"+i;fields(v,["regionId","z","height","material","edges"],["variant","space"],path);
+   const path=fp+"/perimeters/"+i;fields(v,["regionId","z","height","material","edges"],["variant","space","thicknessMm"],path);
    const rid=identity(v.regionId,path+"/regionId"),resolved=region(rid),ref=regionLocals.get(rid),space=enumeration(valueOr(v,"space","world"),["world","local"],path+"/space"),g=space==="local"?ref.geometry:resolved.geometry,m=space==="local"?ref.frame:base;
    boundaryRings(g,path);
    for(const [j,edge] of list(v.edges,path+"/edges",CONSTRUCTION_LIMITS.instances,1).entries()){
-    const epath=path+"/edges/"+j;fields(edge,["id"],["index","segment","ring","label","variant","material","z","height"],epath);
+    const epath=path+"/edges/"+j;fields(edge,["id"],["index","segment","ring","label","variant","material","z","height","thicknessMm"],epath);
     if(own(edge,"index")===own(edge,"segment"))fail("BOUNDARY_SELECTION",epath,"Choose index or explicit segment");
-    const [a,b]=edgeSelection(g,edge,epath,work(epath)),id=identity(edge.id,epath+"/id"),meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"]))};
+    const [a,b]=edgeSelection(g,edge,epath,work(epath)),id=identity(edge.id,epath+"/id"),meta={kind:"wall",label:valueOr(edge,"label",id),regionId:rid,z:valueOr(edge,"z",v.z),height:valueOr(edge,"height",v.height),material:valueOr(edge,"material",v.material),...(own(edge,"variant")?{variant:edge.variant}:optionalCopy(v,["variant"])),...(own(edge,"thicknessMm")?{thicknessMm:edge.thicknessMm}:optionalCopy(v,["thicknessMm"]))};
     const wall=line(apply(m,a,epath+"/start"),apply(m,b,epath+"/end"));if(eq(wall.start,wall.segments[0].to))fail("BOUNDARY_SEGMENT",epath,"Rounded segment collapsed");
     emit({...common(meta,id,base,epath),geometry:wall},epath);
    }

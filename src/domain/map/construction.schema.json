@@ -2878,6 +2878,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000000
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
                   }
                 }
               },
@@ -2943,6 +2948,11 @@
                   },
                   "segment": {
                     "$ref": "#/$defs/boundarySegment"
+                  },
+                  "thicknessMm": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 10000
                   }
                 }
               }
@@ -2956,6 +2966,11 @@
             "world",
             "local"
           ]
+        },
+        "thicknessMm": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
         }
       }
     },

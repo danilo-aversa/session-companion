@@ -56,3 +56,6 @@ A04 composite stair routes support L/U or other non-overlapping straight flights
 
 ## A05 bounded spatial solids
 Schema 2 adds platform slabs and positive-area/positive-height overlap validation for platform/column/furnishing extrusions. Canonical geometry + z/height is the sole source; public volume is derived only after disclosure and used for top-surface ordering. Schema 1 retains planar collision checks. Regions/floor extents and actual traversal remain unchanged; supports and mezzanine connectivity are not inferred. No 3D renderer or physics.
+
+## A06/A07 first physical-section increment
+Explicit barrier line geometry with parapet/balustrade/railing variant, shared dedicated plan symbols, required physical thickness. Optional wall thickness (including opt-in perimeter defaults and overrides) and derived opening thickness preserve source z/height and centerline reference in disclosed compiled section metadata. Graphic wall network and normalized barrier width remain independent. Actual offset footprint, volumetric junctions and lintel/sill geometry still need a later A07 compiler; physical collision is not inferred from strokes. Secondary support and window variants remain open.
