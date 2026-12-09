@@ -241,3 +241,24 @@ test("intentional hinged swing is preserved in compilation, public disclosure an
  const {doorLeaves}=await import("../src/domain/map/door-swing.ts");
  assert.deepEqual(doorLeaves(0,1000,door.swing),[{pivot:0,direction:1,length:350,angle:60},{pivot:1000,direction:-1,length:650,angle:-60}]);
 });
+
+test("curved shared-wall opening follows exact host chain, cuts only when disclosed, and roundtrips",async()=>{
+ const recipe=await fixture("curved-host"),map=compileConstruction(recipe),door=e(map,"arc-door");
+ assert.equal(door.geometry.segments.length,6);
+ const {measureHostPath,openingConnectionPoint}=await import("../src/domain/map/host-path.ts");
+ const host=compileGeometry(e(map,"arc-wall").geometry,"host",newBudget()),measure=measureHostPath(host,"test",newBudget()),span=measure.slice(measure.at(door.host.start),measure.at(door.host.end));
+ assert.deepEqual(span,host.outer.slice(6,13));
+ assert.deepEqual(map.connections[0].from.point,openingConnectionPoint(span));assert.deepEqual(map.connections[0].from.point,map.connections[0].to.point);
+ const hidden=compileFloor(map,"ground",new Set([JSON.stringify(["ground","a"])])),shown=compileFloor(map,"ground");
+ assert.deepEqual(hidden.elements.find(x=>x.id==="arc-wall").shape.outer,host.outer);assert.ok(!hidden.elements.some(x=>x.id==="arc-door"));
+ assert.deepEqual(shown.elements.find(x=>x.id==="arc-wall:0").shape.outer,host.outer.slice(0,7));
+ assert.deepEqual(shown.elements.find(x=>x.id==="arc-wall:1").shape.outer,host.outer.slice(12));
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const r=copy(recipe);r.floors[0].elements[1].reverse=true;assert.deepEqual(compileConstruction(r).connections,map.connections);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"curved-test"};let state=initialMapState(scope,map);
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"a"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ assert.ok(!projectMap(map,state).shapes.some(x=>x.kind==="door"));state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"b"});
+ assert.deepEqual(projectMap(map,state).shapes.find(x=>x.kind==="door").shape.outer,span);
+ reject(recipe,x=>x.floors[0].elements[1].host.start=1,"MAP_VALIDATION");
+});

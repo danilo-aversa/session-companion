@@ -38,7 +38,7 @@ function edgesFrom(items:readonly ProjectionShape[]):Edge[]{
  }
  // Bounded sweep for T/X junctions and collinear duplicates. Dense pathological
  // scenes keep their endpoint joins rather than unbounded quadratic work.
- const openingEdges:Edge[]=items.filter(i=>i.kind==="door"||i.kind==="window").flatMap(i=>{const a=i.shape.outer[0],b=i.shape.outer.at(-1);return a&&b&&length(sub(b,a))>EPS?[{a,b,variant:"masonry" as const,ts:[],cuts:[],opening:true as const}]:[]});
+ const openingEdges:Edge[]=items.filter(i=>i.kind==="door"||i.kind==="window").flatMap(i=>i.shape.outer.slice(1).flatMap((b,n)=>{const a=i.shape.outer[n]!;return length(sub(b,a))>EPS?[{a,b,variant:"masonry" as const,ts:[],cuts:[],opening:true as const}]:[]}));
  const sorted=[...source,...openingEdges].sort((a,b)=>Math.min(a.a.x,a.b.x)-Math.min(b.a.x,b.b.x));
  let checks=0,splitCount=0;
  outer:for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;if(Math.min(b.a.x,b.b.x)>Math.max(a.a.x,a.b.x)+1)break;if(++checks>250000)break outer;

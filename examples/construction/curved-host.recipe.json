@@ -1,0 +1,276 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-curved-host",
+  "title": "Curved shared boundary with intentional opening",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 9000,
+        "height": 9000
+      },
+      "regions": [
+        {
+          "id": "a",
+          "label": "Outer hall",
+          "isolated": false,
+          "geometry": {
+            "kind": "polygon",
+            "outer": [
+              {
+                "x": 1000,
+                "y": 1000
+              },
+              {
+                "x": 4000,
+                "y": 1000
+              },
+              {
+                "x": 4261,
+                "y": 1011
+              },
+              {
+                "x": 4521,
+                "y": 1046
+              },
+              {
+                "x": 4776,
+                "y": 1102
+              },
+              {
+                "x": 5026,
+                "y": 1181
+              },
+              {
+                "x": 5268,
+                "y": 1281
+              },
+              {
+                "x": 5500,
+                "y": 1402
+              },
+              {
+                "x": 5721,
+                "y": 1543
+              },
+              {
+                "x": 5928,
+                "y": 1702
+              },
+              {
+                "x": 6121,
+                "y": 1879
+              },
+              {
+                "x": 6298,
+                "y": 2072
+              },
+              {
+                "x": 6457,
+                "y": 2279
+              },
+              {
+                "x": 6598,
+                "y": 2500
+              },
+              {
+                "x": 6719,
+                "y": 2732
+              },
+              {
+                "x": 6819,
+                "y": 2974
+              },
+              {
+                "x": 6898,
+                "y": 3224
+              },
+              {
+                "x": 6954,
+                "y": 3479
+              },
+              {
+                "x": 6989,
+                "y": 3739
+              },
+              {
+                "x": 7000,
+                "y": 4000
+              },
+              {
+                "x": 7000,
+                "y": 7000
+              },
+              {
+                "x": 1000,
+                "y": 7000
+              }
+            ],
+            "holes": []
+          }
+        },
+        {
+          "id": "b",
+          "label": "Inner hall",
+          "isolated": false,
+          "geometry": {
+            "kind": "polygon",
+            "outer": [
+              {
+                "x": 4000,
+                "y": 1000
+              },
+              {
+                "x": 7000,
+                "y": 1000
+              },
+              {
+                "x": 7000,
+                "y": 4000
+              },
+              {
+                "x": 6989,
+                "y": 3739
+              },
+              {
+                "x": 6954,
+                "y": 3479
+              },
+              {
+                "x": 6898,
+                "y": 3224
+              },
+              {
+                "x": 6819,
+                "y": 2974
+              },
+              {
+                "x": 6719,
+                "y": 2732
+              },
+              {
+                "x": 6598,
+                "y": 2500
+              },
+              {
+                "x": 6457,
+                "y": 2279
+              },
+              {
+                "x": 6298,
+                "y": 2072
+              },
+              {
+                "x": 6121,
+                "y": 1879
+              },
+              {
+                "x": 5928,
+                "y": 1702
+              },
+              {
+                "x": 5721,
+                "y": 1543
+              },
+              {
+                "x": 5500,
+                "y": 1402
+              },
+              {
+                "x": 5268,
+                "y": 1281
+              },
+              {
+                "x": 5026,
+                "y": 1181
+              },
+              {
+                "x": 4776,
+                "y": 1102
+              },
+              {
+                "x": 4521,
+                "y": 1046
+              },
+              {
+                "x": 4261,
+                "y": 1011
+              }
+            ],
+            "holes": []
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "arc-wall",
+          "kind": "wall",
+          "label": "Curved boundary",
+          "regionId": "a",
+          "geometry": {
+            "kind": "arc",
+            "start": {
+              "x": 4000,
+              "y": 1000
+            },
+            "center": {
+              "x": 4000,
+              "y": 4000
+            },
+            "end": {
+              "x": 7000,
+              "y": 4000
+            },
+            "clockwise": true
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone"
+        },
+        {
+          "id": "arc-door",
+          "kind": "door",
+          "label": "Intentional curved opening",
+          "regionId": "a",
+          "z": 0,
+          "height": 2200,
+          "material": "wood",
+          "host": {
+            "wallId": "arc-wall",
+            "start": 1570,
+            "end": 3140
+          },
+          "swing": {
+            "hinge": "both",
+            "side": "negative",
+            "angleDeg": 90
+          }
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "arc-link",
+      "kind": "door",
+      "from": {
+        "floorId": "ground",
+        "regionId": "a",
+        "opening": "arc-door"
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "b",
+        "opening": "arc-door"
+      },
+      "elementId": "arc-door"
+    }
+  ]
+}

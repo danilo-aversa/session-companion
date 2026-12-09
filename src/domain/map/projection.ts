@@ -17,5 +17,5 @@ export function projectMap(source:MapDocument,state:MapSessionState):ProjectionD
  for(const e of floor.elements)shapes.push({kind:e.kind,layer:e.layer,shape:e.shape,material:e.material,...(e.variant?{variant:e.variant}:{}),...(e.swing?{swing:e.swing}:{}),...(e.kind==="door"&&openDoors.has(e.id)?{doorOpen:true as const}:{}),...(e.kind==="room"&&explicit.has(e.regionId)?{outline:false as const}:{})});
  const corners=floor.regions.flatMap(r=>{const b=r.shape.bounds;return [{x:b.x,y:b.y},{x:b.x+b.width,y:b.y+b.height}];});const disclosed:Bounds=envelope(corners);
  const view=s.camera?intersectBounds(s.camera.bounds,disclosed):disclosed;if(!view||!shapes.length)return blackoutProjection(s.version);
- return validateProjectionDTO({schemaVersion:shapes.some(x=>x.variant!==undefined||x.swing!==undefined||x.outline===false||x.doorOpen===true)?2:1,version:s.version,blackout:false,bounds:view,gridMm:map.gridMm,shapes});
+ return validateProjectionDTO({schemaVersion:shapes.some(x=>x.variant!==undefined||x.swing!==undefined||((x.kind==="door"||x.kind==="window")&&x.shape.outer.length>2)||x.outline===false||x.doorOpen===true)?2:1,version:s.version,blackout:false,bounds:view,gridMm:map.gridMm,shapes});
 }

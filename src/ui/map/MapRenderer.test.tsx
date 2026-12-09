@@ -89,3 +89,14 @@ it("renders an asymmetric double hinged door with independent opposite rotations
  const html=renderToStaticMarkup(<MapRenderer items={[door]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid width={800} height={800} projection/>);
  expect(html.match(/data-door-leaf=""/g)).toHaveLength(2);expect(html).toContain('transform="rotate(60)"');expect(html).toContain('transform="rotate(-60)"');
 });
+
+it("renders curved opening glazing and does not subtract its straight chord from unrelated walls",()=>{
+ const pts=[{x:1000,y:1000},{x:1500,y:1200},{x:2000,y:1000}];
+ const shape:CompiledShape={closed:false,outer:pts,holes:[],bounds:{x:1000,y:1000,width:1000,height:200}};
+ const window:ProjectionShape={kind:"window",layer:"openings",material:"glass",shape};
+ const html=renderToStaticMarkup(<MapRenderer items={[window]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid width={800} height={800} projection/>);
+ expect(html).toContain('data-curved-glazing=""');
+ const chord:ProjectionShape={kind:"wall",layer:"architecture",material:"stone",shape:{...shape,outer:[pts[0]!,pts[2]!],bounds:{x:1000,y:1000,width:1000,height:0}}};
+ const {width,border}=wallSection(1000);
+ expect(buildWallNetwork([chord,window],width,border,true).outer).toBe(buildWallNetwork([chord],width,border,true).outer);
+});
