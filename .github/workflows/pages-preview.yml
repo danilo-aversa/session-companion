@@ -10,7 +10,7 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: d0d2c768c80b089d04b66c33f07203cba0f27f0afbf9ead399812c3c7657dd73
+  CANDIDATE_SHA: c5c0250f6c337735bfa2edb9b89d153403c38c79bef7d75311b98c9789051ddf
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -38,7 +38,9 @@ jobs:
         run: |
           npm ci
           if [[ "$CANDIDATE_SHA" == "703cf00dea8226055e0f826c1303c8bb7940a93f91c32283f38d6dc488c9eae1" ]]; then npx vitest run tests/development/live-reference.test.ts tests/development/character.test.ts tests/development/live-connection.test.ts tests/development/live-service-race.test.ts src/views/live/session-ui-state.test.ts src/views/live/reference-cache.test.ts; fi
+          if [[ "$CANDIDATE_SHA" == "c5c0250f6c337735bfa2edb9b89d153403c38c79bef7d75311b98c9789051ddf" ]]; then npm run test:construction; npx vitest run src/ui/map/MapRenderer.test.tsx tests/development/map.test.ts tests/development/session-tools.test.ts tests/development/bridge-binding.test.ts; fi
           npm run build
+          if [[ "$CANDIDATE_SHA" == "c5c0250f6c337735bfa2edb9b89d153403c38c79bef7d75311b98c9789051ddf" ]]; then npx playwright install --with-deps chromium webkit; npx playwright test --config playwright.iteration-b-engine.config.ts --project chromium --project webkit --grep "dynamic architecture"; fi
           if [[ "$CANDIDATE_SHA" == "703cf00dea8226055e0f826c1303c8bb7940a93f91c32283f38d6dc488c9eae1" ]]; then npx playwright install --with-deps chromium webkit && npx playwright test --config playwright.mobile-sheet.config.ts; fi
           node scripts/prepare-preview.mjs "$RUNNER_TEMP/sc-public"
       - name: Retain targeted browser failure evidence
@@ -71,7 +73,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/pages-site
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: false # One-shot candidate qualification
     needs: build
     permissions:
       pages: write
