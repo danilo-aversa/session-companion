@@ -145,3 +145,8 @@ Implemented versioned, namespaced, self-contained module attachment without impl
 ### B05 — Stateful mechanisms (2026-12-09)
 
 - Candidate c5b32d994fa17d4cee5c0a40f877c651d2012de7de06afdf0711677a44189bf5: eight optional typed mechanism-state families, explicit authored defaults, sparse durable overrides, private/visible split, state-specific vector glyphs, Director and standalone controls, template support and enum-based single-authority binding. Compound valve/pump example and no automatic trap or flow inference. Initial expansion defect found by qualification 48308221463, fixed and requalified in 48308493849 (PASS including Chromium/WebKit). No physical device or complete Master UI journey claimed.
+
+### B01 — Planar moving bridges (2026-12-09)
+
+- Candidate d0d2c768c80b089d04b66c33f07203cba0f27f0afbf9ead399812c3c7657dd73: rotate/translate poses, declared private clearance, analytic continuous corner extrema conservatively bounded in integer XY, floor and connected-region containment, obstacle/section and competing clearance rejection. Existing retract/drawbridge state and binding retained; Master menu uses actual moved hit footprint, standalone controls and projection guard now support bridge state. Animated poses are visual only, topology and disclosure unchanged. Example and exact canonical roundtrip.
+- Qualification 48311177843 PASS including Chromium/WebKit persistence, transformed endpoint poses, reconnect and disclosure. The conservative rectangle may reject tight valid layouts; no runtime character collision, physical simulation, exact swept polygon intersection or vertical drawbridge collision claimed. Browser test exercises storage and Projection, not full physical Master workflow.

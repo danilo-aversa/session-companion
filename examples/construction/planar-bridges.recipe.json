@@ -1,0 +1,180 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-planar-bridges",
+  "title": "Rotating and translating bridges",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 12000,
+        "height": 14000
+      },
+      "regions": [
+        {
+          "id": "west",
+          "label": "West",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 8000,
+              "height": 14000
+            }
+          },
+          "isolated": false
+        },
+        {
+          "id": "east",
+          "label": "East",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 8000,
+              "y": 0,
+              "width": 4000,
+              "height": 14000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "swing-deck",
+          "label": "swing-deck",
+          "kind": "bridge",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 5600,
+              "width": 4000,
+              "height": 800
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "metal",
+          "bridgeMotion": {
+            "start": {
+              "x": 4000,
+              "y": 6000
+            },
+            "end": {
+              "x": 8000,
+              "y": 6000
+            },
+            "widthMm": 800,
+            "kind": "rotate",
+            "angleDeg": -90
+          },
+          "bridgeClearance": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 3500,
+              "y": 1500,
+              "width": 4600,
+              "height": 5000
+            }
+          }
+        },
+        {
+          "id": "slide-deck",
+          "label": "slide-deck",
+          "kind": "bridge",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 10600,
+              "width": 4000,
+              "height": 800
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "metal",
+          "bridgeMotion": {
+            "start": {
+              "x": 4000,
+              "y": 11000
+            },
+            "end": {
+              "x": 8000,
+              "y": 11000
+            },
+            "widthMm": 800,
+            "kind": "translate",
+            "stowedStart": {
+              "x": 4000,
+              "y": 9000
+            }
+          },
+          "bridgeClearance": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 3500,
+              "y": 8500,
+              "width": 4600,
+              "height": 3000
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "link-swing-deck",
+      "kind": "bridge",
+      "elementId": "swing-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 4000,
+          "y": 6000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east",
+        "point": {
+          "x": 8000,
+          "y": 6000
+        }
+      }
+    },
+    {
+      "id": "link-slide-deck",
+      "kind": "bridge",
+      "elementId": "slide-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 4000,
+          "y": 11000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east",
+        "point": {
+          "x": 8000,
+          "y": 11000
+        }
+      }
+    }
+  ]
+}
