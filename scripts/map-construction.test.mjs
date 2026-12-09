@@ -383,3 +383,26 @@ test("secret door lock and discovery are independent, persisted and filtered bef
  reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").variant="archway","MAP_VALIDATION");
  reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").doorPolicy.initiallyLocked="true","MAP_VALIDATION");
 });
+
+test("retractable and drawbridge motion preserves authored topology and filters public state",async()=>{
+ const recipe=await fixture("mobile-bridges"),map=compileConstruction(recipe),{bridgePlanFraction,connectionAvailable}=await import("../src/domain/map/bridge-motion.ts"),{validateMapState}=await import("../src/domain/map/state.ts");
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"bridge-test"};let state=initialMapState(scope,map);
+ const act=a=>{state=reduceMapState(state,map,a);};assert.equal(connectionAvailable(map,state,map.connections[0]),true);
+ act({kind:"set-bridge",bridgeId:"retract-deck",stowed:true});act({kind:"set-bridge",bridgeId:"draw-deck",stowed:true});
+ assert.equal(connectionAvailable(map,state,map.connections[0]),false);assert.equal(connectionAvailable(map,state,map.connections[1]),false);
+ assert.equal(bridgePlanFraction(e(map,"retract-deck").bridgeMotion,true),.25);assert.ok(Math.abs(bridgePlanFraction(e(map,"draw-deck").bridgeMotion,true)-Math.cos(75*Math.PI/180))<1e-10);
+ act({kind:"reveal",floorId:"ground",regionId:"west"});act({kind:"blackout",value:false});assert.ok(!projectMap(map,state).shapes.some(x=>x.bridgeMotion));
+ act({kind:"reveal",floorId:"ground",regionId:"east-north"});let shapes=projectMap(map,state).shapes.filter(x=>x.bridgeMotion);
+ assert.equal(shapes.length,1);assert.equal(shapes[0].bridgeStowed,true);assert.equal(shapes[0].bridgeMotion.kind,"retract");
+ assert.ok(!JSON.stringify(shapes).includes("retract-deck"));
+ state=validateMapState(JSON.parse(JSON.stringify(state)),scope,map);act({kind:"set-bridge",bridgeId:"retract-deck",stowed:false});
+ assert.equal(connectionAvailable(map,state,map.connections[0]),true);assert.equal(projectMap(map,state).shapes.find(x=>x.bridgeMotion).bridgeStowed,undefined);
+ act({kind:"reset"});assert.deepEqual(state.stowedBridges,["draw-deck"]);assert.equal(connectionAvailable(map,state,map.connections[1]),false);
+ assert.throws(()=>act({kind:"set-bridge",bridgeId:"missing",stowed:true}));
+ reject(recipe,x=>x.floors[0].elements[0].bridgeMotion.widthMm=1300,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements[0].bridgeMotion.stowedPermille=501,"MAP_VALIDATION");
+ reject(recipe,x=>x.connections[0].from.point.x+=100,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements[1].bridgeMotion.raisedAngleDeg=91,"MAP_VALIDATION");
+});

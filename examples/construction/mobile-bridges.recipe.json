@@ -1,0 +1,173 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-mobile-bridges",
+  "title": "Retractable and drawbridge",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 5000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 12000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "west",
+          "label": "West",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 8000
+            }
+          },
+          "isolated": false
+        },
+        {
+          "id": "east-north",
+          "label": "North east",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 0,
+              "width": 6000,
+              "height": 4000
+            }
+          },
+          "isolated": false
+        },
+        {
+          "id": "east-south",
+          "label": "South east",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 4000,
+              "width": 6000,
+              "height": 4000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "retract-deck",
+          "kind": "bridge",
+          "label": "retract-deck",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 1400,
+              "width": 4000,
+              "height": 1200
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "wood",
+          "bridgeMotion": {
+            "kind": "retract",
+            "start": {
+              "x": 2000,
+              "y": 2000
+            },
+            "end": {
+              "x": 6000,
+              "y": 2000
+            },
+            "widthMm": 1200,
+            "stowedPermille": 250
+          }
+        },
+        {
+          "id": "draw-deck",
+          "kind": "bridge",
+          "label": "draw-deck",
+          "regionId": "west",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 5400,
+              "width": 4000,
+              "height": 1200
+            }
+          },
+          "z": 0,
+          "height": 200,
+          "material": "wood",
+          "bridgeMotion": {
+            "kind": "drawbridge",
+            "start": {
+              "x": 2000,
+              "y": 6000
+            },
+            "end": {
+              "x": 6000,
+              "y": 6000
+            },
+            "widthMm": 1200,
+            "raisedAngleDeg": 75
+          }
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "link-retract-deck",
+      "kind": "bridge",
+      "elementId": "retract-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 2000,
+          "y": 2000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east-north",
+        "point": {
+          "x": 6000,
+          "y": 2000
+        }
+      }
+    },
+    {
+      "id": "link-draw-deck",
+      "kind": "bridge",
+      "elementId": "draw-deck",
+      "from": {
+        "floorId": "ground",
+        "regionId": "west",
+        "point": {
+          "x": 2000,
+          "y": 6000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "east-south",
+        "point": {
+          "x": 6000,
+          "y": 6000
+        }
+      }
+    }
+  ]
+}

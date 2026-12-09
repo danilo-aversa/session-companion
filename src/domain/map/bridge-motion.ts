@@ -1,6 +1,6 @@
 import type {BridgeMotion,CompiledShape,ElementKind,MapDocument,MapSessionState,Connection} from "./contracts.ts";
 import {choice,fail,integer,obj,point} from "./values.ts";
-import {doorIsLocked} from "./door-policy.ts";
+import {isOperableDoor,doorIsLocked} from "./door-policy.ts";
 export const BRIDGE_LIMITS={minLengthMm:100,minWidthMm:200,maxWidthMm:20000,maxStowedPermille:500,minRaisedAngleDeg:30,maxRaisedAngleDeg:90} as const;
 export function validateBridgeMotion(kind:ElementKind,value:unknown,path:string):BridgeMotion{
  if(kind!=="bridge")fail(path,"Bridge motion requires a bridge element");
@@ -28,6 +28,6 @@ export function connectionAvailable(map:MapDocument,state:MapSessionState,c:Conn
  const e=map.floors.find(f=>f.id===c.from.floorId)?.elements.find(e=>e.id===c.elementId);
  if(!e)return false;
  if(e.bridgeMotion)return !state.stowedBridges?.includes(e.id);
- if(e.kind==="door"&&e.variant!=="archway")return !doorIsLocked(e,state)&&Boolean(state.openDoors?.includes(e.id));
+ if(isOperableDoor(e))return !doorIsLocked(e,state)&&Boolean(state.openDoors?.includes(e.id));
  return true;
 }
