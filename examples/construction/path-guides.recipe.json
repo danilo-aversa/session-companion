@@ -1,0 +1,196 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-path-guides",
+  "title": "Curved and directed guides",
+  "gridMm": 1000,
+  "profiles": [
+    {
+      "id": "walk",
+      "geometry": {
+        "kind": "path",
+        "start": {
+          "x": 1000,
+          "y": 1000
+        },
+        "segments": [
+          {
+            "kind": "line",
+            "to": {
+              "x": 5000,
+              "y": 1000
+            }
+          },
+          {
+            "kind": "line",
+            "to": {
+              "x": 5000,
+              "y": 5000
+            }
+          }
+        ],
+        "closed": false
+      }
+    },
+    {
+      "id": "curve",
+      "geometry": {
+        "kind": "arc",
+        "start": {
+          "x": 9000,
+          "y": 1000
+        },
+        "center": {
+          "x": 9000,
+          "y": 4000
+        },
+        "end": {
+          "x": 12000,
+          "y": 4000
+        },
+        "clockwise": true
+      }
+    }
+  ],
+  "templates": [
+    {
+      "id": "column-template",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 250
+        },
+        "z": 0,
+        "height": 3000,
+        "material": "stone"
+      },
+      "parameters": [
+        {
+          "id": "radiusMm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 10,
+          "max": 500,
+          "default": 250
+        },
+        {
+          "id": "material",
+          "kind": "enum",
+          "target": "material",
+          "values": [
+            "stone",
+            "metal"
+          ],
+          "default": "stone"
+        }
+      ]
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": -1000,
+        "y": -1000,
+        "width": 15000,
+        "height": 8000
+      },
+      "frames": [
+        {
+          "id": "curve-end",
+          "anchor": {
+            "guide": {
+              "profileId": "curve"
+            },
+            "distanceMm": 0,
+            "from": "end",
+            "orient": "tangent"
+          },
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "hall",
+          "label": "Hall",
+          "isolated": false,
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 13000,
+              "height": 6000
+            }
+          }
+        }
+      ],
+      "elements": [
+        {
+          "id": "hall-room",
+          "kind": "room",
+          "label": "Hall",
+          "regionId": "hall",
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "geometry": {
+            "op": "region",
+            "id": "hall"
+          }
+        },
+        {
+          "id": "walk-columns",
+          "template": "column-template",
+          "version": 1,
+          "label": "Guide column",
+          "regionId": "hall",
+          "repeat": {
+            "kind": "path",
+            "guide": {
+              "profileId": "walk"
+            },
+            "stations": [
+              {
+                "key": "first",
+                "distanceMm": 1000
+              },
+              {
+                "key": "corner",
+                "distanceMm": 4000,
+                "offsetMm": 500
+              },
+              {
+                "key": "last",
+                "distanceMm": 1000,
+                "from": "end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "curve-column",
+          "template": "column-template",
+          "version": 1,
+          "label": "Curve end",
+          "regionId": "hall",
+          "frame": "curve-end"
+        }
+      ]
+    }
+  ],
+  "connections": []
+}
