@@ -167,3 +167,5 @@ it("renders moving bridge endpoints, stowed deck fraction and fixed hinge withou
 });
 
 it("renders all mechanism variants without public interactive affordances",()=>{for(const variant of ["lever","valve","pressure-plate","trap","generator","pump","panel","container"] as const){const item:ProjectionShape={kind:"mechanism",layer:"infrastructure",shape,material:"metal",variant};const html=renderToStaticMarkup(<MapRenderer items={[item]} view={shape.bounds} theme="blueprint" gridMm={1000} grid width={600} height={600} projection/>);expect(html).toContain('data-mechanism="'+variant+'"');expect(html).not.toContain('role="button"');}});
+
+it("renders cabin and empty shaft as ordinary public geometry",()=>{const render=(kind:"lift"|"shaft")=>renderToStaticMarkup(<MapRenderer items={[{kind,layer:"infrastructure",shape,material:"metal"}]} view={shape.bounds} theme="blueprint" gridMm={1000} grid width={600} height={600} projection/>);expect(render("lift")).not.toEqual(render("shaft"));expect(render("shaft")).not.toContain('role="button"');expect(render("lift")).not.toContain("liftInitial");});

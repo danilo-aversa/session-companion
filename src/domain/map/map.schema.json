@@ -919,6 +919,12 @@
         },
         "mechanismPublic": {
           "type": "boolean"
+        },
+        "liftInitial": {
+          "enum": [
+            "lower",
+            "upper"
+          ]
         }
       },
       "allOf": [
@@ -1215,6 +1221,20 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "liftInitial"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "lift"
+              }
+            }
+          }
         }
       ]
     },
@@ -1408,6 +1428,11 @@
                         {
                           "required": [
                             "bridgeMotion"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "liftInitial"
                           ]
                         }
                       ]
