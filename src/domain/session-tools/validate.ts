@@ -1,5 +1,6 @@
 import {reject,validId,ENTITY_TYPES,type Adventure,type EntityRef} from "../adventure/contracts.ts";
-import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Variable,type Value,type Predicate,type Effect,type Interaction,type InteractionDocument,type BridgeBinding,type ToolConfig,type InitiativeEntry} from "./contracts.ts";
+import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Variable,type Value,type Predicate,type Effect,type Interaction,type InteractionDocument,type BridgeBinding,type MapBinding,type ToolConfig,type InitiativeEntry} from "./contracts.ts";
+import {isOperableDoor} from "../map/door-policy.ts";
 export function fail(p:string,m:string):never{return reject("F_VALIDATION",p,m);}
 export function obj(v:unknown,keys:string[],p:string,optional:string[]=[]):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))fail(p,"Expected object");const o=v as Record<string,unknown>;if(keys.some(k=>!Object.hasOwn(o,k))||Object.keys(o).some(k=>!keys.includes(k)&&!optional.includes(k)))fail(p,"Missing or unknown field");return o;}
 export function arr(v:unknown,p:string,max:number,min=0):unknown[]{if(!Array.isArray(v)||v.length<min||v.length>max)fail(p,"Collection outside bounds");return v;}
@@ -37,7 +38,7 @@ export function toolConfig(v:unknown,p:string):ToolConfig{
 export function publicHandout(a:Adventure,key:unknown,p:string){const k=id(key,p),e=a.entities.find(e=>e.id===k&&e.type==="handout"&&e.visibility==="public");if(!e)fail(p,"Handout is not eligible for public disclosure");if(e.description.length>16384)fail(p,"Handout exceeds disclosure bound");return e;}
 export function publicAssets(a:Adventure,raw:unknown,p:string):string[]{return unique(arr(raw,p,8).map(x=>{const k=id(x,p);if(!a.assets.some(a=>a.id===k&&a.visibility==="public"))fail(p,"Asset is not public");return k;}),x=>x,p);}
 export function validateInteractionDocument(v:unknown,a:Adventure,p="interactions/session.json"):InteractionDocument{
- const o=obj(v,["schemaVersion","variables","actions","utilities"],p,["bridgeBindings"]);if(o.schemaVersion!==1)fail(p,"Unsupported interaction schema");
+ const o=obj(v,["schemaVersion","variables","actions","utilities"],p,["bridgeBindings","mapBindings"]);if(o.schemaVersion!==1)fail(p,"Unsupported interaction schema");
  const variables=unique(arr(o.variables,p,TOOL_LIMITS.variables).map((x,i)=>variable(x,p+"/variables/"+i)),x=>x.id,p),byId=new Map(variables.map(x=>[x.id,x]));
  const getVar=(v:unknown,q:string)=>{const s=byId.get(id(v,q));if(!s)fail(q,"Unknown variable");return s;};
  const actions=unique(arr(o.actions,p,TOOL_LIMITS.actions).map((x,i):Interaction=>{
@@ -64,7 +65,15 @@ export function validateInteractionDocument(v:unknown,a:Adventure,p="interaction
   if(variable.kind!=="boolean")fail(q,"Bridge binding requires a boolean variable");
   return {mapId,floorId,elementId,variableId:variable.id,stowedWhen:bool(b.stowedWhen,q)};
  }),b=>JSON.stringify([b.mapId,b.floorId,b.elementId]),p+"/bridgeBindings"):undefined;
- return {schemaVersion:1,variables,actions,utilities:unique(arr(o.utilities,p,TOOL_LIMITS.instances).map(x=>toolConfig(x,p+"/utilities")),x=>x.id,p),...(bridgeBindings?{bridgeBindings}:{})};
+ const mapBindings=Object.hasOwn(o,"mapBindings")?unique(arr(o.mapBindings,p+"/mapBindings",TOOL_LIMITS.variables).map((raw,i):MapBinding=>{
+  const q=p+"/mapBindings/"+i,b=obj(raw,["mapId","floorId","elementId","variableId","property"],q),mapId=id(b.mapId,q),floorId=id(b.floorId,q),elementId=id(b.elementId,q),variable=getVar(b.variableId,q),property=choice(b.property,["door-state","hatch-open","lift-stop"] as const,q);
+  const target=a.maps?.find(m=>m.id===mapId)?.floors.find(f=>f.id===floorId)?.elements.find(e=>e.id===elementId);
+  if(!target)fail(q,"Missing map binding target");
+  if(property==="hatch-open"){if(!target.hatchPolicy||variable.kind!=="boolean")fail(q,"Hatch binding requires an authored hatch and boolean variable");}
+  else {const allowed=property==="door-state"?["closed","open","locked"]:["lower","upper"];if((property==="door-state"?!isOperableDoor(target):target.kind!=="lift"||!target.liftInitial)||variable.kind!=="enum"||variable.values.some(v=>!allowed.includes(v)))fail(q,"Incompatible map property or enum values");}
+  return {mapId,floorId,elementId,variableId:variable.id,property};
+ }),b=>JSON.stringify([b.mapId,b.floorId,b.elementId]),p+"/mapBindings"):undefined;
+ return {schemaVersion:1,variables,actions,utilities:unique(arr(o.utilities,p,TOOL_LIMITS.instances).map(x=>toolConfig(x,p+"/utilities")),x=>x.id,p),...(bridgeBindings?{bridgeBindings}:{}),...(mapBindings?{mapBindings}:{})};
 }
 export function initiativeEntries(raw:unknown,a:Adventure,p:string):InitiativeEntry[]{
  const entries=unique(arr(raw,p,TOOL_LIMITS.entries).map(x=>{const o=obj(x,["id","label","initiative","notes"],p,["character","entity","liveSlotId"]);let character:InitiativeEntry["character"],liveSlotId:string|undefined;if(Object.hasOwn(o,"character")){const c=obj(o.character,["id","revision"],p);character={id:id(c.id,p),revision:id(c.revision,p)};}if(Object.hasOwn(o,"liveSlotId")){if(typeof o.liveSlotId!=="string"||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(o.liveSlotId)||character||Object.hasOwn(o,"entity"))fail(p,"Invalid live character slot link");liveSlotId=o.liveSlotId as string;}return {id:id(o.id,p),label:text(o.label,p),initiative:integer(o.initiative,p,-1000000,1000000),notes:text(o.notes,p,2048,false),...(character?{character}:{}),...(Object.hasOwn(o,"entity")?{entity:entityRef(o.entity,a,p)}:{}),...(liveSlotId?{liveSlotId}:{})};}),x=>x.id,p);

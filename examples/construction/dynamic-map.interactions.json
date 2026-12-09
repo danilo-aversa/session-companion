@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "id": "gate-state",
+      "label": "Secret panel",
+      "kind": "enum",
+      "values": [
+        "locked",
+        "closed",
+        "open"
+      ],
+      "initial": "locked"
+    },
+    {
+      "id": "hatch-open",
+      "label": "Hatch",
+      "kind": "boolean",
+      "initial": false
+    },
+    {
+      "id": "lift-stop",
+      "label": "Lift",
+      "kind": "enum",
+      "values": [
+        "lower",
+        "upper"
+      ],
+      "initial": "lower"
+    }
+  ],
+  "actions": [
+    {
+      "id": "unlock-all",
+      "label": "Activate system",
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "gate-state",
+          "value": "open"
+        },
+        {
+          "op": "set",
+          "variableId": "hatch-open",
+          "value": true
+        },
+        {
+          "op": "set",
+          "variableId": "lift-stop",
+          "value": "upper"
+        }
+      ]
+    },
+    {
+      "id": "reset-all",
+      "label": "Reset system",
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "gate-state",
+          "value": "locked"
+        },
+        {
+          "op": "set",
+          "variableId": "hatch-open",
+          "value": false
+        },
+        {
+          "op": "set",
+          "variableId": "lift-stop",
+          "value": "lower"
+        }
+      ]
+    }
+  ],
+  "utilities": [],
+  "mapBindings": [
+    {
+      "mapId": "construction-moving-barriers",
+      "floorId": "ground",
+      "elementId": "door-a-b",
+      "variableId": "gate-state",
+      "property": "door-state"
+    },
+    {
+      "mapId": "construction-hatch",
+      "floorId": "upper",
+      "elementId": "upper-aperture",
+      "variableId": "hatch-open",
+      "property": "hatch-open"
+    },
+    {
+      "mapId": "construction-moving-lift",
+      "floorId": "lower",
+      "elementId": "lift",
+      "variableId": "lift-stop",
+      "property": "lift-stop"
+    }
+  ]
+}

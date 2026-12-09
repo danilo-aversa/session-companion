@@ -67,6 +67,42 @@
           }
         }
       }
+    },
+    "mapBindings": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mapId",
+          "floorId",
+          "elementId",
+          "variableId",
+          "property"
+        ],
+        "properties": {
+          "mapId": {
+            "$ref": "#/$defs/id"
+          },
+          "floorId": {
+            "$ref": "#/$defs/id"
+          },
+          "elementId": {
+            "$ref": "#/$defs/id"
+          },
+          "variableId": {
+            "$ref": "#/$defs/id"
+          },
+          "property": {
+            "enum": [
+              "door-state",
+              "hatch-open",
+              "lift-stop"
+            ]
+          }
+        }
+      }
     }
   },
   "$defs": {
