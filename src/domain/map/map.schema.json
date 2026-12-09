@@ -561,6 +561,68 @@
               "maximum": 500
             }
           }
+        },
+        "stair": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "start",
+            "end",
+            "widthMm",
+            "steps"
+          ],
+          "properties": {
+            "start": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              }
+            },
+            "end": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              }
+            },
+            "widthMm": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 20000
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            }
+          }
         }
       },
       "allOf": [
@@ -681,6 +743,20 @@
             "properties": {
               "kind": {
                 "const": "room"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "stair"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "stairs"
               }
             }
           }
@@ -838,6 +914,11 @@
                         {
                           "required": [
                             "surface"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "stair"
                           ]
                         }
                       ]
