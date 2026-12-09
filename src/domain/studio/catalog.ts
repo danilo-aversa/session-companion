@@ -1,12 +1,13 @@
 import {LAYERS,MAP_LIMITS,type MapDocument,type MapElement,type Geometry,type ElementKind} from "../map/contracts.ts";
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "../map/registry.ts";
+import {BRIDGE_LIMITS} from "../map/bridge-motion.ts";
 import {SECTION_LIMITS} from "../map/physical-section.ts";
 import {SOLID_KINDS} from "../map/spatial-volume.ts";
 import {STAIR_LIMITS} from "../map/stair-flight.ts";
 import {FLOOR_PATTERNS,FLOOR_SURFACE_LIMITS} from "../map/floor-surface.ts";
 import {MAP_VARIANTS} from "../map/variants.ts";
 import {ENTITY_TYPES,SEMANTICS,LIMITS} from "../adventure/contracts.ts";
-export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},spatialSolids:{kinds:SOLID_KINDS,source:"geometry+z+height",schema:2},physicalSections:SECTION_LIMITS,doorPolicy:{initiallyLocked:"boolean",concealed:"boolean",authority:"private map session state",disclosure:"explicit discovery and both linked regions"},units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
+export const componentRegistry=()=>({schemaVersion:2,acceptedMapSchemas:[1,2],variants:MAP_VARIANTS,floorSurfaces:{patterns:FLOOR_PATTERNS,limits:FLOOR_SURFACE_LIMITS},stairFlight:{kind:"straight",limits:STAIR_LIMITS},stairRoute:{kind:"ordered straight flights and explicit landings",limits:STAIR_LIMITS},spatialSolids:{kinds:SOLID_KINDS,source:"geometry+z+height",schema:2},physicalSections:SECTION_LIMITS,bridgeMotion:{kinds:["retract","drawbridge"],limits:BRIDGE_LIMITS,default:"deployed",authority:"private map session state"},doorPolicy:{initiallyLocked:"boolean",concealed:"boolean",authority:"private map session state",disclosure:"explicit discovery and both linked regions"},units:"integer millimetres; x right, y down, z up",elements:REGISTRY,layers:LAYERS,materials:MATERIALS,connections:CONNECTION_KINDS,limits:MAP_LIMITS,packageLimits:LIMITS,entityTypes:ENTITY_TYPES,semanticBlocks:SEMANTICS});
 const rect=(x:number,y:number,width:number,height:number):Geometry=>({kind:"rectangle",bounds:{x,y,width,height}});
 const line=(x:number,y:number,X:number,Y:number):Geometry=>({kind:"path",start:{x,y},segments:[{kind:"line",to:{x:X,y:Y}}],closed:false});
 const element=(id:string,kind:ElementKind,geometry:Geometry,regionId="a",z=0,height=1000):MapElement=>({id,kind,label:id,regionId,geometry,z,height,material:"stone"});
