@@ -29,7 +29,7 @@ export function bridgePlanFraction(b:BridgeMotion,stowed:boolean){
 export function connectionAvailable(map:MapDocument,state:MapSessionState,c:Connection,originFloorId=c.from.floorId):boolean{
  const e=map.floors.find(f=>f.id===c.from.floorId)?.elements.find(e=>e.id===c.elementId);
  if(!e||!hatchConnectionAvailable(map,state,c))return false;
- if(e.liftInitial)return liftAvailable(map,state,c,originFloorId);
+ if(e.liftInitial||e.liftInitialFloorId)return liftAvailable(map,state,c,originFloorId);
  if(e.bridgeMotion)return !state.stowedBridges?.includes(e.id);
  if(isOperableDoor(e))return !doorIsLocked(e,state)&&Boolean(state.openDoors?.includes(e.id));
  return true;
