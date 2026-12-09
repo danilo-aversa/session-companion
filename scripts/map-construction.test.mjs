@@ -222,3 +222,22 @@ test("explicit element ordering preserves early hosted openings",async()=>{
  const result=decompileConstructionMap(r);assert.equal(result.map.floors[0].elements[0].id,"door-a-b");assert.equal(result.comparison.changed,false);
  reject(result.recipe,x=>x.floors[0].elementOrder.pop(),"ELEMENT_ORDER");
 });
+
+test("intentional hinged swing is preserved in compilation, public disclosure and roundtrip",async()=>{
+ const recipe=await fixture("door-swing"),map=compileConstruction(recipe),door=e(map,"door-a-b");
+ assert.deepEqual(door.swing,{hinge:"both",side:"positive",angleDeg:60,splitPermille:350});
+ assert.deepEqual(compileFloor(map,"ground").elements.find(x=>x.id===door.id).swing,door.swing);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"swing-test"};
+ let state=initialMapState(scope,map);state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"a"});state=reduceMapState(state,map,{kind:"blackout",value:false});
+ assert.ok(!projectMap(map,state).shapes.some(x=>x.swing));
+ state=reduceMapState(state,map,{kind:"reveal",floorId:"ground",regionId:"b"});
+ state=reduceMapState(state,map,{kind:"set-door",doorId:door.id,open:true});
+ const visible=projectMap(map,state).shapes.find(x=>x.kind==="door");assert.deepEqual(visible.swing,door.swing);assert.equal(visible.doorOpen,true);
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").swing.angleDeg=181,"MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").swing.hinge="start","MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").variant="sliding","MAP_VALIDATION");
+ const {doorLeaves}=await import("../src/domain/map/door-swing.ts");
+ assert.deepEqual(doorLeaves(0,1000,door.swing),[{pivot:0,direction:1,length:350,angle:60},{pivot:1000,direction:-1,length:650,angle:-60}]);
+});

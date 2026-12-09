@@ -1,5 +1,6 @@
 import {memo,useMemo,useId,useLayoutEffect,useRef} from "react";
 import type {ProjectionShape} from "../../domain/map/contracts";
+import {doorLeaves} from "../../domain/map/door-swing";
 import {resolveDoorVariant} from "../../domain/map/variants";
 import {buildWallNetwork,wallSection} from "./wall-network";
 
@@ -27,33 +28,33 @@ export const WallNetworkLayer=memo(function WallNetworkLayer({items,palette,grid
 /** Animate only the presentation, using hinge-local SVG coordinates (including older WebKit).
  * Keep the same element on state changes; reverse cleanly from the current angle.
  * First paint/reconnect uses the actual state, with no replay or private state changes. */
-function HingedLeaf({open,detail,j,leaf,border,d,palette}:{open:boolean;detail:boolean;j:number;leaf:number;border:number;d:number;palette:Paint}){
+function HingedLeaf({open,detail,pivot,direction,length,angle:maximum,border,palette}:{open:boolean;detail:boolean;pivot:number;direction:number;length:number;angle:number;border:number;palette:Paint}){
  const blade=useRef<SVGGElement>(null),arc=useRef<SVGPathElement>(null);
- const angle=useRef(open?90:0);
+ const angle=useRef(open?maximum:0);
  useLayoutEffect(()=>{
-  const target=open?90:0,start=angle.current;
+  const target=open?maximum:0,start=angle.current;
   let frame=0;
   function paint(value:number){
    angle.current=value;
-   blade.current?.setAttribute("transform","rotate("+(-value)+")");
-   arc.current?.setAttribute("opacity",String(value/90));
+   blade.current?.setAttribute("transform","rotate("+value+")");
+   arc.current?.setAttribute("opacity",String(Math.min(1,Math.abs(value/maximum))));
   }
   if(start===target||window.matchMedia("(prefers-reduced-motion: reduce)").matches){paint(target);return;}
   paint(start);
-  const began=performance.now(),duration=220*Math.abs(target-start)/90;
+  const began=performance.now(),duration=220*Math.abs(target-start)/Math.abs(maximum);
   function tick(now:number){
-   const progress=Math.max(0,Math.min(1,(now-began)/duration));
-   const eased=progress*progress*(3-2*progress);
+   const progress=Math.max(0,Math.min(1,(now-began)/duration)),eased=progress*progress*(3-2*progress);
    paint(progress===1?target:start+(target-start)*eased);
    if(progress<1)frame=requestAnimationFrame(tick);
   }
   frame=requestAnimationFrame(tick);
   return ()=>cancelAnimationFrame(frame);
- },[open]);
+ },[open,maximum]);
+ const rad=maximum*Math.PI/180,tip=direction*length,ox=pivot+tip*Math.cos(rad),oy=tip*Math.sin(rad);
  return <>
-  <path ref={arc} data-door-swing="" d={`M${j} ${-leaf}A${leaf} ${leaf} 0 0 1 ${d-j} 0`} stroke={palette.muted} strokeWidth={border*.45} strokeDasharray={border*.95+" "+border*.65} opacity={open?1:0} visibility={detail?"visible":"hidden"} pointerEvents="none"/>
-  <g transform={`translate(${j} 0)`}><g ref={blade} className="sc-map-door-leaf" transform={open?"rotate(-90)":"rotate(0)"}><path data-door-leaf="" d={`M0 0H${leaf}`} stroke={palette.ink} strokeWidth={Math.min(border*1.1,d*.13)}/></g></g>
-  <circle cx={j} cy={0} r={Math.min(border*.48,d*.09)} fill={palette.ink} stroke="none"/>
+  <path ref={arc} data-door-swing="" d={`M${pivot+tip} 0A${length} ${length} 0 0 ${maximum>0?1:0} ${ox} ${oy}`} stroke={palette.muted} strokeWidth={border*.45} strokeDasharray={border*.95+" "+border*.65} opacity={open?1:0} visibility={detail?"visible":"hidden"} pointerEvents="none"/>
+  <g transform={`translate(${pivot} 0)`}><g ref={blade} className="sc-map-door-leaf" transform={open?`rotate(${maximum})`:"rotate(0)"}><path data-door-leaf="" d={`M0 0H${tip}`} stroke={palette.ink} strokeWidth={Math.min(border*1.1,length*.13)}/></g></g>
+  <circle cx={pivot} cy={0} r={Math.min(border*.48,length*.09)} fill={palette.ink} stroke="none"/>
  </>;
 }
 export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,detail}:{item:Item;palette:Paint;gridMm:number;detail:boolean}){
@@ -67,7 +68,7 @@ export const OpeningSymbol=memo(function OpeningSymbol({item,palette,gridMm,deta
   <g fill={ink}><rect x={0} y={-h} width={j} height={width}/><rect x={d-j} y={-h} width={j} height={width}/></g>
   <g fill="none" stroke={accent} strokeWidth={Math.min(border*.8,d*.12)} strokeLinecap="butt">
    {item.kind==="window"?<>{line(j,-h*.4,d-j,-h*.4)}{line(j,h*.4,d-j,h*.4)}</>:
-    v==="hinged"?<HingedLeaf open={open} detail={detail} j={j} leaf={leaf} border={border} d={d} palette={palette}/>: 
+    v==="hinged"?doorLeaves(j,d-j,item.swing).map((part,i)=><HingedLeaf key={i+":"+part.angle+":"+part.direction+":"+part.length} open={open} detail={detail} {...part} border={border} palette={palette}/>): 
     open&&v!=="archway"?<>{line(j,-h*.5,j+Math.min(leaf*.18,width*.45),-h*.5)}{line(d-j-Math.min(leaf*.18,width*.45),h*.5,d-j,h*.5)}</>:
     v==="bulkhead"?<><rect x={j} y={-h+border*.55} width={d-2*j} height={width-border*1.1} fill={palette.metal} stroke={ink}/>{line(d/2,-h+border*.55,d/2,h-border*.55)}</>:
     v==="gate"?<>{line(j,0,d-j,0)}{detail&&ticks.map((x,i)=>line(x,-h*.75,x,h*.75,i))}</>:

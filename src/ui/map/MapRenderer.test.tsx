@@ -82,3 +82,10 @@ describe("Crate pattern paint optimization",()=>{
   for(const variant of DOOR_VARIANTS){const door:ProjectionShape={kind:"door",layer:"openings",material:"metal",variant,shape:opening};const html=renderToStaticMarkup(<MapRenderer items={[a,door]} view={{x:-500,y:-500,width:6000,height:4000}} theme="basalt" gridMm={1500} grid width={800} height={600} projection/>);expect(html).toContain('data-opening-variant="'+variant+'"');expect(html).toContain('data-wall-network="uniform"');}
  });
 });
+
+it("renders an asymmetric double hinged door with independent opposite rotations",()=>{
+ const shape:CompiledShape={closed:false,outer:[{x:1000,y:1000},{x:3000,y:1000}],holes:[],bounds:{x:1000,y:1000,width:2000,height:0}};
+ const door:ProjectionShape={kind:"door",layer:"openings",material:"wood",shape,swing:{hinge:"both",side:"positive",angleDeg:60,splitPermille:350},doorOpen:true};
+ const html=renderToStaticMarkup(<MapRenderer items={[door]} view={{x:0,y:0,width:4000,height:4000}} theme="basalt" gridMm={1000} grid width={800} height={800} projection/>);
+ expect(html.match(/data-door-leaf=""/g)).toHaveLength(2);expect(html).toContain('transform="rotate(60)"');expect(html).toContain('transform="rotate(-60)"');
+});
