@@ -100,3 +100,11 @@ it("renders curved opening glazing and does not subtract its straight chord from
  const {width,border}=wallSection(1000);
  expect(buildWallNetwork([chord,window],width,border,true).outer).toBe(buildWallNetwork([chord],width,border,true).outer);
 });
+
+it("composes identical ordered wall footprints for reversed shared curves and shuffled junctions",()=>{
+ const make=(outer:CompiledShape["outer"],variant:ProjectionShape["variant"]="masonry"):ProjectionShape=>({kind:"wall",layer:"architecture",material:"stone",...(variant?{variant}:{}),shape:{closed:false,outer,holes:[],bounds:{x:Math.min(...outer.map(p=>p.x)),y:Math.min(...outer.map(p=>p.y)),width:Math.max(...outer.map(p=>p.x))-Math.min(...outer.map(p=>p.x)),height:Math.max(...outer.map(p=>p.y))-Math.min(...outer.map(p=>p.y))}}});
+ const curve=[{x:0,y:0},{x:1000,y:100},{x:2000,y:400},{x:3000,y:900}],a=make(curve),b=make([{x:1000,y:100},{x:1000,y:1600}],"brick"),c=make([{x:2000,y:400},{x:2800,y:-800}],"rock");
+ const {width,border}=wallSection(1000),paint=(xs:ProjectionShape[])=>buildWallNetwork(xs,width,border,true);
+ expect(paint([a,b,c])).toEqual(paint([c,make([...curve].reverse()),b,a]));
+ expect(paint([a,b,c]).outer).not.toMatch(/NaN|Infinity/);
+});

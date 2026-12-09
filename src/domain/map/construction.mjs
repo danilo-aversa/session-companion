@@ -359,8 +359,16 @@ export function expandConstruction(source,services,trace){
   }
   // Reject positive-length collinear duplicate wall segments rather than silently
   // merge different authored identities, material or opening hosts.
-  const walls=[...elements.values()].filter(e=>e.kind==="wall"&&e.geometry.kind==="path").flatMap(e=>{let start=e.geometry.start;const segments=[];for(const s of e.geometry.segments){if(s.kind==="line"&&!eq(start,s.to))segments.push({e,pts:[start,s.to]});start=s.to;}return segments;}).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)})).sort((a,b)=>a.minX-b.minX||stableSort(a.e.id,b.e.id));
-  for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b.minX>a.maxX)break;if(a.e.id===b.e.id||b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
+  // Compare canonical tessellation, including arcs and Bezier segments. Authored
+  // duplicates are errors, never silently merged or interpreted as shared hosts.
+  const walls=[...elements.values()].filter(e=>e.kind==="wall").flatMap(e=>{
+   const points=services.shape(e.geometry,fp+"/wall/"+e.id).outer;
+   return points.slice(1).map((q,i)=>({e,pts:[points[i],q]}));
+  }).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)}));
+  const density=axis=>{const lo=axis==="x"?"minX":"minY",hi=axis==="x"?"maxX":"maxY";let min=Infinity,max=-Infinity,sum=0;for(const w of walls){min=Math.min(min,w[lo]);max=Math.max(max,w[hi]);sum+=Math.max(1,w[hi]-w[lo]);}return sum/Math.max(1,max-min);};
+  const axis=density("x")<=density("y")?"x":"y",lo=axis==="x"?"minX":"minY",hi=axis==="x"?"maxX":"maxY";
+  walls.sort((a,b)=>a[lo]-b[lo]||a[hi]-b[hi]||stableSort(a.e.id,b.e.id));
+  for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b[lo]>a[hi])break;if(a.e.id===b.e.id||b.minX>a.maxX||b.maxX<a.minX||b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
   for(const {v,id,ep} of pending){
    const h=fields(v.host,["wallId"],["start","end","placement"],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid);
    if(!wall||wall.kind!=="wall"||wall.regionId!==v.regionId)fail("HOST",ep,"Opening requires explicit wall in the same region");

@@ -39,10 +39,15 @@ function edgesFrom(items:readonly ProjectionShape[]):Edge[]{
  // Bounded sweep for T/X junctions and collinear duplicates. Dense pathological
  // scenes keep their endpoint joins rather than unbounded quadratic work.
  const openingEdges:Edge[]=items.filter(i=>i.kind==="door"||i.kind==="window").flatMap(i=>i.shape.outer.slice(1).flatMap((b,n)=>{const a=i.shape.outer[n]!;return length(sub(b,a))>EPS?[{a,b,variant:"masonry" as const,ts:[],cuts:[],opening:true as const}]:[]}));
- const sorted=[...source,...openingEdges].sort((a,b)=>Math.min(a.a.x,a.b.x)-Math.min(b.a.x,b.b.x));
+ const candidates=[...source,...openingEdges];
+ const extent=(e:Edge,axis:"x"|"y")=>[Math.min(e.a[axis],e.b[axis]),Math.max(e.a[axis],e.b[axis])] as const;
+ const density=(axis:"x"|"y")=>{let min=Infinity,max=-Infinity,sum=0;for(const e of candidates){const [lo,hi]=extent(e,axis);min=Math.min(min,lo);max=Math.max(max,hi);sum+=Math.max(1,hi-lo);}return sum/Math.max(1,max-min);};
+ const axis=density("x")<=density("y")?"x":"y",other=axis==="x"?"y":"x";
+ const edgeKey=(e:Edge)=>[key(e.a),key(e.b)].sort().join("|");
+ const sorted=candidates.sort((a,b)=>extent(a,axis)[0]-extent(b,axis)[0]||extent(a,axis)[1]-extent(b,axis)[1]||extent(a,other)[0]-extent(b,other)[0]||extent(a,other)[1]-extent(b,other)[1]||(edgeKey(a)<edgeKey(b)?-1:edgeKey(a)>edgeKey(b)?1:0)||Number(!!a.opening)-Number(!!b.opening)||(a.variant<b.variant?-1:a.variant>b.variant?1:0));
  let checks=0,splitCount=0;
- outer:for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;if(Math.min(b.a.x,b.b.x)>Math.max(a.a.x,a.b.x)+1)break;if(++checks>250000)break outer;
- if(Math.max(a.a.y,a.b.y)+1<Math.min(b.a.y,b.b.y)||Math.max(b.a.y,b.b.y)+1<Math.min(a.a.y,a.b.y))continue;
+ outer:for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;if(extent(b,axis)[0]>extent(a,axis)[1]+1)break;if(++checks>250000)break outer;
+ if(extent(a,other)[1]+1<extent(b,other)[0]||extent(b,other)[1]+1<extent(a,other)[0])continue;
  if(a.opening&&b.opening)continue;
  if(a.opening||b.opening){
   const wall=a.opening?b:a,opening=a.opening?a:b,u=sub(wall.b,wall.a),len=length(u);
@@ -62,7 +67,7 @@ function edgesFrom(items:readonly ProjectionShape[]):Edge[]{
    // Stable precedence on coincident geometry, independent of authoring order.
    if(!old||e.variant<old.variant)result.set(id,{a:ka<kb?a:b,b:ka<kb?b:a,variant:e.variant,ts:[],cuts:[]});
   }}
- return [...result.values()];
+ return [...result.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([,edge])=>edge);
 }
 function nodesFrom(edges:readonly Edge[]){
  const nodes=new Map<string,Node>();
@@ -80,7 +85,7 @@ function footprint(edges:readonly Edge[],nodes:ReadonlyMap<string,Node>,width:nu
   const sorted=[...arms].sort((a,b)=>Math.atan2(a.u.y,a.u.x)-Math.atan2(b.u.y,b.u.x));
   for(let i=0;i<sorted.length;i++){const a=sorted[i]!.u,b=sorted[(i+1)%sorted.length]!.u,v=mul(normal(a),h),w=mul(normal(b),-h),den=cross(a,b);
    // Bounded miter, bevel for acute angles. No internal strokes.
-   const tip=Math.abs(den)>EPS?add(v,mul(a,cross(sub(w,v),b)/den)):null;
+   const tip=den>EPS?add(v,mul(a,cross(sub(w,v),b)/den)):null;
    paths.push(polygon([p,add(p,v),...(tip&&length(tip)<=2.4*h?[add(p,tip)]:[]),add(p,w)]));
   }
  }

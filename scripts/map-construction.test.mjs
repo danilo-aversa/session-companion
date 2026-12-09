@@ -262,3 +262,11 @@ test("curved shared-wall opening follows exact host chain, cuts only when disclo
  assert.deepEqual(projectMap(map,state).shapes.find(x=>x.kind==="door").shape.outer,span);
  reject(recipe,x=>x.floors[0].elements[1].host.start=1,"MAP_VALIDATION");
 });
+
+test("construction rejects duplicate curved host geometry rather than creating a second shared wall",async()=>{
+ const recipe=await fixture("curved-host");
+ const wall=recipe.floors[0].elements.find(e=>e.kind==="wall");
+ const reversed=copy(wall);reversed.id="duplicate-curve";reversed.geometry={...wall.geometry,start:wall.geometry.end,end:wall.geometry.start,clockwise:!wall.geometry.clockwise};
+ recipe.floors[0].elements.push(reversed);
+ reject(recipe,()=>{},"WALL_OVERLAP");
+});
