@@ -156,3 +156,12 @@ it("renders each barrier independently and keeps physical thickness out of paint
  const strokes=(html:string)=>html.match(/stroke-width="[^"]+"/g);
  expect(strokes(render(item))).toEqual(strokes(render({...item,section:{z:0,height:1100,thicknessMm:900}})));
 });
+
+it("renders moving bridge endpoints, stowed deck fraction and fixed hinge without private metadata",()=>{
+ const shape:CompiledShape={closed:true,outer:[{x:0,y:1000},{x:4000,y:1000},{x:4000,y:2200},{x:0,y:2200}],holes:[],bounds:{x:0,y:1000,width:4000,height:1200}};
+ const bridge:ProjectionShape={kind:"bridge",layer:"infrastructure",material:"wood",shape,bridgeMotion:{kind:"retract",start:{x:0,y:1600},end:{x:4000,y:1600},widthMm:1200,stowedPermille:250},bridgeStowed:true};
+ const render=(item:ProjectionShape)=>renderToStaticMarkup(<MapRenderer items={[item]} view={{x:0,y:0,width:5000,height:5000}} theme="basalt" gridMm={1000} grid={false} width={1000} height={1000} projection/>);
+ expect(render(bridge)).toContain('data-bridge-state="stowed"');expect(render(bridge)).toContain('transform="scale(0.25 1)"');
+ const deployed={...bridge};delete deployed.bridgeStowed;expect(render(deployed)).toContain('transform="scale(1 1)"');
+ expect(render({...bridge,bridgeMotion:{kind:"drawbridge",start:{x:0,y:1600},end:{x:4000,y:1600},widthMm:1200,raisedAngleDeg:90}})).toContain('transform="scale(0 1)"');
+});

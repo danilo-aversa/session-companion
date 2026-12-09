@@ -62,3 +62,5 @@ Explicit barrier line geometry with parapet/balustrade/railing variant, shared d
 
 ## B04/B07 bounded door dynamics
 Private lock and discovery policy is separate from door motion. The existing map store/reducer is sole authority for manual commands, including validated sparse overrides and discovery state. Hidden doors never enter the public compiled opening list, so host wall remains continuous; discovery still requires both linked regions to be disclosed. No lock metadata in Projection. Visibility reset clears discoveries, not locks or motion. Tool-variable binding (B06) remains separate and must not introduce dual authority.
+
+B01/B07 moving bridge increment: authored deployed rectangular deck and directed motion axis, retract fraction or raised angle; private versioned stowed state; mechanical availability derived from canonical state, public filtered motion/flag, shared reduced-motion-aware SVG transition. No topology rewrite, no physical dynamics or auto traversal. Legacy bridges remain fixed.

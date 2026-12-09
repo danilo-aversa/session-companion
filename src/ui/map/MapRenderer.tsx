@@ -1,5 +1,6 @@
 import { memo, useId, useMemo,type MouseEvent,type ReactNode } from "react";
 import type { CompiledShape, ProjectionShape, Bounds, Point, Material, ElementKind } from "../../domain/map/contracts";
+import {BridgeDeck} from "./BridgeDeck";
 import {BarrierSymbol} from "./BarrierSymbol";
 import {isSolidKind} from "../../domain/map/spatial-volume";
 import {floorSurfaceKey} from "../../domain/map/floor-surface";
@@ -9,7 +10,7 @@ import {WallNetworkLayer,OpeningSymbol,InfrastructureMark} from "./Architectural
 
 export const MAP_THEMES = ["blueprint", "obsidian", "basalt", "limestone"] as const;
 export type MapTheme = typeof MAP_THEMES[number];
-export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(point:{clientX:number;clientY:number})=>void;doorLabel?:string };
+export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(point:{clientX:number;clientY:number})=>void;doorLabel?:string;onBridgeAction?:(point:{clientX:number;clientY:number})=>void;bridgeLabel?:string };
 const palettes = {
   blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
   basalt: {canvas:"#15191d",grid:"#65706f",stone:"#30363a",wood:"#bca080",metal:"#b9c9cc",glass:"#86c7d7",neutral:"#3a3b3a",ink:"#d9cfc1",accent:"#d7a47a",muted:"#9c9b91",void:"#0c1115"},
@@ -77,6 +78,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
   const infrastructure=kind==="lift"||kind==="shaft"||kind==="stairs"||kind==="ramp";
   const base=<path {...(kind==="platform"?{"data-platform-top":item.volume?item.volume.z+item.volume.height:undefined}:{})} d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : kind==="platform"?2:line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
       {...(!decoration&&!active&&item.onSelect?{onClick:item.onSelect,className:"sc-map-selectable"}:{})}/>;
+  if(kind==="bridge"&&item.bridgeMotion)return <BridgeDeck motion={item.bridgeMotion} stowed={item.bridgeStowed===true} fill={fill} ink={palette.ink} muted={palette.muted} detail={detail} {...(item.undisclosed?{undisclosed:true}:{})} {...(item.selected?{selected:true}:{})} {...(item.onSelect?{onSelect:item.onSelect}:{})}/>;
   if(!decoration&&!active&&!infrastructure)return base;
   return <g onClick={item.onSelect} className={item.onSelect ? "sc-map-selectable" : undefined}>
     {base}
@@ -84,7 +86,7 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
     {infrastructure&&<InfrastructureMark item={item} palette={palette} detail={detail} stepDetail={stepDetail}/>}
     {active && <path d={path} fill="none" stroke={palette.accent} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeDasharray="7 3" pointerEvents="none"/>}
   </g>;
-},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.stair===after.item.stair&&before.item.stairRoute===after.item.stairRoute&&before.item.volume===after.item.volume&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
+},(before,after)=>before.detail===after.detail&&before.stepDetail===after.stepDetail&&before.item.bridgeMotion===after.item.bridgeMotion&&before.item.bridgeStowed===after.item.bridgeStowed&&before.item.stair===after.item.stair&&before.item.stairRoute===after.item.stairRoute&&before.item.volume===after.item.volume&&before.item.variant===after.item.variant&&before.item.surface===after.item.surface&&before.item.outline===after.item.outline&&before.palette===after.palette&&before.symbols===after.symbols&&before.item.shape===after.item.shape&&before.item.kind===after.item.kind&&before.item.material===after.item.material&&before.item.undisclosed===after.item.undisclosed&&before.item.selected===after.item.selected&&before.item.onSelect===after.item.onSelect);
 type RegionItem={id?:string;explicitArchitecture?:boolean;shape:CompiledShape;selected:boolean;revealed:boolean;onSelect:()=>void;onContextMenu?:(event:MouseEvent<SVGPathElement>)=>void;label:string};
 /** Camera and scale updates must not reconcile thousands of unchanged SVG children. */
 type CrateBatch={items:RenderItem[];hatch:string|null};
@@ -141,8 +143,8 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute,volume,section})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(volume?{volume}:{}),...(section?{section}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
-  const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort(compareMapPaint),[sceneKey]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing,surface,stair,stairRoute,volume,section,bridgeMotion,bridgeStowed})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(surface?{surface}:{}),...(stair?{stair}:{}),...(stairRoute?{stairRoute}:{}),...(volume?{volume}:{}),...(section?{section}:{}),...(bridgeMotion?{bridgeMotion}:{}),...(bridgeStowed===true?{bridgeStowed}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const publicScene=useMemo(()=>{if(sceneKey===null)return [];const counts=new Map<string,number>();return (JSON.parse(sceneKey) as ProjectionShape[]).sort(compareMapPaint).map(item=>{if(!item.bridgeMotion)return item;const key="public-bridge:"+JSON.stringify([item.bridgeMotion,item.shape,item.material]),n=counts.get(key)??0;counts.set(key,n+1);return {...item,id:key+":"+n};});},[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort(compareMapPaint),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
   const ordinary=useMemo(()=>ordered.filter(i=>!lineKinds.has(i.kind)&&i.kind!=="barrier"),[ordered]);
@@ -208,6 +210,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
     </FloorScene>
     {!projection && regions && <RegionHitLayer regions={regions}/>}
     {!projection&&<g>{openings.filter(i=>i.kind==="door"&&i.onDoorAction).map((item,i)=><path key={item.id??i} d={shapePath(item.shape)} fill="none" stroke="transparent" strokeWidth={Math.max(gridMm/3,20*worldPerPixel)} pointerEvents="stroke" className="sc-map-door-hit" tabIndex={0} role="button" aria-label={(item.doorLabel??"Door")+" · "+(item.doorOpen?"Open":"Closed")} onClick={e=>{e.preventDefault();e.stopPropagation();item.onDoorAction?.(e)}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();item.onDoorAction?.(e)}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();item.onDoorAction?.({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});}}}><title>{(item.doorLabel??"Door")+" — "+(item.doorOpen?"Open":"Closed")}</title></path>)}</g>}
+    {!projection&&<g>{ordinary.filter(i=>i.kind==="bridge"&&i.onBridgeAction).map((item,i)=><path key={item.id??i} d={shapePath(item.shape)} fill="transparent" stroke="none" pointerEvents="fill" className="sc-map-door-hit" tabIndex={0} role="button" aria-label={(item.bridgeLabel??"Bridge")+" · "+(item.bridgeStowed?"Stowed":"Deployed")} onClick={e=>{e.preventDefault();e.stopPropagation();item.onBridgeAction?.(e)}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();item.onBridgeAction?.(e)}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();item.onBridgeAction?.({clientX:r.left+r.width/2,clientY:r.top+r.height/2});}}}><title>{(item.bridgeLabel??"Bridge")+" — "+(item.bridgeStowed?"Stowed":"Deployed")}</title></path>)}</g>}
     </svg>
     {scale && height>0 && <div className="sc-map-scale" aria-label={"Map scale "+scale.label} style={{background:ambient&&!projection?"transparent":p.canvas,color:p.ink}}><span>{scale.label}</span><div style={{width:scale.pixels,borderColor:p.ink}}/></div>}
   </div>;

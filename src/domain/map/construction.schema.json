@@ -806,6 +806,142 @@
               "type": "boolean"
             }
           }
+        },
+        "bridgeMotion": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "start",
+                "end",
+                "widthMm",
+                "stowedPermille"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "retract"
+                },
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "end": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "widthMm": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 20000
+                },
+                "stowedPermille": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "start",
+                "end",
+                "widthMm",
+                "raisedAngleDeg"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "drawbridge"
+                },
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "end": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                "widthMm": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 20000
+                },
+                "raisedAngleDeg": {
+                  "type": "integer",
+                  "minimum": 30,
+                  "maximum": 90
+                }
+              }
+            }
+          ]
         }
       },
       "allOf": [
@@ -1039,6 +1175,20 @@
                 "not": {
                   "const": "archway"
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "bridgeMotion"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "bridge"
               }
             }
           }
@@ -2113,6 +2263,142 @@
               "type": "integer",
               "minimum": 20,
               "maximum": 10000
+            },
+            "bridgeMotion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "start",
+                    "end",
+                    "widthMm",
+                    "stowedPermille"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "retract"
+                    },
+                    "start": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    },
+                    "end": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    },
+                    "widthMm": {
+                      "type": "integer",
+                      "minimum": 200,
+                      "maximum": 20000
+                    },
+                    "stowedPermille": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 500
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "start",
+                    "end",
+                    "widthMm",
+                    "raisedAngleDeg"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "drawbridge"
+                    },
+                    "start": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    },
+                    "end": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    },
+                    "widthMm": {
+                      "type": "integer",
+                      "minimum": 200,
+                      "maximum": 20000
+                    },
+                    "raisedAngleDeg": {
+                      "type": "integer",
+                      "minimum": 30,
+                      "maximum": 90
+                    }
+                  }
+                }
+              ]
             }
           },
           "allOf": [
@@ -2218,6 +2504,20 @@
                 "required": [
                   "thicknessMm"
                 ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "bridgeMotion"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "bridge"
+                  }
+                }
               }
             }
           ]
@@ -4165,7 +4465,14 @@
                 "stair.start.y",
                 "stair.end.x",
                 "stair.end.y",
-                "thicknessMm"
+                "thicknessMm",
+                "bridgeMotion.widthMm",
+                "bridgeMotion.start.x",
+                "bridgeMotion.start.y",
+                "bridgeMotion.end.x",
+                "bridgeMotion.end.y",
+                "bridgeMotion.stowedPermille",
+                "bridgeMotion.raisedAngleDeg"
               ]
             },
             "numerator": {
