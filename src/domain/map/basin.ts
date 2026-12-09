@@ -2,7 +2,7 @@ import type {BasinPolicy,CompiledBasin,CompiledElement,ElementKind,MapElement,Ma
 import {array,fail,integer,obj} from "./values.ts";
 import {geometryValue} from "./curves.ts";
 import {validateFloorSurface} from "./floor-surface.ts";
-export const BASIN_LIMITS={profiles:16,maxDepthMm:1000000,dryPatterns:["slabs","brick","earth","sand","rock","mosaic","mud","rubble"]} as const;
+export const BASIN_LIMITS={profiles:16,maxDepthMm:1000000,dryPatterns:["slabs","brick","earth","sand","rock","mosaic","mud","rubble","obsidian","ash"]} as const;
 export function validateBasin(kind:ElementKind,surface:unknown,height:unknown,value:unknown,path:string):BasinPolicy{
  if(kind!=="terrain")fail(path,"Basin requires terrain");
  const wet=validateFloorSurface(kind,surface,path+"/wetSurface");if(wet.pattern!=="water"&&wet.pattern!=="magma")fail(path,"Basin liquid must be water or magma");

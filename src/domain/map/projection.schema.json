@@ -251,7 +251,11 @@
               "pipe",
               "channel",
               "duct",
-              "cable"
+              "cable",
+              "boulder",
+              "stalagmite",
+              "stalactite",
+              "trunk"
             ]
           },
           "outline": {
@@ -334,7 +338,11 @@
                   "mud",
                   "rubble",
                   "arcane",
-                  "chasm"
+                  "chasm",
+                  "ice",
+                  "obsidian",
+                  "vegetation",
+                  "ash"
                 ]
               },
               "moduleMm": {
@@ -968,6 +976,74 @@
               "empty",
               "full"
             ]
+          },
+          "terrainSlope": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end",
+              "contours",
+              "bottomZ",
+              "riseMm"
+            ],
+            "properties": {
+              "start": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "end": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "contours": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16
+              },
+              "bottomZ": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "riseMm": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
           }
         },
         "allOf": [
@@ -1037,7 +1113,8 @@
                     "door",
                     "barrier",
                     "mechanism",
-                    "conduit"
+                    "conduit",
+                    "column"
                   ]
                 }
               }
@@ -1646,6 +1723,72 @@
                 }
               ]
             }
+          },
+          {
+            "if": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "column"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "boulder",
+                    "stalagmite",
+                    "stalactite",
+                    "trunk"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "terrainSlope"
+              ]
+            },
+            "then": {
+              "required": [
+                "surface"
+              ],
+              "not": {
+                "required": [
+                  "liquidSurfaceZ"
+                ]
+              },
+              "properties": {
+                "kind": {
+                  "const": "terrain"
+                },
+                "surface": {
+                  "properties": {
+                    "pattern": {
+                      "enum": [
+                        "slabs",
+                        "brick",
+                        "earth",
+                        "sand",
+                        "rock",
+                        "mosaic",
+                        "mud",
+                        "rubble",
+                        "ice",
+                        "obsidian",
+                        "vegetation",
+                        "ash"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       },
@@ -1760,6 +1903,11 @@
                   {
                     "required": [
                       "mechanismState"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terrainSlope"
                     ]
                   }
                 ]
