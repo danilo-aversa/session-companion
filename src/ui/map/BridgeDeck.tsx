@@ -12,7 +12,7 @@ export function BridgeDeck({motion,stowed,fill,ink,muted,detail,undisclosed,sele
  const count=detail?Math.min(96,Math.floor(length/400)):0,marks=Array.from({length:count},(_,i)=>"M"+((i+1)*length/(count+1))+" "+(-h)+"V"+h).join("");
  return <g transform={`translate(${motion.start.x} ${motion.start.y}) rotate(${angleDeg})`} data-bridge-motion={motion.kind} data-bridge-state={stowed?"stowed":"deployed"} opacity={undisclosed?.5:1} onClick={onSelect} className={onSelect?"sc-map-selectable":undefined}>
   {stowed&&<rect x={0} y={-h} width={length} height={h*2} fill="none" stroke={muted} strokeDasharray="5 5" strokeWidth="1.3" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
-  <g ref={deck} transform={bridgePose(motion,current.current)}><rect x={0} y={-h} width={length} height={h*2} fill={fill} stroke={ink} strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>{marks&&<path d={marks} fill="none" stroke={ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}</g>
+  <g ref={deck} data-bridge-deck="" transform={bridgePose(motion,current.current)}><rect x={0} y={-h} width={length} height={h*2} fill={fill} stroke={ink} strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>{marks&&<path d={marks} fill="none" stroke={ink} strokeWidth=".8" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}</g>
   {motion.kind!=="translate"&&<path d={`M0 ${-h}V${h}`} stroke={ink} strokeWidth="3" vectorEffect="non-scaling-stroke"/>}
   {selected&&<rect x={0} y={-h} width={length} height={h*2} fill="none" stroke={ink} strokeDasharray="7 3" vectorEffect="non-scaling-stroke"/>}
  </g>;
