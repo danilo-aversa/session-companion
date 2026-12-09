@@ -2,6 +2,7 @@ import type {BridgeMotion,CompiledShape,ElementKind,MapDocument,MapSessionState,
 import {choice,fail,integer,obj,point} from "./values.ts";
 import {isOperableDoor,doorIsLocked} from "./door-policy.ts";
 import {liftAvailable} from "./lift-motion.ts";
+import {hatchConnectionAvailable} from "./hatch-policy.ts";
 export const BRIDGE_LIMITS={minLengthMm:100,minWidthMm:200,maxWidthMm:20000,maxStowedPermille:500,minRaisedAngleDeg:30,maxRaisedAngleDeg:90} as const;
 export function validateBridgeMotion(kind:ElementKind,value:unknown,path:string):BridgeMotion{
  if(kind!=="bridge")fail(path,"Bridge motion requires a bridge element");
@@ -27,7 +28,7 @@ export function bridgePlanFraction(b:BridgeMotion,stowed:boolean){
 /** Current mechanical availability, not automatic traversal, token movement or disclosure. */
 export function connectionAvailable(map:MapDocument,state:MapSessionState,c:Connection,originFloorId=c.from.floorId):boolean{
  const e=map.floors.find(f=>f.id===c.from.floorId)?.elements.find(e=>e.id===c.elementId);
- if(!e)return false;
+ if(!e||!hatchConnectionAvailable(map,state,c))return false;
  if(e.liftInitial)return liftAvailable(map,state,c,originFloorId);
  if(e.bridgeMotion)return !state.stowedBridges?.includes(e.id);
  if(isOperableDoor(e))return !doorIsLocked(e,state)&&Boolean(state.openDoors?.includes(e.id));

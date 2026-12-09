@@ -4,6 +4,7 @@ import type { MapRoute, NativeRoute } from "../app/native-router";
 import { regionKey, scopeKey, type Layer, type MapAction, type MapDocument, type MapScope, type MapSessionState, type MapStateStore } from "../domain/map/contracts";
 import { compileFloor, validateMap } from "../domain/map/geometry";
 import {liftLandingKind,liftPosition} from "../domain/map/lift-motion";
+import {hatchIsOpen} from "../domain/map/hatch-policy";
 import { openMapStateStore } from "../data/map-state";
 import { Button, ChoiceField, ConfirmDialog, IconButton, SearchField, Status, type Theme } from "../ui";
 import {useMasterRepository} from "../app/master-storage";
@@ -104,9 +105,9 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
 
   const selectRegion=useMemo(()=>new Map(compiled?.regions.map(region=>[region.id,()=>setSelected(region.id)])??[]),[compiled]);
   const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
-    kind:state?liftLandingKind(element,state):element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),
+    kind:state?liftLandingKind(element,state):element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),...(element.hatchPolicy&&state?{hatchState:hatchIsOpen(element.hatchPolicy,element.id,state)?"open" as const:"closed" as const}:{}),
     undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),...(selectRegion.get(element.regionId)?{onSelect:selectRegion.get(element.regionId)!}:{})
-  }))??[],[compiled,visibleLayers,revealed,selectRegion,state?.liftOverrides]);
+  }))??[],[compiled,visibleLayers,revealed,selectRegion,state?.liftOverrides,state?.hatchOverrides]);
   const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:selectRegion.get(region.id)!}))??[],[compiled,selected,revealed,selectRegion]);
 
   async function apply(action:MapAction,after?:(next:MapSessionState)=>void){
@@ -126,7 +127,7 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
       if(action.kind==="send"){
         const sent=publishLocalProjection(scope,next);
         setNotice(sent?(next.blackout?"View sent. Projection remains blacked out.":"Projection updated."):"View saved. Open projection to display it.");
-      }else if(action.kind==="set-lift"){if(prior){const view={...prior,version:next.version};if(next.liftOverrides)view.liftOverrides=[...next.liftOverrides];else delete view.liftOverrides;publishLocalProjection(scope,view);}}
+      }else if(action.kind==="set-lift"||action.kind==="set-hatch"){if(prior){const view={...prior,version:next.version};if(next.liftOverrides)view.liftOverrides=[...next.liftOverrides];else delete view.liftOverrides;if(next.hatchOverrides)view.hatchOverrides=[...next.hatchOverrides];else delete view.hatchOverrides;publishLocalProjection(scope,view);}}
       else if(action.kind==="hide"||action.kind==="reset"){
         revokeLocalProjection(scope,next,prior);
       }else if(action.kind==="blackout"){
@@ -134,7 +135,7 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
         else if(prior){
           // Unblackout only the last explicit camera and still-revealed regions.
           const allowed=new Set(next.revealed);
-          const view={...prior,version:next.version,blackout:false,revealed:prior.revealed.filter(id=>allowed.has(id))};if(next.liftOverrides)view.liftOverrides=[...next.liftOverrides];else delete view.liftOverrides;publishLocalProjection(scope,view);
+          const view={...prior,version:next.version,blackout:false,revealed:prior.revealed.filter(id=>allowed.has(id))};if(next.liftOverrides)view.liftOverrides=[...next.liftOverrides];else delete view.liftOverrides;if(next.hatchOverrides)view.hatchOverrides=[...next.hatchOverrides];else delete view.hatchOverrides;publishLocalProjection(scope,view);
         }
       }
       after?.(next);
@@ -200,7 +201,7 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
     </section>},
     {id:"layers",label:"Layers",icon:"layers",content:<MapLayerControls visible={visibleLayers} onToggle={toggleLayer}/>},
     {id:"tools",label:"Contextual tools",icon:"reference",keepMounted:true,content:<MapContextTools disabled={busy} onOperationState={setToolsOperation} nativeStore={nativeStore} identity={{id:route.id,revision:route.revision}} digest={digest} sessionId={session} mapId={map.id} floor={floor} regionId={selectedRegion?.id}/>},
-    {id:"session",label:"Session & projection",icon:"project",content:<>{compiled.elements.filter(e=>e.liftInitial).map(e=>{const p=liftPosition(map,e.id,state);return p?<section key={e.id} aria-label={e.label}><ChoiceField label={e.label+" · "+elevationText(p.elevation)} value={p.stop} disabled={locked} options={[{value:"lower",label:p.lower.label},{value:"upper",label:p.upper.label}]} onChange={stop=>{if(stop==="lower"||stop==="upper")void apply({kind:"set-lift",liftId:e.id,stop});}}/></section>:null})}<section aria-label="Map session"><div className="sc-b-panel-heading"><span>Reset reveal state</span><IconButton label="Reset reveal state" icon="reset" disabled={locked||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}/></div></section><section aria-label="Projection status"><p role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p></section></>}
+    {id:"session",label:"Session & projection",icon:"project",content:<>{compiled.elements.filter(e=>e.hatchPolicy).map(e=><section key={e.id} aria-label={e.label}><ChoiceField label={e.label} value={hatchIsOpen(e.hatchPolicy!,e.id,state)?"open":"closed"} disabled={locked} options={[{value:"open",label:"Open"},{value:"closed",label:"Closed"}]} onChange={value=>{if(value==="open"||value==="closed")void apply({kind:"set-hatch",hatchId:e.id,open:value==="open"});}}/></section>)}{compiled.elements.filter(e=>e.liftInitial).map(e=>{const p=liftPosition(map,e.id,state);return p?<section key={e.id} aria-label={e.label}><ChoiceField label={e.label+" · "+elevationText(p.elevation)} value={p.stop} disabled={locked} options={[{value:"lower",label:p.lower.label},{value:"upper",label:p.upper.label}]} onChange={stop=>{if(stop==="lower"||stop==="upper")void apply({kind:"set-lift",liftId:e.id,stop});}}/></section>:null})}<section aria-label="Map session"><div className="sc-b-panel-heading"><span>Reset reveal state</span><IconButton label="Reset reveal state" icon="reset" disabled={locked||state.revealed.length===0&&state.blackout} onClick={()=>setConfirmReset(true)}/></div></section><section aria-label="Projection status"><p role="status">{projectionActive?(!projection.hasView?"Window open · No view sent":projection.blackout?"Window open · Blackout":"Window open · Live"):"Window closed"}</p></section></>}
    ]}>
      <MapViewport key={floor.id+":"+cameraReset} bounds={compiled.bounds} controls={viewport}>{(camera,size)=><MapRenderer items={items} regions={regions} view={camera} theme={mapTheme} gridMm={map.gridMm} grid={grid} labels={labels} width={size.width} height={size.height}/>}</MapViewport>
    </MapFrame>
