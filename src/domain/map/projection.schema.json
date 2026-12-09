@@ -784,6 +784,18 @@
             "type": "integer",
             "minimum": -1000000,
             "maximum": 1000000
+          },
+          "riserEnds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "start",
+                "end"
+              ]
+            }
           }
         },
         "allOf": [
@@ -1271,6 +1283,20 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "riserEnds"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "conduit"
+                }
+              }
+            }
           }
         ]
       },
@@ -1375,6 +1401,11 @@
                   {
                     "required": [
                       "liquidSurfaceZ"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "riserEnds"
                     ]
                   }
                 ]

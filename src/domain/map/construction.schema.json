@@ -1023,6 +1023,17 @@
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_-]+$",
                   "maxLength": 128
+                },
+                "riserApertures": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  }
                 }
               },
               "allOf": [
@@ -1044,6 +1055,23 @@
                       "required": [
                         "portId"
                       ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "required": [
+                      "riserApertures"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "port": {
+                        "enum": [
+                          "start",
+                          "end"
+                        ]
+                      }
                     }
                   }
                 }
@@ -1074,6 +1102,17 @@
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_-]+$",
                   "maxLength": 128
+                },
+                "riserApertures": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "maxLength": 128
+                  }
                 }
               },
               "allOf": [
@@ -1095,6 +1134,23 @@
                       "required": [
                         "portId"
                       ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "required": [
+                      "riserApertures"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "port": {
+                        "enum": [
+                          "start",
+                          "end"
+                        ]
+                      }
                     }
                   }
                 }
@@ -3062,6 +3118,17 @@
                       "type": "string",
                       "pattern": "^[A-Za-z0-9_-]+$",
                       "maxLength": 128
+                    },
+                    "riserApertures": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "maxLength": 128
+                      }
                     }
                   },
                   "allOf": [
@@ -3083,6 +3150,23 @@
                           "required": [
                             "portId"
                           ]
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "riserApertures"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "port": {
+                            "enum": [
+                              "start",
+                              "end"
+                            ]
+                          }
                         }
                       }
                     }
@@ -3113,6 +3197,17 @@
                       "type": "string",
                       "pattern": "^[A-Za-z0-9_-]+$",
                       "maxLength": 128
+                    },
+                    "riserApertures": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "maxLength": 128
+                      }
                     }
                   },
                   "allOf": [
@@ -3134,6 +3229,23 @@
                           "required": [
                             "portId"
                           ]
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "riserApertures"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "port": {
+                            "enum": [
+                              "start",
+                              "end"
+                            ]
+                          }
                         }
                       }
                     }

@@ -1,0 +1,202 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-industrial-riser",
+  "title": "Three-floor industrial riser",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "lower",
+      "label": "lower",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "lower-hall",
+          "label": "lower hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "lower",
+          "kind": "conduit",
+          "label": "lower",
+          "regionId": "lower-hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 1000,
+              "y": 3000
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 3000,
+                  "y": 3000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 700,
+          "height": 200,
+          "material": "metal",
+          "variant": "pipe",
+          "thicknessMm": 200,
+          "conduitLinks": {
+            "end": {
+              "elementId": "upper",
+              "port": "start",
+              "riserApertures": [
+                "sleeve-middle",
+                "sleeve-upper"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "middle",
+      "label": "middle",
+      "elevation": 3000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "middle-hall",
+          "label": "middle hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "sleeve-middle",
+          "kind": "vertical-opening",
+          "label": "Technical sleeve",
+          "regionId": "middle-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2900,
+              "y": 2900,
+              "width": 200,
+              "height": 200
+            }
+          },
+          "z": 0,
+          "height": 100,
+          "material": "metal"
+        }
+      ]
+    },
+    {
+      "id": "upper",
+      "label": "upper",
+      "elevation": 6000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "upper-hall",
+          "label": "upper hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "sleeve-upper",
+          "kind": "vertical-opening",
+          "label": "Technical sleeve",
+          "regionId": "upper-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2900,
+              "y": 2900,
+              "width": 200,
+              "height": 200
+            }
+          },
+          "z": 0,
+          "height": 100,
+          "material": "metal"
+        },
+        {
+          "id": "upper",
+          "kind": "conduit",
+          "label": "upper",
+          "regionId": "upper-hall",
+          "geometry": {
+            "kind": "path",
+            "start": {
+              "x": 3000,
+              "y": 3000
+            },
+            "segments": [
+              {
+                "kind": "line",
+                "to": {
+                  "x": 5000,
+                  "y": 3000
+                }
+              }
+            ],
+            "closed": false
+          },
+          "z": 700,
+          "height": 200,
+          "material": "metal",
+          "variant": "pipe",
+          "thicknessMm": 200
+        }
+      ]
+    }
+  ],
+  "connections": []
+}
