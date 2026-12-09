@@ -32,7 +32,7 @@ export function attachConstructionModule(recipe,module,alias){
  return {recipe:result,imported,moduleId:module.id,version:module.version,alias};
 }
 export function moduleDemo(module){
- const rect={kind:"rectangle",bounds:{x:0,y:0,width:12000,height:8000}},base={format:"sc-map-construction",schemaVersion:1,id:"module-"+module.id,title:"Module "+module.id,gridMm:1000,floors:[{id:"ground",label:"Ground",elevation:0,height:3000,bounds:rect.bounds,regions:[{id:"hall",label:"Hall",geometry:rect,isolated:true}],elements:[{id:"room",kind:"room",regionId:"hall",label:"Hall",geometry:{op:"region",id:"hall"},z:0,height:3000,material:"stone"}]}],connections:[]};
+ const rect={kind:"rectangle",bounds:{x:0,y:0,width:12000,height:8000}},base={format:"sc-map-construction",schemaVersion:1,id:"module-"+module.id,title:"Module "+module.id,gridMm:1000,floors:[{id:"ground",label:"Ground",elevation:0,height:3000,bounds:{...rect.bounds},regions:[{id:"hall",label:"Hall",geometry:rect,isolated:true}],elements:[{id:"room",kind:"room",regionId:"hall",label:"Hall",geometry:{op:"region",id:"hall"},z:0,height:3000,material:"stone"}]}],connections:[]};
  const {recipe,imported}=attachConstructionModule(base,module,"demo");
  const a=recipe.assemblies.find(x=>x.id===imported.assemblies[0]);recipe.floors[0].assemblies=[{id:"bay",assembly:a.id,version:a.version,regionId:"hall",origin:{x:3000,y:4000,z:0},repeat:{kind:"linear",keys:["west","east"],step:{x:6000,y:0,z:0}}}];
  return recipe;
