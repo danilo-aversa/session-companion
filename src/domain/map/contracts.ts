@@ -7,7 +7,7 @@ export type Geometry={kind:"rectangle";bounds:Bounds}|{kind:"polygon";outer:Poin
 export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"bed"|"stairs"|"ramp"|"bridge"|"shaft"|"lift"|"vertical-opening"|"platform"|"barrier"|"mechanism";
 export type Layer="architecture"|"openings"|"infrastructure"|"furnishing";
 export type Material="stone"|"wood"|"metal"|"glass"|"neutral";
-export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"archway"|"parapet"|"balustrade"|"railing"|"lever"|"valve"|"pressure-plate"|"trap"|"generator"|"pump"|"panel"|"container";
+export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"portcullis"|"sliding-wall"|"archway"|"parapet"|"balustrade"|"railing"|"lever"|"valve"|"pressure-plate"|"trap"|"generator"|"pump"|"panel"|"container";
 /** Relative to the directed opening path, independent of host traversal. */
 export interface DoorSwing {hinge:"start"|"end"|"both";side:"positive"|"negative";angleDeg:number;splitPermille?:number}
 export type FloorPattern="slabs"|"brick"|"parquet"|"grating"|"earth"|"sand"|"rock"|"mosaic";

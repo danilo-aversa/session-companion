@@ -1,7 +1,7 @@
 import {MAP_LIMITS,LAYERS,regionKey,type MapDocument,type MapFloor,type MapElement,type Region,type Endpoint,type Connection,type Geometry,type CompiledFloor,type CompiledElement,type CompiledShape} from "./contracts.ts";
 import {obj,array,id,label,integer,bool,choice,point,bounds,unique,insideBounds,envelope,fail} from "./values.ts";
 import {REGISTRY,KINDS,MATERIALS,CONNECTION_KINDS} from "./registry.ts";
-import {validateVariant} from "./variants.ts";
+import {validateVariant,isLinearMovingBarrier} from "./variants.ts";
 import {measureHostPath} from "./host-path.ts";
 import {validateStairFlight,validateFlightEnvelope,flightGeometry,checkStairBudget,validateStairRoute,validateStairRouteEnvelope,stairEnds} from "./stair-flight.ts";
 import {validateBridgeMotion,validateBridgeFootprint} from "./bridge-motion.ts";
@@ -42,7 +42,7 @@ function noOverlap<T>(items:{value:T;shape:CompiledShape}[],p:string,budget:Work
  for(let i=0;i<sorted.length;i++){const a=sorted[i]!;for(let j=i+1;j<sorted.length;j++){const b=sorted[j]!;consume(budget);if(b.shape.bounds[axis]>=a.shape.bounds[axis]+a.shape.bounds[extent])break;if(mayOverlap(a.value,b.value)&&boxesOverlap(a.shape.bounds,b.shape.bounds)&&(axisRectangle(a.shape)&&axisRectangle(b.shape)||overlapArea2(a.shape,b.shape,budget)>0))fail(p,"Unintended positive-area overlap");}}
 }
 function hostLine(e:MapElement,wall:MapElement,shapes:Map<string,CompiledShape>,p:string,budget:WorkBudget,cache:Map<string,ReturnType<typeof measureHostPath>>){
- const w=shapes.get(wall.id)!,d=shapes.get(e.id)!,h=e.host!;
+ const w=shapes.get(wall.id)!,d=shapes.get(e.id)!,h=e.host!;if(isLinearMovingBarrier(e.variant)&&d.outer.length!==2)fail(p,"Moving barrier requires a single straight opening");
  if(e.geometry.kind!=="path"||e.geometry.closed||e.geometry.segments.some(s=>s.kind!=="line"))fail(p,"Opening must be the canonical directed host subchain");
  if(h.start>=h.end||e.z<wall.z||e.z+e.height>wall.z+wall.height||e.regionId!==wall.regionId)fail(p,"Opening outside host span, vertical extent or region");
  let host=cache.get(wall.id);if(!host){host=measureHostPath(w,p,budget);cache.set(wall.id,host);}

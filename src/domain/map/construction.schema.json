@@ -520,7 +520,9 @@
             "generator",
             "pump",
             "panel",
-            "container"
+            "container",
+            "portcullis",
+            "sliding-wall"
           ]
         },
         "swing": {
@@ -1008,9 +1010,8 @@
                   "gate",
                   "sliding",
                   "archway",
-                  "parapet",
-                  "balustrade",
-                  "railing"
+                  "portcullis",
+                  "sliding-wall"
                 ]
               }
             }
@@ -2740,7 +2741,9 @@
                 "archway",
                 "parapet",
                 "balustrade",
-                "railing"
+                "railing",
+                "portcullis",
+                "sliding-wall"
               ]
             },
             "locationId": {
@@ -2952,6 +2955,31 @@
                     "not": {
                       "const": "archway"
                     }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "variant"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "door"
+                  },
+                  "variant": {
+                    "enum": [
+                      "hinged",
+                      "bulkhead",
+                      "gate",
+                      "sliding",
+                      "portcullis",
+                      "sliding-wall",
+                      "archway"
+                    ]
                   }
                 }
               }

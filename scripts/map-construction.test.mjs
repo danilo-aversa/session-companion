@@ -424,3 +424,16 @@ test("moving lift uses one durable stop and filters both landing projections",as
  const legacy=await fixture("vertical"),legacyMap=compileConstruction(legacy);assert.throws(()=>reduceMapState(initialMapState({...scope,mapId:legacyMap.id},legacyMap),legacyMap,{kind:"set-lift",liftId:"lift",stop:"upper"}));
  const high=copy(recipe);high.floors[0].elements.find(e=>e.id==="lift").liftInitial="upper";const highMap=compileConstruction(high);assert.equal(liftPosition(highMap,"lift",initialMapState(scope,highMap)).stop,"upper");
 });
+
+
+test("moving barriers reuse authored door topology, lock, discovery and persisted open state",async()=>{
+ const recipe=await fixture("moving-barriers"),map=compileConstruction(recipe),{connectionAvailable}=await import("../src/domain/map/bridge-motion.ts"),{validateMapState}=await import("../src/domain/map/state.ts"),{decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"barrier-test"};let state=initialMapState(scope,map);const act=a=>{state=reduceMapState(state,map,a);};const gate=map.connections.find(c=>c.elementId==="portcullis"),wall=map.connections.find(c=>c.elementId==="door-a-b");
+ act({kind:"reveal",floorId:"ground",regionId:"a"});act({kind:"blackout",value:false});assert.ok(!projectMap(map,state).shapes.some(x=>x.variant==="portcullis"||x.variant==="sliding-wall"));
+ act({kind:"reveal",floorId:"ground",regionId:"b"});assert.ok(projectMap(map,state).shapes.some(x=>x.variant==="portcullis"));assert.ok(!projectMap(map,state).shapes.some(x=>x.variant==="sliding-wall"));
+ assert.equal(connectionAvailable(map,state,gate),false);act({kind:"set-door",doorId:"portcullis",open:true});assert.equal(connectionAvailable(map,state,gate),true);assert.equal(projectMap(map,state).shapes.find(x=>x.variant==="portcullis").doorOpen,true);
+ assert.throws(()=>act({kind:"set-door",doorId:"door-a-b",open:true}));act({kind:"set-door-lock",doorId:"door-a-b",locked:false});act({kind:"set-door",doorId:"door-a-b",open:true});assert.equal(connectionAvailable(map,state,wall),true);assert.ok(!projectMap(map,state).shapes.some(x=>x.variant==="sliding-wall"));act({kind:"set-door-discovery",doorId:"door-a-b",discovered:true});assert.equal(projectMap(map,state).shapes.find(x=>x.variant==="sliding-wall").doorOpen,true);
+ state=validateMapState(JSON.parse(JSON.stringify(state)),scope,map);assert.deepEqual(state.openDoors,["door-a-b","portcullis"]);act({kind:"hide",floorId:"ground",regionId:"b"});assert.ok(!projectMap(map,state).shapes.some(x=>x.variant==="portcullis"||x.variant==="sliding-wall"));
+ const invalid=copy(recipe);invalid.floors[0].elements.find(e=>e.id==="portcullis").swing={hinge:"start",side:"positive",angleDeg:90};assert.throws(()=>compileConstruction(invalid));
+ const curved=await fixture("curved-host");const curveDoor=curved.floors.flatMap(f=>f.elements??[]).find(e=>e.kind==="door");if(curveDoor){curveDoor.variant="portcullis";delete curveDoor.swing;assert.throws(()=>compileConstruction(curved));}
+});

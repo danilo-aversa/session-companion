@@ -82,3 +82,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `eaaa9134d5b926a7f41e20258d26ed6052adb8e8982b12181993ecec9b8a19f8`: optional two-stop lift initial position, explicit upper aperture containment, derived landing view and elevation, versioned stop override, directional availability, Director context menu and standalone session control. Public shapes are cabin/shaft only for disclosed endpoints; no hidden stop metadata. Atomic confirmed arrival, no continuous travel or multi-stop scheduling.
 - Construction 33/33 and targeted map/renderer/tools 49/49; TypeScript, build, offline shell, kit 1.16.0 (223 files) passed in [run 48286434491](https://github.com/danilo-aversa/session-companion/actions/runs/48286434491). Legacy static lifts unchanged; tests verify state roundtrip, disclosure and invalid inputs. Browser and physical-device tests not run.
+
+## 2026-12-09 — B03 moving barrier increment
+
+- Candidate `b57e5616a2c6a08d85631debc4aa9145ea2c8fd40ba24c8f4bb5fc9fb3f0c6e3`: explicit straight hosted portcullis and retractable wall-panel variants; shared jambs and wall section; existing versioned door state, independent lock/discovery and mechanical availability; plan animation uses the existing confirmed target. No added state fields. Hidden wall cuts remain private. Floor hatches and arbitrary translated wall structures remain open.
+- Construction 34/34, targeted map/renderer/tools 50/50; build, TypeScript, offline shell, kit 1.17.0 (228 files) passed in [run 48287175679](https://github.com/danilo-aversa/session-companion/actions/runs/48287175679). Browser animation and physical tests not run.

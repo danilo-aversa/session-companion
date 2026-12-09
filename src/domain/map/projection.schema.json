@@ -243,7 +243,9 @@
               "generator",
               "pump",
               "panel",
-              "container"
+              "container",
+              "portcullis",
+              "sliding-wall"
             ]
           },
           "outline": {
@@ -756,9 +758,8 @@
                     "gate",
                     "sliding",
                     "archway",
-                    "parapet",
-                    "balustrade",
-                    "railing"
+                    "portcullis",
+                    "sliding-wall"
                   ]
                 }
               }
@@ -1049,6 +1050,33 @@
                     "panel",
                     "container"
                   ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "portcullis",
+                    "sliding-wall"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "shape": {
+                  "properties": {
+                    "outer": {
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
                 }
               }
             }
