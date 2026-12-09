@@ -76,3 +76,9 @@ describe("B06 map bindings",()=>{
   }
  });
 });
+
+
+describe("multi-stop lift bindings",()=>{it("derives a single cabin floor from a confirmed enum; rejects unknown floors",()=>{
+ const map=compileConstruction(JSON.parse(readFileSync("examples/construction/multi-stop-lift.recipe.json","utf8"))) as MapDocument;
+ const a:Adventure={manifest,maps:[map],chapters:[],entities:[],assets:[]};const raw={schemaVersion:1,variables:[{id:"cargo-stop",label:"Cabin",kind:"enum",values:["basement","ground","gallery","tower"],initial:"ground"}],actions:[{id:"raise",label:"Raise",effects:[{op:"set",variableId:"cargo-stop",value:"tower"}]}],utilities:[],mapBindings:[{mapId:map.id,floorId:"basement",elementId:"cargo-lift",variableId:"cargo-stop",property:"lift-floor"}]};a.interactions=validateInteractionDocument(raw,a);const ctx:ToolContext={adventure:a,sourceDigest:c.sourceDigest,sessionId:c.sessionId};const draft=initialMapState({...scope,mapId:map.id},map),first=initialToolSession(ctx),next=transition(ctx,first,validateCommand({schemaVersion:1,requestId:"multi-lift",expectedVersion:0,action:{kind:"trigger",actionId:"raise",override:false}},a),null,1000);expect(next.kind).toBe("applied");const bindings=a.interactions.mapBindings!,view=resolveMapBindings(map,draft,[],bindings,next.state,c.sourceDigest);expect(view.ready).toBe(true);expect(view.state.liftFloorOverrides).toEqual([{liftId:"cargo-lift",floorId:"tower"}]);expect(draft.liftFloorOverrides).toBeUndefined();expect(isBoundMapAction({kind:"set-lift-floor",liftId:"cargo-lift",floorId:"gallery"},view.boundIds)).toBe(true);expect(resolveMapBindings(map,draft,[],bindings,null,c.sourceDigest).ready).toBe(false);expect(()=>validateMapState(view.state,draft.scope,map)).not.toThrow();const bad=structuredClone(raw);bad.variables[0]!.values.push("missing");expect(()=>validateInteractionDocument(bad,a)).toThrow();
+});});

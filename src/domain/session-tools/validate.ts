@@ -1,5 +1,6 @@
 import {reject,validId,ENTITY_TYPES,type Adventure,type EntityRef} from "../adventure/contracts.ts";
 import {TOOL_LIMITS,UTILITY_KINDS,type ContextRef,type Variable,type Value,type Predicate,type Effect,type Interaction,type InteractionDocument,type BridgeBinding,type MapBinding,type ToolConfig,type InitiativeEntry} from "./contracts.ts";
+import {liftRouteFloorIds} from "../map/lift-motion.ts";
 import {isOperableDoor} from "../map/door-policy.ts";
 export function fail(p:string,m:string):never{return reject("F_VALIDATION",p,m);}
 export function obj(v:unknown,keys:string[],p:string,optional:string[]=[]):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))fail(p,"Expected object");const o=v as Record<string,unknown>;if(keys.some(k=>!Object.hasOwn(o,k))||Object.keys(o).some(k=>!keys.includes(k)&&!optional.includes(k)))fail(p,"Missing or unknown field");return o;}
@@ -66,10 +67,11 @@ export function validateInteractionDocument(v:unknown,a:Adventure,p="interaction
   return {mapId,floorId,elementId,variableId:variable.id,stowedWhen:bool(b.stowedWhen,q)};
  }),b=>JSON.stringify([b.mapId,b.floorId,b.elementId]),p+"/bridgeBindings"):undefined;
  const mapBindings=Object.hasOwn(o,"mapBindings")?unique(arr(o.mapBindings,p+"/mapBindings",TOOL_LIMITS.variables).map((raw,i):MapBinding=>{
-  const q=p+"/mapBindings/"+i,b=obj(raw,["mapId","floorId","elementId","variableId","property"],q),mapId=id(b.mapId,q),floorId=id(b.floorId,q),elementId=id(b.elementId,q),variable=getVar(b.variableId,q),property=choice(b.property,["door-state","hatch-open","lift-stop"] as const,q);
+  const q=p+"/mapBindings/"+i,b=obj(raw,["mapId","floorId","elementId","variableId","property"],q),mapId=id(b.mapId,q),floorId=id(b.floorId,q),elementId=id(b.elementId,q),variable=getVar(b.variableId,q),property=choice(b.property,["door-state","hatch-open","lift-stop","lift-floor"] as const,q);
   const target=a.maps?.find(m=>m.id===mapId)?.floors.find(f=>f.id===floorId)?.elements.find(e=>e.id===elementId);
   if(!target)fail(q,"Missing map binding target");
   if(property==="hatch-open"){if(!target.hatchPolicy||variable.kind!=="boolean")fail(q,"Hatch binding requires an authored hatch and boolean variable");}
+  else if(property==="lift-floor"){const map=a.maps?.find(m=>m.id===mapId);if(!map||!target.liftInitialFloorId||variable.kind!=="enum"||variable.values.some(v=>!liftRouteFloorIds(map,elementId).includes(v)))fail(q,"Lift floor binding requires declared landing IDs");}
   else {const allowed=property==="door-state"?["closed","open","locked"]:["lower","upper"];if((property==="door-state"?!isOperableDoor(target):target.kind!=="lift"||!target.liftInitial)||variable.kind!=="enum"||variable.values.some(v=>!allowed.includes(v)))fail(q,"Incompatible map property or enum values");}
   return {mapId,floorId,elementId,variableId:variable.id,property};
  }),b=>JSON.stringify([b.mapId,b.floorId,b.elementId]),p+"/mapBindings"):undefined;
