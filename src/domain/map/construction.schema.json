@@ -558,6 +558,44 @@
               }
             }
           ]
+        },
+        "surface": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pattern",
+            "moduleMm",
+            "angleDeg"
+          ],
+          "properties": {
+            "pattern": {
+              "enum": [
+                "slabs",
+                "brick",
+                "parquet",
+                "grating",
+                "earth",
+                "sand",
+                "rock",
+                "mosaic"
+              ]
+            },
+            "moduleMm": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 10000
+            },
+            "angleDeg": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 359
+            },
+            "intensityPermille": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 500
+            }
+          }
         }
       },
       "allOf": [
@@ -666,6 +704,20 @@
                 }
               }
             ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "surface"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "room"
+              }
+            }
           }
         }
       ]
@@ -1506,8 +1558,62 @@
             },
             "repeat": {
               "$ref": "#/$defs/repeat"
+            },
+            "surface": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "pattern",
+                "moduleMm",
+                "angleDeg"
+              ],
+              "properties": {
+                "pattern": {
+                  "enum": [
+                    "slabs",
+                    "brick",
+                    "parquet",
+                    "grating",
+                    "earth",
+                    "sand",
+                    "rock",
+                    "mosaic"
+                  ]
+                },
+                "moduleMm": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 10000
+                },
+                "angleDeg": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 359
+                },
+                "intensityPermille": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500
+                }
+              }
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "surface"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "room"
+                  }
+                }
+              }
+            }
+          ]
         },
         {
           "type": "object",
@@ -3194,7 +3300,10 @@
                 "repeat.startMilliDeg",
                 "repeat.stepMilliDeg",
                 "swing.angleDeg",
-                "swing.splitPermille"
+                "swing.splitPermille",
+                "surface.moduleMm",
+                "surface.angleDeg",
+                "surface.intensityPermille"
               ]
             },
             "numerator": {

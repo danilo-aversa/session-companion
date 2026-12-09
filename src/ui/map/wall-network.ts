@@ -85,7 +85,7 @@ function footprint(edges:readonly Edge[],nodes:ReadonlyMap<string,Node>,width:nu
   const sorted=[...arms].sort((a,b)=>Math.atan2(a.u.y,a.u.x)-Math.atan2(b.u.y,b.u.x));
   for(let i=0;i<sorted.length;i++){const a=sorted[i]!.u,b=sorted[(i+1)%sorted.length]!.u,v=mul(normal(a),h),w=mul(normal(b),-h),den=cross(a,b);
    // Bounded miter, bevel for acute angles. No internal strokes.
-   const tip=den>EPS?add(v,mul(a,cross(sub(w,v),b)/den)):null;
+   const tip=Math.abs(den)>EPS?add(v,mul(a,cross(sub(w,v),b)/den)):null;
    paths.push(polygon([p,add(p,v),...(tip&&length(tip)<=2.4*h?[add(p,tip)]:[]),add(p,w)]));
   }
  }
