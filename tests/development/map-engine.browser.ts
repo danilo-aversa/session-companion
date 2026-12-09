@@ -35,7 +35,7 @@ test("real v2 import, map state CAS and two-window sanitized channel",async({pag
 import type {MapAction,MapDocument,MapSessionState,ProjectionDTO} from "../../src/domain/map/contracts";
 type DynamicsHarness={publish:(index:number)=>Promise<ProjectionDTO>;apply:(index:number,action:MapAction)=>Promise<{dto:ProjectionDTO;state:MapSessionState;stale:boolean}>;close:()=>void};
 test("dynamic architecture persists through store reopen and projection reconnect",async({page,context})=>{
- const recipes=await Promise.all(["hatch","moving-lift","moving-barriers"].map(async name=>JSON.parse(await readFile("examples/construction/"+name+".recipe.json","utf8"))));
+ const recipes=await Promise.all(["hatch","moving-lift","moving-barriers","multi-stop-lift"].map(async name=>JSON.parse(await readFile("examples/construction/"+name+".recipe.json","utf8"))));
  const base="/session-companion/src/";
  const paths={construction:base+"domain/map/construction-runtime.mjs",state:base+"data/map-state.ts",projection:base+"domain/map/projection.ts",channel:base+"app/projection-channel.ts"};
  await page.goto("./");
@@ -76,5 +76,12 @@ test("dynamic architecture persists through store reopen and projection reconnec
   expect(gateOpen.dto.shapes.some(x=>x.variant==="sliding-wall")).toBe(false);
   await apply(2,{kind:"set-door-discovery",doorId:"door-a-b",discovered:true});const wall=screen.locator('[data-moving-barrier="sliding-wall"]');await expect(wall).toHaveAttribute("transform","scale(1 1)");
   await apply(2,{kind:"set-door-lock",doorId:"door-a-b",locked:false});await apply(2,{kind:"set-door",doorId:"door-a-b",open:true});await expect(wall).toHaveAttribute("transform","scale(0 1)");
+  const baseLift=await publish(3);expect(baseLift.shapes.some(x=>x.kind==="shaft")).toBe(true);expect(baseLift.shapes.some(x=>x.kind==="lift")).toBe(false);
+  const initialCabin=await apply(3,{kind:"send",floorId:"ground",camera:null});expect(initialCabin.dto.shapes.some(x=>x.kind==="lift")).toBe(true);
+  const tower=await apply(3,{kind:"set-lift-floor",liftId:"cargo-lift",floorId:"tower"});expect(tower.stale).toBe(true);expect(tower.state.liftFloorOverrides).toEqual([{liftId:"cargo-lift",floorId:"tower"}]);expect(tower.dto.shapes.some(x=>x.kind==="lift")).toBe(false);
+  const atTower=await apply(3,{kind:"send",floorId:"tower",camera:null});expect(atTower.dto.shapes.some(x=>x.kind==="lift")).toBe(true);expect(JSON.stringify(atTower.dto)).not.toContain("cargo-lift");expect(JSON.stringify(atTower.dto)).not.toContain("liftInitialFloorId");
+  const received=await screen.evaluate(async({id,path})=>{const {subscribeProjection}=await import(path) as typeof import("../../src/app/projection-channel");return await new Promise<ProjectionDTO|null>(resolve=>{let stop:()=>void=()=>{};stop=subscribeProjection(id,d=>{if(d?.shapes.some(x=>x.kind==="lift")){resolve(d);queueMicrotask(stop);}});});},{id:channel,path:base+"app/projection-channel.ts"});expect(received?.shapes.some(x=>x.kind==="lift")).toBe(true);
+  await screen.reload();await expect(screen.getByRole("img",{name:"Projected map"})).toBeVisible();const resumed=await publish(3);expect(resumed.shapes.some(x=>x.kind==="lift")).toBe(true);
+  await apply(3,{kind:"hide",floorId:"basement",regionId:"basement-hall"});const hidden=await publish(3);expect(hidden.shapes.some(x=>x.kind==="lift"||x.kind==="shaft")).toBe(false);
  }finally{await page.evaluate(()=>(window as unknown as {testDynamics:DynamicsHarness}).testDynamics.close());await screen.close();}
 });

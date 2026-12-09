@@ -1094,6 +1094,11 @@
               "maximum": 128
             }
           }
+        },
+        "liftInitialFloorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
         }
       },
       "allOf": [
@@ -1504,6 +1509,25 @@
                     "stairRoute"
                   ]
                 }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "liftInitialFloorId"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "lift"
+              }
+            },
+            "not": {
+              "required": [
+                "liftInitial"
               ]
             }
           }
@@ -2876,6 +2900,11 @@
                   "maximum": 128
                 }
               }
+            },
+            "liftInitialFloorId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
             }
           },
           "allOf": [
@@ -3155,6 +3184,25 @@
                         "stairRoute"
                       ]
                     }
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "liftInitialFloorId"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "lift"
+                  }
+                },
+                "not": {
+                  "required": [
+                    "liftInitial"
                   ]
                 }
               }

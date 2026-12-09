@@ -1,0 +1,267 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-multi-stop-lift",
+  "title": "Four-stop cargo lift",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "basement",
+      "label": "basement",
+      "elevation": -3000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "basement-hall",
+          "label": "basement hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "cargo-lift",
+          "kind": "lift",
+          "label": "Cargo lift",
+          "regionId": "basement-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 2000,
+              "height": 2000
+            }
+          },
+          "z": 0,
+          "height": 2400,
+          "material": "metal",
+          "liftInitialFloorId": "ground"
+        }
+      ]
+    },
+    {
+      "id": "ground",
+      "label": "ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "ground-hall",
+          "label": "ground hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "ground-opening",
+          "kind": "vertical-opening",
+          "label": "Shaft aperture",
+          "regionId": "ground-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 2000,
+              "height": 2000
+            }
+          },
+          "z": 0,
+          "height": 100,
+          "material": "neutral"
+        }
+      ]
+    },
+    {
+      "id": "gallery",
+      "label": "gallery",
+      "elevation": 3000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "gallery-hall",
+          "label": "gallery hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "gallery-opening",
+          "kind": "vertical-opening",
+          "label": "Shaft aperture",
+          "regionId": "gallery-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 2000,
+              "height": 2000
+            }
+          },
+          "z": 0,
+          "height": 100,
+          "material": "neutral"
+        }
+      ]
+    },
+    {
+      "id": "tower",
+      "label": "tower",
+      "elevation": 6000,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 6000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "tower-hall",
+          "label": "tower hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": false
+        }
+      ],
+      "elements": [
+        {
+          "id": "tower-opening",
+          "kind": "vertical-opening",
+          "label": "Shaft aperture",
+          "regionId": "tower-hall",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2000,
+              "y": 2000,
+              "width": 2000,
+              "height": 2000
+            }
+          },
+          "z": 0,
+          "height": 100,
+          "material": "neutral"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "lift-to-ground",
+      "kind": "lift",
+      "elementId": "cargo-lift",
+      "from": {
+        "floorId": "basement",
+        "regionId": "basement-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      },
+      "to": {
+        "floorId": "ground",
+        "regionId": "ground-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      }
+    },
+    {
+      "id": "lift-to-gallery",
+      "kind": "lift",
+      "elementId": "cargo-lift",
+      "from": {
+        "floorId": "basement",
+        "regionId": "basement-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      },
+      "to": {
+        "floorId": "gallery",
+        "regionId": "gallery-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      }
+    },
+    {
+      "id": "lift-to-tower",
+      "kind": "lift",
+      "elementId": "cargo-lift",
+      "from": {
+        "floorId": "basement",
+        "regionId": "basement-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      },
+      "to": {
+        "floorId": "tower",
+        "regionId": "tower-hall",
+        "point": {
+          "x": 3000,
+          "y": 3000
+        }
+      }
+    }
+  ]
+}
