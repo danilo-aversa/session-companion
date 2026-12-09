@@ -21,7 +21,9 @@ export interface StairRoute {flights:(StairFlight&{riseMm:number})[];landings:{o
 export interface DoorPolicy {initiallyLocked:boolean;concealed:boolean}
 /** Immutable motion geometry. Start is the fixed end of the deployed deck. */
 export type BridgeMotion={start:Point;end:Point;widthMm:number}&({kind:"retract";stowedPermille:number}|{kind:"drawbridge";raisedAngleDeg:number});
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;mechanismPublic?:boolean;host?:{wallId:string;start:number;end:number};locationId?:string}
+export type LiftStop="lower"|"upper";
+/** The authored initial cabin stop; absent means the legacy static lift. */
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;mechanismPublic?:boolean;liftInitial?:LiftStop;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}
@@ -34,12 +36,12 @@ export interface CompiledShape {closed:boolean;outer:Point[];holes:Point[][];bou
 export interface SolidExtent {z:number;height:number}
 /** Centerline-referenced physical section; never a screen-space paint width. */
 export interface PhysicalSection extends SolidExtent {thicknessMm:number}
-export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion}
+export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;liftInitial?:LiftStop;liftStop?:LiftStop}
 export interface CompiledFloor {id:string;label:string;elevation:number;bounds:Bounds;regions:{id:string;label:string;shape:CompiledShape}[];elements:CompiledElement[]}
 export interface MapScope {id:string;revision:string;mapId:string;sessionId:string}
 export interface Camera {bounds:Bounds}
-export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];lockOverrides?:string[];discoveredDoors?:string[];stowedBridges?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
-export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"set-door-lock";doorId:string;locked:boolean}|{kind:"set-door-discovery";doorId:string;discovered:boolean}|{kind:"set-bridge";bridgeId:string;stowed:boolean}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
+export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];lockOverrides?:string[];discoveredDoors?:string[];stowedBridges?:string[];liftOverrides?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
+export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"set-door-lock";doorId:string;locked:boolean}|{kind:"set-door-discovery";doorId:string;discovered:boolean}|{kind:"set-bridge";bridgeId:string;stowed:boolean}|{kind:"set-lift";liftId:string;stop:LiftStop}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
 export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;volume?:SolidExtent;section?:PhysicalSection;bridgeMotion?:BridgeMotion;bridgeStowed?:true;outline?:false;doorOpen?:true}
 export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolean;bounds:Bounds|null;gridMm:number;shapes:ProjectionShape[]}
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}

@@ -29,7 +29,7 @@ function emit(p:ActiveProjection,dto:ProjectionDTO){
   try{p.publisher.publish(dto);p.black=dto.blackout||!dto.bounds||dto.shapes.length===0;notify();}
   catch(error){closeLocalProjection();throw error;}
 }
-const snapshot=(state:MapSessionState):MapSessionState=>({...state,scope:{...state.scope},revealed:[...state.revealed],camera:state.camera?{bounds:{...state.camera.bounds}}:null});
+const snapshot=(state:MapSessionState):MapSessionState=>({...state,scope:{...state.scope},revealed:[...state.revealed],...(state.liftOverrides?{liftOverrides:[...state.liftOverrides]}:{}),camera:state.camera?{bounds:{...state.camera.bounds}}:null});
 export function projectedState(scope:MapScope):MapSessionState|null{const last=forScope(scope)?.last;return last?snapshot(last):null;}
 /** Explicit publication replaces the authorized snapshot. Revocation can only reduce it. */
 export function publishLocalProjection(scope:MapScope,state:MapSessionState,remember=true){
@@ -67,11 +67,12 @@ async function guardPublication(p:ActiveProjection,scope:MapScope){
     const revoked=prior.revealed.some(id=>!allowed.has(id));
     // Never mirror a different tab's floor/camera or new disclosures implicitly.
     const changedView=prior.projectedFloorId!==state.projectedFloorId||JSON.stringify(prior.camera)!==JSON.stringify(state.camera);
-    if(state.blackout||changedView||revoked){
+    const changedLift=JSON.stringify(prior.liftOverrides??[])!==JSON.stringify(state.liftOverrides??[]);
+    if(state.blackout||changedView||revoked||changedLift){
       if(!p.black)suspendLocalProjection(scope,state);
       // A stale or revoked publication requires explicit send/show; only an
       // already published subset remains eligible for restoration.
-      p.last={...prior,version:state.version,revealed:prior.revealed.filter(id=>allowed.has(id)),blackout:true};
+      p.last={...prior,version:state.version,revealed:prior.revealed.filter(id=>allowed.has(id)),blackout:true};if(state.liftOverrides)p.last.liftOverrides=[...state.liftOverrides];else delete p.last.liftOverrides;
       notify();
     }
   }catch{if(current===p){try{suspendLocalProjection(scope,prior);}catch{closeLocalProjection();}}}

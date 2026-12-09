@@ -954,6 +954,12 @@
         },
         "mechanismPublic": {
           "type": "boolean"
+        },
+        "liftInitial": {
+          "enum": [
+            "lower",
+            "upper"
+          ]
         }
       },
       "allOf": [
@@ -1247,6 +1253,20 @@
             "properties": {
               "kind": {
                 "const": "mechanism"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "liftInitial"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "lift"
               }
             }
           }
@@ -2469,6 +2489,12 @@
             },
             "mechanismPublic": {
               "type": "boolean"
+            },
+            "liftInitial": {
+              "enum": [
+                "lower",
+                "upper"
+              ]
             }
           },
           "allOf": [
@@ -2631,6 +2657,20 @@
                 "properties": {
                   "kind": {
                     "const": "mechanism"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "liftInitial"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "lift"
                   }
                 }
               }
