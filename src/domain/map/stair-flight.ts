@@ -1,4 +1,4 @@
-import type {Bounds,CompiledShape,ElementKind,Point,StairFlight,StairRoute} from "./contracts.ts";
+import type {Bounds,CompiledShape,ElementKind,Point,StairFlight,StairRoute,SpiralStair} from "./contracts.ts";
 import {array,fail,integer,obj,point,envelope,insideBounds} from "./values.ts";
 export const STAIR_LIMITS={minWidth:200,maxWidth:20000,minSteps:1,maxSteps:256,totalStepsPerFloor:8192,maxFlights:8,maxLandingVertices:16} as const;
 export function validateStairFlight(kind:ElementKind,value:unknown,path:string):StairFlight{
@@ -7,7 +7,7 @@ export function validateStairFlight(kind:ElementKind,value:unknown,path:string):
  if(Math.hypot(end.x-start.x,end.y-start.y)<steps)fail(path,"Flight length is shorter than one millimetre per step");
  return {start,end,widthMm,steps};
 }
-export function checkStairBudget(flights:readonly (StairFlight|StairRoute|undefined)[],path:string){let total=0;for(const f of flights){total+=f?("flights" in f?f.flights.reduce((n,x)=>n+x.steps,0):f.steps):0;if(total>STAIR_LIMITS.totalStepsPerFloor)fail(path,"Stair step budget exceeded");}}
+export function checkStairBudget(flights:readonly (StairFlight|StairRoute|SpiralStair|undefined)[],path:string){let total=0;for(const f of flights){total+=f?("flights" in f?f.flights.reduce((n,x)=>n+x.steps,0):f.steps):0;if(total>STAIR_LIMITS.totalStepsPerFloor)fail(path,"Stair step budget exceeded");}}
 export function flightGeometry(f:StairFlight){
  const dx=f.end.x-f.start.x,dy=f.end.y-f.start.y,length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length,nx=-uy,ny=ux,h=f.widthMm/2;
  const at=(t:number,offset:number):Point=>({x:f.start.x+dx*t+nx*offset,y:f.start.y+dy*t+ny*offset});

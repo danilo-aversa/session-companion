@@ -112,3 +112,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `a6e547aab6ab2b9601c35c8438366fe1aa3faa7e3fc2090940c2515a0f8e8ca1`: optional typed mapBindings for atomic door open/locked/closed state, hatch boolean and two-stop lift enum. Confirmed tools state is sole authority, draft writes blocked, discovery separate, unresolved or stale authority blackouts projection; existing bridge bindings preserved. Directory-backed standalone binding bypass corrected. Standalone bound maps require Director. Private binding metadata not projected.
 - [Run 48292284539](https://github.com/danilo-aversa/session-companion/actions/runs/48292284539): 37/37 construction, 55/55 targeted, TypeScript, build and kit 1.21.0 (246 files) PASS. Live transport and physical devices not exercised by these tests.
+
+### 2026-12-09 — A04 spiral stairs
+
+- Candidate `aa76ecc7ae3e89821c51f8c35a8e9eee018607fcf9e0a617912963c035d48143`: explicit radial stair parameters, signed sweep up to one revolution, canonical annular geometry with hole on full turns, first/last tread-center topology, world transforms and mirror direction, public disclosure and shared adaptive renderer. Authoring recipe footprint operator, roundtrip, catalog/schema/kit support. Multiple revolutions and overlapping winder routes remain open.
+- [Run 48293323002](https://github.com/danilo-aversa/session-companion/actions/runs/48293323002): 38/38 construction, 56/56 targeted, build and kit 1.22.0 (249 files) PASS. Physical and browser-specific spiral tests not run.
