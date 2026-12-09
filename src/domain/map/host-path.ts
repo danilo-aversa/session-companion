@@ -16,7 +16,7 @@ export function measureHostPath(shape:CompiledShape,path:string,budget:WorkBudge
   if(mm===0)return first;
   if(straight){const a=points[0]!,b=points[1]!;return {point:{x:Math.round(a.x+(b.x-a.x)*mm/length),y:Math.round(a.y+(b.y-a.y)*mm/length)},distance:mm,index:mm===length?1:0};}
   let lo=0,hi=stations.length-1;while(lo+1<hi){consume(budget);const mid=(lo+hi)>>1;if(stations[mid]!<=mm)lo=mid;else hi=mid;}
-  for(const i of [lo,hi])if(Math.round(stations[i]!)===mm)return {point:points[i]!,distance:stations[i]!,index:i};
+  const matches=[lo,hi].filter(i=>Math.round(stations[i]!)===mm);if(matches.length>1)fail(path,"Ambiguous rounded host station "+mm);if(matches.length===1){const i=matches[0]!;return {point:points[i]!,distance:stations[i]!,index:i};}
   const a=points[lo]!,b=points[hi]!,dx=b.x-a.x,dy=b.y-a.y,t=(mm-stations[lo]!)/(stations[hi]!-stations[lo]!),q={x:Math.round(a.x+t*dx),y:Math.round(a.y+t*dy)};
   if(dx*(q.y-a.y)!==dy*(q.x-a.x)||Math.abs(stations[lo]!+Math.hypot(q.x-a.x,q.y-a.y)-mm)>.5000001)
    fail(path,"Station "+mm+" cannot be represented exactly on host; adjacent vertex stations "+Math.round(stations[lo]!)+" and "+Math.round(stations[hi]!));
