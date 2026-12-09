@@ -472,7 +472,32 @@
                     ]
                   }
                 ]
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "door",
+                          "window"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "shape": {
+                        "properties": {
+                          "outer": {
+                            "maxItems": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           }
         }

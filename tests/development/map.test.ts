@@ -89,10 +89,13 @@ describe("B Map Engine actual kernels and package v2",()=>{
   const unsupported=structuredClone(map);Object.assign(unsupported.floors[0]!.elements[1]!,{kind:"pipe"});expect(()=>validateMap(unsupported)).toThrow();
   const invalid=structuredClone(map);invalid.floors[1]!.elements=invalid.floors[1]!.elements.filter(x=>x.kind!=="vertical-opening");expect(()=>validateMap(invalid)).toThrow();
  });
- it("G.1 doors cannot silently attach to multi-segment hosts",async()=>{
+ it("G.1 legacy doors cannot silently attach to multi-segment hosts",async()=>{
   const m=await source(),wall=m.floors[0]!.elements.find(e=>e.id==="hall-east")!;
   wall.geometry={kind:"path",start:{x:8000,y:0},segments:[{kind:"line",to:{x:8000,y:3000}},{kind:"line",to:{x:8000,y:6000}}],closed:false};
   expect(()=>validateMap(m)).toThrow(/single straight host wall/);
+  m.schemaVersion=2;expect(()=>validateMap(m)).toThrow(/Opening geometry differs from host interval/);
+  const door=m.floors[0]!.elements.find(e=>e.id==="gallery-door")!;door.geometry={kind:"path",start:{x:8000,y:2500},segments:[{kind:"line",to:{x:8000,y:3000}},{kind:"line",to:{x:8000,y:3500}}],closed:false};
+  expect(validateMap(m).floors[0]!.elements.find(e=>e.id==="gallery-door")!.geometry).toEqual(door.geometry);
  });
  it("map routes are explicit and state refuses invalid region/scope",async()=>{const map=validateMap(await source()),s=initialMapState(scope,map);expect(()=>reduceMapState(s,map,{kind:"reveal",floorId:"ground",regionId:"missing"})).toThrow();expect(()=>initialMapState({...scope,mapId:"other"},map)).toThrow();const route={page:"map" as const,id:scope.id,revision:"r1",mapId:"meridian",floorId:"upper",regionId:"observatory"};expect(readNativeRoute(nativeHash(route))).toEqual(route);expect(readNativeRoute("#/adventures/x/r1/map/m/../r")).toEqual({page:"native-library"});});
  it("G.1 vertical aligned 3000 footprints stay inside unchanged work budget; one actual overlap still rejected",async()=>{
