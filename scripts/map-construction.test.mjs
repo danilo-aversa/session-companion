@@ -357,3 +357,29 @@ test("physical sections survive authoring, host cuts and disclosure without chan
  const changed=copy(recipe);changed.floors[0].perimeters.flatMap(p=>p.edges).find(e=>e.id==="shared-wall").thicknessMm=900;
  assert.deepEqual(compileFloor(compileConstruction(changed),"ground").elements.map(e=>e.shape),compiled.elements.map(e=>e.shape));
 });
+
+test("secret door lock and discovery are independent, persisted and filtered before wall cuts",async()=>{
+ const recipe=await fixture("secret-door"),map=compileConstruction(recipe),door=e(map,"door-a-b");
+ const {doorIsLocked,doorIsDiscovered}=await import("../src/domain/map/door-policy.ts");
+ const {validateMapState}=await import("../src/domain/map/state.ts");
+ const {decompileConstructionMap}=await import("../src/domain/map/construction-decompile.mjs");
+ assert.equal(decompileConstructionMap(map).comparison.changed,false);
+ const scope={id:"adventure",revision:"r1",mapId:map.id,sessionId:"secret-door-test"};let state=initialMapState(scope,map);
+ const act=a=>{state=reduceMapState(state,map,a);};const snapshot=()=>projectMap(map,state);
+ assert.equal(doorIsLocked(door,state),true);assert.equal(doorIsDiscovered(door,state),false);
+ assert.throws(()=>act({kind:"set-door",doorId:door.id,open:true}),/Unlock door/);
+ act({kind:"reveal",floorId:"ground",regionId:"a"});act({kind:"reveal",floorId:"ground",regionId:"b"});act({kind:"blackout",value:false});
+ const hidden=snapshot();assert.ok(!hidden.shapes.some(x=>x.kind==="door"));assert.ok(compileFloor(map,"ground",new Set(state.revealed)).elements.some(x=>x.id==="shared-wall"));
+ act({kind:"set-door-lock",doorId:door.id,locked:false});act({kind:"set-door",doorId:door.id,open:true});
+ assert.deepEqual(snapshot().shapes,hidden.shapes);assert.throws(()=>act({kind:"set-door-lock",doorId:door.id,locked:true}),/Close door/);
+ act({kind:"set-door-discovery",doorId:door.id,discovered:true});
+ const shown=snapshot();assert.equal(shown.shapes.find(x=>x.kind==="door").doorOpen,true);
+ assert.ok(!JSON.stringify(shown).includes("doorPolicy"));assert.ok(!JSON.stringify(shown).includes("door-a-b"));assert.ok(!JSON.stringify(shown).includes("lockOverrides"));
+ state=validateMapState(JSON.parse(JSON.stringify(state)),scope,map);assert.equal(doorIsLocked(door,state),false);assert.equal(doorIsDiscovered(door,state),true);
+ act({kind:"set-door-discovery",doorId:door.id,discovered:false});assert.deepEqual(snapshot().shapes,hidden.shapes);
+ act({kind:"set-door-discovery",doorId:door.id,discovered:true});act({kind:"hide",floorId:"ground",regionId:"b"});assert.ok(!snapshot().shapes.some(x=>x.kind==="door"));
+ act({kind:"reset"});assert.equal(state.discoveredDoors,undefined);assert.equal(doorIsLocked(door,state),false);assert.deepEqual(state.openDoors,[door.id]);
+ act({kind:"set-door",doorId:door.id,open:false});act({kind:"set-door-lock",doorId:door.id,locked:true});assert.equal(state.lockOverrides,undefined);
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").variant="archway","MAP_VALIDATION");
+ reject(recipe,x=>x.floors[0].elements.find(e=>e.kind==="door").doorPolicy.initiallyLocked="true","MAP_VALIDATION");
+});
