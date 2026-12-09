@@ -6,7 +6,7 @@ import {SECTION_LIMITS} from "./physical-section.ts";
 export const INDUSTRIAL_PORT_LIMITS={portsPerMechanism:32} as const;
 export function validateMechanismPorts(kind:ElementKind,value:unknown,path:string):MechanismPort[]{
  if(kind!=="mechanism")fail(path,"Technical ports require a mechanism");
- return unique(array(value,path,INDUSTRIAL_PORT_LIMITS.portsPerMechanism,1).map((v,i)=>{const p=path+"/"+i,o=obj(v,["id","point","z","height","thicknessMm","medium","role"],p);return {id:id(o.id,p+"/id"),point:point(o.point,p+"/point"),z:integer(o.z,p+"/z"),height:integer(o.height,p+"/height",1,1000000),thicknessMm:integer(o.thicknessMm,p+"/thicknessMm",SECTION_LIMITS.minThickness,SECTION_LIMITS.maxThickness),medium:choice(o.medium,CONDUIT_VARIANTS,p+"/medium"),role:choice(o.role,["input","output","bidirectional"] as const,p+"/role")};}),x=>x.id,path);
+ const ports=array(value,path,INDUSTRIAL_PORT_LIMITS.portsPerMechanism,1).map((v,i)=>{const p=path+"/"+i,o=obj(v,["id","point","z","height","thicknessMm","medium","role"],p);return {id:id(o.id,p+"/id"),point:point(o.point,p+"/point"),z:integer(o.z,p+"/z"),height:integer(o.height,p+"/height",1,1000000),thicknessMm:integer(o.thicknessMm,p+"/thicknessMm",SECTION_LIMITS.minThickness,SECTION_LIMITS.maxThickness),medium:choice(o.medium,CONDUIT_VARIANTS,p+"/medium"),role:choice(o.role,["input","output","bidirectional"] as const,p+"/role")};});unique(ports,x=>x.id,path);return ports;
 }
 export function validateConduitLinks(kind:ElementKind,value:unknown,path:string):ConduitLinks{
  if(kind!=="conduit")fail(path,"Industrial links require a conduit");
@@ -34,7 +34,7 @@ export function validateIndustrialNetwork(entries:ReadonlyMap<string,Entry>,budg
   }else if(t.kind==="mechanism"){
    if(link.port==="machine"){
     const port=ports.get(t.id)?.get(link.portId),key=JSON.stringify([t.id,link.portId]);
-    if(!port||e.variant!==port.medium||e.z!==port.z||e.height!==port.height||e.thicknessMm!==port.thicknessMm||!equal(position,port.point))fail(p,"Typed mechanism port must match XYZ, medium and section");
+    if(!port)fail(p,"Unknown named mechanism port");if(e.variant!==port.medium||e.z!==port.z||e.height!==port.height||e.thicknessMm!==port.thicknessMm||!equal(position,port.point))fail(p,"Typed mechanism port mismatch: expected "+JSON.stringify({point:port.point,z:port.z,height:port.height,thicknessMm:port.thicknessMm,medium:port.medium})+", received "+JSON.stringify({point:position,z:e.z,height:e.height,thicknessMm:e.thicknessMm,medium:e.variant}));
     if(occupied.has(key))fail(p,"Technical port already has an explicit conduit endpoint");occupied.add(key);
    }else{
     consume(budget,target.shape.outer.length+target.shape.holes.reduce((n,r)=>n+r.length,0));
