@@ -3,6 +3,7 @@ import {intersect,union,difference,inflatePaths,FillRule,JoinType,EndType} from 
 import {geometryValue,compileGeometry} from "./curves.ts";
 import {newBudget,consume,signedArea2,overlapArea2,containsPoint,pointOnSegment} from "./kernel.ts";
 import {validateMap} from "./geometry.ts";
+import {measureHostPath,hostedGeometry,openingConnectionPoint} from "./host-path.ts";
 import {MAP_LIMITS} from "./contracts.ts";
 import {REGISTRY,MATERIALS} from "./registry.ts";
 import {validateVariant} from "./variants.ts";
@@ -65,7 +66,7 @@ export function compileConstructionDetailed(source){
  function element(e,path){if(!Object.hasOwn(REGISTRY,e.kind))fail("ELEMENT_KIND",path,"Unknown canonical element kind");const reg=REGISTRY[e.kind];if(!reg.geometries.includes(e.geometry.kind))fail("ELEMENT_GEOMETRY",path,"Transformed shape not supported by this element; use a compatible orientation or primitive");if(!MATERIALS.includes(e.material))fail("MATERIAL",path,"Unsupported canonical material");if(Object.hasOwn(e,"variant"))validateVariant(e.kind,e.variant,path+"/variant");if(shape(e.geometry,path+"/geometry").closed!==reg.closed)fail("ELEMENT_GEOMETRY",path,"Geometry closure differs from the canonical element kind");}
  let expanded;
  try{
-  expanded=expandConstruction(source,{primitive,shape,boolean,element,overlap:(a,b)=>overlapArea2(a,b,budget)},entry=>trace.push(entry));
+  expanded=expandConstruction(source,{primitive,shape,boolean,element,hostPath:(s,p)=>measureHostPath(s,p,budget),hostGeometry:hostedGeometry,openingPoint:openingConnectionPoint,overlap:(a,b)=>overlapArea2(a,b,budget)},entry=>trace.push(entry));
   const map=validateMap(expanded,"construction/result");return {map,report:constructionReport(map,trace,budget,limit)};
  }catch(error){
   const d=constructionDiagnostic(error,trace,expanded);if(d&&d!==error.diagnostic){const wrapped=new ConstructionError(d.code,d.path,d.message);wrapped.diagnostic=d;throw wrapped;}throw error;

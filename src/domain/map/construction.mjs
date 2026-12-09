@@ -362,9 +362,9 @@ export function expandConstruction(source,services,trace){
   const walls=[...elements.values()].filter(e=>e.kind==="wall"&&e.geometry.kind==="path").flatMap(e=>{let start=e.geometry.start;const segments=[];for(const s of e.geometry.segments){if(s.kind==="line"&&!eq(start,s.to))segments.push({e,pts:[start,s.to]});start=s.to;}return segments;}).map(w=>({...w,minX:Math.min(w.pts[0].x,w.pts[1].x),maxX:Math.max(w.pts[0].x,w.pts[1].x),minY:Math.min(w.pts[0].y,w.pts[1].y),maxY:Math.max(w.pts[0].y,w.pts[1].y)})).sort((a,b)=>a.minX-b.minX||stableSort(a.e.id,b.e.id));
   for(let i=0;i<walls.length;i++){const a=walls[i],u=a.pts[0],v=a.pts[1],dx=v.x-u.x,dy=v.y-u.y;for(let j=i+1;j<walls.length;j++){if(++comparisons>CONSTRUCTION_LIMITS.comparisons)fail("WORK_LIMIT",fp,"Wall comparison budget exceeded");const b=walls[j];if(b.minX>a.maxX)break;if(a.e.id===b.e.id||b.minY>a.maxY||b.maxY<a.minY||a.e.z>=b.e.z+b.e.height||b.e.z>=a.e.z+a.e.height)continue;const cross=q=>dx*(q.y-u.y)-dy*(q.x-u.x);if(cross(b.pts[0])||cross(b.pts[1]))continue;const overlap=Math.abs(dx)>=Math.abs(dy)?Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX):Math.min(a.maxY,b.maxY)-Math.max(a.minY,b.minY);if(overlap>0)fail("WALL_OVERLAP",fp+"/wall/"+b.e.id,"Coincident wall overlaps "+a.e.id+"; choose one shared host explicitly");}}
   for(const {v,id,ep} of pending){
-   const h=fields(v.host,["wallId"],["start","end","placement"],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid),pts=wall?.kind==="wall"?singleLine(wall.geometry):null;
-   if(!pts||wall.regionId!==v.regionId)fail("HOST",ep,"Opening requires explicit straight wall in the same region");
-   const [a,b]=pts,length=Math.hypot(b.x-a.x,b.y-a.y);let start,end;
+   const h=fields(v.host,["wallId"],["start","end","placement"],ep+"/host"),wid=identity(h.wallId,ep+"/host/wallId"),wall=elements.get(wid);
+   if(!wall||wall.kind!=="wall"||wall.regionId!==v.regionId)fail("HOST",ep,"Opening requires explicit wall in the same region");
+   const host=services.hostPath(services.shape(wall.geometry,ep+"/host"),ep+"/host"),length=host.straight?host.lengthMm:host.limit;let start,end;
    if(own(h,"placement")){
     if(own(h,"start")||own(h,"end"))fail("HOST_PLACEMENT",ep,"Choose interval or explicit placement");
     const pl=fields(h.placement,["widthMm","from"],["offsetMm"],ep+"/host/placement"),width=int(pl.widthMm,ep+"/host/placement/widthMm",1,3000000),from=enumeration(pl.from,["start","end","center"],ep+"/host/placement/from"),offset=int(valueOr(pl,"offsetMm",0),ep+"/host/placement/offsetMm",-3000000,3000000);
@@ -372,8 +372,8 @@ export function expandConstruction(source,services,trace){
     start=from==="start"?offset:from==="end"?Math.floor(length)-offset-width:Math.round((length-width)/2)+offset;end=start+width;
    }else{start=int(h.start,ep+"/host/start",0,3000000);end=int(h.end,ep+"/host/end",1,3000000);}
    if(start<0||start>=end||end>length)fail("HOST_INTERVAL",ep,"Opening outside host span");
-   const at=n=>({x:round(a.x+(b.x-a.x)*n/length,ep+"/x"),y:round(a.y+(b.y-a.y)*n/length,ep+"/y")}),u=at(start),w=at(end);if(eq(u,w))fail("HOST_INTERVAL",ep,"Rounded opening collapsed");const reverse=own(v,"reverse")?flag(v.reverse,ep+"/reverse"):false;
-   emit({...common(v,id,base,ep),geometry:reverse?line(w,u):line(u,w),host:{wallId:wid,start,end}},ep);
+   const span=host.slice(host.at(start),host.at(end));if(span.length<2||span.length>129)fail("HOST_INTERVAL",ep,"Opening collapsed or exceeds canonical segment limit");const reverse=own(v,"reverse")?flag(v.reverse,ep+"/reverse"):false;
+   emit({...common(v,id,base,ep),geometry:services.hostGeometry(span,reverse),host:{wallId:wid,start,end}},ep);
   }
   for(const [i,c] of list(valueOr(f,"constraints",[]),fp+"/constraints",512).entries()){
    const path=fp+"/constraints/"+i;fields(c,["kind","a","b"],["minMm","maxMm"],path);
@@ -407,7 +407,7 @@ export function expandConstruction(source,services,trace){
  }
  function endpoint(v,path){
   const e=fields(v,["floorId","regionId"],["point","frame","opening"],path),fid=identity(e.floorId,path+"/floorId"),ctx=contexts.get(fid);if(!ctx)fail("REFERENCE",path,"Unknown floor");
-  let pt;if(own(e,"opening")){if(own(e,"point")||own(e,"frame"))fail("ENDPOINT",path,"Choose opening or point/frame");const o=ctx.elements.get(identity(e.opening,path+"/opening")),g=o?.kind==="door"?singleLine(o.geometry):null;if(!g)fail("ENDPOINT",path,"Unknown door opening");pt=openingPoint(g[0],g[1]);}
+  let pt;if(own(e,"opening")){if(own(e,"point")||own(e,"frame"))fail("ENDPOINT",path,"Choose opening or point/frame");const o=ctx.elements.get(identity(e.opening,path+"/opening"));if(o?.kind!=="door")fail("ENDPOINT",path,"Unknown door opening");pt=services.openingPoint(services.shape(o.geometry,path).outer);}
   else {if(!own(e,"point"))fail("ENDPOINT",path,"Explicit point or door opening required");pt=apply(ctx.frame(e.frame),xy(e.point,path+"/point"),path);}
   return {floorId:fid,regionId:identity(e.regionId,path+"/regionId"),point:pt};
  }

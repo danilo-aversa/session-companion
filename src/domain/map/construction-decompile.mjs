@@ -2,6 +2,9 @@
  * Input must be a validated canonical map; wrapper verifies an exact round trip.
  */
 import {validateMap} from "./geometry.ts";
+import {compileGeometry} from "./curves.ts";
+import {newBudget} from "./kernel.ts";
+import {measureHostPath} from "./host-path.ts";
 import {compileConstruction,ConstructionError} from "./construction-runtime.mjs";
 import {diffConstructionMaps} from "./construction-diff.mjs";
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -9,16 +12,16 @@ function singleLine(g){return g?.kind==="path"&&!g.closed&&g.segments.length===1
 function same(a,b){return a.x===b.x&&a.y===b.y;}
 function unsupported(path,message){throw new ConstructionError("DECOMPILE_UNSUPPORTED",path,message);}
 export function explicitConstructionRecipe(map){
- const source=clone(map);
+ const source=clone(map),budget=newBudget();
  return {format:"sc-map-construction",schemaVersion:1,id:source.id,title:source.title,gridMm:source.gridMm,floors:source.floors.map(f=>{
   const byId=new Map(f.elements.map(e=>[e.id,e]));
   const elements=f.elements.map(e=>{
    const out={...e,z:e.z-f.elevation};
    if(!e.host)return out;
-   const path="map/floor/"+f.id+"/element/"+e.id,w=singleLine(byId.get(e.host.wallId)?.geometry),line=singleLine(e.geometry);
-   if(!w||!line)unsupported(path,"Opening/host must be a canonical single straight path to preserve source geometry");
-   const [a,b]=w,len=Math.hypot(b.x-a.x,b.y-a.y),p={x:Math.round(a.x+(b.x-a.x)*e.host.start/len),y:Math.round(a.y+(b.y-a.y)*e.host.start/len)};
-   delete out.geometry;if(!same(line[0],p))out.reverse=true;
+   const path="map/floor/"+f.id+"/element/"+e.id,w=byId.get(e.host.wallId),line=e.geometry;
+   if(!w||line.kind!=="path"||line.closed)unsupported(path,"Opening/host must be a canonical directed path");
+   const host=measureHostPath(compileGeometry(w.geometry,path,budget),path,budget),p=host.at(e.host.start).point;
+   delete out.geometry;if(!same(line.start,p))out.reverse=true;
    return out;
   });
   return {...f,elements,elementOrder:f.elements.map(e=>e.id)};
