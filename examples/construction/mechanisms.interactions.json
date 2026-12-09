@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "id": "bridge-deployed",
+      "label": "Bridge deployed",
+      "kind": "boolean",
+      "initial": false
+    }
+  ],
+  "actions": [
+    {
+      "id": "lower",
+      "label": "Lower bridge",
+      "context": {
+        "kind": "element",
+        "mapId": "construction-mechanisms",
+        "floorId": "ground",
+        "elementId": "control-lever"
+      },
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "bridge-deployed",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "raise",
+      "label": "Raise bridge",
+      "context": {
+        "kind": "element",
+        "mapId": "construction-mechanisms",
+        "floorId": "ground",
+        "elementId": "control-lever"
+      },
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "bridge-deployed",
+          "value": false
+        }
+      ]
+    }
+  ],
+  "utilities": [],
+  "bridgeBindings": [
+    {
+      "mapId": "construction-mechanisms",
+      "floorId": "ground",
+      "elementId": "draw-deck",
+      "variableId": "bridge-deployed",
+      "stowedWhen": false
+    }
+  ]
+}

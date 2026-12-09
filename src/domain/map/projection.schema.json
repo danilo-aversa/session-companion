@@ -98,7 +98,8 @@
               "lift",
               "vertical-opening",
               "platform",
-              "barrier"
+              "barrier",
+              "mechanism"
             ]
           },
           "layer": {
@@ -234,7 +235,15 @@
               "archway",
               "parapet",
               "balustrade",
-              "railing"
+              "railing",
+              "lever",
+              "valve",
+              "pressure-plate",
+              "trap",
+              "generator",
+              "pump",
+              "panel",
+              "container"
             ]
           },
           "outline": {
@@ -767,7 +776,8 @@
                   "enum": [
                     "wall",
                     "door",
-                    "barrier"
+                    "barrier",
+                    "mechanism"
                   ]
                 }
               }
@@ -1010,6 +1020,37 @@
               "required": [
                 "bridgeMotion"
               ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "mechanism"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "variant"
+              ],
+              "properties": {
+                "variant": {
+                  "enum": [
+                    "lever",
+                    "valve",
+                    "pressure-plate",
+                    "trap",
+                    "generator",
+                    "pump",
+                    "panel",
+                    "container"
+                  ]
+                }
+              }
             }
           }
         ]

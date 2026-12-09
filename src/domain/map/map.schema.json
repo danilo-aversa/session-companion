@@ -395,7 +395,8 @@
             "lift",
             "vertical-opening",
             "platform",
-            "barrier"
+            "barrier",
+            "mechanism"
           ]
         },
         "label": {
@@ -476,7 +477,15 @@
             "archway",
             "parapet",
             "balustrade",
-            "railing"
+            "railing",
+            "lever",
+            "valve",
+            "pressure-plate",
+            "trap",
+            "generator",
+            "pump",
+            "panel",
+            "container"
           ]
         },
         "swing": {
@@ -907,6 +916,9 @@
               }
             }
           ]
+        },
+        "mechanismPublic": {
+          "type": "boolean"
         }
       },
       "allOf": [
@@ -975,7 +987,8 @@
                 "enum": [
                   "wall",
                   "door",
-                  "barrier"
+                  "barrier",
+                  "mechanism"
                 ]
               }
             }
@@ -1154,6 +1167,51 @@
             "properties": {
               "kind": {
                 "const": "bridge"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "mechanism"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "variant": {
+                "enum": [
+                  "lever",
+                  "valve",
+                  "pressure-plate",
+                  "trap",
+                  "generator",
+                  "pump",
+                  "panel",
+                  "container"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "mechanismPublic"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "mechanism"
               }
             }
           }

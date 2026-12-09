@@ -20,5 +20,6 @@ export const REGISTRY:Record<ElementKind,RegistryEntry>={
  lift:{layer:"infrastructure",closed:true,geometries:["rectangle","polygon"]},
  "vertical-opening":{layer:"infrastructure",closed:true,geometries:area},
  platform:{layer:"architecture",closed:true,geometries:area},
- barrier:{layer:"architecture",closed:false,geometries:["arc","path"]}
+ barrier:{layer:"architecture",closed:false,geometries:["arc","path"]},
+ mechanism:{layer:"infrastructure",closed:true,geometries:["rectangle","circle","polygon"]}
 };
