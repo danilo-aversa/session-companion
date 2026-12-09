@@ -1,0 +1,107 @@
+{
+  "format": "sc-map-module",
+  "schemaVersion": 1,
+  "id": "fortification",
+  "version": 1,
+  "profiles": [],
+  "templates": [
+    {
+      "id": "pier",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 250
+        },
+        "z": 0,
+        "height": 2800,
+        "material": "stone"
+      },
+      "parameters": [
+        {
+          "id": "radius-mm",
+          "kind": "integer",
+          "target": "geometry.radius",
+          "min": 150,
+          "max": 500,
+          "default": 250
+        }
+      ]
+    },
+    {
+      "id": "parapet",
+      "version": 1,
+      "element": {
+        "kind": "barrier",
+        "geometry": {
+          "kind": "path",
+          "start": {
+            "x": -1600,
+            "y": 0
+          },
+          "segments": [
+            {
+              "kind": "line",
+              "to": {
+                "x": 1600,
+                "y": 0
+              }
+            }
+          ],
+          "closed": false
+        },
+        "z": 0,
+        "height": 1100,
+        "material": "stone",
+        "variant": "parapet",
+        "thicknessMm": 250
+      }
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "bay",
+      "version": 1,
+      "children": [
+        {
+          "id": "left-pier",
+          "template": "pier",
+          "version": 1,
+          "label": "left-pier",
+          "origin": {
+            "x": -1850,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "right-pier",
+          "template": "pier",
+          "version": 1,
+          "label": "right-pier",
+          "origin": {
+            "x": 1850,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "parapet",
+          "template": "parapet",
+          "version": 1,
+          "label": "parapet",
+          "origin": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -131,3 +131,13 @@ Interaction schema 1 optionally declares `mapBindings` entries `{mapId,floorId,e
 ## A04 — Spiral stairs
 
 A schema-2 `stairs` element may declare `spiralStair` instead of `stair` or `stairRoute`: `center`, `innerRadiusMm`, `outerRadiusMm`, `startMilliDeg`, signed `sweepMilliDeg`, `steps`. Use explicit geometry `{op:"spiral-footprint"}` in a recipe to generate the canonical annular sector after local transforms (including mirrored direction); canonical maps retain exact polygon geometry. Full 360-degree turns contain a hole; partial turns have an open sector. Explicit lower/upper connection points must equal the first/last tread-center stations (`spiralEnds`). The upper aperture is separately authored. Step detail is bounded and suppressed at low zoom. See `examples/construction/spiral-stair.recipe.json`. Multiple revolutions, overlapping winder routes and continuous elevation surface rendering are not part of this increment.
+
+## F05 — Portable composite modules
+
+The optional `sc-map-module` schema 1 (see `$defs/module` in the construction schema) bundles versioned profiles, templates and assemblies. The offline `attach-module` command copies definitions into a recipe under `alias-v<module version>-<definition id>`; no placement is inferred. All references must resolve within the bundle; collisions are rejected, and the canonical map before/after attaching must be unchanged. The command requires the exact SHA-256 from the kit module catalog and creates a new recipe without overwriting existing files.
+
+```
+node scripts/map-construction.mjs attach-module base.recipe.json fortification-module.json tower <sha256> new.recipe.json
+```
+
+Then author explicit assembly instances with positions, rotations, repetitions, child overrides or omissions; author walls, openings, routes and topology separately. The module catalog contains a defensive bay, temple colonnade/altar, bridge support/rail and industrial work-cell, each with a compiled example. The exact definitions are embedded; no external module loading or execution at runtime. Complete building-scale multi-floor modules and inter-module interface resolution remain future work.

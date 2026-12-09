@@ -1,0 +1,109 @@
+{
+  "format": "sc-map-module",
+  "schemaVersion": 1,
+  "id": "bridge",
+  "version": 1,
+  "profiles": [],
+  "templates": [
+    {
+      "id": "support",
+      "version": 1,
+      "element": {
+        "kind": "column",
+        "geometry": {
+          "kind": "rectangle",
+          "bounds": {
+            "x": -350,
+            "y": -450,
+            "width": 700,
+            "height": 900
+          }
+        },
+        "z": 0,
+        "height": 1200,
+        "material": "stone"
+      }
+    },
+    {
+      "id": "rail",
+      "version": 1,
+      "element": {
+        "kind": "barrier",
+        "geometry": {
+          "kind": "path",
+          "start": {
+            "x": -1600,
+            "y": 0
+          },
+          "segments": [
+            {
+              "kind": "line",
+              "to": {
+                "x": 1600,
+                "y": 0
+              }
+            }
+          ],
+          "closed": false
+        },
+        "z": 1200,
+        "height": 1100,
+        "material": "metal",
+        "variant": "railing",
+        "thicknessMm": 100
+      }
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "bay",
+      "version": 1,
+      "children": [
+        {
+          "id": "west-support",
+          "template": "support",
+          "version": 1,
+          "label": "west-support",
+          "origin": {
+            "x": -1800,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "east-support",
+          "template": "support",
+          "version": 1,
+          "label": "east-support",
+          "origin": {
+            "x": 1800,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "id": "north-rail",
+          "template": "rail",
+          "version": 1,
+          "label": "north-rail",
+          "origin": {
+            "x": 0,
+            "y": -900,
+            "z": 0
+          }
+        },
+        {
+          "id": "south-rail",
+          "template": "rail",
+          "version": 1,
+          "label": "south-rail",
+          "origin": {
+            "x": 0,
+            "y": 900,
+            "z": 0
+          }
+        }
+      ]
+    }
+  ]
+}
