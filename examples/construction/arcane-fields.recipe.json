@@ -1,0 +1,271 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-arcane-fields",
+  "title": "Arcane motifs and stateful fields",
+  "gridMm": 1000,
+  "templates": [
+    {
+      "id": "seal-template",
+      "version": 1,
+      "element": {
+        "kind": "terrain",
+        "geometry": {
+          "kind": "circle",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 800
+        },
+        "z": 0,
+        "height": 1,
+        "material": "stone",
+        "surface": {
+          "pattern": "arcane",
+          "moduleMm": 500,
+          "angleDeg": 0
+        },
+        "arcaneMotif": {
+          "kind": "seal",
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radiusMm": 700,
+          "angleMilliDeg": 0,
+          "spokes": 7
+        }
+      }
+    }
+  ],
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": -1000,
+      "height": 5000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 14000,
+        "height": 8000
+      },
+      "regions": [
+        {
+          "id": "sanctum",
+          "label": "Sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 14000,
+              "height": 8000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "frames": [
+        {
+          "id": "seal-frame",
+          "origin": {
+            "x": 4000,
+            "y": 2000,
+            "z": 0
+          },
+          "rotateMilliDeg": 45000
+        }
+      ],
+      "elements": [
+        {
+          "id": "ritual-circle",
+          "label": "ritual-circle",
+          "kind": "terrain",
+          "regionId": "sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 1200,
+              "y": 1200,
+              "width": 1600,
+              "height": 1600
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "stone",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "arcaneMotif": {
+            "kind": "circle",
+            "center": {
+              "x": 2000,
+              "y": 2000
+            },
+            "radiusMm": 700,
+            "angleMilliDeg": 0,
+            "spokes": 8
+          }
+        },
+        {
+          "id": "rotated-seal",
+          "template": "seal-template",
+          "version": 1,
+          "label": "Seal",
+          "regionId": "sanctum",
+          "frame": "seal-frame"
+        },
+        {
+          "id": "altar-rune",
+          "label": "altar-rune",
+          "kind": "platform",
+          "regionId": "sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 5200,
+              "y": 1200,
+              "width": 1600,
+              "height": 1600
+            }
+          },
+          "z": 0,
+          "height": 500,
+          "material": "stone",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "arcaneMotif": {
+            "kind": "rune",
+            "center": {
+              "x": 6000,
+              "y": 2000
+            },
+            "radiusMm": 700,
+            "angleMilliDeg": 0,
+            "spokes": 8
+          }
+        },
+        {
+          "id": "portal-gate",
+          "label": "portal-gate",
+          "kind": "terrain",
+          "regionId": "sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 7200,
+              "y": 1200,
+              "width": 1600,
+              "height": 1600
+            }
+          },
+          "z": 500,
+          "height": 2500,
+          "material": "stone",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "arcaneMotif": {
+            "kind": "portal",
+            "center": {
+              "x": 8000,
+              "y": 2000
+            },
+            "radiusMm": 700,
+            "angleMilliDeg": 0,
+            "spokes": 8
+          },
+          "arcaneEffect": {
+            "initial": "latent",
+            "public": true
+          }
+        },
+        {
+          "id": "ward-field",
+          "label": "ward-field",
+          "kind": "terrain",
+          "regionId": "sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 9200,
+              "y": 1200,
+              "width": 1600,
+              "height": 1600
+            }
+          },
+          "z": 1000,
+          "height": 2000,
+          "material": "stone",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "arcaneMotif": {
+            "kind": "field",
+            "center": {
+              "x": 10000,
+              "y": 2000
+            },
+            "radiusMm": 700,
+            "angleMilliDeg": 0,
+            "spokes": 8
+          },
+          "arcaneEffect": {
+            "initial": "active",
+            "public": true
+          }
+        },
+        {
+          "id": "private-field",
+          "label": "private-field",
+          "kind": "terrain",
+          "regionId": "sanctum",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 11200,
+              "y": 1200,
+              "width": 1600,
+              "height": 1600
+            }
+          },
+          "z": 0,
+          "height": 3000,
+          "material": "stone",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 500,
+            "angleDeg": 0
+          },
+          "arcaneMotif": {
+            "kind": "field",
+            "center": {
+              "x": 12000,
+              "y": 2000
+            },
+            "radiusMm": 700,
+            "angleMilliDeg": 0,
+            "spokes": 8
+          },
+          "arcaneEffect": {
+            "initial": "latent",
+            "public": false
+          }
+        }
+      ]
+    }
+  ],
+  "connections": []
+}
