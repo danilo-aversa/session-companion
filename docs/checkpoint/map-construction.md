@@ -46,3 +46,6 @@ Eight synthetic recipes, kit generator 1.4.0. At `425a2051`, 16/16 targeted audi
 ### Handoff to A
 
 A01 opening swing/hinge semantics; A02 exact curved-host measurement/cuts and junctions; A03 surface patterns; A04 staircase/ramp component models; A05 true multi-volume spatial overlap; A06 new registry components; A07 physical wall thickness independent of graphics. These are A's work, not assertions of E support. Preserve existing millimetre axes, immutable source/IDs and explicit intent, and extend canonical contracts, E compiler/schema/allowlists/transforms, validator/registry, roundtrip converter, kit and focused tests together. Reuse shared geometry services; no alternative authoring geometry kernel or automatic topology. No promise of zero future defects.
+
+## 2026-12-09 — real kernel run
+User ended game freeze and authorized MAIN implementation. Composed E with current main 04ac325b (25 files, no overlap). Actions run 48270482943: npm ci on Node 24.23.0, all 21 construction tests PASS with real pinned libraries. Build typecheck passed; kit generation failed ZIP_PATH construction/assembly.map.json. Corrected kit entry names to hyphenated canonical paths without weakening archive validator; rerun required.
