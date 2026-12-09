@@ -105,7 +105,7 @@ function MapSession({map,maps,route,session,onNavigate,nativeStore,digest}:{map:
 
   const selectRegion=useMemo(()=>new Map(compiled?.regions.map(region=>[region.id,()=>setSelected(region.id)])??[]),[compiled]);
   const items=useMemo(()=>compiled?.elements.filter(element=>visibleLayers.has(element.layer)).map(element=>({
-    kind:state?liftLandingKind(element,state):element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.variant?{variant:element.variant}:{}),...(element.hatchPolicy&&state?{hatchState:hatchIsOpen(element.hatchPolicy,element.id,state)?"open" as const:"closed" as const}:{}),
+    kind:state?liftLandingKind(element,state):element.kind,layer:element.layer,shape:element.shape,material:element.material,...(element.surface?{surface:element.surface}:{}),...(element.variant?{variant:element.variant}:{}),...(element.hatchPolicy&&state?{hatchState:hatchIsOpen(element.hatchPolicy,element.id,state)?"open" as const:"closed" as const}:{}),
     undisclosed:!revealed.has(regionKey(compiled.id,element.regionId)),...(selectRegion.get(element.regionId)?{onSelect:selectRegion.get(element.regionId)!}:{})
   }))??[],[compiled,visibleLayers,revealed,selectRegion,state?.liftOverrides,state?.hatchOverrides]);
   const regions=useMemo(()=>compiled?.regions.map(region=>({shape:region.shape,label:region.label,selected:region.id===selected,revealed:revealed.has(regionKey(compiled.id,region.id)),onSelect:selectRegion.get(region.id)!}))??[],[compiled,selected,revealed,selectRegion]);

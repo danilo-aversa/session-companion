@@ -16,6 +16,7 @@ export function componentExample(kind:ElementKind):MapDocument{
  const geom=rect(0,0,6000,6000),floor={id:"ground",label:"Ground",elevation:0,height:3000,bounds:{x:-1000,y:-1000,width:14000,height:8000},regions:[{id:"a",label:"Room A",geometry:geom,isolated:true}],elements:[] as MapElement[]};
  const m:MapDocument={schemaVersion:1,id:"example-"+kind,title:"Example "+kind,gridMm:1000,floors:[floor],connections:[]};
  if(kind==="room")floor.elements.push(element("example",kind,geom,"a",0,3000));
+ else if(kind==="terrain"){m.schemaVersion=2;floor.elements.push({...element("example",kind,rect(1000,1000,3000,3000),"a",0,1),surface:{pattern:"water",moduleMm:900,angleDeg:0}});}
  else if(kind==="mechanism"){m.schemaVersion=2;floor.elements.push({...element("example",kind,rect(2500,2500,1000,1000)),variant:"lever",mechanismPublic:true});}
  else if(kind==="barrier"){m.schemaVersion=2;floor.elements.push({...element("example",kind,line(1000,1000,5000,1000),"a",0,1100),thicknessMm:100,variant:"railing"});}
  else if(kind==="wall")floor.elements.push(element("example",kind,line(0,0,6000,0),"a",0,3000));

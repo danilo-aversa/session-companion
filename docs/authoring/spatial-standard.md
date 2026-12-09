@@ -32,3 +32,7 @@ The AI authoring catalog exposes wall variants `masonry`, `brick`, `rock`, `fenc
 
 ## Construction Engine v1 (authoring-only)
 The [construction recipe contract](map-construction.md) provides bounded relative frames, profiles, planar Boolean/offset operators, named repeats, intentional straight-host openings and opt-in polygon/rectangle edges. This is an authoring compiler, not a runtime map schema change. Use the actual CLI and canonical validator. Author intent remains authoritative; never invent doors/walls or silently move geometry. Earlier direct map JSON authoring remains supported. Full volumetric geometry and composite modules remain roadmap items.
+
+### Local terrain overlays (C foundation)
+
+Map schema 2 adds `terrain`, a non-solid closed rectangle, polygon (including holes), circle or closed path assigned to a region. A `surface` is required; water, magma, mud, rubble, arcane and chasm patterns join the existing finishes. Use nominal positive height (1 mm for a ground overlay), not a physical volume. Rendered above room finishes and below infrastructure/furnishings, with world-anchored bounded pattern detail and a semantic fill at distant zoom. Region disclosure controls publication; terrain has no automatic hazard, movement, damage, lighting or simulation rule. Author topology and interactions separately. See `examples/construction/terrain.recipe.json`.

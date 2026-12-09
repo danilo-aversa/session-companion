@@ -12,10 +12,10 @@ export const MAP_THEMES = ["blueprint", "obsidian", "basalt", "limestone"] as co
 export type MapTheme = typeof MAP_THEMES[number];
 export type RenderItem = ProjectionShape & { id?:string;regionId?:string;selected?: boolean; undisclosed?: boolean; onSelect?: () => void;onDoorAction?:(point:{clientX:number;clientY:number})=>void;doorLabel?:string;onBridgeAction?:(point:{clientX:number;clientY:number})=>void;bridgeLabel?:string;onMechanismAction?:(point:{clientX:number;clientY:number})=>void;mechanismLabel?:string;onLiftAction?:(point:{clientX:number;clientY:number})=>void;liftLabel?:string;onHatchAction?:(point:{clientX:number;clientY:number})=>void;hatchLabel?:string };
 const palettes = {
-  blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2" },
-  basalt: {canvas:"#15191d",grid:"#65706f",stone:"#30363a",wood:"#bca080",metal:"#b9c9cc",glass:"#86c7d7",neutral:"#3a3b3a",ink:"#d9cfc1",accent:"#d7a47a",muted:"#9c9b91",void:"#0c1115"},
-  limestone: {canvas:"#eae6dd",grid:"#b5ac9e",stone:"#f6f2e9",wood:"#927658",metal:"#667777",glass:"#8bb5bd",neutral:"#e5dfd2",ink:"#383a36",accent:"#80592f",muted:"#80786a",void:"#b2a89a"},
-  obsidian: { canvas:"#151e2b", grid:"#344458", stone:"#46596a", wood:"#735d45", metal:"#58697b", glass:"#365d69", neutral:"#35475b", ink:"#d6e4ef", accent:"#a9c2ff", muted:"#bbc9d8", void:"#151e2b" },
+  blueprint: { canvas:"#e8eef2", grid:"#c1cbd4", stone:"#b9c9d4", wood:"#d9c5a5", metal:"#a5b3c4", glass:"#c5e3e7", neutral:"#d8e2e8", ink:"#253a4e", accent:"#2849a0", muted:"#4d6275", void:"#e8eef2",water:"#91c3d6",magma:"#d58b62",mud:"#a79576",rubble:"#a7a5a1",arcane:"#b5a7d6",chasm:"#626e80" },
+  basalt: {canvas:"#15191d",grid:"#65706f",stone:"#30363a",wood:"#bca080",metal:"#b9c9cc",glass:"#86c7d7",neutral:"#3a3b3a",ink:"#d9cfc1",accent:"#d7a47a",muted:"#9c9b91",void:"#0c1115",water:"#275d70",magma:"#9c492c",mud:"#66543f",rubble:"#595a56",arcane:"#65518b",chasm:"#252c35" },
+  limestone: {canvas:"#eae6dd",grid:"#b5ac9e",stone:"#f6f2e9",wood:"#927658",metal:"#667777",glass:"#8bb5bd",neutral:"#e5dfd2",ink:"#383a36",accent:"#80592f",muted:"#80786a",void:"#b2a89a",water:"#85b9c9",magma:"#ce7952",mud:"#a29375",rubble:"#b6ac9c",arcane:"#b3a1c9",chasm:"#727577" },
+  obsidian: { canvas:"#151e2b", grid:"#344458", stone:"#46596a", wood:"#735d45", metal:"#58697b", glass:"#365d69", neutral:"#35475b", ink:"#d6e4ef", accent:"#a9c2ff", muted:"#bbc9d8", void:"#151e2b",water:"#286477",magma:"#9e492d",mud:"#735c45",rubble:"#626b76",arcane:"#705c9c",chasm:"#242934" },
 } as const;
 type Palette = {[K in keyof typeof palettes.blueprint]:string};
 
@@ -50,7 +50,7 @@ export function crateHatch(shape:CompiledShape):string|null{
  return lines.join("");
 }
 function materialPaint(p:Palette,material:Material):string { return p[material] ?? p.neutral; }
-const paintOrder=(kind:ElementKind)=>kind==="room"?0:kind==="shaft"||kind==="vertical-opening"?1:kind==="lift"?2:kind==="wall"?6:kind==="door"||kind==="window"?7:kind==="column"?5:kind==="table"||kind==="crate"||kind==="bed"?4:3;
+const paintOrder=(kind:ElementKind)=>kind==="room"?0:kind==="terrain"?0.5:kind==="shaft"||kind==="vertical-opening"?1:kind==="lift"?2:kind==="wall"?6:kind==="door"||kind==="window"?7:kind==="column"?5:kind==="table"||kind==="crate"||kind==="bed"?4:3;
 /** Solid top surfaces are painted in ascending absolute Z; preserve legacy layer order otherwise. */
 export function compareMapPaint(a:ProjectionShape,b:ProjectionShape){
  const group=(s:ProjectionShape)=>isSolidKind(s.kind)?4:paintOrder(s.kind);
@@ -69,14 +69,15 @@ const Shape = memo(function Shape({ item, palette, symbols,detail,stepDetail }: 
   const path=useMemo(()=>shapePath(shape),[shape]);
   const line=lineKinds.has(kind);
   const vertical=verticalKinds.has(kind);
-  const fill=!shape.closed ? "none" : vertical&&item.hatchState!=="closed" ? palette.void : materialPaint(palette,material);
+  const terrainPaint=kind==="terrain"&&item.surface&&Object.hasOwn(palette,item.surface.pattern)?palette[item.surface.pattern as keyof Palette]:undefined;
+  const fill=!shape.closed ? "none" : terrainPaint??(vertical&&item.hatchState!=="closed" ? palette.void : materialPaint(palette,material));
   const stroke=kind==="room"&&item.outline===false?"none":item.undisclosed ? palette.muted : kind==="window"||kind==="platform" ? palette.accent : palette.ink;
-  const symbol=(kind==="room"||kind==="platform")&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair&&!item.stairRoute) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
+  const symbol=(kind==="room"||kind==="platform"||kind==="terrain")&&item.surface?symbols["surface:"+floorSurfaceKey(item.surface)]:(kind==="stairs"&&!item.stair&&!item.stairRoute) || kind==="ramp" ? symbols.steps : kind==="shaft"||kind==="vertical-opening" ? symbols.void : kind==="bridge" ? symbols.bridge : kind==="crate" ? symbols.crate : kind==="bed" ? symbols.bed : kind==="table" ? symbols.table : undefined;
   const active=item.selected===true;
   const hatch=useMemo(()=>kind==="crate"?crateHatch(shape):null,[kind,shape]);
   const decoration=shape.closed&&symbol;
   const infrastructure=kind==="lift"||kind==="shaft"||kind==="stairs"||kind==="ramp";
-  const base=<path {...(kind==="platform"?{"data-platform-top":item.volume?item.volume.z+item.volume.height:undefined}:{})} d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : kind==="platform"?2:line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
+  const base=<path {...(kind==="terrain"?{"data-terrain-pattern":item.surface?.pattern}:{})} {...(kind==="platform"?{"data-platform-top":item.volume?item.volume.z+item.volume.height:undefined}:{})} d={path} fill={fill} fillOpacity={item.undisclosed ? .42 : 1} fillRule="evenodd" stroke={stroke} strokeWidth={kind==="wall" ? 3.2 : kind==="room" ? 1.2 : kind==="platform"?2:line ? 2.4 : 1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={kind==="door" ? "5 3" : kind==="window" ? "2 3" : undefined}
       {...(!decoration&&!active&&item.onSelect?{onClick:item.onSelect,className:"sc-map-selectable"}:{})}/>;
   if(kind==="mechanism"){const b=item.shape.bounds,scale=Math.min(b.width,b.height)/24;const mark:Record<string,string>={lever:"M4 20H20M12 20L17 4M15 4H19",valve:"M12 3V21M3 12H21M5 5L19 19M19 5L5 19","pressure-plate":"M5 5H19V19H5ZM9 9H15V15H9Z",trap:"M12 3L22 20H2ZM12 8V14M12 17V18",generator:"M14 2L5 13H11L10 22L19 10H13Z",pump:"M4 12H20M12 4L20 12L12 20",panel:"M4 4H20V20H4ZM8 8H16M8 12H16M8 16H13",container:"M5 5H19V19H5ZM5 9H19M5 15H19"};return <g data-mechanism={item.variant} opacity={item.undisclosed?.5:1}>{base}<path d={mark[item.variant??""]??mark.panel} transform={`translate(${b.x+(b.width-24*scale)/2} ${b.y+(b.height-24*scale)/2}) scale(${scale})`} stroke={palette.ink} fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none"/></g>;}
   if(item.hatchState)return <g data-hatch-state={item.hatchState}>{base}{item.hatchState==="open"&&symbol&&<path d={path} fill={`url(#${symbol})`} fillRule="evenodd" pointerEvents="none"/>}{item.hatchState==="closed"&&<path d={path} fill="none" stroke={palette.ink} strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}</g>;

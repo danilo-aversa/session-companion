@@ -97,3 +97,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `06e06b41e0384f3e1eca4ff53127d8985242815dfc85b03821abdc1b54460845`, Actions run `48288493973`, Chromium: 1/1 PASS, build PASS.
 - Actual IndexedDB CAS/reopen and projection reconnection exercise lift, hatch, gate state, animation and hidden-region filtering. Test retained on MAIN. No hosted-relay, physical-device or multi-browser certification.
+
+### 2026-12-09 — C01–C04 terrain foundation
+
+- Candidate `d8e5a0c86d5fb9f0577c3fbb779637f85d0a311ccf0cf2fcf0896a7c5e8471c6`: non-solid local terrain, closed geometry, six semantic finishes (water, magma, mud, rubble, arcane, chasm), deterministic world-space motifs and adaptive detail, region-filtered public DTO, standalone and Director renderer, canonical roundtrip and kit catalog. No automatic gameplay, lighting or simulation effects.
+- [Run 48289964834](https://github.com/danilo-aversa/session-companion/actions/runs/48289964834): 36/36 construction, 52/52 targeted, build and kit 1.19.0 (236 files, 18 component types, 26 negative cases) PASS. Physical/projector and new-terrain browser test NOT_RUN. C remains incremental; industrial network, advanced terrain/arcane components, projector contrast work and later studies remain open.

@@ -1,0 +1,221 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-terrain",
+  "title": "Terrain gallery",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 12000,
+        "height": 6000
+      },
+      "regions": [
+        {
+          "id": "gallery",
+          "label": "gallery",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        },
+        {
+          "id": "secret",
+          "label": "secret",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6000,
+              "y": 0,
+              "width": 6000,
+              "height": 6000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "patch-water",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "water",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 200,
+              "y": 200,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "water",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "patch-magma",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "magma",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2100,
+              "y": 200,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "magma",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "patch-mud",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "mud",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 200,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "mud",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "patch-rubble",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "rubble",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 200,
+              "y": 3000,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "rubble",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "patch-arcane",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "arcane",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2100,
+              "y": 3000,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "arcane",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "patch-chasm",
+          "kind": "terrain",
+          "regionId": "gallery",
+          "label": "chasm",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4000,
+              "y": 3000,
+              "width": 1700,
+              "height": 2500
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "chasm",
+            "moduleMm": 700,
+            "angleDeg": 0,
+            "intensityPermille": 400
+          }
+        },
+        {
+          "id": "hidden-water",
+          "kind": "terrain",
+          "regionId": "secret",
+          "label": "Hidden water",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6500,
+              "y": 500,
+              "width": 3000,
+              "height": 3000
+            }
+          },
+          "z": 0,
+          "height": 1,
+          "material": "neutral",
+          "surface": {
+            "pattern": "water",
+            "moduleMm": 800,
+            "angleDeg": 45
+          }
+        }
+      ]
+    }
+  ],
+  "connections": []
+}
