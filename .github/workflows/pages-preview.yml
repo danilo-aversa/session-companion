@@ -10,10 +10,10 @@ concurrency:
   group: session-companion-pages
   cancel-in-progress: true
 env:
-  CANDIDATE_SHA: 9d3557976d985fb3ab6df7484c9625af7740237b633c0e809ad9e5579efe75f2
+  CANDIDATE_SHA: 56eb384595cfeaea0a1693b0f58df5ee20bd89cc9a7c0ef664045b35afd2b122
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && false # One-shot candidate qualification
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -72,7 +72,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/pages-site
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: false # One-shot candidate qualification
     needs: build
     permissions:
       pages: write
