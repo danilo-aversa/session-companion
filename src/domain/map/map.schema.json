@@ -394,7 +394,8 @@
             "shaft",
             "lift",
             "vertical-opening",
-            "platform"
+            "platform",
+            "barrier"
           ]
         },
         "label": {
@@ -472,7 +473,10 @@
             "bulkhead",
             "gate",
             "sliding",
-            "archway"
+            "archway",
+            "parapet",
+            "balustrade",
+            "railing"
           ]
         },
         "swing": {
@@ -746,6 +750,11 @@
               }
             }
           }
+        },
+        "thicknessMm": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
         }
       },
       "allOf": [
@@ -793,7 +802,10 @@
                   "bulkhead",
                   "gate",
                   "sliding",
-                  "archway"
+                  "archway",
+                  "parapet",
+                  "balustrade",
+                  "railing"
                 ]
               }
             }
@@ -810,7 +822,8 @@
               "kind": {
                 "enum": [
                   "wall",
-                  "door"
+                  "door",
+                  "barrier"
                 ]
               }
             }
@@ -904,6 +917,60 @@
                 "stair"
               ]
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "variant"
+            ],
+            "properties": {
+              "kind": {
+                "const": "barrier"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "variant": {
+                "enum": [
+                  "parapet",
+                  "balustrade",
+                  "railing"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "thicknessMm"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wall",
+                  "barrier"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "barrier"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "thicknessMm"
+            ]
           }
         }
       ]
@@ -1075,6 +1142,18 @@
                           "properties": {
                             "kind": {
                               "const": "platform"
+                            }
+                          }
+                        },
+                        {
+                          "required": [
+                            "thicknessMm"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "kind": {
+                              "const": "barrier"
                             }
                           }
                         }
