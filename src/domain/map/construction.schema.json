@@ -962,6 +962,24 @@
             "lower",
             "upper"
           ]
+        },
+        "hatchPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "connectionId",
+            "initiallyOpen"
+          ],
+          "properties": {
+            "connectionId": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "initiallyOpen": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "allOf": [
@@ -1268,6 +1286,20 @@
             "properties": {
               "kind": {
                 "const": "lift"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "hatchPolicy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "vertical-opening"
               }
             }
           }
@@ -2496,6 +2528,24 @@
                 "lower",
                 "upper"
               ]
+            },
+            "hatchPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "connectionId",
+                "initiallyOpen"
+              ],
+              "properties": {
+                "connectionId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "initiallyOpen": {
+                  "type": "boolean"
+                }
+              }
             }
           },
           "allOf": [
@@ -2672,6 +2722,20 @@
                 "properties": {
                   "kind": {
                     "const": "lift"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "hatchPolicy"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "vertical-opening"
                   }
                 }
               }

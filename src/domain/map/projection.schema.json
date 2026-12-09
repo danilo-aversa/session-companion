@@ -710,6 +710,12 @@
           },
           "bridgeStowed": {
             "const": true
+          },
+          "hatchState": {
+            "enum": [
+              "open",
+              "closed"
+            ]
           }
         },
         "allOf": [
@@ -1080,6 +1086,20 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "required": [
+                "hatchState"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "vertical-opening"
+                }
+              }
+            }
           }
         ]
       },
@@ -1169,6 +1189,11 @@
                   {
                     "required": [
                       "bridgeStowed"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "hatchState"
                     ]
                   }
                 ]

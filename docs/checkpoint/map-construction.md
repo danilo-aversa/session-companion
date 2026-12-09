@@ -87,3 +87,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `b57e5616a2c6a08d85631debc4aa9145ea2c8fd40ba24c8f4bb5fc9fb3f0c6e3`: explicit straight hosted portcullis and retractable wall-panel variants; shared jambs and wall section; existing versioned door state, independent lock/discovery and mechanical availability; plan animation uses the existing confirmed target. No added state fields. Hidden wall cuts remain private. Floor hatches and arbitrary translated wall structures remain open.
 - Construction 34/34, targeted map/renderer/tools 50/50; build, TypeScript, offline shell, kit 1.17.0 (228 files) passed in [run 48287175679](https://github.com/danilo-aversa/session-companion/actions/runs/48287175679). Browser animation and physical tests not run.
+
+## 2026-12-09 — B03 floor hatch increment
+
+- Candidate `ac7d5477786ed460e164e27262f3421b468c00576d7fd7f101cb072d01568633`: explicit upper aperture hatch policy referencing one shaft/stairs/ramp connection, persistent open/closed state, mechanical availability, Director contextual control and standalone session control, filtered public state with no connection ID. No continuous hinge movement; lift-associated hatches and arbitrary translated wall structures not supported.
+- Construction 35/35, targeted map/renderer/tools 51/51; build, TypeScript, offline shell, kit 1.18.0 (231 files) passed in [run 48288036606](https://github.com/danilo-aversa/session-companion/actions/runs/48288036606). Browser and physical-device tests not run.
