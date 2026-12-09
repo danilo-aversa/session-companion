@@ -4,10 +4,10 @@ export type Point={x:number;y:number};
 export type Bounds={x:number;y:number;width:number;height:number};
 export type CurveSegment={kind:"line";to:Point}|{kind:"quadratic";control:Point;to:Point}|{kind:"cubic";control1:Point;control2:Point;to:Point}|{kind:"arc";center:Point;to:Point;clockwise:boolean};
 export type Geometry={kind:"rectangle";bounds:Bounds}|{kind:"polygon";outer:Point[];holes:Point[][]}|{kind:"circle";center:Point;radius:number}|{kind:"arc";start:Point;center:Point;end:Point;clockwise:boolean}|{kind:"path";start:Point;segments:CurveSegment[];closed:boolean};
-export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"bed"|"stairs"|"ramp"|"bridge"|"shaft"|"lift"|"vertical-opening"|"platform"|"barrier"|"mechanism"|"terrain";
+export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"bed"|"stairs"|"ramp"|"bridge"|"shaft"|"lift"|"vertical-opening"|"platform"|"barrier"|"mechanism"|"terrain"|"conduit";
 export type Layer="architecture"|"openings"|"infrastructure"|"furnishing";
 export type Material="stone"|"wood"|"metal"|"glass"|"neutral";
-export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"portcullis"|"sliding-wall"|"archway"|"parapet"|"balustrade"|"railing"|"lever"|"valve"|"pressure-plate"|"trap"|"generator"|"pump"|"panel"|"container";
+export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"portcullis"|"sliding-wall"|"archway"|"parapet"|"balustrade"|"railing"|"lever"|"valve"|"pressure-plate"|"trap"|"generator"|"pump"|"panel"|"container"|"pipe"|"channel"|"duct"|"cable";
 /** Relative to the directed opening path, independent of host traversal. */
 export interface DoorSwing {hinge:"start"|"end"|"both";side:"positive"|"negative";angleDeg:number;splitPermille?:number}
 export type FloorPattern="slabs"|"brick"|"parquet"|"grating"|"earth"|"sand"|"rock"|"mosaic"|"water"|"magma"|"mud"|"rubble"|"arcane"|"chasm";
@@ -22,9 +22,11 @@ export interface DoorPolicy {initiallyLocked:boolean;concealed:boolean}
 /** Immutable motion geometry. Start is the fixed end of the deployed deck. */
 export type BridgeMotion={start:Point;end:Point;widthMm:number}&({kind:"retract";stowedPermille:number}|{kind:"drawbridge";raisedAngleDeg:number});
 export type LiftStop="lower"|"upper";
+export type ConduitPort="start"|"end"|"body";
+export type ConduitLinks=Partial<Record<"start"|"end",{elementId:string;port:ConduitPort}>>;
 export interface HatchPolicy {connectionId:string;initiallyOpen:boolean}
 /** The authored initial cabin stop; absent means the legacy static lift. */
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;mechanismPublic?:boolean;liftInitial?:LiftStop;hatchPolicy?:HatchPolicy;host?:{wallId:string;start:number;end:number};locationId?:string}
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;surface?:FloorSurface;stair?:StairFlight;stairRoute?:StairRoute;thicknessMm?:number;doorPolicy?:DoorPolicy;bridgeMotion?:BridgeMotion;mechanismPublic?:boolean;liftInitial?:LiftStop;hatchPolicy?:HatchPolicy;conduitLinks?:ConduitLinks;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}
@@ -48,4 +50,4 @@ export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolea
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}
 export const regionKey=(floorId:string,regionId:string)=>JSON.stringify([floorId,regionId]);
 export const scopeKey=(scope:MapScope)=>JSON.stringify([scope.id,scope.revision,scope.mapId,scope.sessionId]);
-export const LAYERS:Record<ElementKind,Layer>={room:"architecture",wall:"architecture",door:"openings",window:"openings",column:"architecture",table:"furnishing",crate:"furnishing",bed:"furnishing",stairs:"infrastructure",ramp:"infrastructure",bridge:"infrastructure",shaft:"infrastructure",lift:"infrastructure","vertical-opening":"infrastructure",platform:"architecture",barrier:"architecture",mechanism:"infrastructure",terrain:"architecture"};
+export const LAYERS:Record<ElementKind,Layer>={room:"architecture",wall:"architecture",door:"openings",window:"openings",column:"architecture",table:"furnishing",crate:"furnishing",bed:"furnishing",stairs:"infrastructure",ramp:"infrastructure",bridge:"infrastructure",shaft:"infrastructure",lift:"infrastructure","vertical-opening":"infrastructure",platform:"architecture",barrier:"architecture",mechanism:"infrastructure",terrain:"architecture",conduit:"infrastructure"};

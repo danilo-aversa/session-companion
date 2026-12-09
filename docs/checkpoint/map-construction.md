@@ -102,3 +102,8 @@ User ended game freeze and authorized MAIN implementation. Composed E with curre
 
 - Candidate `d8e5a0c86d5fb9f0577c3fbb779637f85d0a311ccf0cf2fcf0896a7c5e8471c6`: non-solid local terrain, closed geometry, six semantic finishes (water, magma, mud, rubble, arcane, chasm), deterministic world-space motifs and adaptive detail, region-filtered public DTO, standalone and Director renderer, canonical roundtrip and kit catalog. No automatic gameplay, lighting or simulation effects.
 - [Run 48289964834](https://github.com/danilo-aversa/session-companion/actions/runs/48289964834): 36/36 construction, 52/52 targeted, build and kit 1.19.0 (236 files, 18 component types, 26 negative cases) PASS. Physical/projector and new-terrain browser test NOT_RUN. C remains incremental; industrial network, advanced terrain/arcane components, projector contrast work and later studies remain open.
+
+### 2026-12-09 — C05 industrial network foundation
+
+- Candidate `544145628ae1fe7814a3c2b6f747ab7a5217e8f1b488982f739ab543a7150aa0`: explicit open-path pipes, channels, ventilation ducts and cables, absolute Z and physical section, optional typed endpoint links to a same-floor conduit or mechanism, separate private adjacency graph. No implicit links at crossings, no automatic state or traversal, public DTO excludes link IDs. Shared renderer and standalone view updated, compiler/roundtrip/schema/catalog/kit included.
+- [Run 48291482423](https://github.com/danilo-aversa/session-companion/actions/runs/48291482423): 37/37 construction, 53/53 targeted, build and kit 1.20.0 (245 files, 19 types) PASS. Cross-floor networks, typed machine ports, dynamic network behavior and browser/device verification remain open.

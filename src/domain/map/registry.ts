@@ -22,5 +22,6 @@ export const REGISTRY:Record<ElementKind,RegistryEntry>={
  platform:{layer:"architecture",closed:true,geometries:area},
  barrier:{layer:"architecture",closed:false,geometries:["arc","path"]},
  mechanism:{layer:"infrastructure",closed:true,geometries:["rectangle","circle","polygon"]},
- terrain:{layer:"architecture",closed:true,geometries:area}
+ terrain:{layer:"architecture",closed:true,geometries:area},
+ conduit:{layer:"infrastructure",closed:false,geometries:["arc","path"]}
 };
