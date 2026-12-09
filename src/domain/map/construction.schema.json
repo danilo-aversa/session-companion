@@ -790,6 +790,22 @@
           "type": "integer",
           "minimum": 20,
           "maximum": 10000
+        },
+        "doorPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "initiallyLocked",
+            "concealed"
+          ],
+          "properties": {
+            "initiallyLocked": {
+              "type": "boolean"
+            },
+            "concealed": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "allOf": [
@@ -1006,6 +1022,25 @@
             "required": [
               "thicknessMm"
             ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "doorPolicy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "door"
+              },
+              "variant": {
+                "not": {
+                  "const": "archway"
+                }
+              }
+            }
           }
         }
       ]
@@ -2388,6 +2423,22 @@
                   }
                 }
               ]
+            },
+            "doorPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "initiallyLocked",
+                "concealed"
+              ],
+              "properties": {
+                "initiallyLocked": {
+                  "type": "boolean"
+                },
+                "concealed": {
+                  "type": "boolean"
+                }
+              }
             }
           },
           "allOf": [
@@ -2429,6 +2480,25 @@
                     }
                   }
                 ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "doorPolicy"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "door"
+                  },
+                  "variant": {
+                    "not": {
+                      "const": "archway"
+                    }
+                  }
+                }
               }
             }
           ]

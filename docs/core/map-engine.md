@@ -59,3 +59,6 @@ Schema 2 adds platform slabs and positive-area/positive-height overlap validatio
 
 ## A06/A07 first physical-section increment
 Explicit barrier line geometry with parapet/balustrade/railing variant, shared dedicated plan symbols, required physical thickness. Optional wall thickness (including opt-in perimeter defaults and overrides) and derived opening thickness preserve source z/height and centerline reference in disclosed compiled section metadata. Graphic wall network and normalized barrier width remain independent. Actual offset footprint, volumetric junctions and lintel/sill geometry still need a later A07 compiler; physical collision is not inferred from strokes. Secondary support and window variants remain open.
+
+## B04/B07 bounded door dynamics
+Private lock and discovery policy is separate from door motion. The existing map store/reducer is sole authority for manual commands, including validated sparse overrides and discovery state. Hidden doors never enter the public compiled opening list, so host wall remains continuous; discovery still requires both linked regions to be disclosed. No lock metadata in Projection. Visibility reset clears discoveries, not locks or motion. Tool-variable binding (B06) remains separate and must not introduce dual authority.

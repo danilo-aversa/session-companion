@@ -132,7 +132,7 @@ function pathTransform(guide,station,path){
 }
 
 const authoredCount=g=>g.kind==="polygon"?g.outer.length+g.holes.reduce((n,r)=>n+r.length,0):g.kind==="path"?1+g.segments.reduce((n,s)=>n+(s.kind==="cubic"?3:s.kind==="line"?1:2),0):g.kind==="rectangle"?4:g.kind==="arc"?3:1;
-const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse","swing","surface","stair","stairRoute","thicknessMm"];
+const ELEM_FIELDS=["id","kind","label","regionId","geometry","z","height","material","variant","locationId","frame","repeat","host","reverse","swing","surface","stair","stairRoute","thicknessMm","doorPolicy"];
 const PROTO_FIELDS=["kind","geometry","z","height","material","variant","surface","thicknessMm"];
 const optionalCopy=(o,ks)=>Object.fromEntries(ks.filter(k=>own(o,k)).map(k=>[k,o[k]]));
 // Parameter bindings are scalar and point only to a fixed list of declared
@@ -314,7 +314,7 @@ export function expandConstruction(source,services,trace){
   function emit(e,path){charge(path);identity(e.id,path+"/id");services.element?.(e,path);if(allElements.has(e.id))fail("DUPLICATE_ID",path,"Map-global element ID already used: "+e.id);allElements.add(e.id);usePoints(e.geometry,path);elements.set(e.id,e);trace?.({kind:"element",floorId:fid,id:e.id,sourcePath:path});}
   const localStair=(v,m,path)=>{const s=fields(v,["start","end","widthMm","steps"],[],path);return {start:apply(m,xy(s.start,path+"/start"),path+"/start"),end:apply(m,xy(s.end,path+"/end"),path+"/end"),widthMm:s.widthMm,steps:s.steps};};
   const localRoute=(v,m,path)=>{const s=fields(v,["flights","landings"],[],path);return {flights:list(s.flights,path+"/flights",8,2).map((v,i)=>{const p=path+"/flights/"+i,f=fields(v,["start","end","widthMm","steps","riseMm"],[],p);return {...localStair({start:f.start,end:f.end,widthMm:f.widthMm,steps:f.steps},m,p),riseMm:f.riseMm};}),landings:list(s.landings,path+"/landings",7,1).map((v,i)=>{const p=path+"/landings/"+i,l=fields(v,["outer"],[],p);return {outer:list(l.outer,p+"/outer",16,3).map((q,j)=>apply(m,xy(q,p+"/outer/"+j),p+"/outer/"+j))};})};};
-  const common=(v,id,m,path)=>({id,kind:v.kind,label:text(v.label,path+"/label"),regionId:identity(v.regionId,path+"/regionId"),z:int(m.z+int(v.z,path+"/z"),path+"/worldZ"),height:int(v.height,path+"/height",1),material:v.material,...optionalCopy(v,["variant","locationId","swing","surface","thicknessMm"]),...(own(v,"stair")?{stair:localStair(v.stair,m,path+"/stair")} : {}),...(own(v,"stairRoute")?{stairRoute:localRoute(v.stairRoute,m,path+"/stairRoute")} : {})});
+  const common=(v,id,m,path)=>({id,kind:v.kind,label:text(v.label,path+"/label"),regionId:identity(v.regionId,path+"/regionId"),z:int(m.z+int(v.z,path+"/z"),path+"/worldZ"),height:int(v.height,path+"/height",1),material:v.material,...optionalCopy(v,["variant","locationId","swing","surface","thicknessMm","doorPolicy"]),...(own(v,"stair")?{stair:localStair(v.stair,m,path+"/stair")} : {}),...(own(v,"stairRoute")?{stairRoute:localRoute(v.stairRoute,m,path+"/stairRoute")} : {})});
   const pending=[];
   const explicitElements=list(f.elements,fp+"/elements");index(explicitElements,fp+"/elements",CONSTRUCTION_LIMITS.instances);
   for(const [i,raw] of explicitElements.entries()){
