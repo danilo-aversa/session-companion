@@ -127,7 +127,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // scene. Reuse its exact sanitized geometry; camera updates stay separate.
   // Serialization includes every rendered field; changed or revoked shapes
   // never reuse a prior scene. No source identity or private fields are kept.
-  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
+  const sceneKey=useMemo(()=>projection?JSON.stringify(items.map(({kind,layer,shape,material,variant,outline,doorOpen,swing})=>({kind,layer,shape,material,...(variant?{variant}:{}),...(swing?{swing}:{}),...(outline===false?{outline}: {}),...(doorOpen===true?{doorOpen}: {})}))):null,[items,projection]);
   const publicScene=useMemo(()=>sceneKey===null?[]:(JSON.parse(sceneKey) as ProjectionShape[]).sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[sceneKey]);
   const privateScene=useMemo(()=>projection?[]:[...items].sort((a,b)=>paintOrder(a.kind)-paintOrder(b.kind)),[items,projection]);
   const ordered:readonly RenderItem[]=projection?publicScene:privateScene;
@@ -138,7 +138,7 @@ export function MapRenderer({items,view,theme,gridMm,grid,width,height,projectio
   // disclosed opening from reusing a different door's running animation.
   const openingKeys=useMemo(()=>{const counts=new Map<string,number>();return openings.map(item=>{
    if(item.id)return "id:"+item.id;
-   const base=JSON.stringify([item.kind,item.shape.outer,item.variant??null,item.material]);
+   const base=JSON.stringify([item.kind,item.shape.outer,item.variant??null,item.material,item.swing??null]);
    const count=counts.get(base)??0;counts.set(base,count+1);return base+":"+count;
   });},[openings]);
   const explicitRoomIds=useMemo(()=>new Set(ordinary.filter(i=>i.kind==="room").flatMap(i=>(i.regionId?[i.regionId]:[]))),[ordinary]);

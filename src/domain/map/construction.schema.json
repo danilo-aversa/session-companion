@@ -508,6 +508,56 @@
             "sliding",
             "archway"
           ]
+        },
+        "swing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hinge",
+            "side",
+            "angleDeg"
+          ],
+          "properties": {
+            "hinge": {
+              "enum": [
+                "start",
+                "end",
+                "both"
+              ]
+            },
+            "side": {
+              "enum": [
+                "positive",
+                "negative"
+              ]
+            },
+            "angleDeg": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180
+            },
+            "splitPermille": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 900
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "splitPermille"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "hinge": {
+                    "const": "both"
+                  }
+                }
+              }
+            }
+          ]
         }
       },
       "allOf": [
@@ -576,6 +626,46 @@
                 ]
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "swing"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "door"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "variant"
+                ],
+                "properties": {
+                  "variant": {
+                    "const": "hinged"
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "variant"
+                  ]
+                },
+                "properties": {
+                  "material": {
+                    "not": {
+                      "const": "metal"
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       ]
@@ -1567,8 +1657,100 @@
             },
             "reverse": {
               "type": "boolean"
+            },
+            "swing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "hinge",
+                "side",
+                "angleDeg"
+              ],
+              "properties": {
+                "hinge": {
+                  "enum": [
+                    "start",
+                    "end",
+                    "both"
+                  ]
+                },
+                "side": {
+                  "enum": [
+                    "positive",
+                    "negative"
+                  ]
+                },
+                "angleDeg": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 180
+                },
+                "splitPermille": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 900
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "required": [
+                      "splitPermille"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "hinge": {
+                        "const": "both"
+                      }
+                    }
+                  }
+                }
+              ]
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "swing"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "kind": {
+                    "const": "door"
+                  }
+                },
+                "anyOf": [
+                  {
+                    "required": [
+                      "variant"
+                    ],
+                    "properties": {
+                      "variant": {
+                        "const": "hinged"
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "variant"
+                      ]
+                    },
+                    "properties": {
+                      "material": {
+                        "not": {
+                          "const": "metal"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "type": "object",
@@ -3010,7 +3192,9 @@
                 "repeat.step.z",
                 "repeat.radiusMm",
                 "repeat.startMilliDeg",
-                "repeat.stepMilliDeg"
+                "repeat.stepMilliDeg",
+                "swing.angleDeg",
+                "swing.splitPermille"
               ]
             },
             "numerator": {
