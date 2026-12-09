@@ -155,3 +155,8 @@ Implemented versioned, namespaced, self-contained module attachment without impl
 
 - Candidate c5c0250f6c337735bfa2edb9b89d153403c38c79bef7d75311b98c9789051ddf: non-liquid planar relief with explicit low and high XY axis, absolute bottom and rise, exact point-elevation query, 0–16 clipped contour lines, hole preservation, frame transformation. Natural solid column variants boulder/stalagmite/stalactite/trunk reuse authored XYZ extrusions; ice, obsidian, vegetation and ash are distinct semantic floor finishes. Shared renderer, schemas, catalog and exact roundtrip updated; region disclosure preserved. Qualification 48312742446 PASS including Chromium/WebKit projection reveal/revocation/reload.
 - Natural form variants are conservative extrusions, not tapered meshes; no heightfield, slopes inferred from shape/color, automatic placement or collision/traversal inference. Physical devices and full Master UI journey remain untested.
+
+### C04 — Arcane motifs and effect volumes (2026-12-09)
+
+- Candidate 9dcdec666ddc872c5df04d8bccfdbc9cb5ca6f03d9fef4527a1ac2ac08fb91a2: five parameterized, clipped motifs on terrain or solid platforms; explicit non-solid effect volume and latent/active/exhausted states, optional public disclosure, independent durable state or enum binding, template and frame transformations, Director contextual controls and standalone controls. No arbitrary SVG or automatic game effects. Qualification 48314211182 PASS including real Chromium/WebKit persistence, reconnect, visual state and secrecy tests.
+- Physical device and full Master UI journey remain untested. No automatic magic simulation, teleportation, damage or rule inference. Remaining studies stay open.

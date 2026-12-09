@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "id": "portal-state",
+      "label": "Portal state",
+      "kind": "enum",
+      "values": [
+        "latent",
+        "active",
+        "exhausted"
+      ],
+      "initial": "latent"
+    }
+  ],
+  "actions": [
+    {
+      "id": "activate-portal",
+      "label": "Activate portal",
+      "effects": [
+        {
+          "op": "set",
+          "variableId": "portal-state",
+          "value": "active"
+        }
+      ]
+    }
+  ],
+  "utilities": [],
+  "mapBindings": [
+    {
+      "mapId": "construction-arcane-fields",
+      "floorId": "ground",
+      "elementId": "portal-gate",
+      "variableId": "portal-state",
+      "property": "arcane-state"
+    }
+  ]
+}

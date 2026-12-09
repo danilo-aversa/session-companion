@@ -10,7 +10,7 @@ export interface Interaction {id:string;label:string;context?:ContextRef;conditi
 export type ToolConfig={kind:"initiative";id:string;label:string}|{kind:"clock";id:string;label:string;segments:number}|{kind:"timer";id:string;label:string;durationMs:number}|{kind:"journal"|"handout"|"party";id:string;label:string};
 /** Private authored bridge binding; the boolean interaction variable is the only authority. */
 export interface BridgeBinding {mapId:string;floorId:string;elementId:string;variableId:string;stowedWhen:boolean}
-export interface MapBinding {mapId:string;floorId:string;elementId:string;variableId:string;property:"door-state"|"hatch-open"|"lift-stop"|"lift-floor"|"basin-depth"|"mechanism-state"}
+export interface MapBinding {mapId:string;floorId:string;elementId:string;variableId:string;property:"door-state"|"hatch-open"|"lift-stop"|"lift-floor"|"basin-depth"|"mechanism-state"|"arcane-state"}
 export interface InteractionDocument {schemaVersion:1;variables:Variable[];actions:Interaction[];utilities:ToolConfig[];bridgeBindings?:BridgeBinding[];mapBindings?:MapBinding[]}
 export interface SessionScope extends RevisionKey {sessionId:string}
 export interface InitiativeEntry {id:string;label:string;initiative:number;notes:string;character?:RevisionKey;entity?:EntityRef;liveSlotId?:string}
