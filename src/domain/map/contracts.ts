@@ -8,7 +8,9 @@ export type ElementKind="room"|"wall"|"door"|"window"|"column"|"table"|"crate"|"
 export type Layer="architecture"|"openings"|"infrastructure"|"furnishing";
 export type Material="stone"|"wood"|"metal"|"glass"|"neutral";
 export type MapVariant = "masonry"|"brick"|"rock"|"fence"|"metal"|"hinged"|"bulkhead"|"gate"|"sliding"|"archway";
-export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;host?:{wallId:string;start:number;end:number};locationId?:string}
+/** Relative to the directed opening path, independent of host traversal. */
+export interface DoorSwing {hinge:"start"|"end"|"both";side:"positive"|"negative";angleDeg:number;splitPermille?:number}
+export interface MapElement {id:string;kind:ElementKind;label:string;regionId:string;geometry:Geometry;z:number;height:number;material:Material;variant?:MapVariant;swing?:DoorSwing;host?:{wallId:string;start:number;end:number};locationId?:string}
 export interface Region {id:string;label:string;geometry:Geometry;isolated:boolean;locationId?:string}
 export interface MapFloor {id:string;label:string;elevation:number;height:number;bounds:Bounds;regions:Region[];elements:MapElement[]}
 export interface Endpoint {floorId:string;regionId:string;point:Point}
@@ -17,13 +19,13 @@ export interface MapDocument {schemaVersion:1|2;id:string;title:string;gridMm:nu
 export interface MapDescriptor {id:string;title:string;path:string}
 export interface MapLink {mapId:string;floorId:string;regionId:string}
 export interface CompiledShape {closed:boolean;outer:Point[];holes:Point[][];bounds:Bounds}
-export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant}
+export interface CompiledElement {id:string;kind:ElementKind;layer:Layer;label:string;regionId:string;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing}
 export interface CompiledFloor {id:string;label:string;elevation:number;bounds:Bounds;regions:{id:string;label:string;shape:CompiledShape}[];elements:CompiledElement[]}
 export interface MapScope {id:string;revision:string;mapId:string;sessionId:string}
 export interface Camera {bounds:Bounds}
 export interface MapSessionState {scope:MapScope;version:number;selectedFloorId:string;revealed:string[];openDoors?:string[];blackout:boolean;projectedFloorId:string;camera:Camera|null}
 export type MapAction={kind:"select-floor";floorId:string}|{kind:"reveal"|"hide";floorId:string;regionId:string}|{kind:"set-door";doorId:string;open:boolean}|{kind:"reset"}|{kind:"blackout";value:boolean}|{kind:"send";floorId:string;camera:Camera|null};
-export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;outline?:false;doorOpen?:true}
+export interface ProjectionShape {kind:ElementKind;layer:Layer;shape:CompiledShape;material:Material;variant?:MapVariant;swing?:DoorSwing;outline?:false;doorOpen?:true}
 export interface ProjectionDTO {schemaVersion:1|2;version:number;blackout:boolean;bounds:Bounds|null;gridMm:number;shapes:ProjectionShape[]}
 export interface MapStateStore {get(scope:MapScope,map:MapDocument):Promise<MapSessionState>;apply(scope:MapScope,map:MapDocument,expectedVersion:number,action:MapAction):Promise<MapSessionState>;close():void}
 export const regionKey=(floorId:string,regionId:string)=>JSON.stringify([floorId,regionId]);
