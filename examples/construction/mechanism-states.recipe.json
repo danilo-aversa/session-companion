@@ -1,0 +1,208 @@
+{
+  "format": "sc-map-construction",
+  "schemaVersion": 1,
+  "id": "construction-mechanism-states",
+  "title": "Explicit mechanism states",
+  "gridMm": 1000,
+  "floors": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "elevation": 0,
+      "height": 3000,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 9000,
+        "height": 5000
+      },
+      "regions": [
+        {
+          "id": "workshop",
+          "label": "Workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 9000,
+              "height": 5000
+            }
+          },
+          "isolated": true
+        }
+      ],
+      "elements": [
+        {
+          "id": "device-lever",
+          "label": "lever",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "lever",
+          "mechanismInitial": "rest",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-valve",
+          "label": "valve",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2500,
+              "y": 500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "valve",
+          "mechanismInitial": "closed",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-pressure-plate",
+          "label": "pressure-plate",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4500,
+              "y": 500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "pressure-plate",
+          "mechanismInitial": "released",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-trap",
+          "label": "trap",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6500,
+              "y": 500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "trap",
+          "mechanismInitial": "armed",
+          "mechanismPublic": false
+        },
+        {
+          "id": "device-generator",
+          "label": "generator",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 500,
+              "y": 2500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "generator",
+          "mechanismInitial": "off",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-pump",
+          "label": "pump",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 2500,
+              "y": 2500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "pump",
+          "mechanismInitial": "off",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-panel",
+          "label": "panel",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 4500,
+              "y": 2500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "panel",
+          "mechanismInitial": "idle",
+          "mechanismPublic": true
+        },
+        {
+          "id": "device-container",
+          "label": "container",
+          "kind": "mechanism",
+          "regionId": "workshop",
+          "geometry": {
+            "kind": "rectangle",
+            "bounds": {
+              "x": 6500,
+              "y": 2500,
+              "width": 1000,
+              "height": 1000
+            }
+          },
+          "z": 0,
+          "height": 1000,
+          "material": "metal",
+          "variant": "container",
+          "mechanismInitial": "empty",
+          "mechanismPublic": true
+        }
+      ]
+    }
+  ],
+  "connections": []
+}
